@@ -12,7 +12,7 @@ import { endsShort, extendTarget, isOver, lastUsed, lastUsedTitle, roleOf, whoOf
 type Tab = "active" | "ending" | "ended";
 
 const GRID =
-  "grid items-center gap-3 px-4 grid-cols-[minmax(0,1fr)_40px] md:grid-cols-[minmax(0,1fr)_110px_120px_188px] min-[1280px]:grid-cols-[minmax(0,1fr)_180px_100px_120px_110px_188px]";
+  "grid items-center gap-3 px-4 grid-cols-[minmax(0,1fr)_40px] md:grid-cols-[minmax(0,1fr)_110px_120px_188px] xl:grid-cols-[minmax(0,1fr)_180px_100px_120px_110px_188px]";
 
 function hrefOf(s: Share) {
   return s.targetType === "file" ? fileHref(s.bucketName!, s.target) : folderHref(s.bucketName!, s.target);
@@ -61,7 +61,7 @@ function SharesTableRow({ share, onChange }: { share: Share; onChange: () => voi
             <p className="font-mono text-caption font-normal text-muted ellipsis">
               {share.bucketName}/{share.target || ""}
             </p>
-            <p className="text-caption font-normal text-muted ellipsis min-[1280px]:hidden">
+            <p className="text-caption font-normal text-muted ellipsis xl:hidden">
               {share.kind === "link" ? `Link${share.hasPassword ? " · password" : ""}` : who}
               {share.status === "pending" && <span className="text-warn"> · Invite pending</span>}
               <span className="md:hidden">
@@ -71,7 +71,7 @@ function SharesTableRow({ share, onChange }: { share: Share; onChange: () => voi
             </p>
           </div>
         </div>
-        <div role="cell" className="hidden min-w-0 min-[1280px]:block">
+        <div role="cell" className="hidden min-w-0 xl:block">
           <With share={share} />
           {share.status === "pending" && <span className="mt-0.5 block text-caption text-warn">Invite pending</span>}
         </div>
@@ -84,7 +84,7 @@ function SharesTableRow({ share, onChange }: { share: Share; onChange: () => voi
             {endsShort(share)}
           </span>
         </div>
-        <div role="cell" className="hidden text-muted min-[1280px]:block" title={lastUsedTitle(share)}>
+        <div role="cell" className="hidden text-muted xl:block" title={lastUsedTitle(share)}>
           {lastUsed(share)}
         </div>
         <div role="cell" className="flex items-center justify-end gap-2">
@@ -187,7 +187,7 @@ export default function SharesPage() {
           <div role="rowgroup">
             <div role="row" className={`${GRID} min-h-10 bg-paper text-caption font-semibold tracking-[0.06em] text-muted uppercase`}>
               <span role="columnheader">What</span>
-              <span role="columnheader" className="hidden min-[1280px]:block">
+              <span role="columnheader" className="hidden xl:block">
                 With
               </span>
               <span role="columnheader" className="max-md:hidden">
@@ -196,7 +196,7 @@ export default function SharesPage() {
               <span role="columnheader" className="max-md:hidden">
                 Ends
               </span>
-              <span role="columnheader" className="hidden min-[1280px]:block">
+              <span role="columnheader" className="hidden xl:block">
                 Last used
               </span>
               <span role="columnheader">

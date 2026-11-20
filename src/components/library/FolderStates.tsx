@@ -60,7 +60,7 @@ export function UnreachableState({ data, onRetry, loading, full }: { data: Listi
       <div className="rounded-md bg-sunken px-4 py-3">
         <h3 className="text-small font-semibold text-ink">What happened</h3>
         <p className="mt-1 text-body text-ink">{b.lastError ?? data.error}</p>
-        <p className="mt-1.5 font-mono text-caption break-all text-muted">
+        <p className="mt-1.5 font-mono text-caption [overflow-wrap:anywhere] text-muted">
           {b.lastErrorCode ?? "error"} · {b.region}
           {b.lastErrorAt ? ` · first seen ${formatWhen(b.lastErrorAt, { style: "sentence" })}` : ""}
         </p>

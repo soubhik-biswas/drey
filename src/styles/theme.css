@@ -77,7 +77,8 @@
 }
 
 @layer base {
-  body { background: var(--paper); color: var(--ink); font: 400 14px/20px var(--font-sans); font-feature-settings: "tnum" 1; -webkit-font-smoothing: antialiased; }
+  body { background: var(--paper); color: var(--ink); font: 400 14px/20px var(--font-sans); -webkit-font-smoothing: antialiased; }
+  td, time { font-variant-numeric: tabular-nums; }
   :focus-visible { outline: none; box-shadow: var(--focus-ring); }
 }
 
