@@ -78,8 +78,7 @@ export function InlinePanel({ title, description, tone = "neutral", icon, footer
   return (
     <section
       className={cn(
-        "rounded-lg border bg-surface p-5 shadow-sm motion-safe:animate-rise-in max-sm:p-4",
-        tone === "neutral" ? "border-line" : cn("border-line", "border-l-4", tone === "info" && "border-l-link", tone === "ok" && "border-l-ok", tone === "warn" && "border-l-warn", tone === "bad" && "border-l-bad"),
+        "rounded-lg border border-line bg-surface p-5 shadow-sm motion-safe:animate-rise-in max-sm:p-4",
         className,
       )}
     >
