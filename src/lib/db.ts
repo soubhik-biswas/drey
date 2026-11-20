@@ -1,0 +1,242 @@
+import { DatabaseSync } from "node:sqlite";
+import path from "node:path";
+import { dataDir } from "./config";
+
+const MIGRATIONS: string[] = [
+  `
+  create table meta (key text primary key, value text);
+  create table users (
+    id integer primary key,
+    email text not null unique collate nocase,
+    name text not null,
+    role text not null check (role in ('owner', 'guest')),
+    password_hash text,
+    created_at integer not null,
+    last_seen_at integer
+  );
+  create table sessions (
+    id text primary key,
+    user_id integer not null references users(id) on delete cascade,
+    created_at integer not null,
+    expires_at integer not null,
+    ip text,
+    user_agent text
+  );
+  create table passkeys (
+    id text primary key,
+    user_id integer not null references users(id) on delete cascade,
+    public_key blob not null,
+    counter integer not null default 0,
+    transports text,
+    name text,
+    created_at integer not null,
+    last_used_at integer
+  );
+  create table challenges (
+    id text primary key,
+    challenge text not null,
+    user_id integer,
+    purpose text not null,
+    expires_at integer not null
+  );
+  create table resets (
+    token_hash text primary key,
+    user_id integer not null references users(id) on delete cascade,
+    expires_at integer not null,
+    used_at integer
+  );
+  create table buckets (
+    id integer primary key,
+    name text not null unique,
+    region text not null,
+    auth text not null check (auth in ('key', 'role')),
+    access_key_id text,
+    secret_enc text,
+    created_at integer not null,
+    reachable integer not null default 1,
+    last_error text,
+    versioning text,
+    cors_ok integer,
+    encryption text,
+    scan_state text not null default 'idle',
+    scan_listed integer not null default 0,
+    scan_total integer,
+    scan_current text,
+    scan_started_at integer,
+    scan_finished_at integer,
+    scan_error text,
+    scan_generation integer not null default 0
+  );
+  create table objects (
+    bucket_id integer not null references buckets(id) on delete cascade,
+    key text not null,
+    parent text not null,
+    name text not null,
+    size integer not null,
+    etag text,
+    last_modified integer not null,
+    storage_class text,
+    kind text not null,
+    generation integer not null default 0,
+    thumb text,
+    content_state text,
+    primary key (bucket_id, key)
+  ) without rowid;
+  create index objects_parent on objects(bucket_id, parent, name);
+  create index objects_kind_time on objects(kind, last_modified);
+  create table folders (
+    bucket_id integer not null references buckets(id) on delete cascade,
+    prefix text not null,
+    parent text not null,
+    name text not null,
+    generation integer not null default 0,
+    primary key (bucket_id, prefix)
+  ) without rowid;
+  create index folders_parent on folders(bucket_id, parent, name);
+  create virtual table content_fts using fts5(bucket_id unindexed, key unindexed, body);
+  create table shares (
+    id integer primary key,
+    bucket_id integer not null references buckets(id) on delete cascade,
+    target text not null,
+    target_type text not null check (target_type in ('bucket', 'folder', 'file')),
+    kind text not null check (kind in ('user', 'link')),
+    user_id integer references users(id) on delete cascade,
+    invite_email text,
+    invite_token_hash text unique,
+    invite_used_at integer,
+    link_token text unique,
+    password_hash text,
+    role text not null check (role in ('viewer', 'uploader', 'editor')),
+    message text,
+    ends_at integer not null,
+    created_by integer not null references users(id),
+    created_at integer not null,
+    stopped_at integer
+  );
+  create index shares_user on shares(user_id);
+  create index shares_target on shares(bucket_id, target);
+  create table uploads (
+    id text primary key,
+    bucket_id integer not null references buckets(id) on delete cascade,
+    key text not null,
+    upload_id text,
+    size integer not null,
+    part_size integer,
+    principal text not null,
+    allow_replace integer not null default 0,
+    created_at integer not null,
+    completed_at integer
+  );
+  create table activity (
+    id integer primary key,
+    at integer not null,
+    user_id integer,
+    actor text not null,
+    action text not null,
+    bucket_id integer,
+    key text,
+    detail text
+  );
+  create index activity_at on activity(at);
+  `,
+  `
+  alter table objects add column uploaded_by text;
+  alter table objects add column uploaded_via text;
+  alter table objects add column taken_at integer;
+  alter table objects add column width integer;
+  alter table objects add column height integer;
+  alter table objects add column camera text;
+  alter table objects add column duration real;
+  alter table objects add column media_info text;
+  alter table objects add column meta_state text;
+  create index objects_taken on objects(kind, coalesce(taken_at, last_modified));
+  alter table shares add column last_used_at integer;
+  alter table shares add column allow_download integer not null default 1;
+  alter table shares add column reminded_at integer;
+  alter table buckets add column scan_every_min integer;
+  alter table buckets add column last_error_at integer;
+  alter table buckets add column last_error_code text;
+  alter table buckets add column last_good_scan_at integer;
+  alter table buckets add column scan_added integer;
+  alter table buckets add column scan_removed integer;
+  alter table buckets add column last_rebuild_at integer;
+  alter table activity add column source text;
+  drop table content_fts;
+  create virtual table content_fts using fts5(bucket_id unindexed, key unindexed, page unindexed, body);
+  update objects set content_state = null;
+  create table api_tokens (
+    id integer primary key,
+    name text not null,
+    token_hash text not null unique,
+    role text not null check (role in ('viewer', 'uploader', 'editor')),
+    bucket_id integer references buckets(id) on delete cascade,
+    prefix text not null default '',
+    created_at integer not null,
+    last_used_at integer,
+    revoked_at integer
+  );
+  `,
+];
+
+let db: DatabaseSync | null = null;
+let dbPath = "";
+
+export function getDb(): DatabaseSync {
+  const file = process.env.DREY_DB_FILE || path.join(dataDir(), "drey.db");
+  if (db && dbPath === file) return db;
+  db?.close();
+  db = new DatabaseSync(file);
+  dbPath = file;
+  db.exec("pragma journal_mode = wal; pragma foreign_keys = on; pragma busy_timeout = 5000;");
+  migrate(db);
+  return db;
+}
+
+function migrate(d: DatabaseSync) {
+  d.exec("create table if not exists schema_version (version integer not null)");
+  const row = d.prepare("select version from schema_version").get() as { version: number } | undefined;
+  let version = row?.version ?? 0;
+  if (!row) d.prepare("insert into schema_version (version) values (0)").run();
+  while (version < MIGRATIONS.length) {
+    d.exec("begin");
+    try {
+      d.exec(MIGRATIONS[version]);
+      version++;
+      d.prepare("update schema_version set version = ?").run(version);
+      d.exec("commit");
+    } catch (err) {
+      d.exec("rollback");
+      throw err;
+    }
+  }
+}
+
+export function closeDb() {
+  db?.close();
+  db = null;
+  dbPath = "";
+}
+
+export function tx<T>(fn: () => T): T {
+  const d = getDb();
+  d.exec("begin immediate");
+  try {
+    const out = fn();
+    d.exec("commit");
+    return out;
+  } catch (err) {
+    d.exec("rollback");
+    throw err;
+  }
+}
+
+export function getMeta(key: string): string | null {
+  const row = getDb().prepare("select value from meta where key = ?").get(key) as { value: string } | undefined;
+  return row?.value ?? null;
+}
+
+export function setMeta(key: string, value: string) {
+  getDb().prepare("insert into meta (key, value) values (?, ?) on conflict(key) do update set value = excluded.value").run(key, value);
+}
+
+export const now = () => Date.now();

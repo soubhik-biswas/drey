@@ -1,0 +1,111 @@
+import { S3Client } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { decrypt } from "./crypto";
+
+export type BucketRow = {
+  id: number;
+  name: string;
+  region: string;
+  auth: "key" | "role";
+  access_key_id: string | null;
+  secret_enc: string | null;
+  created_at: number;
+  reachable: number;
+  last_error: string | null;
+  versioning: string | null;
+  cors_ok: number | null;
+  encryption: string | null;
+  scan_state: string;
+  scan_listed: number;
+  scan_total: number | null;
+  scan_current: string | null;
+  scan_started_at: number | null;
+  scan_finished_at: number | null;
+  scan_error: string | null;
+  scan_generation: number;
+  scan_every_min: number | null;
+  last_error_at: number | null;
+  last_error_code: string | null;
+  last_good_scan_at: number | null;
+  scan_added: number | null;
+  scan_removed: number | null;
+  last_rebuild_at: number | null;
+};
+
+export type BucketConnection = Pick<BucketRow, "name" | "region" | "auth" | "access_key_id"> & { secret: string | null };
+
+export interface S3Port {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  send(command: any): Promise<any>;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  presign(command: any, expiresIn: number): Promise<string>;
+}
+
+type Factory = (conn: BucketConnection) => S3Port;
+
+const clients = new Map<string, S3Client>();
+
+const realFactory: Factory = (conn) => {
+  const cacheKey = [conn.name, conn.region, conn.auth, conn.access_key_id, conn.secret].join("|");
+  let client = clients.get(cacheKey);
+  if (!client) {
+    client = new S3Client({
+      region: conn.region,
+      credentials:
+        conn.auth === "key" && conn.access_key_id && conn.secret
+          ? { accessKeyId: conn.access_key_id, secretAccessKey: conn.secret }
+          : undefined,
+      // Browsers can't add the SDK's default checksum headers to presigned uploads.
+      requestChecksumCalculation: "WHEN_REQUIRED",
+      responseChecksumValidation: "WHEN_REQUIRED",
+    });
+    clients.set(cacheKey, client);
+  }
+  const c = client;
+  return {
+    send: (command) => c.send(command),
+    presign: (command, expiresIn) => getSignedUrl(c, command, { expiresIn }),
+  };
+};
+
+let factory: Factory = realFactory;
+
+export function setS3Factory(f: Factory | null) {
+  factory = f ?? realFactory;
+}
+
+export function connectionOf(bucket: BucketRow): BucketConnection {
+  return {
+    name: bucket.name,
+    region: bucket.region,
+    auth: bucket.auth,
+    access_key_id: bucket.access_key_id,
+    secret: bucket.secret_enc ? decrypt(bucket.secret_enc) : null,
+  };
+}
+
+export function s3(conn: BucketConnection | BucketRow): S3Port {
+  return factory("secret_enc" in conn ? connectionOf(conn) : conn);
+}
+
+export function s3ErrorMessage(err: unknown): string {
+  const e = err as { name?: string; message?: string; $metadata?: { httpStatusCode?: number } };
+  switch (e?.name) {
+    case "NoSuchBucket":
+      return "That bucket doesn't exist in this region.";
+    case "InvalidAccessKeyId":
+      return "AWS doesn't recognise this access key ID.";
+    case "SignatureDoesNotMatch":
+      return "The secret access key is wrong.";
+    case "AccessDenied":
+      return "AWS refused the request. Check the IAM policy for this key.";
+    case "PermanentRedirect":
+    case "AuthorizationHeaderMalformed":
+      return "The bucket is in a different region.";
+    case "CredentialsProviderError":
+      return "No instance role was found on this machine.";
+  }
+  if (e?.$metadata?.httpStatusCode === 403) return "AWS refused the request. Check the IAM policy for this key.";
+  if (e?.$metadata?.httpStatusCode === 301) return "The bucket is in a different region.";
+  return e?.message || "S3 couldn't be reached.";
+}

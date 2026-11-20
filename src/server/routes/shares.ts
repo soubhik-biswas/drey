@@ -1,0 +1,343 @@
+import { route, str, num, type Ctx } from "../http";
+import { principalForUser, requireOwner, requireUser } from "@/lib/access";
+import { getDb, now } from "@/lib/db";
+import { badRequest, notFound } from "@/lib/errors";
+import {
+  acceptInvite,
+  createShare,
+  getShare,
+  invitePublicInfo,
+  linkPublicInfo,
+  listShares,
+  publicShare,
+  sharedWith,
+  stopShare,
+  unlockLink,
+  updateShare,
+  resendInvite,
+} from "@/lib/shares";
+import { encrypt, randomToken, sha256 } from "@/lib/crypto";
+import { passkeyCount } from "@/lib/auth";
+import { testMail } from "@/lib/mail";
+import { reconsiderSkipped } from "@/lib/content";
+import { clearThumbnails, thumbnailDiskUse } from "@/lib/thumbs";
+import { formatInZone } from "@/lib/settings";
+import { logActivity } from "@/lib/activity";
+import { startSession, publicUser } from "./auth";
+import { createResetLink, destroyUserSessions, getUser } from "@/lib/auth";
+import { sendMail, mailEnabled } from "@/lib/mail";
+import { getSettings, updateSettings } from "@/lib/settings";
+import { listActivity } from "@/lib/activity";
+import { hasTool } from "@/lib/tools";
+import { clearContentIndex, contentStats } from "@/lib/content";
+import { publicUrl, thumbnailsEnabled } from "@/lib/config";
+import { getMeta } from "@/lib/db";
+import { getBucket } from "@/lib/buckets";
+import { normalizePrefix } from "@/lib/paths";
+
+route("GET", "/shares", (ctx) => {
+  requireOwner(ctx.principal);
+  const bucketId = Number(ctx.query.get("bucket")) || undefined;
+  const target = ctx.query.has("target") ? str(ctx.query.get("target")) : undefined;
+  const includeEnded = ctx.query.get("all") === "1";
+  return { shares: listShares({ bucketId, target, includeEnded }).map((s) => publicShare(s, ctx.origin)) };
+});
+
+route("POST", "/shares", async (ctx) => {
+  const owner = requireOwner(ctx.principal);
+  const kind = ctx.body.kind === "link" ? "link" : "user";
+  const bucketId = num(ctx.body.bucket);
+  const rawTarget = str(ctx.body.target);
+  const target = rawTarget === "" || rawTarget.endsWith("/") ? normalizePrefix(rawTarget) : rawTarget;
+  const r = await createShare(
+    owner,
+    {
+      bucketId,
+      target,
+      kind,
+      email: str(ctx.body.email),
+      role: str(ctx.body.role),
+      endsAt: num(ctx.body.endsAt),
+      password: str(ctx.body.password),
+      message: str(ctx.body.message),
+      allowDownload: ctx.body.allowDownload !== false,
+    },
+    ctx.origin,
+  );
+  logActivity(ctx.principal, kind === "link" ? "share.link" : "share.invite", bucketId, target, {
+    role: r.share.role,
+    email: kind === "user" ? str(ctx.body.email) : undefined,
+    endsAt: r.share.ends_at,
+  });
+  return { share: publicShare({ ...r.share, bucket_name: getBucket(bucketId).name }, ctx.origin), url: r.url, emailed: r.emailed, mail: mailEnabled() };
+});
+
+route("PATCH", "/shares/:id", (ctx) => {
+  requireOwner(ctx.principal);
+  const id = Number(ctx.params.id);
+  const s = updateShare(id, {
+    endsAt: ctx.body.endsAt === undefined ? undefined : num(ctx.body.endsAt),
+    role: ctx.body.role === undefined ? undefined : str(ctx.body.role),
+    password: ctx.body.password === undefined ? undefined : ctx.body.password === null ? null : str(ctx.body.password),
+    allowDownload: ctx.body.allowDownload === undefined ? undefined : ctx.body.allowDownload === true,
+  });
+  logActivity(ctx.principal, "share.update", s.bucket_id, s.target, { endsAt: s.ends_at, role: s.role });
+  return { share: publicShare({ ...s, bucket_name: getBucket(s.bucket_id).name }, ctx.origin) };
+});
+
+route("DELETE", "/shares/:id", (ctx) => {
+  requireOwner(ctx.principal);
+  const s = getShare(Number(ctx.params.id));
+  stopShare(s.id);
+  logActivity(ctx.principal, "share.stop", s.bucket_id, s.target);
+  return { ok: true };
+});
+
+route("POST", "/shares/:id/resend", async (ctx) => {
+  const owner = requireOwner(ctx.principal);
+  const r = await resendInvite(Number(ctx.params.id), owner, ctx.origin);
+  const s = getShare(Number(ctx.params.id));
+  logActivity(ctx.principal, "share.resend", s.bucket_id, s.target, { email: s.invite_email });
+  return r;
+});
+
+route("GET", "/shared-with-me", (ctx) => {
+  const user = requireUser(ctx.principal);
+  return { shares: sharedWith(user.id).map((s) => publicShare(s, ctx.origin)) };
+});
+
+route("GET", "/invites/:token", (ctx) => invitePublicInfo(ctx.params.token));
+
+route("POST", "/invites/:token/accept", (ctx) => {
+  const { user, share } = acceptInvite(ctx.params.token, { name: str(ctx.body.name), password: str(ctx.body.password) });
+  startSession(ctx, user);
+  logActivity(principalForUser(user), "invite.accept", share.bucket_id, share.target);
+  return { user: publicUser(user), share: publicShare({ ...share, bucket_name: getBucket(share.bucket_id).name }, ctx.origin) };
+});
+
+route("GET", "/links/:token", (ctx) => {
+  const info = linkPublicInfo(ctx.params.token);
+  if (info.state !== "ok") return info;
+  const unlocked = ctx.principal.type === "link" && ctx.principal.share.id === info.shareId && ctx.principal.unlocked;
+  const share = getShare(info.shareId!);
+  if (!share.last_used_at || Date.now() - share.last_used_at > 3600_000) {
+    getDb().prepare("update shares set last_used_at = ? where id = ?").run(Date.now(), share.id);
+    logActivity({ type: "link", share, unlocked: true }, "link.open", share.bucket_id, share.target);
+  }
+  return { ...info, unlocked: unlocked || !info.needsPassword, allowDownload: share.allow_download !== 0 };
+});
+
+route("POST", "/links/:token/unlock", (ctx) => {
+  const { cookieName, value, share } = unlockLink(ctx.params.token, str(ctx.body.password));
+  ctx.setCookie(cookieName, value, { maxAge: Math.max(60, Math.floor((share.ends_at - now()) / 1000)) });
+  logActivity({ type: "link", share, unlocked: true }, "link.unlock", share.bucket_id, share.target);
+  return { ok: true };
+});
+
+route("GET", "/people", (ctx) => {
+  const owner = requireOwner(ctx.principal);
+  const users = getDb().prepare("select id, email, name, role, created_at, last_seen_at from users where role = 'guest' order by name collate nocase").all() as {
+    id: number;
+    email: string;
+    name: string;
+    created_at: number;
+    last_seen_at: number | null;
+  }[];
+  const shares = listShares({});
+  const pending = shares.filter((s) => s.kind === "user" && !s.user_id);
+  const signIn = (id: number) => (passkeyCount(id) ? "Passkey + password" : "Password");
+  return {
+    owner: { ...publicUser(owner), lastSeenAt: owner.last_seen_at, signIn: signIn(owner.id) },
+    people: users.map((u) => {
+      const mine = shares.filter((s) => s.user_id === u.id);
+      return {
+        id: u.id,
+        email: u.email,
+        name: u.name,
+        createdAt: u.created_at,
+        lastSeenAt: u.last_seen_at,
+        signIn: signIn(u.id),
+        status: mine.length ? "active" : "no-shares",
+        shares: mine.map((s) => publicShare(s, ctx.origin)),
+      };
+    }),
+    pending: pending.map((s) => publicShare(s, ctx.origin)),
+    links: shares.filter((s) => s.kind === "link").map((s) => publicShare(s, ctx.origin)),
+  };
+});
+
+route("POST", "/people/:id/reset-link", async (ctx) => {
+  requireOwner(ctx.principal);
+  const user = getUser(Number(ctx.params.id));
+  if (!user || user.role !== "guest") throw notFound("That person isn't a guest here.");
+  const url = `${ctx.origin}/reset/${createResetLink(user.id)}`;
+  const emailed = await sendMail(user.email, "Reset your password", `Set a new password here (the link works for 7 days):\n${url}`);
+  logActivity(ctx.principal, "people.reset-link", null, null, { user: user.email });
+  return { url, emailed };
+});
+
+route("DELETE", "/people/:id", (ctx) => {
+  requireOwner(ctx.principal);
+  const user = getUser(Number(ctx.params.id));
+  if (!user || user.role !== "guest") throw notFound("That person isn't a guest here.");
+  destroyUserSessions(user.id);
+  getDb().prepare("update shares set stopped_at = ? where user_id = ? and stopped_at is null").run(now(), user.id);
+  getDb().prepare("delete from users where id = ?").run(user.id);
+  logActivity(ctx.principal, "people.remove", null, null, { user: user.email });
+  return { ok: true };
+});
+
+function activityFilter(ctx: Ctx) {
+  return {
+    before: Number(ctx.query.get("before")) || undefined,
+    userId: Number(ctx.query.get("user")) || undefined,
+    actor: ctx.query.get("actor") || undefined,
+    action: ctx.query.get("action") || undefined,
+  };
+}
+
+route("GET", "/activity", (ctx) => {
+  requireOwner(ctx.principal);
+  const actors = getDb().prepare("select distinct actor from activity order by actor collate nocase").all() as { actor: string }[];
+  return { items: listActivity({ ...activityFilter(ctx), limit: 100 }), actors: actors.map((a) => a.actor) };
+});
+
+route("GET", "/activity.csv", (ctx) => {
+  requireOwner(ctx.principal);
+  const rows = listActivity({ ...activityFilter(ctx), limit: 50_000 });
+  const cell = (v: unknown) => {
+    const t = v == null ? "" : String(v);
+    return /[",\n]/.test(t) ? `"${t.replaceAll('"', '""')}"` : t;
+  };
+  const lines = [["time", "who", "action", "bucket", "path", "source", "detail"].join(",")];
+  for (const r of rows) lines.push([formatInZone(r.at), r.actor, r.action, r.bucket_name, r.key, r.source, r.detail].map(cell).join(","));
+  return new Response(lines.join("\n") + "\n", {
+    headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="drey-activity.csv"`, "Cache-Control": "no-store" },
+  });
+});
+
+route("GET", "/settings", (ctx) => {
+  const owner = requireOwner(ctx.principal);
+  return {
+    settings: getSettings(),
+    owner: publicUser(owner),
+    ownerPasskeys: passkeyCount(owner.id),
+    environment: {
+      publicUrl: publicUrl(ctx.origin),
+      publicUrlFromEnv: !!process.env.DREY_PUBLIC_URL,
+      mail: mailEnabled(),
+      mailFromEnv: !!process.env.SMTP_URL,
+      ffmpeg: hasTool("ffmpeg"),
+      ffprobe: hasTool("ffprobe"),
+      pdftoppm: hasTool("pdftoppm"),
+      pdftotext: hasTool("pdftotext"),
+      tesseract: hasTool("tesseract"),
+      thumbnails: thumbnailsEnabled(),
+      thumbnailBytes: thumbnailDiskUse(),
+      setupDone: getMeta("setup_done") === "1",
+    },
+    content: contentStats(),
+    index: getDb().prepare("select count(*) as objects, (select max(last_rebuild_at) from buckets) as lastRebuild from objects").get(),
+    timeZones: Intl.supportedValuesOf("timeZone"),
+  };
+});
+
+route("PATCH", "/settings", (ctx) => {
+  const owner = requireOwner(ctx.principal);
+  const b = ctx.body;
+  const addons = (b.addons ?? {}) as Record<string, unknown>;
+  const passkeys = (b.passkeys ?? {}) as Record<string, unknown>;
+  if (passkeys.owner === true && passkeyCount(owner.id) === 0) throw badRequest("Add a passkey to your account before requiring one.");
+  const before = getSettings();
+  const mail = b.mail as Record<string, unknown> | undefined;
+  const s = updateSettings(
+    {
+      dreyName: b.dreyName === undefined ? undefined : str(b.dreyName),
+      timeZone: b.timeZone === undefined ? undefined : str(b.timeZone),
+      sessionDays: b.sessionDays === undefined ? undefined : num(b.sessionDays),
+      reminders: b.reminders === undefined ? undefined : b.reminders === true,
+      passkeys: {
+        owner: passkeys.owner === undefined ? undefined : passkeys.owner === true,
+        guests: passkeys.guests === undefined ? undefined : passkeys.guests === true,
+      },
+      mail: mail
+        ? {
+            host: mail.host === undefined ? undefined : str(mail.host),
+            port: mail.port === undefined ? undefined : num(mail.port),
+            user: mail.user === undefined ? undefined : str(mail.user),
+            from: mail.from === undefined ? undefined : str(mail.from),
+            secure: mail.secure === undefined ? undefined : mail.secure === true,
+            password: mail.password === undefined ? undefined : mail.password === null ? null : str(mail.password),
+          }
+        : undefined,
+      addons: {
+        search: addons.search === undefined ? undefined : addons.search === true,
+        searchPaused: addons.searchPaused === undefined ? undefined : addons.searchPaused === true,
+        searchTypes: Array.isArray(addons.searchTypes) ? (addons.searchTypes as never[]) : undefined,
+        searchBuckets: addons.searchBuckets === undefined ? undefined : Array.isArray(addons.searchBuckets) ? (addons.searchBuckets as unknown[]).map(Number) : null,
+        posters: addons.posters === undefined ? undefined : addons.posters === true,
+      },
+    },
+    encrypt,
+  );
+  if (before.addons.search && !s.addons.search) clearContentIndex();
+  if (addons.searchTypes !== undefined || addons.searchBuckets !== undefined) reconsiderSkipped();
+  const logged = { ...b, mail: mail ? { ...mail, password: mail.password ? "•••" : mail.password } : undefined };
+  logActivity(ctx.principal, "settings.update", null, null, logged);
+  return { settings: s };
+});
+
+route("POST", "/settings/test-email", async (ctx) => {
+  const owner = requireOwner(ctx.principal);
+  const to = str(ctx.body.to) || owner.email;
+  const error = await testMail(to);
+  if (error) throw badRequest(`The test email failed: ${error}`);
+  return { ok: true, to };
+});
+
+route("POST", "/addons/search/reindex", (ctx) => {
+  requireOwner(ctx.principal);
+  if (!getSettings().addons.search) throw badRequest("Turn on the Search add-on first.");
+  clearContentIndex();
+  return { content: contentStats() };
+});
+
+route("POST", "/thumbnails/clear", (ctx) => {
+  requireOwner(ctx.principal);
+  clearThumbnails();
+  logActivity(ctx.principal, "settings.clear-thumbnails");
+  return { bytes: thumbnailDiskUse() };
+});
+
+route("GET", "/tokens", (ctx) => {
+  requireOwner(ctx.principal);
+  const rows = getDb()
+    .prepare("select t.id, t.name, t.role, t.bucket_id, b.name as bucket_name, t.prefix, t.created_at, t.last_used_at from api_tokens t left join buckets b on b.id = t.bucket_id where t.revoked_at is null order by t.created_at desc")
+    .all();
+  return { tokens: rows };
+});
+
+route("POST", "/tokens", (ctx) => {
+  requireOwner(ctx.principal);
+  const name = str(ctx.body.name).trim();
+  if (!name) throw badRequest("Name the token, like “backup-script”.");
+  const role = str(ctx.body.role);
+  if (!["viewer", "uploader", "editor"].includes(role)) throw badRequest("Pick Viewer, Uploader or Editor.");
+  const bucketId = ctx.body.bucket ? num(ctx.body.bucket) : null;
+  if (bucketId) getBucket(bucketId);
+  const rawPrefix = str(ctx.body.prefix);
+  const prefix = bucketId ? normalizePrefix(rawPrefix) : "";
+  const token = "drey_" + randomToken(30);
+  getDb()
+    .prepare("insert into api_tokens (name, token_hash, role, bucket_id, prefix, created_at) values (?, ?, ?, ?, ?, ?)")
+    .run(name.slice(0, 80), sha256(token), role, bucketId, prefix, now());
+  logActivity(ctx.principal, "token.create", bucketId, prefix || null, { name, role });
+  return { token };
+});
+
+route("DELETE", "/tokens/:id", (ctx) => {
+  requireOwner(ctx.principal);
+  getDb().prepare("update api_tokens set revoked_at = ? where id = ?").run(now(), Number(ctx.params.id));
+  logActivity(ctx.principal, "token.revoke", null, null, { id: Number(ctx.params.id) });
+  return { ok: true };
+});

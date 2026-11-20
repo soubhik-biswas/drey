@@ -1,0 +1,4 @@
+{$DREY_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy drey:3000
+}

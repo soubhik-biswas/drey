@@ -1,0 +1,345 @@
+import { getDb, now, tx } from "./db";
+import { hashPassword, randomToken, sha256, sign, verifyPassword } from "./crypto";
+import { badRequest, conflict, forbidden, notFound, unauthorized } from "./errors";
+import { createGuest, dreyName, getOwner, getUser, getUserByEmail, validateEmail, type User } from "./auth";
+import { isActive, linkUnlockValue, shareByLinkToken, type Role, type ShareRow } from "./access";
+import { getBucket } from "./buckets";
+import { folderExists, folderStats, getObjectRow } from "./indexer";
+import { nameOf } from "./paths";
+import { mailEnabled, sendMail } from "./mail";
+import { formatInZone, getSettings } from "./settings";
+import { publicUrl } from "./config";
+
+export const SHARE_ROLES = ["viewer", "uploader", "editor"] as const;
+export type ShareRole = (typeof SHARE_ROLES)[number];
+
+export const ROLE_TEXT: Record<ShareRole, string> = {
+  viewer: "Sees and downloads.",
+  uploader: "Adds files, can't change or remove anything.",
+  editor: "Adds, renames, moves and deletes.",
+};
+
+export type CreateShareInput = {
+  bucketId: number;
+  target: string;
+  kind: "user" | "link";
+  email?: string;
+  role: string;
+  endsAt: number;
+  password?: string;
+  message?: string;
+  allowDownload?: boolean;
+};
+
+function validateRole(role: string): ShareRole {
+  if (!SHARE_ROLES.includes(role as ShareRole)) throw badRequest("Pick Viewer, Uploader or Editor.");
+  return role as ShareRole;
+}
+
+export function validateEndsAt(endsAt: unknown): number {
+  const t = Number(endsAt);
+  if (!Number.isFinite(t)) throw badRequest("Every share needs an end date.");
+  if (t <= now() + 60_000) throw badRequest("The end date has to be in the future.");
+  if (t > now() + 5 * 365 * 86400_000) throw badRequest("Pick an end date within five years.");
+  return Math.floor(t);
+}
+
+function targetTypeOf(bucketId: number, target: string): ShareRow["target_type"] {
+  if (target === "") return "bucket";
+  if (target.endsWith("/")) {
+    if (!folderExists(bucketId, target)) throw notFound("That folder isn't in the index yet.");
+    return "folder";
+  }
+  if (!getObjectRow(bucketId, target)) throw notFound("That file isn't in the index yet.");
+  return "file";
+}
+
+export function inviteUrl(origin: string, token: string) {
+  return `${origin}/invite/${token}`;
+}
+
+export function linkUrl(origin: string, token: string) {
+  return `${origin}/l/${token}`;
+}
+
+export async function createShare(owner: User, input: CreateShareInput, origin: string) {
+  const bucket = getBucket(input.bucketId);
+  const role = validateRole(input.role);
+  const endsAt = validateEndsAt(input.endsAt);
+  const targetType = targetTypeOf(bucket.id, input.target);
+  if (role === "uploader" && targetType === "file") throw badRequest("Uploader is for folders only. Pick Viewer or Editor for a file.");
+  const message = input.message?.trim().slice(0, 1000) || null;
+  const d = getDb();
+
+  if (input.kind === "link") {
+    const token = randomToken(24);
+    const pw = input.password?.trim() ? hashPassword(input.password.trim()) : null;
+    const r = d
+      .prepare(
+        "insert into shares (bucket_id, target, target_type, kind, link_token, password_hash, role, message, ends_at, created_by, created_at, allow_download) values (?, ?, ?, 'link', ?, ?, ?, ?, ?, ?, ?, ?)",
+      )
+      .run(bucket.id, input.target, targetType, token, pw, role, message, endsAt, owner.id, now(), input.allowDownload === false ? 0 : 1);
+    return { share: getShare(Number(r.lastInsertRowid)), url: linkUrl(origin, token), emailed: false };
+  }
+
+  const email = validateEmail(input.email);
+  if (email === owner.email.toLowerCase()) throw badRequest("That's your own email. You already see everything.");
+  const existingUser = getUserByEmail(email);
+  if (existingUser?.role === "owner") throw badRequest("That's the owner's email.");
+
+  const existing = d
+    .prepare(
+      "select * from shares where kind = 'user' and bucket_id = ? and target = ? and stopped_at is null and (user_id = ? or invite_email = ?)",
+    )
+    .get(bucket.id, input.target, existingUser?.id ?? -1, email) as ShareRow | undefined;
+  let inviteToken: string | null = null;
+  let shareId: number;
+  if (existing) {
+    shareId = existing.id;
+    d.prepare("update shares set role = ?, ends_at = ?, message = coalesce(?, message) where id = ?").run(role, endsAt, message, existing.id);
+    if (!existing.user_id) {
+      inviteToken = randomToken(24);
+      d.prepare("update shares set invite_token_hash = ?, invite_used_at = null where id = ?").run(sha256(inviteToken), existing.id);
+    }
+  } else {
+    if (!existingUser) inviteToken = randomToken(24);
+    const r = d
+      .prepare(
+        "insert into shares (bucket_id, target, target_type, kind, user_id, invite_email, invite_token_hash, role, message, ends_at, created_by, created_at) values (?, ?, ?, 'user', ?, ?, ?, ?, ?, ?, ?, ?)",
+      )
+      .run(bucket.id, input.target, targetType, existingUser?.id ?? null, email, inviteToken ? sha256(inviteToken) : null, role, message, endsAt, owner.id, now());
+    shareId = Number(r.lastInsertRowid);
+  }
+  const share = getShare(shareId);
+  const url = inviteToken ? inviteUrl(origin, inviteToken) : `${origin}/signin`;
+  const what = targetLabel(bucket.name, input.target);
+  const emailed = await sendMail(
+    email,
+    `${owner.name} shared “${what}” with you`,
+    [
+      `${owner.name} shared “${what}” on ${dreyName()} with you as ${role}.`,
+      `Access ends ${formatInZone(endsAt)}.`,
+      message ? `\n“${message}”\n` : "",
+      inviteToken ? `Set up your guest account: ${url}` : `Sign in to see it: ${url}`,
+    ].join("\n"),
+  );
+  return { share, url, emailed };
+}
+
+export function targetLabel(bucketName: string, target: string) {
+  return target === "" ? bucketName : nameOf(target);
+}
+
+export function getShare(id: number): ShareRow {
+  const s = getDb().prepare("select * from shares where id = ?").get(id) as ShareRow | undefined;
+  if (!s) throw notFound("That share doesn't exist.");
+  return s;
+}
+
+export type ShareStatus = "active" | "pending" | "ending" | "ended" | "stopped";
+
+export function shareStatus(s: ShareRow, at = now()): ShareStatus {
+  if (s.stopped_at) return "stopped";
+  if (s.ends_at <= at) return "ended";
+  if (s.kind === "user" && !s.user_id) return "pending";
+  if (s.ends_at - at < 7 * 86400_000) return "ending";
+  return "active";
+}
+
+export function publicShare(s: ShareRow & { bucket_name?: string; user_name?: string | null; user_email?: string | null }, origin: string) {
+  return {
+    id: s.id,
+    bucketId: s.bucket_id,
+    bucketName: s.bucket_name,
+    target: s.target,
+    targetType: s.target_type,
+    targetName: s.bucket_name ? targetLabel(s.bucket_name, s.target) : nameOf(s.target),
+    kind: s.kind,
+    role: s.role,
+    endsAt: s.ends_at,
+    createdAt: s.created_at,
+    stoppedAt: s.stopped_at,
+    status: shareStatus(s),
+    hasPassword: !!s.password_hash,
+    allowDownload: s.allow_download !== 0,
+    lastUsedAt: s.last_used_at ?? null,
+    message: s.message,
+    url: s.kind === "link" && s.link_token ? linkUrl(origin, s.link_token) : null,
+    person: s.kind === "user" ? { id: s.user_id, name: s.user_name ?? null, email: s.user_email ?? s.invite_email } : null,
+  };
+}
+
+export function listShares(filter: { bucketId?: number; target?: string; userId?: number; includeEnded?: boolean } = {}) {
+  const where: string[] = [];
+  const args: (string | number)[] = [];
+  if (filter.bucketId) (where.push("s.bucket_id = ?"), args.push(filter.bucketId));
+  if (filter.target !== undefined) (where.push("s.target = ?"), args.push(filter.target));
+  if (filter.userId) (where.push("s.user_id = ?"), args.push(filter.userId));
+  if (!filter.includeEnded) (where.push("s.stopped_at is null and s.ends_at > ?"), args.push(now()));
+  return getDb()
+    .prepare(
+      `select s.*, b.name as bucket_name, u.name as user_name, u.email as user_email from shares s
+       join buckets b on b.id = s.bucket_id left join users u on u.id = s.user_id
+       ${where.length ? "where " + where.join(" and ") : ""} order by s.ends_at`,
+    )
+    .all(...args) as (ShareRow & { bucket_name: string; user_name: string | null; user_email: string | null })[];
+}
+
+export function endingSoonCount(): number {
+  const r = getDb()
+    .prepare("select count(*) as n from shares where stopped_at is null and ends_at > ? and ends_at < ?")
+    .get(now(), now() + 7 * 86400_000) as { n: number };
+  return r.n;
+}
+
+export function updateShare(id: number, patch: { endsAt?: number; role?: string; password?: string | null; allowDownload?: boolean }) {
+  const s = getShare(id);
+  if (s.stopped_at) throw badRequest("This share was stopped. Make a new one instead.");
+  const d = getDb();
+  if (patch.endsAt !== undefined) d.prepare("update shares set ends_at = ?, reminded_at = null where id = ?").run(validateEndsAt(patch.endsAt), id);
+  if (patch.role !== undefined) {
+    const role = validateRole(patch.role);
+    if (role === "uploader" && s.target_type === "file") throw badRequest("Uploader is for folders only.");
+    d.prepare("update shares set role = ? where id = ?").run(role, id);
+  }
+  if (patch.allowDownload !== undefined) d.prepare("update shares set allow_download = ? where id = ?").run(patch.allowDownload ? 1 : 0, id);
+  if (patch.password !== undefined && s.kind === "link") {
+    d.prepare("update shares set password_hash = ? where id = ?").run(patch.password ? hashPassword(patch.password) : null, id);
+  }
+  return getShare(id);
+}
+
+export function stopShare(id: number) {
+  getShare(id);
+  getDb().prepare("update shares set stopped_at = ? where id = ? and stopped_at is null").run(now(), id);
+}
+
+export type InviteState = "ok" | "ended" | "stopped" | "used" | "unknown";
+
+export function inviteByToken(token: string): { state: InviteState; share: ShareRow | null } {
+  const s = getDb().prepare("select * from shares where invite_token_hash = ?").get(sha256(token)) as ShareRow | undefined;
+  if (!s) return { state: "unknown", share: null };
+  if (s.stopped_at) return { state: "stopped", share: s };
+  if (s.ends_at <= now()) return { state: "ended", share: s };
+  if (s.invite_used_at || s.user_id) return { state: "used", share: s };
+  return { state: "ok", share: s };
+}
+
+export function invitePublicInfo(token: string) {
+  const { state, share } = inviteByToken(token);
+  const owner = getOwner();
+  const base = { state, dreyName: dreyName(), ownerName: owner?.name ?? "The owner", ownerEmail: owner?.email ?? null };
+  if (!share) return base;
+  const bucket = getBucket(share.bucket_id);
+  const stats = share.target_type === "file" ? null : folderStats(bucket.id, share.target);
+  return {
+    ...base,
+    email: share.invite_email,
+    targetName: targetLabel(bucket.name, share.target),
+    targetType: share.target_type,
+    role: share.role,
+    roleText: ROLE_TEXT[share.role as ShareRole],
+    endsAt: share.ends_at,
+    message: share.message,
+    stats: stats ? { photos: stats.kinds.image ?? 0, videos: stats.kinds.video ?? 0, items: stats.items } : null,
+  };
+}
+
+export function acceptInvite(token: string, input: { name: string; password: string }): { user: User; share: ShareRow } {
+  const { state, share } = inviteByToken(token);
+  if (state !== "ok" || !share) throw badRequest("This invite has ended.", `invite_${state}`);
+  return tx(() => {
+    const user = createGuest({ email: share.invite_email!, name: input.name, password: input.password });
+    const d = getDb();
+    d.prepare("update shares set user_id = ?, invite_used_at = ? where id = ?").run(user.id, now(), share.id);
+    d.prepare("update shares set user_id = ?, invite_used_at = ? where kind = 'user' and user_id is null and invite_email = ? and stopped_at is null").run(
+      user.id,
+      now(),
+      share.invite_email,
+    );
+    return { user, share: getShare(share.id) };
+  });
+}
+
+export function sharedWith(userId: number) {
+  return listShares({ userId });
+}
+
+export function linkPublicInfo(token: string) {
+  const share = shareByLinkToken(token);
+  const owner = getOwner();
+  if (!share) return { state: "unknown" as const, dreyName: dreyName(), ownerName: owner?.name ?? null };
+  const state = share.stopped_at ? "stopped" : share.ends_at <= now() ? "ended" : "ok";
+  const bucket = getBucket(share.bucket_id);
+  return {
+    state,
+    dreyName: dreyName(),
+    ownerName: owner?.name ?? null,
+    shareId: share.id,
+    bucketId: bucket.id,
+    bucketName: bucket.name,
+    target: state === "ok" ? share.target : null,
+    targetName: targetLabel(bucket.name, share.target),
+    targetType: share.target_type,
+    role: share.role as Role,
+    endsAt: share.ends_at,
+    needsPassword: !!share.password_hash,
+    message: share.message,
+  };
+}
+
+export function unlockLink(token: string, password: string): { cookieName: string; value: string; share: ShareRow } {
+  const share = shareByLinkToken(token);
+  if (!share || !isActive(share)) throw forbidden("This link has ended.");
+  if (share.password_hash && !verifyPassword(String(password ?? ""), share.password_hash)) throw unauthorized("That password isn't right.");
+  return { cookieName: `drey_link_${share.id}`, value: sign(linkUnlockValue(share)), share };
+}
+
+export function ensureNotSharedTwice(bucketId: number, target: string, userId: number) {
+  const s = getDb().prepare("select id from shares where bucket_id = ? and target = ? and user_id = ? and stopped_at is null and ends_at > ?").get(bucketId, target, userId, now());
+  if (s) throw conflict("This person already has access here.");
+}
+
+export function guestDetails(id: number) {
+  const user = getUser(id);
+  if (!user || user.role !== "guest") throw notFound("That person isn't a guest here.");
+  return user;
+}
+
+export async function resendInvite(id: number, owner: User, origin: string) {
+  const s = getShare(id);
+  if (s.kind !== "user" || s.user_id || !s.invite_email) throw badRequest("Only invites that haven't been accepted can be sent again.");
+  if (!isActive(s)) throw badRequest("This share has ended. Extend it first.");
+  const token = randomToken(24);
+  getDb().prepare("update shares set invite_token_hash = ?, invite_used_at = null where id = ?").run(sha256(token), id);
+  const url = inviteUrl(origin, token);
+  const bucket = getBucket(s.bucket_id);
+  const emailed = await sendMail(
+    s.invite_email,
+    `${owner.name} shared “${targetLabel(bucket.name, s.target)}” with you`,
+    `${owner.name} shared “${targetLabel(bucket.name, s.target)}” on ${dreyName()} with you as ${s.role}.\nAccess ends ${formatInZone(s.ends_at)}.\n\nSet up your guest account: ${url}`,
+  );
+  return { url, emailed };
+}
+
+export async function sendShareReminders() {
+  if (!getSettings().reminders || !mailEnabled()) return 0;
+  const due = getDb()
+    .prepare(
+      `select s.*, b.name as bucket_name, u.email as user_email, u.name as user_name from shares s join buckets b on b.id = s.bucket_id join users u on u.id = s.user_id
+       where s.kind = 'user' and s.stopped_at is null and s.reminded_at is null and s.ends_at > ? and s.ends_at < ?`,
+    )
+    .all(now(), now() + 3 * 86400_000) as (ShareRow & { bucket_name: string; user_email: string; user_name: string })[];
+  const owner = getOwner();
+  let sent = 0;
+  for (const s of due) {
+    const ok = await sendMail(
+      s.user_email,
+      `Your access to “${targetLabel(s.bucket_name, s.target)}” ends soon`,
+      `Hi ${s.user_name},\n\nYour access to “${targetLabel(s.bucket_name, s.target)}” on ${dreyName()} ends ${formatInZone(s.ends_at)}.\nDownload anything you want to keep, or ask ${owner?.name ?? "the owner"} to extend it.\n\n${publicUrl()}/shared`,
+    );
+    if (ok) sent++;
+    getDb().prepare("update shares set reminded_at = ? where id = ?").run(now(), s.id);
+  }
+  return sent;
+}

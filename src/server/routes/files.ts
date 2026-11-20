@@ -1,0 +1,441 @@
+import fs from "node:fs";
+import { route, str, strList, json, num, type Ctx } from "../http";
+import { allowsDownload, covers, principalKey, principalLabel, requireOwner, requireRole, roleAt, scopesOf, can, type Principal } from "@/lib/access";
+import { getBucket } from "@/lib/buckets";
+import { s3ErrorMessage, type BucketRow } from "@/lib/s3";
+import { badRequest, conflict, notFound } from "@/lib/errors";
+import { folderExists, folderStats, getObjectRow, isScanning, listChildren, rangeEnd, refreshPrefix, type ObjectRow } from "@/lib/indexer";
+import { ancestorsOf, isFolderKey, nameOf, normalizePrefix, parentOf } from "@/lib/paths";
+import {
+  ARCHIVED,
+  createFolder,
+  deleteItems,
+  headObject,
+  listForDownload,
+  moveItems,
+  presignGet,
+  restoreArchived,
+  restoreStateOf,
+  syncObject,
+} from "@/lib/files";
+import { abortUpload, completeUpload, getUpload, listUploadedParts, signParts, startUpload, type OnConflict } from "@/lib/uploads";
+import { listShares, publicShare } from "@/lib/shares";
+import { logActivity } from "@/lib/activity";
+import { thumbFile } from "@/lib/thumbs";
+import { getDb } from "@/lib/db";
+import { search } from "@/lib/search";
+import { listDeleted, purgeDeleted, restoreDeleted, versionsOf } from "@/lib/deleted";
+import { previewFor } from "@/lib/thumbs";
+import { requestContext } from "@/lib/activity";
+import { GetObjectCommand } from "@aws-sdk/client-s3";
+import { s3 } from "@/lib/s3";
+
+function bucketFrom(ctx: Ctx, source: "query" | "body" = "query"): BucketRow {
+  const raw = source === "query" ? ctx.query.get("bucket") : ctx.body.bucket;
+  const id = Number(raw);
+  if (!Number.isInteger(id) || id < 1) throw badRequest("Missing bucket.");
+  return getBucket(id);
+}
+
+function shareCounts(p: Principal, bucketId: number): Map<string, number> {
+  const out = new Map<string, number>();
+  if (p.type !== "owner") return out;
+  for (const s of listShares({ bucketId })) out.set(s.target, (out.get(s.target) ?? 0) + 1);
+  return out;
+}
+
+export function fileJson(o: ObjectRow, shares: Map<string, number>) {
+  return {
+    key: o.key,
+    name: o.name,
+    size: o.size,
+    lastModified: o.last_modified,
+    kind: o.kind,
+    storageClass: o.storage_class,
+    archived: ARCHIVED.has(o.storage_class ?? ""),
+    thumb: !!o.thumb && !["fail", "none"].includes(o.thumb),
+    shared: shares.get(o.key) ?? 0,
+    uploadedBy: o.uploaded_by ?? null,
+  };
+}
+
+async function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | "timeout"> {
+  return Promise.race([p, new Promise<"timeout">((r) => setTimeout(() => r("timeout"), ms))]);
+}
+
+route("GET", "/list", async (ctx) => {
+  const bucket = bucketFrom(ctx);
+  const prefix = normalizePrefix(ctx.query.get("prefix"));
+  const role = requireRole(ctx.principal, bucket.id, prefix, "read");
+  let error: string | null = null;
+  try {
+    await withTimeout(refreshPrefix(bucket, prefix, { force: ctx.query.get("refresh") === "1" }), 6000);
+  } catch (err) {
+    error = s3ErrorMessage(err);
+  }
+  if (prefix && !folderExists(bucket.id, prefix)) {
+    if (!error) throw notFound("This folder isn't in the bucket.");
+  }
+  const { folders, files } = listChildren(bucket.id, prefix);
+  const shares = shareCounts(ctx.principal, bucket.id);
+  const fresh = getBucket(bucket.id);
+  return {
+    bucket: {
+      id: fresh.id,
+      name: fresh.name,
+      region: fresh.region,
+      reachable: !!fresh.reachable,
+      lastError: fresh.last_error,
+      lastErrorCode: fresh.last_error_code,
+      lastErrorAt: fresh.last_error_at,
+      lastGoodScanAt: fresh.last_good_scan_at,
+      versioning: fresh.versioning,
+    },
+    prefix,
+    role,
+    can: { upload: can(role, "upload"), modify: can(role, "modify"), share: can(role, "share"), download: allowsDownload(ctx.principal, bucket.id, prefix) },
+    you: principalLabel(ctx.principal),
+    crumbs: [{ name: fresh.name, prefix: "" }, ...ancestorsOf(prefix)].map((c) =>
+      typeof c === "string"
+        ? { name: nameOf(c), prefix: c, accessible: !!roleAt(ctx.principal, bucket.id, c) }
+        : { ...c, accessible: !!roleAt(ctx.principal, bucket.id, "") },
+    ),
+    folders: folders.map((f) => ({ key: f.prefix, name: f.name, items: f.items, bytes: f.bytes, lastModified: f.lastModified, shared: shares.get(f.prefix) ?? 0 })),
+    files: files.map((o) => fileJson(o, shares)),
+    error,
+    scanning: isScanning(bucket.id) || fresh.scan_state === "running",
+    scan: { state: fresh.scan_state, listed: fresh.scan_listed, finishedAt: fresh.scan_finished_at },
+  };
+});
+
+route("GET", "/object", async (ctx) => {
+  const bucket = bucketFrom(ctx);
+  const key = str(ctx.query.get("key"));
+  if (!key) throw badRequest("Missing key.");
+  const role = requireRole(ctx.principal, bucket.id, key, "read");
+  const isOwner = ctx.principal.type === "owner";
+  const sharesOnIt = isOwner ? listShares({ bucketId: bucket.id, target: key }).map((s) => publicShare(s, ctx.origin)) : [];
+  if (isFolderKey(key)) {
+    if (!folderExists(bucket.id, key)) throw notFound("This folder isn't in the bucket.");
+    return { type: "folder", key, name: nameOf(key), bucket: { id: bucket.id, name: bucket.name }, role, stats: folderStats(bucket.id, key), shares: sharesOnIt };
+  }
+  const head = await headObject(bucket, key);
+  if (!head) {
+    await syncObject(bucket, key);
+    throw notFound("This file isn't in the bucket any more.");
+  }
+  const row = getObjectRow(bucket.id, key) ?? (await syncObject(bucket, key), getObjectRow(bucket.id, key));
+  const restore = restoreStateOf(head.storageClass, head.restore);
+  const readable = restore === "none" || restore === "restored";
+  const kind = row?.kind ?? "other";
+  const parentAccessible = roleAt(ctx.principal, bucket.id, parentOf(key)) !== null;
+  const siblings =
+    parentAccessible
+      ? (getDb()
+          .prepare("select key, kind from objects where bucket_id = ? and parent = ? and kind in ('image', 'video') order by name collate nocase")
+          .all(bucket.id, parentOf(key)) as { key: string; kind: string }[])
+      : [];
+  const index = siblings.findIndex((s) => s.key === key);
+  const downloads = allowsDownload(ctx.principal, bucket.id, key);
+  const versions = isOwner && bucket.versioning && bucket.versioning !== "Off" ? await versionsOf(bucket, key).catch(() => []) : [];
+  return {
+    type: "file",
+    key,
+    name: nameOf(key),
+    bucket: { id: bucket.id, name: bucket.name },
+    role,
+    can: { modify: can(role, "modify"), share: can(role, "share") },
+    kind,
+    size: head.size,
+    lastModified: head.lastModified,
+    contentType: head.contentType,
+    storageClass: head.storageClass,
+    restore,
+    viewUrl: readable ? await presignGet(bucket, key, { expiresIn: kind === "video" ? 6 * 3600 : 3600 }) : null,
+    downloadUrl: readable && downloads ? await presignGet(bucket, key, { download: true }) : null,
+    previewable: kind === "image" && readable && !!row && row.size <= 60 * 1024 ** 2,
+    uploadedBy: row?.uploaded_by ?? null,
+    uploadedVia: row?.uploaded_via ?? null,
+    media: row
+      ? { takenAt: row.taken_at, width: row.width, height: row.height, camera: row.camera, duration: row.duration, info: row.media_info }
+      : null,
+    position: index >= 0 ? { index: index + 1, total: siblings.length } : null,
+    versions,
+    parentAccessible,
+    prev: index > 0 ? siblings[index - 1].key : null,
+    next: index >= 0 && index < siblings.length - 1 ? siblings[index + 1].key : null,
+    shares: sharesOnIt,
+  };
+});
+
+route("GET", "/object/version", async (ctx) => {
+  requireOwner(ctx.principal);
+  const bucket = bucketFrom(ctx);
+  const key = str(ctx.query.get("key"));
+  const versionId = str(ctx.query.get("versionId"));
+  const url = await s3(bucket).presign(
+    new GetObjectCommand({ Bucket: bucket.name, Key: key, VersionId: versionId, ResponseContentDisposition: `inline; filename*=UTF-8''${encodeURIComponent(nameOf(key))}` }),
+    3600,
+  );
+  return new Response(null, { status: 302, headers: { Location: url } });
+});
+
+route("GET", "/preview", async (ctx) => {
+  const bucket = bucketFrom(ctx);
+  const key = str(ctx.query.get("key"));
+  requireRole(ctx.principal, bucket.id, key, "read");
+  const row = getObjectRow(bucket.id, key);
+  const buf = row ? await previewFor(bucket, row) : null;
+  if (!buf) return json({ error: { message: "No preview for this file." } }, 404);
+  return new Response(new Uint8Array(buf), { headers: { "Content-Type": "image/webp", "Cache-Control": "private, max-age=86400" } });
+});
+
+route("GET", "/recent", (ctx) => {
+  const bucket = bucketFrom(ctx);
+  requireRole(ctx.principal, bucket.id, "", "read");
+  const rows = getDb().prepare("select * from objects where bucket_id = ? order by last_modified desc limit 8").all(bucket.id) as ObjectRow[];
+  return { files: rows.map((o) => fileJson(o, shareCounts(ctx.principal, bucket.id))) };
+});
+
+route("GET", "/download", async (ctx) => {
+  const bucket = bucketFrom(ctx);
+  const key = str(ctx.query.get("key"));
+  requireRole(ctx.principal, bucket.id, key, "read");
+  if (!allowsDownload(ctx.principal, bucket.id, key)) throw notFound("Downloads are turned off for this link.");
+  const row = getObjectRow(bucket.id, key);
+  if (row && ARCHIVED.has(row.storage_class ?? "")) {
+    const head = await headObject(bucket, key);
+    if (restoreStateOf(head?.storageClass ?? null, head?.restore ?? null) !== "restored") throw conflict("This file is archived. Restore it from S3 first.", "archived");
+  }
+  return new Response(null, { status: 302, headers: { Location: await presignGet(bucket, key, { download: ctx.query.get("inline") !== "1" }) } });
+});
+
+route("GET", "/thumb", (ctx) => {
+  const bucket = bucketFrom(ctx);
+  const key = str(ctx.query.get("key"));
+  requireRole(ctx.principal, bucket.id, key, "read");
+  const row = getObjectRow(bucket.id, key);
+  if (!row?.thumb || row.thumb === "fail" || row.thumb === "none") return json({ error: { message: "No thumbnail yet." } }, 404);
+  const file = thumbFile(bucket.id, row.thumb);
+  if (!fs.existsSync(file)) return json({ error: { message: "No thumbnail yet." } }, 404);
+  return new Response(fs.readFileSync(file), { headers: { "Content-Type": "image/webp", "Cache-Control": "private, max-age=86400" } });
+});
+
+route("POST", "/folders", async (ctx) => {
+  const bucket = bucketFrom(ctx, "body");
+  const parent = normalizePrefix(str(ctx.body.prefix));
+  requireRole(ctx.principal, bucket.id, parent, "upload");
+  const key = await createFolder(bucket, parent, str(ctx.body.name));
+  logActivity(ctx.principal, "folder.create", bucket.id, key);
+  return { key };
+});
+
+route("POST", "/uploads/start", async (ctx) => {
+  const bucket = bucketFrom(ctx, "body");
+  const prefix = normalizePrefix(str(ctx.body.prefix));
+  const role = requireRole(ctx.principal, bucket.id, prefix, "upload");
+  const onConflict = (["ask", "replace", "keepBoth", "skip", "skipSame"].includes(str(ctx.body.onConflict)) ? str(ctx.body.onConflict) : "ask") as OnConflict;
+  if (prefix && !folderExists(bucket.id, prefix)) throw notFound("The destination folder doesn't exist.");
+  return startUpload(bucket, role, principalKey(ctx.principal), {
+    prefix,
+    path: str(ctx.body.path),
+    size: num(ctx.body.size),
+    type: str(ctx.body.type),
+    onConflict,
+  });
+});
+
+function uploadFrom(ctx: Ctx) {
+  const upload = getUpload(ctx.params.id, principalKey(ctx.principal));
+  const bucket = getBucket(upload.bucket_id);
+  requireRole(ctx.principal, bucket.id, upload.key, "upload");
+  return { upload, bucket };
+}
+
+route("POST", "/uploads/:id/sign", async (ctx) => {
+  const { upload, bucket } = uploadFrom(ctx);
+  const parts = Array.isArray(ctx.body.partNumbers) ? (ctx.body.partNumbers as unknown[]).map(Number) : [];
+  return { urls: await signParts(bucket, upload, parts) };
+});
+
+route("GET", "/uploads/:id/parts", async (ctx) => {
+  const { upload, bucket } = uploadFrom(ctx);
+  return { key: upload.key, size: upload.size, partSize: upload.part_size, parts: await listUploadedParts(bucket, upload) };
+});
+
+route("POST", "/uploads/:id/complete", async (ctx) => {
+  const { upload, bucket } = uploadFrom(ctx);
+  const parts = Array.isArray(ctx.body.parts)
+    ? (ctx.body.parts as { PartNumber: unknown; ETag: unknown }[]).map((p) => ({ PartNumber: Number(p.PartNumber), ETag: String(p.ETag) }))
+    : undefined;
+  const head = await completeUpload(bucket, upload, parts, { label: principalLabel(ctx.principal), via: requestContext.getStore()?.source ?? "web" });
+  logActivity(ctx.principal, "file.upload", bucket.id, upload.key, { size: head.size });
+  return { key: upload.key, size: head.size };
+});
+
+route("POST", "/uploads/:id/abort", async (ctx) => {
+  const { upload, bucket } = uploadFrom(ctx);
+  await abortUpload(bucket, upload);
+  return { ok: true };
+});
+
+route("POST", "/files/move", async (ctx) => {
+  const bucket = bucketFrom(ctx, "body");
+  const keys = strList(ctx.body.keys);
+  const dest = normalizePrefix(str(ctx.body.dest));
+  for (const k of keys) requireRole(ctx.principal, bucket.id, k, "modify");
+  requireRole(ctx.principal, bucket.id, dest, "modify");
+  const r = await moveItems(bucket, keys.map((key) => ({ key })), dest);
+  logActivity(ctx.principal, "file.move", bucket.id, keys.length === 1 ? keys[0] : null, { keys: keys.slice(0, 50), dest });
+  return r;
+});
+
+route("POST", "/files/rename", async (ctx) => {
+  const bucket = bucketFrom(ctx, "body");
+  const key = str(ctx.body.key);
+  requireRole(ctx.principal, bucket.id, key, "modify");
+  const parent = parentOf(key);
+  requireRole(ctx.principal, bucket.id, parent + str(ctx.body.name) + (isFolderKey(key) ? "/" : ""), "modify");
+  const r = await moveItems(bucket, [{ key }], parent, str(ctx.body.name));
+  logActivity(ctx.principal, "file.rename", bucket.id, key, { to: r.to[0] });
+  return r;
+});
+
+route("POST", "/files/delete", async (ctx) => {
+  const bucket = bucketFrom(ctx, "body");
+  const keys = strList(ctx.body.keys);
+  if (!keys.length) throw badRequest("Pick something to delete.");
+  for (const k of keys) requireRole(ctx.principal, bucket.id, k, "modify");
+  const r = await deleteItems(bucket, keys.map((key) => ({ key })));
+  logActivity(ctx.principal, "file.delete", bucket.id, keys.length === 1 ? keys[0] : null, { keys: keys.slice(0, 50), count: r.deleted });
+  return { ...r, recoverable: bucket.versioning === "Enabled" };
+});
+
+route("POST", "/files/download-list", async (ctx) => {
+  const bucket = bucketFrom(ctx, "body");
+  const keys = strList(ctx.body.keys);
+  const out: { key: string; path: string; size: number; url: string }[] = [];
+  for (const k of keys) {
+    requireRole(ctx.principal, bucket.id, k, "read");
+    if (!allowsDownload(ctx.principal, bucket.id, k)) throw notFound("Downloads are turned off for this link.");
+    const base = parentOf(k);
+    const entries = isFolderKey(k) ? await listForDownload(bucket, k) : [{ key: k, size: getObjectRow(bucket.id, k)?.size ?? 0 }];
+    for (const e of entries) out.push({ key: e.key, path: e.key.slice(base.length), size: e.size, url: await presignGet(bucket, e.key, { download: true, expiresIn: 6 * 3600 }) });
+    if (out.length > 5000) throw badRequest("Download up to 5,000 files at a time.");
+  }
+  if (ctx.principal.type === "link") logActivity(ctx.principal, "link.download", bucket.id, keys.length === 1 ? keys[0] : null, { count: out.length });
+  return { files: out };
+});
+
+route("POST", "/files/restore-archive", async (ctx) => {
+  requireOwner(ctx.principal);
+  const bucket = bucketFrom(ctx, "body");
+  const key = str(ctx.body.key);
+  const tier = (["Standard", "Bulk", "Expedited"].includes(str(ctx.body.tier)) ? str(ctx.body.tier) : "Standard") as "Standard";
+  await restoreArchived(bucket, key, Math.min(Math.max(Number(ctx.body.days) || 7, 1), 30), tier);
+  logActivity(ctx.principal, "file.restore-archive", bucket.id, key, { tier });
+  return { ok: true, restore: "restoring" };
+});
+
+route("GET", "/photos", (ctx) => {
+  const scopes = scopesOf(ctx.principal);
+  if (ctx.principal.type === "anon") throw notFound();
+  const before = Number(ctx.query.get("before")) || Number.MAX_SAFE_INTEGER;
+  const bucketParam = Number(ctx.query.get("bucket")) || null;
+  const kind = ctx.query.get("kind");
+  const when = "coalesce(taken_at, last_modified)";
+  const scopeWhere: string[] = [];
+  const scopeArgs: (string | number)[] = [];
+  if (bucketParam) (scopeWhere.push("bucket_id = ?"), scopeArgs.push(bucketParam));
+  if (scopes !== "all") {
+    if (!scopes.length) return { items: [], next: null, counts: { all: 0, image: 0, video: 0 }, years: [] };
+    const parts: string[] = [];
+    for (const s of scopes) {
+      if (s.type === "bucket") (parts.push("bucket_id = ?"), scopeArgs.push(s.bucketId));
+      else if (s.type === "folder") (parts.push("(bucket_id = ? and key >= ? and key < ?)"), scopeArgs.push(s.bucketId, s.target, rangeEnd(s.target)));
+      else (parts.push("(bucket_id = ? and key = ?)"), scopeArgs.push(s.bucketId, s.target));
+    }
+    scopeWhere.push("(" + parts.join(" or ") + ")");
+  }
+  const base = ["kind in ('image', 'video')", ...scopeWhere].join(" and ");
+  const kinds = kind === "image" || kind === "video" ? `kind = '${kind}'` : "1";
+  const rows = getDb()
+    .prepare(`select * from objects where ${base} and ${kinds} and ${when} < ? order by ${when} desc limit 300`)
+    .all(...scopeArgs, before) as ObjectRow[];
+  const counts = getDb()
+    .prepare(`select count(*) as all_count, sum(kind = 'image') as image, sum(kind = 'video') as video from objects where ${base}`)
+    .get(...scopeArgs) as { all_count: number; image: number | null; video: number | null };
+  const years = getDb()
+    .prepare(`select distinct cast(strftime('%Y', ${when} / 1000, 'unixepoch') as integer) as y from objects where ${base} order by y desc`)
+    .all(...scopeArgs) as { y: number }[];
+  const names = new Map((getDb().prepare("select id, name from buckets").all() as { id: number; name: string }[]).map((b) => [b.id, b.name]));
+  return {
+    items: rows.map((o) => ({ ...fileJson(o, new Map()), takenAt: o.taken_at, at: o.taken_at ?? o.last_modified, bucketId: o.bucket_id, bucketName: names.get(o.bucket_id) })),
+    next: rows.length === 300 ? (rows[rows.length - 1].taken_at ?? rows[rows.length - 1].last_modified) : null,
+    counts: { all: counts.all_count, image: counts.image ?? 0, video: counts.video ?? 0 },
+    years: years.map((y) => y.y),
+  };
+});
+
+route("GET", "/search", (ctx) => {
+  if (ctx.principal.type === "anon") throw notFound();
+  const started = performance.now();
+  const q = str(ctx.query.get("q"));
+  const sinceParam = ctx.query.get("since");
+  const since =
+    sinceParam === "year" ? new Date(new Date().getFullYear(), 0, 1).getTime() : sinceParam === "30d" ? Date.now() - 30 * 86400_000 : sinceParam === "7d" ? Date.now() - 7 * 86400_000 : undefined;
+  let hits = search(ctx.principal, q, {
+    bucketId: Number(ctx.query.get("bucket")) || undefined,
+    kind: ctx.query.get("kind") || undefined,
+    since,
+  });
+  const shared = ctx.query.get("shared");
+  if (ctx.principal.type === "owner") {
+    const active = listShares({});
+    const isShared = (bucketId: number, key: string) => active.some((s) => s.bucket_id === bucketId && covers(s, key));
+    hits = hits.map((h) => ({ ...h, shared: isShared(h.bucketId, h.key) }));
+    if (shared === "yes") hits = hits.filter((h) => (h as { shared?: boolean }).shared);
+    if (shared === "no") hits = hits.filter((h) => !(h as { shared?: boolean }).shared);
+  }
+  const names = (getDb().prepare("select count(*) as n from objects").get() as { n: number }).n;
+  const docs = (getDb().prepare("select count(*) as n from objects where content_state = 'ok'").get() as { n: number }).n;
+  return { q, hits, stats: { names, docs, ms: Math.round(performance.now() - started) } };
+});
+
+route("GET", "/deleted", async (ctx) => {
+  requireOwner(ctx.principal);
+  const bucket = bucketFrom(ctx);
+  return listDeleted(bucket, {
+    prefix: normalizePrefix(ctx.query.get("prefix")) || undefined,
+    keyMarker: ctx.query.get("keyMarker") || undefined,
+    versionIdMarker: ctx.query.get("versionIdMarker") || undefined,
+  });
+});
+
+type DeletedRef = { key: string; versionId: string; type?: "deleted" | "version" };
+
+function deletedRefs(ctx: Ctx): DeletedRef[] {
+  if (Array.isArray(ctx.body.items)) {
+    return (ctx.body.items as DeletedRef[]).slice(0, 1000).map((i) => ({ key: str(i.key), versionId: str(i.versionId), type: i.type === "version" ? "version" : "deleted" }));
+  }
+  return [{ key: str(ctx.body.key), versionId: str(ctx.body.versionId), type: ctx.body.type === "version" ? "version" : "deleted" }];
+}
+
+route("POST", "/deleted/restore", async (ctx) => {
+  requireOwner(ctx.principal);
+  const bucket = bucketFrom(ctx, "body");
+  const restored: string[] = [];
+  for (const ref of deletedRefs(ctx)) restored.push(await restoreDeleted(bucket, ref.key, ref.versionId, ref.type));
+  logActivity(ctx.principal, "file.undelete", bucket.id, restored.length === 1 ? restored[0] : null, { keys: restored.slice(0, 50), count: restored.length });
+  return { restored };
+});
+
+route("POST", "/deleted/purge", async (ctx) => {
+  requireOwner(ctx.principal);
+  const bucket = bucketFrom(ctx, "body");
+  let removed = 0;
+  const refs = deletedRefs(ctx);
+  for (const ref of refs) removed += await purgeDeleted(bucket, ref.key, ref.type === "version" ? ref.versionId : undefined);
+  logActivity(ctx.principal, "file.purge", bucket.id, refs.length === 1 ? refs[0].key : null, { versions: removed, count: refs.length });
+  return { removed };
+});

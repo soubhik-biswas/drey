@@ -1,0 +1,31 @@
+services:
+  drey:
+    build: ..
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DREY_DATA_DIR: /data
+    volumes:
+      - drey-data:/data
+    expose:
+      - "3000"
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DREY_DOMAIN: ${DREY_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - drey
+
+volumes:
+  drey-data:
+  caddy-data:
+  caddy-config:

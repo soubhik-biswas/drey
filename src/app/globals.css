@@ -1,0 +1,159 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  line-height: 1.45;
+}
+body {
+  margin: 0;
+}
+.mono {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+}
+.shell {
+  display: flex;
+  min-height: 100vh;
+}
+.shell > nav {
+  width: 240px;
+  flex: none;
+  border-right: 1px solid #8884;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.shell > main {
+  flex: 1;
+  min-width: 0;
+  padding: 16px 20px 80px;
+}
+.row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.panel {
+  border: 1px solid #8886;
+  border-radius: 8px;
+  padding: 12px;
+  margin: 12px 0;
+}
+.error {
+  color: #c62828;
+}
+.ok {
+  color: #2e7d32;
+}
+.warn {
+  color: #b26a00;
+}
+.muted {
+  opacity: 0.7;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+.tile {
+  border: 1px solid #8886;
+  border-radius: 6px;
+  padding: 8px;
+  overflow: hidden;
+  word-break: break-word;
+}
+.tile.selected,
+tr.selected {
+  outline: 2px solid #a3441a;
+}
+.thumb {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  background: #8882;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+}
+th,
+td {
+  text-align: left;
+  padding: 4px 8px;
+  border-bottom: 1px solid #8884;
+  vertical-align: top;
+}
+input:not([type="checkbox"]):not([type="radio"]),
+select,
+textarea {
+  font: inherit;
+  padding: 6px 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+button,
+.button {
+  font: inherit;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+label.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 420px;
+}
+.dropping {
+  outline: 3px dashed #a3441a;
+  outline-offset: -6px;
+}
+.uploads {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  width: min(420px, calc(100vw - 24px));
+  max-height: 50vh;
+  overflow: auto;
+  background: Canvas;
+  border: 1px solid #8888;
+  border-radius: 8px;
+  padding: 10px;
+  z-index: 10;
+}
+.viewer-media {
+  max-width: 100%;
+  max-height: 75vh;
+}
+pre.text {
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 75vh;
+  overflow: auto;
+  border: 1px solid #8884;
+  padding: 10px;
+}
+@media (max-width: 760px) {
+  .shell {
+    flex-direction: column;
+  }
+  .shell > nav {
+    width: auto;
+    border-right: 0;
+    border-bottom: 1px solid #8884;
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .shell > main {
+    padding: 12px 16px 80px;
+  }
+}
