@@ -84,7 +84,7 @@ export function UnreachableState({ data, onRetry, loading, full }: { data: Listi
     );
   }
   return (
-    <section role="alert" className="rounded-lg border border-line border-l-4 border-l-bad bg-surface p-5 max-sm:p-4">
+    <section role="alert" className="rounded-lg border border-bad/30 bg-bad-tint p-5 max-sm:p-4">
       <div className="flex items-start gap-3">
         <Icon name="error" size={18} className="mt-1 text-bad" />
         <div className="min-w-0 flex-1">
