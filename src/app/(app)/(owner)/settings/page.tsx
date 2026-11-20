@@ -1,11 +1,44 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, errorText } from "@/client/api";
-import { formatDateTime } from "@/client/format";
-import { SettingsNav } from "./SettingsNav";
+import { ROLE_LABEL, formatShortDate, formatWhen } from "@/client/format";
+import {
+  Badge,
+  Banner,
+  Button,
+  Card,
+  CardHeader,
+  Checkbox,
+  Field,
+  Icon,
+  InlinePanel,
+  Input,
+  PageHeader,
+  Select,
+  SkeletonRows,
+  StatusDot,
+  Switch,
+  Table,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  cn,
+  toast,
+  type IconName,
+} from "@/components/ui";
+import { CheckRow, SwitchRows, TileIcon } from "@/components/settings/parts";
+import { SettingsFrame } from "./SettingsNav";
 
 type Token = { id: number; name: string; role: string; bucket_name: string | null; prefix: string; created_at: number; last_used_at: number | null };
+type Area = "load" | "general" | "email" | "sign-in" | "tokens";
+type Failure = { area: Area; text: string; retry: () => void };
+
+const TOKEN_COLUMNS = "minmax(0,1fr) 220px 170px 96px";
+const TOKEN_COLUMNS_PHONE = "minmax(0,1fr) 96px";
+const TOKEN_CAN: Record<string, string> = { viewer: "View", uploader: "Add files", editor: "Edit" };
 
 export default function SettingsGeneral() {
   const [data, setData] = useState<any>(null);
@@ -15,8 +48,9 @@ export default function SettingsGeneral() {
   const [buckets, setBuckets] = useState<{ id: number; name: string }[]>([]);
   const [tokenForm, setTokenForm] = useState({ name: "", role: "uploader", bucket: "", prefix: "" });
   const [newToken, setNewToken] = useState("");
-  const [msg, setMsg] = useState("");
-  const [error, setError] = useState("");
+  const [revoking, setRevoking] = useState<Token | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
 
   const load = async () => {
     const r = await api("/settings");
@@ -25,182 +59,435 @@ export default function SettingsGeneral() {
     setTokens((await api<{ tokens: Token[] }>("/tokens")).tokens);
     setBuckets((await api<{ buckets: { id: number; name: string }[] }>("/buckets")).buckets);
   };
+  const firstLoad = () => {
+    setFailure(null);
+    load().catch((e) => setFailure({ area: "load", text: errorText(e), retry: firstLoad }));
+  };
   useEffect(() => {
-    load().catch((e) => setError(errorText(e)));
+    firstLoad();
   }, []);
 
-  async function run(fn: () => Promise<unknown>, ok: string) {
-    setError("");
-    setMsg("");
+  async function run(area: Area, action: string, fn: () => Promise<unknown>, ok: string) {
+    setFailure(null);
+    setBusy(action);
     try {
       await fn();
-      setMsg(ok);
+      toast.ok(ok);
       await load();
     } catch (err) {
-      setError(errorText(err));
+      setFailure({ area, text: errorText(err), retry: () => void run(area, action, fn, ok) });
+    } finally {
+      setBusy(null);
     }
   }
 
-  if (!data || !form) return <p>{error || "Loading…"}</p>;
+  const failureFor = (area: Area) =>
+    failure?.area === area ? (
+      <Banner
+        tone="bad"
+        className="mb-4"
+        action={
+          <Button size="sm" type="button" onClick={failure.retry}>
+            Try again
+          </Button>
+        }
+      >
+        {failure.text}
+      </Banner>
+    ) : null;
+
+  if (!data || !form)
+    return (
+      <SettingsFrame>
+        <PageHeader title="Settings" description="Only you, the owner, see these." />
+        {failure ? failureFor("load") : <SkeletonRows rows={6} label="Loading settings" />}
+      </SettingsFrame>
+    );
+
   const env = data.environment;
+  const tz = { timeZone: data.settings.timeZone };
   const set = (patch: any) => setForm({ ...form, ...patch });
+  const mail = (patch: any) => set({ mail: { ...form.mail, ...patch } });
+
+  const sections: { href: string; icon: IconName; title: string; note: string }[] = [
+    { href: "#general", icon: "settings", title: "General", note: "Name, address, time zone" },
+    { href: "#sign-in", icon: "passkey", title: "Sign-in methods", note: `${data.ownerPasskeys} passkey${data.ownerPasskeys === 1 ? "" : "s"} · ${form.sessionDays} day${form.sessionDays === 1 ? "" : "s"} signed in` },
+    { href: "#email", icon: "mail", title: "Email", note: env.mail ? "Ready to send" : "Not set up yet" },
+    { href: "#tokens", icon: "token", title: "Access tokens", note: tokens.length ? `${tokens.length} token${tokens.length === 1 ? "" : "s"}` : "For scripts and apps" },
+    { href: "/settings/storage", icon: "drive", title: "Storage", note: buckets.length ? `${buckets.length} connected` : "Nothing connected yet" },
+    { href: "/settings/addons", icon: "sparkle", title: "Add-ons", note: "Search, video posters" },
+  ];
+
   return (
-    <>
-      <h1>Settings</h1>
-      <SettingsNav />
-      {msg && <p className="ok">{msg}</p>}
-      {error && <p className="error">{error}</p>}
+    <SettingsFrame>
+      <PageHeader title="Settings" description="Only you, the owner, see these." />
+      {failureFor("load")}
 
-      <form
-        className="stack panel"
-        onSubmit={(e) => {
-          e.preventDefault();
-          run(() => api("/settings", { method: "PATCH", body: { dreyName: form.dreyName, timeZone: form.timeZone } }), "Saved.");
-        }}
-      >
-        <h2>This Drey</h2>
-        <label className="field">
-          Name <input value={form.dreyName} onChange={(e) => set({ dreyName: e.target.value })} />
-          <span className="muted">Shown to guests in invites and on links.</span>
-        </label>
-        <label className="field">
-          Time zone
-          <select value={form.timeZone} onChange={(e) => set({ timeZone: e.target.value })}>
-            {data.timeZones.map((z: string) => (
-              <option key={z}>{z}</option>
-            ))}
-          </select>
-          <span className="muted">Used for share end times in emails and for the activity export.</span>
-        </label>
-        <p>
-          Address <span className="mono">{env.publicUrl}</span>{" "}
-          {env.publicUrlFromEnv ? <span className="muted">Set by DREY_PUBLIC_URL. With Docker, DREY_DOMAIN in deploy/.env and Caddy renews the certificate.</span> : <span className="warn">Guessed from this request. Set DREY_PUBLIC_URL.</span>}
-        </p>
-        <div>
-          <button type="submit">Save</button>
-        </div>
-      </form>
+      <ul className="mb-8 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {sections.map((s) => (
+          <li key={s.href}>
+            <Link
+              href={s.href}
+              className="flex items-center gap-3 rounded-lg border border-line bg-surface p-4 text-ink no-underline transition-colors duration-(--duration-quick) ease-drey hover:border-line-strong hover:bg-sunken"
+            >
+              <TileIcon icon={s.icon} />
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold">{s.title}</span>
+                <span className="block ellipsis text-small text-muted">{s.note}</span>
+              </span>
+              <Icon name="chev-r" size={16} className="text-muted" />
+            </Link>
+          </li>
+        ))}
+      </ul>
 
-      <form
-        className="stack panel"
-        onSubmit={(e) => {
-          e.preventDefault();
-          run(() => api("/settings", { method: "PATCH", body: { mail: { ...form.mail, password: mailPassword || undefined }, reminders: form.reminders } }).then(() => setMailPassword("")), "Email settings saved.");
-        }}
-      >
-        <h2>Email</h2>
-        <p className="muted">Used for invites, reset links and share reminders. {env.mailFromEnv && !form.mail.host ? "SMTP_URL is set on the server and is used until you fill these in." : ""}</p>
-        <label className="field">
-          SMTP server <input value={form.mail.host} onChange={(e) => set({ mail: { ...form.mail, host: e.target.value } })} placeholder="smtp.fastmail.com" />
-        </label>
-        <label className="field">
-          Port <input type="number" value={form.mail.port} onChange={(e) => set({ mail: { ...form.mail, port: Number(e.target.value) } })} />
-        </label>
-        <label>
-          <input type="checkbox" checked={form.mail.secure} onChange={(e) => set({ mail: { ...form.mail, secure: e.target.checked } })} /> Use TLS from the start (port 465)
-        </label>
-        <label className="field">
-          User <input value={form.mail.user} onChange={(e) => set({ mail: { ...form.mail, user: e.target.value } })} autoComplete="off" />
-        </label>
-        <label className="field">
-          Password <input type="password" value={mailPassword} onChange={(e) => setMailPassword(e.target.value)} placeholder={form.mail.hasPassword ? "Saved. Type to change." : ""} autoComplete="new-password" />
-        </label>
-        <label className="field">
-          From address <input value={form.mail.from} onChange={(e) => set({ mail: { ...form.mail, from: e.target.value } })} placeholder="Sen Home <drive@sen-home.net>" />
-        </label>
-        <label>
-          <input type="checkbox" checked={form.reminders} onChange={(e) => set({ reminders: e.target.checked })} /> Remind guests 3 days before their access ends
-        </label>
-        <div className="row">
-          <button type="submit">Save email settings</button>
-          <button type="button" disabled={!env.mail} onClick={() => run(() => api("/settings/test-email", { body: {} }), `Test email sent to ${data.owner.email}.`)}>
-            Send a test email
-          </button>
-        </div>
-      </form>
-
-      <section className="stack panel">
-        <h2>Sign-in</h2>
-        <p className="muted">How you and guests prove who they are. You have {data.ownerPasskeys} passkey(s); add them in Your account.</p>
-        <label>
-          <input type="checkbox" checked={form.passkeys.owner} onChange={(e) => run(() => api("/settings", { method: "PATCH", body: { passkeys: { owner: e.target.checked } } }), "Saved.")} /> Owner must use a passkey
-        </label>
-        <label>
-          <input type="checkbox" checked={form.passkeys.guests} onChange={(e) => run(() => api("/settings", { method: "PATCH", body: { passkeys: { guests: e.target.checked } } }), "Saved.")} /> Guests must use a passkey once they've added one
-        </label>
-        <label>
-          Stay signed in for{" "}
-          <select value={form.sessionDays} onChange={(e) => run(() => api("/settings", { method: "PATCH", body: { sessionDays: Number(e.target.value) } }), "Saved. New sign-ins use this.")}>
-            {[1, 7, 14, 30, 90, 365].map((d) => (
-              <option key={d} value={d}>
-                {d} day{d === 1 ? "" : "s"}
-              </option>
-            ))}
-          </select>
-        </label>
-      </section>
-
-      <section className="stack panel">
-        <h2>API tokens</h2>
-        <p className="muted">For scripts and the drey CLI. Tokens use the same /api/v1 as the app: send them as “Authorization: Bearer …”.</p>
-        <ul>
-          {tokens.map((t) => (
-            <li key={t.id}>
-              <strong>{t.name}</strong> · {t.role} · {t.bucket_name ? `${t.bucket_name}/${t.prefix}` : "every bucket"} · used {t.last_used_at ? formatDateTime(t.last_used_at) : "never"}{" "}
-              <button type="button" onClick={() => run(() => api(`/tokens/${t.id}`, { method: "DELETE", body: {} }), "Token revoked.")}>
-                Revoke
-              </button>
-            </li>
-          ))}
-        </ul>
+      <div className="flex flex-col gap-4">
         <form
-          className="row"
+          id="general"
+          className="scroll-mt-6"
           onSubmit={(e) => {
             e.preventDefault();
-            run(async () => {
-              const r = await api("/tokens", { body: { ...tokenForm, bucket: tokenForm.bucket ? Number(tokenForm.bucket) : null } });
-              setNewToken(r.token);
-              setTokenForm({ name: "", role: "uploader", bucket: "", prefix: "" });
-            }, "Token made.");
+            void run("general", "general", () => api("/settings", { method: "PATCH", body: { dreyName: form.dreyName, timeZone: form.timeZone } }), "Saved.");
           }}
         >
-          <input placeholder="Name, like backup-script" value={tokenForm.name} onChange={(e) => setTokenForm({ ...tokenForm, name: e.target.value })} required aria-label="Token name" />
-          <select value={tokenForm.role} onChange={(e) => setTokenForm({ ...tokenForm, role: e.target.value })} aria-label="Role">
-            <option value="viewer">Viewer (read only)</option>
-            <option value="uploader">Uploader (add only)</option>
-            <option value="editor">Editor</option>
-          </select>
-          <select value={tokenForm.bucket} onChange={(e) => setTokenForm({ ...tokenForm, bucket: e.target.value })} aria-label="Bucket">
-            <option value="">Every bucket</option>
-            {buckets.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
-            ))}
-          </select>
-          {tokenForm.bucket && <input className="mono" placeholder="Folder, like Backups/" value={tokenForm.prefix} onChange={(e) => setTokenForm({ ...tokenForm, prefix: e.target.value })} aria-label="Folder" />}
-          <button type="submit">New token</button>
+          <Card as="section" padding="lg">
+            <CardHeader title="This Drey" description="What guests see, and the clock Drey keeps." />
+            {failureFor("general")}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Name" hint="Shown to guests in invites and on links.">
+                <Input value={form.dreyName} onChange={(e) => set({ dreyName: e.target.value })} />
+              </Field>
+              <Field label="Time zone" hint="Used for share end times in emails and for the activity export.">
+                <Select block value={form.timeZone} onChange={(e) => set({ timeZone: e.target.value })}>
+                  {data.timeZones.map((z: string) => (
+                    <option key={z}>{z}</option>
+                  ))}
+                </Select>
+              </Field>
+            </div>
+            <div className="mt-5 border-t border-line pt-4">
+              <p className="text-small font-semibold text-ink">Address</p>
+              <p className="mt-1 flex flex-wrap items-center gap-2">
+                <span className="font-mono text-small break-all text-ink">{env.publicUrl}</span>
+                {env.publicUrlFromEnv ? <Badge tone="ok" icon="check">Set on the server</Badge> : <Badge tone="warn" icon="warning">Guessed</Badge>}
+              </p>
+              {env.publicUrlFromEnv ? (
+                <p className="mt-1 text-small text-muted">Set by DREY_PUBLIC_URL. With Docker, set DREY_DOMAIN in deploy/.env and Caddy renews the certificate.</p>
+              ) : (
+                <Banner tone="warn" className="mt-3" title="Guessed from this request">
+                  Set DREY_PUBLIC_URL on the server so links in emails always point to the right place.
+                </Banner>
+              )}
+            </div>
+            <div className="mt-5 flex justify-end max-sm:flex-col max-sm:items-stretch">
+              <Button type="submit" loading={busy === "general"}>
+                {busy === "general" ? "Saving" : "Save"}
+              </Button>
+            </div>
+          </Card>
         </form>
-        {newToken && (
-          <div className="panel ok">
-            Copy it now; Drey only shows it once: <input readOnly value={newToken} className="mono" style={{ width: "100%" }} aria-label="New token" />
-          </div>
-        )}
-      </section>
 
-      <section className="panel">
-        <h2>This server</h2>
-        <dl>
-          <dt>Thumbnails</dt>
-          <dd>{env.thumbnails ? "On" : "Off (DREY_THUMBNAILS=off)"}</dd>
-          <dt>ffmpeg and ffprobe (video posters and details)</dt>
-          <dd>{env.ffmpeg && env.ffprobe ? "Found" : "Not installed"}</dd>
-          <dt>pdftoppm and pdftotext (PDF thumbnails and search)</dt>
-          <dd>{env.pdftoppm && env.pdftotext ? "Found" : "Not installed (poppler-utils)"}</dd>
-          <dt>tesseract (text in photos)</dt>
-          <dd>{env.tesseract ? "Found" : "Not installed"}</dd>
-        </dl>
-      </section>
-    </>
+        <Card as="section" padding="lg" id="sign-in" className="scroll-mt-6">
+          <CardHeader
+            title="Sign-in methods"
+            description={
+              <>
+                How you and guests prove who they are. You have {data.ownerPasskeys} passkey{data.ownerPasskeys === 1 ? "" : "s"}; add them in <Link href="/account">Your account</Link>.
+              </>
+            }
+          />
+          {failureFor("sign-in")}
+          <SwitchRows>
+            <Switch
+              label="Owner must use a passkey"
+              description="Face, fingerprint or device PIN."
+              checked={form.passkeys.owner}
+              disabled={busy === "passkeys"}
+              onCheckedChange={(on) => void run("sign-in", "passkeys", () => api("/settings", { method: "PATCH", body: { passkeys: { owner: on } } }), "Saved.")}
+            />
+            <Switch
+              label="Guests must use a passkey"
+              description="Only once they've added one."
+              checked={form.passkeys.guests}
+              disabled={busy === "passkeys"}
+              onCheckedChange={(on) => void run("sign-in", "passkeys", () => api("/settings", { method: "PATCH", body: { passkeys: { guests: on } } }), "Saved.")}
+            />
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <div className="min-w-0 flex-1 basis-56">
+                <label htmlFor="session-days" className="font-semibold text-ink">
+                  Stay signed in for
+                </label>
+                <p className="text-small text-muted">New sign-ins use this.</p>
+              </div>
+              <Select
+                id="session-days"
+                value={form.sessionDays}
+                disabled={busy === "session"}
+                onChange={(e) => void run("sign-in", "session", () => api("/settings", { method: "PATCH", body: { sessionDays: Number(e.target.value) } }), "Saved. New sign-ins use this.")}
+              >
+                {[1, 7, 14, 30, 90, 365].map((d) => (
+                  <option key={d} value={d}>
+                    {d} day{d === 1 ? "" : "s"}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          </SwitchRows>
+        </Card>
+
+        <form
+          id="email"
+          className="scroll-mt-6"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void run(
+              "email",
+              "email",
+              () => api("/settings", { method: "PATCH", body: { mail: { ...form.mail, password: mailPassword || undefined }, reminders: form.reminders } }).then(() => setMailPassword("")),
+              "Email settings saved.",
+            );
+          }}
+        >
+          <Card as="section" padding="lg">
+            <CardHeader
+              title="Sending email"
+              description="Used for invites, reset links and share reminders."
+              actions={env.mail ? <StatusDot tone="ok" label={<span className="text-small text-muted">Ready to send</span>} /> : <StatusDot tone="idle" label={<span className="text-small text-muted">Not set up</span>} />}
+            />
+            {env.mailFromEnv && !form.mail.host && (
+              <Banner tone="info" className="mb-4">
+                SMTP_URL is set on the server and is used until you fill these in.
+              </Banner>
+            )}
+            {failureFor("email")}
+            <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_140px]">
+              <Field label="Mail server">
+                <Input inputClassName="font-mono" value={form.mail.host} onChange={(e) => mail({ host: e.target.value })} placeholder="smtp.fastmail.com" />
+              </Field>
+              <Field label="Port">
+                <Input inputClassName="font-mono" type="number" value={form.mail.port} onChange={(e) => mail({ port: Number(e.target.value) })} />
+              </Field>
+            </div>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <Field label="User">
+                <Input value={form.mail.user} onChange={(e) => mail({ user: e.target.value })} autoComplete="off" />
+              </Field>
+              <Field label="Password" hint={form.mail.hasPassword ? "Saved. Type a new one to change it." : undefined}>
+                <Input type="password" value={mailPassword} onChange={(e) => setMailPassword(e.target.value)} placeholder={form.mail.hasPassword ? "••••••••" : ""} autoComplete="new-password" />
+              </Field>
+              <Field label="Send from" className="sm:col-span-2">
+                <Input value={form.mail.from} onChange={(e) => mail({ from: e.target.value })} placeholder="Sen Home <drive@sen-home.net>" />
+              </Field>
+            </div>
+            <div className="mt-4 flex flex-col gap-3">
+              <Checkbox label="Use TLS from the start (port 465)" checked={form.mail.secure} onCheckedChange={(on) => mail({ secure: on })} />
+              <Checkbox label="Remind guests 3 days before their access ends" checked={form.reminders} onCheckedChange={(on) => set({ reminders: on })} />
+            </div>
+            <div className="mt-5 flex flex-wrap items-center justify-end gap-2 max-sm:flex-col-reverse max-sm:items-stretch">
+              {!env.mail && <p className="mr-auto text-small text-muted max-sm:mr-0">Save a mail server first, then send a test.</p>}
+              <Button
+                type="button"
+                icon="send"
+                disabled={!env.mail}
+                loading={busy === "test"}
+                onClick={() => void run("email", "test", () => api("/settings/test-email", { body: {} }), `Test email sent to ${data.owner.email}.`)}
+              >
+                {busy === "test" ? "Sending" : "Send a test email"}
+              </Button>
+              <Button type="submit" loading={busy === "email"}>
+                {busy === "email" ? "Saving" : "Save email settings"}
+              </Button>
+            </div>
+          </Card>
+        </form>
+
+        <Card as="section" padding="lg" id="tokens" className="scroll-mt-6">
+          <CardHeader
+            title="Access tokens"
+            description={
+              <>
+                For scripts and the drey CLI. Tokens use the same <span className="font-mono">/api/v1</span> as the app: send them as “Authorization: Bearer …”.
+              </>
+            }
+          />
+          {failureFor("tokens")}
+          {newToken && (
+            <Banner
+              tone="ok"
+              className="mb-4"
+              title="Copy it now. Drey only shows it once."
+              onDismiss={() => setNewToken("")}
+              action={
+                <Button
+                  size="sm"
+                  type="button"
+                  icon="copy"
+                  onClick={() =>
+                    navigator.clipboard.writeText(newToken).then(
+                      () => toast.ok("Token copied"),
+                      () => toast.error("Couldn't copy. Select the token and copy it by hand."),
+                    )
+                  }
+                >
+                  Copy
+                </Button>
+              }
+            >
+              <Input readOnly value={newToken} inputClassName="font-mono" className="mt-2 w-full" aria-label="New token" onFocus={(e) => e.currentTarget.select()} />
+            </Banner>
+          )}
+          {tokens.length > 0 ? (
+            <Table label="Access tokens">
+              <TableHeader columns={TOKEN_COLUMNS} phoneColumns={TOKEN_COLUMNS_PHONE}>
+                <TableHead>Name</TableHead>
+                <TableHead hideOnPhone>Can</TableHead>
+                <TableHead hideOnPhone>Last used</TableHead>
+                <TableHead align="end" />
+              </TableHeader>
+              {tokens.map((t) => {
+                const scope = t.bucket_name ? `${t.bucket_name}/${t.prefix}` : "All storage";
+                const used = t.last_used_at ? formatWhen(t.last_used_at, tz) : "Never";
+                const can = TOKEN_CAN[t.role] ?? ROLE_LABEL[t.role] ?? t.role;
+                return (
+                  <TableRow key={t.id} columns={TOKEN_COLUMNS} phoneColumns={TOKEN_COLUMNS_PHONE} selected={revoking?.id === t.id}>
+                    <TableCell>
+                      <span className="flex min-w-0 items-center gap-3">
+                        <TileIcon icon="token" />
+                        <span className="min-w-0">
+                          <span className="block ellipsis font-semibold text-ink">{t.name}</span>
+                          <span className="block ellipsis text-caption font-normal text-muted">
+                            <span className="md:hidden">
+                              {can} · {scope} · {t.last_used_at ? `used ${used}` : "never used"}
+                            </span>
+                            <span className="max-md:hidden">Made {formatShortDate(t.created_at, tz)}</span>
+                          </span>
+                        </span>
+                      </span>
+                    </TableCell>
+                    <TableCell hideOnPhone muted>
+                      <span className="block ellipsis" title={scope}>
+                        {can} · <span className={cn(t.bucket_name && "font-mono text-small")}>{scope}</span>
+                      </span>
+                    </TableCell>
+                    <TableCell hideOnPhone muted>
+                      <span className="block ellipsis">{used}</span>
+                    </TableCell>
+                    <TableCell align="end">
+                      <Button size="sm" type="button" variant="ghost" onClick={() => setRevoking(t)}>
+                        Revoke
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </Table>
+          ) : (
+            <p className="rounded-lg border border-dashed border-line-strong px-4 py-5 text-center text-small text-muted">No tokens yet. Make one below for a script or the drey CLI.</p>
+          )}
+
+          {revoking && (
+            <InlinePanel
+              className="mt-4"
+              tone="bad"
+              title={`Revoke ${revoking.name}?`}
+              description="Anything using this token stops working straight away. You can't bring it back; make a new token instead."
+              onClose={() => setRevoking(null)}
+              footer={
+                <>
+                  <Button type="button" variant="ghost" onClick={() => setRevoking(null)}>
+                    Keep it
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="danger"
+                    loading={busy === "revoke"}
+                    onClick={() => {
+                      const t = revoking;
+                      void run("tokens", "revoke", () => api(`/tokens/${t.id}`, { method: "DELETE", body: {} }).then(() => setRevoking(null)), "Token revoked.");
+                    }}
+                  >
+                    Revoke token
+                  </Button>
+                </>
+              }
+            />
+          )}
+
+          <form
+            className="mt-5 rounded-lg bg-sunken p-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void run(
+                "tokens",
+                "token",
+                async () => {
+                  const r = await api("/tokens", { body: { ...tokenForm, bucket: tokenForm.bucket ? Number(tokenForm.bucket) : null } });
+                  setNewToken(r.token);
+                  setTokenForm({ name: "", role: "uploader", bucket: "", prefix: "" });
+                },
+                "Token made.",
+              );
+            }}
+          >
+            <h3 className="mb-3 text-body font-semibold text-ink">New token</h3>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <Field label="Name">
+                <Input placeholder="backup-script" value={tokenForm.name} onChange={(e) => setTokenForm({ ...tokenForm, name: e.target.value })} required />
+              </Field>
+              <Field label="Can">
+                <Select block value={tokenForm.role} onChange={(e) => setTokenForm({ ...tokenForm, role: e.target.value })}>
+                  <option value="viewer">Viewer (read only)</option>
+                  <option value="uploader">Uploader (add only)</option>
+                  <option value="editor">Editor</option>
+                </Select>
+              </Field>
+              <Field label="Storage">
+                <Select block value={tokenForm.bucket} onChange={(e) => setTokenForm({ ...tokenForm, bucket: e.target.value })}>
+                  <option value="">All storage</option>
+                  {buckets.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              {tokenForm.bucket && (
+                <Field label="Folder" hint="Leave empty for the whole storage." optional>
+                  <Input inputClassName="font-mono" placeholder="Backups/" value={tokenForm.prefix} onChange={(e) => setTokenForm({ ...tokenForm, prefix: e.target.value })} />
+                </Field>
+              )}
+            </div>
+            <div className="mt-4 flex justify-end max-sm:flex-col max-sm:items-stretch">
+              <Button type="submit" icon="plus" loading={busy === "token"}>
+                {busy === "token" ? "Making token" : "Make token"}
+              </Button>
+            </div>
+          </form>
+        </Card>
+
+        <Card as="section" padding="lg" id="server" className="scroll-mt-6">
+          <CardHeader title="This server" description="Helpers Drey looks for on the machine it runs on." />
+          <ul>
+            <CheckRow tone={env.thumbnails ? "ok" : "idle"} state={env.thumbnails ? "On" : "Off"} title="Thumbnails" note={env.thumbnails ? undefined : "Turned off with DREY_THUMBNAILS=off."}>
+              <span className="text-small text-muted">{env.thumbnails ? "On" : "Off"}</span>
+            </CheckRow>
+            <CheckRow tone={env.ffmpeg && env.ffprobe ? "ok" : "warn"} state={env.ffmpeg && env.ffprobe ? "Found" : "Not installed"} title="ffmpeg and ffprobe" note="Video posters and details.">
+              <span className="text-small text-muted">{env.ffmpeg && env.ffprobe ? "Found" : "Not installed"}</span>
+            </CheckRow>
+            <CheckRow
+              tone={env.pdftoppm && env.pdftotext ? "ok" : "warn"}
+              state={env.pdftoppm && env.pdftotext ? "Found" : "Not installed"}
+              title="pdftoppm and pdftotext"
+              note="PDF thumbnails and search."
+            >
+              <span className="text-small text-muted">{env.pdftoppm && env.pdftotext ? "Found" : "Not installed (poppler-utils)"}</span>
+            </CheckRow>
+            <CheckRow tone={env.tesseract ? "ok" : "warn"} state={env.tesseract ? "Found" : "Not installed"} title="tesseract" note="Text in photos.">
+              <span className="text-small text-muted">{env.tesseract ? "Found" : "Not installed"}</span>
+            </CheckRow>
+          </ul>
+        </Card>
+      </div>
+    </SettingsFrame>
   );
 }

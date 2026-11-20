@@ -1,8 +1,32 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { api, errorText } from "@/client/api";
-import { endsIn, formatDate, formatDateTime, fromDateInput, ROLE_LABEL, ROLE_TEXT, toDateInput } from "@/client/format";
+import { formatEnds, fromDateInput, ROLE_LABEL, ROLE_TEXT, toDateInput } from "@/client/format";
+import {
+  Avatar,
+  Badge,
+  Banner,
+  Button,
+  Chip,
+  Dialog,
+  DialogClose,
+  Field,
+  Icon,
+  IconButton,
+  Input,
+  Segmented,
+  SectionTitle,
+  Select,
+  Sheet,
+  SkeletonRows,
+  Switch,
+  Textarea,
+  useMediaQuery,
+} from "@/components/ui";
+import { CopyLink } from "@/components/sharing/CopyLink";
+import { RoleSelect, ShareManage, useShareActions } from "@/components/sharing/ShareManage";
+import { DAY, endsPhrase, isOver, lastUsed, lastUsedTitle, roleOf, whoOf } from "@/components/sharing/text";
 
 export type Share = {
   id: number;
@@ -24,145 +48,104 @@ export type Share = {
   person: { id: number | null; name: string | null; email: string | null } | null;
 };
 
+const PRESETS = [1, 7, 30, 90];
+
 export function ShareRow({ share, onChange }: { share: Share; onChange: () => void }) {
-  const [ends, setEnds] = useState(toDateInput(share.endsAt));
-  const [role, setRole] = useState(share.role);
-  const [error, setError] = useState("");
-  const [copied, setCopied] = useState(false);
+  const actions = useShareActions(share, onChange);
+  const [open, setOpen] = useState(false);
+  const [confirmStop, setConfirmStop] = useState(false);
+  const link = share.kind === "link";
+  const who = whoOf(share);
+  const stopped = share.status === "stopped";
+  const bits = [
+    link ? null : share.person?.name ? share.person.email : null,
+    endsPhrase(share),
+    share.hasPassword ? "Password on" : null,
+    link ? (share.allowDownload ? "Downloads allowed" : "View only") : null,
+  ].filter(Boolean);
 
-  async function save(patch: Record<string, unknown>) {
-    setError("");
-    try {
-      await api(`/shares/${share.id}`, { method: "PATCH", body: patch });
-      onChange();
-    } catch (err) {
-      setError(errorText(err));
-    }
-  }
-
-  async function stop() {
-    setError("");
-    try {
-      await api(`/shares/${share.id}`, { method: "DELETE", body: {} });
-      onChange();
-    } catch (err) {
-      setError(errorText(err));
-    }
-  }
-
-  const [resent, setResent] = useState<string | null>(null);
-  async function resend() {
-    setError("");
-    try {
-      const r = await api(`/shares/${share.id}/resend`, { body: {} });
-      setResent(r.emailed ? "Sent again." : `Send this new link: ${r.url}`);
-    } catch (err) {
-      setError(errorText(err));
-    }
-  }
-  const who = share.kind === "link" ? "Anyone with the link" : share.person?.name ?? share.person?.email ?? "Guest";
   return (
-    <li className="panel">
-      <div className="row">
-        <strong>{who}</strong>
-        {share.kind === "user" && share.person?.name && <span className="muted">{share.person.email}</span>}
-        {share.status === "pending" && <span className="warn">Invite not accepted yet</span>}
-        <span>
-          {ROLE_LABEL[share.role]} · {share.status === "ended" || share.status === "stopped" ? share.status : endsIn(share.endsAt)} ({formatDate(share.endsAt)})
-        </span>
-        {share.hasPassword && <span className="muted">Password on</span>}
-        {share.kind === "link" && <span className="muted">{share.allowDownload ? "Downloads allowed" : "View only"}</span>}
-        <span className="muted">Last used {share.lastUsedAt ? formatDateTime(share.lastUsedAt) : "never"}</span>
+    <li className={link ? "mt-3 rounded-lg border border-line bg-paper p-3.5" : "border-t border-line py-2.5 first:border-t-0"}>
+      <div className="flex items-center gap-3">
+        {link ? (
+          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-sunken text-muted">
+            <Icon name="link" size={16} />
+          </span>
+        ) : (
+          <Avatar name={who} seed={share.person?.email ?? who} size="md" decorative />
+        )}
+        <div className="min-w-0 flex-1">
+          <p className="flex flex-wrap items-center gap-x-2 font-semibold text-ink">
+            <span className="ellipsis">{who}</span>
+            {share.status === "pending" && <Badge tone="warn">Invite pending</Badge>}
+            {isOver(share) && <Badge tone="trash">{stopped ? "Stopped" : "Ended"}</Badge>}
+          </p>
+          <p className="text-caption font-normal text-muted">
+            {bits.join(" · ")}
+            <span title={lastUsedTitle(share)}> · Last used {lastUsed(share).toLowerCase()}</span>
+          </p>
+        </div>
+        {stopped ? (
+          <Badge>{roleOf(share.role)}</Badge>
+        ) : (
+          <RoleSelect share={share} actions={actions} size="sm" />
+        )}
+        {!stopped && (
+          <IconButton
+            dense
+            icon={open ? "chev-d" : "settings"}
+            label={open ? `Close settings for ${who}` : `Settings for ${who}`}
+            aria-expanded={open}
+            onClick={() => (setOpen(!open), setConfirmStop(false))}
+          />
+        )}
       </div>
-      {share.status === "pending" && (
-        <div className="row">
-          <button type="button" onClick={resend}>
-            Resend invite
-          </button>
-          {resent && <span className="ok">{resent}</span>}
+      {link && share.url && (
+        <div className="mt-3">
+          <CopyLink url={share.url} title={share.targetName} />
         </div>
       )}
-      {share.url && (
-        <div className="row">
-          <input readOnly value={share.url} className="mono" style={{ flex: 1 }} aria-label="Share link" />
-          <button
-            type="button"
-            onClick={() => {
-              navigator.clipboard?.writeText(share.url!);
-              setCopied(true);
-            }}
-          >
-            {copied ? "Copied" : "Copy link"}
-          </button>
-          {typeof navigator !== "undefined" && "share" in navigator && (
-            <button type="button" onClick={() => navigator.share({ title: share.targetName, url: share.url! }).catch(() => {})}>
-              Send with another app
-            </button>
-          )}
+      {open && (
+        <div className="mt-3 rounded-lg border border-line bg-surface p-4">
+          <ShareManage share={share} actions={actions} confirmStop={confirmStop} onConfirmStop={setConfirmStop} />
         </div>
       )}
-      {share.kind === "link" && share.status !== "stopped" && (
-        <label>
-          <input type="checkbox" checked={share.allowDownload} onChange={(e) => save({ allowDownload: e.target.checked })} /> Allow downloads
-        </label>
+      {!open && actions.error && (
+        <p role="alert" className="mt-2 flex items-center gap-1.5 text-small text-bad">
+          <Icon name="error" size={16} />
+          {actions.error}
+        </p>
       )}
-      {share.status !== "stopped" && (
-        <div className="row">
-          <label>
-            Role{" "}
-            <select value={role} onChange={(e) => (setRole(e.target.value), save({ role: e.target.value }))}>
-              {Object.keys(ROLE_TEXT)
-                .filter((r) => r !== "uploader" || share.targetType !== "file")
-                .map((r) => (
-                  <option key={r} value={r}>
-                    {ROLE_LABEL[r]}
-                  </option>
-                ))}
-            </select>
-          </label>
-          <label>
-            Ends <input type="date" value={ends} min={toDateInput(Date.now() + 86400_000)} onChange={(e) => setEnds(e.target.value)} />
-          </label>
-          <button type="button" onClick={() => save({ endsAt: fromDateInput(ends) })}>
-            Save end date
-          </button>
-          <button type="button" onClick={() => save({ endsAt: Math.max(share.endsAt, Date.now()) + 30 * 86400_000 })}>
-            Extend 30 days
-          </button>
-          <button type="button" onClick={stop}>
-            Stop sharing
-          </button>
-        </div>
-      )}
-      {error && <p className="error">{error}</p>}
     </li>
   );
 }
 
-function endLabel(ms: number) {
-  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const text = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZoneName: "short" }).format(new Date(ms));
-  return `${text} (${tz})`;
-}
-
 export function ShareDialog({ bucketId, target, targetName, onClose }: { bucketId: number; target: string; targetName: string; onClose: () => void }) {
   const isFile = target !== "" && !target.endsWith("/");
-  const [shares, setShares] = useState<Share[]>([]);
+  const formId = useId();
+  const wide = useMediaQuery("(min-width: 768px)");
+  const [shares, setShares] = useState<Share[] | null>(null);
+  const [loadError, setLoadError] = useState("");
   const [kind, setKind] = useState<"user" | "link">("user");
   const [email, setEmail] = useState("");
   const [role, setRole] = useState("viewer");
-  const [ends, setEnds] = useState(toDateInput(Date.now() + 30 * 86400_000));
+  const [ends, setEnds] = useState(toDateInput(Date.now() + 30 * DAY));
+  const [picking, setPicking] = useState(false);
+  const [more, setMore] = useState(false);
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [message, setMessage] = useState("");
   const [allowDownload, setAllowDownload] = useState(true);
   const [result, setResult] = useState<{ url: string; emailed: boolean; kind: string } | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const load = () =>
-    api<{ shares: Share[] }>(`/shares?bucket=${bucketId}&target=${encodeURIComponent(target)}`)
+  const load = () => {
+    setLoadError("");
+    return api<{ shares: Share[] }>(`/shares?bucket=${bucketId}&target=${encodeURIComponent(target)}`)
       .then((r) => setShares(r.shares))
-      .catch((err) => setError(errorText(err)));
+      .catch((err) => setLoadError(errorText(err)));
+  };
 
   useEffect(() => {
     void load();
@@ -188,97 +171,184 @@ export function ShareDialog({ bucketId, target, targetName, onClose }: { bucketI
     }
   }
 
-  return (
-    <section className="panel" aria-label={`Share ${targetName}`}>
-      <div className="row" style={{ justifyContent: "space-between" }}>
-        <h2 style={{ margin: 0 }}>Share “{targetName}”</h2>
-        <button type="button" onClick={onClose}>
-          Close
-        </button>
-      </div>
-      <p className="mono muted">{target || "(whole bucket)"}</p>
-      <form onSubmit={submit} className="stack">
-        <div className="row">
-          <label>
-            <input type="radio" checked={kind === "user"} onChange={() => setKind("user")} /> Invite a person by email
-          </label>
-          <label>
-            <input type="radio" checked={kind === "link"} onChange={() => setKind("link")} /> Make a link
-          </label>
+  const presetOn = (days: number) => ends === toDateInput(Date.now() + days * DAY);
+  const custom = picking || !PRESETS.some(presetOn);
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const title = `Share “${targetName}”`;
+  const description = target ? <span className="font-mono text-small break-all">{target}</span> : "Everything in this drive";
+
+  const body = (
+    <>
+      <form id={formId} onSubmit={submit} className="flex flex-col gap-4">
+        <Segmented
+          aria-label="How to share"
+          value={kind}
+          onValueChange={(v) => (setKind(v), setResult(null))}
+          options={[
+            { value: "user", label: "Invite people", icon: "user-plus" },
+            { value: "link", label: "Make a link", icon: "link" },
+          ]}
+          className="self-start max-sm:self-stretch"
+        />
+
+        <div className="flex items-start gap-2 max-sm:flex-col max-sm:items-stretch">
+          {kind === "user" && (
+            <Field label="Email" className="flex-1">
+              <Input type="email" required icon="mail" placeholder="name@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+            </Field>
+          )}
+          <Field label="Role" className={kind === "user" ? "sm:w-[170px]" : "sm:w-[220px]"}>
+            <Select block value={role} onChange={(e) => setRole(e.target.value)}>
+              {Object.keys(ROLE_TEXT).map((r) => (
+                <option key={r} value={r} disabled={r === "uploader" && isFile}>
+                  {ROLE_LABEL[r]}
+                  {r === "uploader" && isFile ? " (folders only)" : ""}
+                </option>
+              ))}
+            </Select>
+          </Field>
         </div>
-        {kind === "user" && (
-          <label className="field">
-            Email
-            <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
-          </label>
-        )}
-        <fieldset>
-          <legend>Role</legend>
-          {Object.entries(ROLE_TEXT).map(([r, text]) => (
-            <label key={r} style={{ display: "block" }}>
-              <input type="radio" name="role" checked={role === r} disabled={r === "uploader" && isFile} onChange={() => setRole(r)} /> <strong>{ROLE_LABEL[r]}</strong> {text}
-            </label>
-          ))}
-          {isFile && <p className="muted">Uploader is for folders only.</p>}
-        </fieldset>
-        <fieldset>
-          <legend>Access ends</legend>
-          <div className="row">
-            {[1, 7, 30, 90].map((days) => (
-              <button key={days} type="button" onClick={() => setEnds(toDateInput(Date.now() + days * 86400_000))} aria-pressed={ends === toDateInput(Date.now() + days * 86400_000)}>
+        <p className="-mt-2 text-small text-muted">
+          <span className="font-semibold text-ink">{ROLE_LABEL[role]}</span> {ROLE_TEXT[role]}
+          {isFile && " Uploader is for folders only."}
+        </p>
+
+        <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
+          <legend className="mb-2 p-0 text-small font-semibold text-ink">Access ends</legend>
+          <div className="flex flex-wrap items-center gap-2">
+            {PRESETS.map((days) => (
+              <Chip key={days} type="button" selected={!picking && presetOn(days)} onClick={() => (setPicking(false), setEnds(toDateInput(Date.now() + days * DAY)))}>
                 {days} day{days === 1 ? "" : "s"}
-              </button>
+              </Chip>
             ))}
-            <label>
-              or pick a date <input type="date" required value={ends} min={toDateInput(Date.now() + 86400_000)} onChange={(e) => setEnds(e.target.value)} />
-            </label>
+            <Chip type="button" icon="calendar" selected={custom} onClick={() => setPicking(true)}>
+              Pick a date
+            </Chip>
           </div>
-          <p className="muted">Ends {endLabel(fromDateInput(ends))}. Every share ends. You can extend it any time.</p>
+          {custom && (
+            <Field label="End date" labelHidden className="w-[200px] max-sm:w-full">
+              <Input type="date" required value={ends} min={toDateInput(Date.now() + DAY)} onChange={(e) => setEnds(e.target.value)} />
+            </Field>
+          )}
+          <p className="flex items-start gap-2 rounded-md bg-sunken px-3 py-2 text-small text-ink" aria-live="polite">
+            <Icon name="clock-end" size={16} className="mt-px shrink-0 text-muted" />
+            <span>
+              <span className="font-semibold">{ends ? formatEnds(fromDateInput(ends)) : "Pick an end date"}.</span>{" "}
+              <span className="text-muted">
+                Times are in {tz}. Every share ends; you can extend it any time.
+              </span>
+            </span>
+          </p>
         </fieldset>
-        {kind === "link" && (
-          <>
-            <label className="field">
-              Password (optional)
-              <input type="text" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="off" />
-            </label>
-            <label>
-              <input type="checkbox" checked={allowDownload} onChange={(e) => setAllowDownload(e.target.checked)} /> Allow downloads
-            </label>
-          </>
-        )}
-        <label className="field">
-          Note in the invite (optional)
-          <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={2} />
-        </label>
-        {error && <p className="error">{error}</p>}
-        {result && (
-          <div className="panel ok">
-            {result.kind === "link" ? "Link made." : result.emailed ? "Invite sent by email." : "Invite made. Email isn't set up, so send this link yourself:"}
-            <div className="row">
-              <input readOnly value={result.url} className="mono" style={{ flex: 1 }} aria-label="Invite link" />
-              <button type="button" onClick={() => navigator.clipboard?.writeText(result.url)}>
-                Copy
-              </button>
-            </div>
+
+        <div>
+          <Button type="button" variant="ghost" size="sm" icon={more ? "chev-d" : "chev-r"} aria-expanded={more} onClick={() => setMore(!more)}>
+            More options
+          </Button>
+        </div>
+        {more && (
+          <div className="flex flex-col gap-4 rounded-lg border border-line bg-paper p-4 motion-safe:animate-rise-in">
+            {kind === "link" && (
+              <>
+                <Field label="Password" optional hint="People need it to open the link. Tell them yourself.">
+                  <Input
+                    type={showPassword ? "text" : "password"}
+                    icon="key-lock"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    autoComplete="off"
+                    end={
+                      <IconButton
+                        dense
+                        variant="ghost"
+                        icon={showPassword ? "eye-off" : "eye"}
+                        label={showPassword ? "Hide password" : "Show password"}
+                        onClick={() => setShowPassword(!showPassword)}
+                      />
+                    }
+                  />
+                </Field>
+                <Switch
+                  checked={allowDownload}
+                  onCheckedChange={setAllowDownload}
+                  label="Allow downloads"
+                  description={allowDownload ? "People can save the files." : "People can only view the files here."}
+                />
+              </>
+            )}
+            <Field label={kind === "user" ? "Note in the invite" : "Note on the link page"} optional>
+              <Textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={2} />
+            </Field>
           </div>
         )}
-        <div>
-          <button type="submit" disabled={busy}>
-            {kind === "user" ? "Send invite" : "Make link"}
-          </button>
-        </div>
+
+        {error && <Banner tone="bad">{error}</Banner>}
+        {result && (
+          <Banner tone="ok" title={result.kind === "link" ? "Link made" : result.emailed ? "Invite sent by email" : "Invite made"}>
+            {result.kind !== "link" && !result.emailed && <span className="mb-2 block">Email isn&apos;t set up, so send this link yourself:</span>}
+            <span className="mt-2 block">
+              <CopyLink url={result.url} label={result.kind === "link" ? "Share link" : "Invite link"} title={targetName} />
+            </span>
+          </Banner>
+        )}
       </form>
-      <h3>Who has access</h3>
-      <p>You (owner) · everything</p>
-      {shares.length ? (
-        <ul style={{ listStyle: "none", padding: 0 }}>
+
+      <SectionTitle className="mt-6 mb-1">People with access</SectionTitle>
+      <ul className="m-0 list-none p-0">
+        <li className="flex items-center gap-3 py-2.5">
+          <Avatar name="You" seed="owner" size="md" decorative />
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold text-ink">You</p>
+            <p className="text-caption font-normal text-muted">Owner · everything</p>
+          </div>
+          <Badge>Owner</Badge>
+        </li>
+      </ul>
+      {loadError ? (
+        <Banner
+          tone="bad"
+          action={
+            <Button size="sm" type="button" icon="refresh" onClick={() => void load()}>
+              Try again
+            </Button>
+          }
+        >
+          {loadError}
+        </Banner>
+      ) : shares === null ? (
+        <SkeletonRows rows={2} label="Loading who has access" />
+      ) : shares.length ? (
+        <ul className="m-0 list-none border-t border-line p-0">
           {shares.map((s) => (
             <ShareRow key={s.id} share={s} onChange={load} />
           ))}
         </ul>
       ) : (
-        <p className="muted">Not shared yet.</p>
+        <p className="border-t border-line pt-3 text-small text-muted">Not shared with anyone else yet.</p>
       )}
-    </section>
+    </>
+  );
+
+  const footer = (
+    <>
+      <DialogClose>Done</DialogClose>
+      <Button type="submit" form={formId} variant="primary" icon={kind === "user" ? "send" : "link"} loading={busy} disabled={busy}>
+        {kind === "user" ? (busy ? "Sending invite" : "Send invite") : busy ? "Making link" : "Make link"}
+      </Button>
+    </>
+  );
+
+  const onOpenChange = (o: boolean) => {
+    if (!o) onClose();
+  };
+
+  return wide ? (
+    <Dialog open onOpenChange={onOpenChange} size="wide" title={title} description={description} footer={footer}>
+      {body}
+    </Dialog>
+  ) : (
+    <Sheet open onOpenChange={onOpenChange} side="bottom" title={title} description={description} footer={footer}>
+      {body}
+    </Sheet>
   );
 }

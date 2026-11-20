@@ -1,58 +1,34 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { api, apiUrl, ApiError, errorText } from "@/client/api";
 import { uploads } from "@/client/uploader";
 import { filesFromDrop } from "@/client/uploader";
 import { downloadItems, saveToFolder } from "@/client/download";
-import { fileHref, folderHref, formatBytes, formatDate, formatDateTime, ROLE_LABEL } from "@/client/format";
+import { fileHref, folderHref } from "@/client/format";
+import { fadeSwap, reducedMotion, reflow, removeRows } from "@/client/motion";
+import { Banner, Button, Fab, Icon, type MenuEntry } from "@/components/ui";
 import { ShareDialog } from "./ShareDialog";
+import type { BrowserLinks, FileItem, Listing, Panel, Sort, ViewMode } from "./library/types";
+import { nameOfKey } from "./library/util";
+import { LibraryHeader } from "./library/LibraryHeader";
+import { EmptyFolder, LoadErrorState, LoadingFolder, UnreachableState } from "./library/FolderStates";
+import { ListView } from "./library/ListView";
+import { GridView } from "./library/GridView";
+import { RecentCard } from "./library/RecentCard";
+import { SelectionBar } from "./library/SelectionBar";
+import { DeletePanel, MoveDialog, NewFolderPanel, RenamePanel } from "./library/ActionPanels";
+import { DetailsPanel } from "./library/DetailsPanel";
 
-type Folder = { key: string; name: string; items: number; bytes: number; lastModified: number | null; shared: number };
-type FileItem = {
-  key: string;
-  name: string;
-  size: number;
-  lastModified: number;
-  kind: string;
-  storageClass: string;
-  archived: boolean;
-  thumb: boolean;
-  shared: number;
-  uploadedBy: string | null;
-};
-type Listing = {
-  bucket: {
-    id: number;
-    name: string;
-    region: string;
-    reachable: boolean;
-    lastError: string | null;
-    lastErrorCode: string | null;
-    lastErrorAt: number | null;
-    lastGoodScanAt: number | null;
-    versioning: string | null;
-  };
-  prefix: string;
-  role: string;
-  you: string;
-  can: { upload: boolean; modify: boolean; share: boolean; download: boolean };
-  crumbs: { name: string; prefix: string; accessible: boolean }[];
-  folders: Folder[];
-  files: FileItem[];
-  error: string | null;
-  scanning: boolean;
-};
-
-export type BrowserLinks = { folder: (bucketName: string, prefix: string) => string; file: (bucketName: string, key: string) => string };
+export type { BrowserLinks } from "./library/types";
 
 const appLinks: BrowserLinks = { folder: folderHref, file: fileHref };
 
-type Sort = "name" | "size" | "modified";
+const FLIP_LIMIT = 200;
 
-function useViewMode(): ["grid" | "list", (v: "grid" | "list") => void] {
-  const [mode, setMode] = useState<"grid" | "list">("grid");
+function useViewMode(): [ViewMode, (v: ViewMode) => void] {
+  const [mode, setMode] = useState<ViewMode>("grid");
   useEffect(() => {
     try {
       const v = localStorage.getItem("drey-view");
@@ -78,7 +54,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
   const [view, setView] = useViewMode();
   const [sort, setSort] = useState<Sort>("name");
   const [dropping, setDropping] = useState(false);
-  const [panel, setPanel] = useState<null | "folder" | "move" | "rename" | "delete" | "share">(null);
+  const [panel, setPanel] = useState<Panel>(null);
   const [input, setInput] = useState("");
   const [actionError, setActionError] = useState("");
   const [notice, setNotice] = useState("");
@@ -87,6 +63,8 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
   const [recent, setRecent] = useState<FileItem[]>([]);
   const fileInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
+  const itemsRef = useRef<HTMLDivElement>(null);
+  const panelsRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(
     async (refresh = false) => {
@@ -132,6 +110,17 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
     };
   }, [bucketId, prefix, load]);
 
+  // Row menus open these panels from far down the list, so bring them into view.
+  useEffect(() => {
+    if (panel !== "folder" && panel !== "rename" && panel !== "delete") return;
+    const el = panelsRef.current;
+    if (!el) return;
+    el.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
+    // Wait for the row menu to hand focus back before moving it.
+    const t = setTimeout(() => el.querySelector<HTMLElement>("[data-autofocus]")?.focus({ preventScroll: true }), 250);
+    return () => clearTimeout(t);
+  }, [panel]);
+
   const files = useMemo(() => {
     const list = [...(data?.files ?? [])].filter((f) => !mine || f.uploadedBy === data?.you);
     if (sort === "size") list.sort((a, b) => b.size - a.size);
@@ -151,7 +140,6 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
   const selectedBytes =
     selectedKeys.reduce((a, k) => a + (data?.files.find((f) => f.key === k)?.size ?? data?.folders.find((f) => f.key === k)?.bytes ?? 0), 0) ?? 0;
   const single = selectedKeys.length === 1 ? selectedKeys[0] : null;
-  const nameOfKey = (k: string) => k.replace(/\/$/, "").split("/").pop() ?? k;
 
   function addFiles(list: { file: File; path?: string }[]) {
     if (!data?.can.upload || !list.length) return;
@@ -175,27 +163,92 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
     }
   }
 
-  if (loading && !data && !loadError) return <p role="status">Loading the folder…</p>;
-  if (loadError && !data) {
-    return (
-      <div className="panel" role="alert">
-        <h2>{loadError.status === 403 ? "You don't have access to this folder" : loadError.status === 404 ? "This folder isn't in the bucket" : "Couldn't open this folder"}</h2>
-        <p>{loadError.message}</p>
-        <button type="button" onClick={() => load(true)}>
-          Try again
-        </button>
-      </div>
-    );
+  const flipTargets = () => [...(itemsRef.current?.querySelectorAll<HTMLElement>("[data-flip-id]") ?? [])];
+
+  function changeSort(v: Sort) {
+    const els = flipTargets();
+    if (!els.length || els.length > FLIP_LIMIT) return setSort(v);
+    reflow(els, () => flushSync(() => setSort(v)));
   }
+
+  function changeView(v: ViewMode) {
+    const el = itemsRef.current;
+    if (!el || v === view) return setView(v);
+    fadeSwap(el, () => flushSync(() => setView(v)));
+  }
+
+  function animateOut(keys: string[]) {
+    const gone = new Set(keys);
+    const all = flipTargets();
+    const out = all.filter((el) => gone.has(el.dataset.key ?? ""));
+    if (!out.length) return Promise.resolve();
+    const rest = all.length > FLIP_LIMIT ? [] : all.filter((el) => !gone.has(el.dataset.key ?? ""));
+    return new Promise<void>((resolve) => {
+      removeRows(out, rest, () => {
+        flushSync(() => setData((d) => (d ? { ...d, folders: d.folders.filter((f) => !gone.has(f.key)), files: d.files.filter((f) => !gone.has(f.key)) } : d)));
+        resolve();
+      });
+    });
+  }
+
+  const pickFiles = () => fileInput.current?.click();
+  const pickFolder = () => folderInput.current?.click();
+  const closePanel = () => setPanel(null);
+
+  if (loading && !data && !loadError) return <LoadingFolder />;
+  if (loadError && !data) return <LoadErrorState status={loadError.status} message={loadError.message} onRetry={() => load(true)} />;
   if (!data) return null;
 
   const bucketName = data.bucket.name;
   const unreachable = !!data.error && !data.folders.length && !data.files.length;
   const isEmpty = !data.folders.length && !data.files.length && !data.error;
+  const zipName = `${nameOfKey(prefix) || bucketName}.zip`;
+  const thumbUrl = (key: string) => apiUrl("/thumb", { bucket: bucketId, key });
+  const where = prefix ? nameOfKey(prefix) : bucketName;
+
+  const downloadKeys = (keys: string[]) =>
+    act(async () => {
+      await downloadItems(bucketId, keys, zipName, setNotice);
+    });
+
+  const downloadAll = () =>
+    act(async () => {
+      const keys = [...data.folders.map((f) => f.key), ...data.files.map((f) => f.key)];
+      const saved = await saveToFolder(bucketId, keys, setNotice);
+      if (!saved) await downloadItems(bucketId, keys, zipName, setNotice);
+      return "Download finished.";
+    });
+
+  const only = (key: string) => {
+    setSelected(new Set([key]));
+    setActionError("");
+  };
+
+  const rowMenu = (key: string, name: string): MenuEntry[] => {
+    const folder = key.endsWith("/");
+    const entries: MenuEntry[] = [
+      { label: "Open", icon: folder ? "folder-open" : "eye", href: folder ? links.folder(bucketName, key) : links.file(bucketName, key) },
+      { label: "Select and show details", icon: "info", onSelect: () => only(key) },
+    ];
+    if (data.can.share) entries.push({ label: "Share", icon: "share", onSelect: () => (only(key), setPanel("share")) });
+    if (data.can.download) entries.push({ label: "Download", icon: "download", disabled: busy, onSelect: () => downloadKeys([key]) });
+    if (data.can.modify) {
+      entries.push(
+        { label: "Move", icon: "move", onSelect: () => (only(key), setPanel("move"), setInput(prefix)) },
+        { label: "Rename", icon: "rename", onSelect: () => (only(key), setPanel("rename"), setInput(name)) },
+        "separator",
+        { label: "Delete", icon: "trash", danger: true, onSelect: () => (only(key), setPanel("delete")) },
+      );
+    }
+    return entries;
+  };
+
+  const showFab = data.can.upload && !isEmpty && !selectedKeys.length;
+  const singleItem = single ? data.files.find((f) => f.key === single) : undefined;
 
   return (
     <div
-      className={dropping ? "dropping" : undefined}
+      className={selectedKeys.length ? "pb-44 md:pb-24" : showFab ? "max-md:pb-24" : undefined}
       onDragOver={(e) => {
         if (!data.can.upload) return;
         e.preventDefault();
@@ -211,78 +264,29 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
         addFiles(await filesFromDrop(e.dataTransfer));
       }}
     >
-      <nav aria-label="Path" className="row mono">
-        {data.crumbs.map((c, i) => {
-          const last = i === data.crumbs.length - 1;
-          const reachable = c.accessible && c.prefix.length >= rootPrefix.length;
-          return (
-            <span key={c.prefix} className="row">
-              {last || !reachable ? <span aria-current={last ? "page" : undefined}>{c.name}</span> : <Link href={links.folder(bucketName, c.prefix)}>{c.name}</Link>}
-              {!last && <span aria-hidden="true">/</span>}
-            </span>
-          );
-        })}
-      </nav>
-
-      <div className="row" style={{ margin: "10px 0" }}>
-        {data.can.upload && (
-          <>
-            <button type="button" onClick={() => fileInput.current?.click()}>
-              Upload files
-            </button>
-            <button type="button" onClick={() => folderInput.current?.click()}>
-              Upload a folder
-            </button>
-            <button type="button" onClick={() => (setPanel("folder"), setInput(""))}>
-              New folder
-            </button>
-          </>
-        )}
-        {data.can.share && !selectedKeys.length && (
-          <button type="button" onClick={() => setPanel("share")}>
-            Share this {prefix ? "folder" : "bucket"}
-          </button>
-        )}
-        <button type="button" onClick={() => load(true)} disabled={loading}>
-          {loading ? "Refreshing…" : "Refresh"}
-        </button>
-        <label>
-          View{" "}
-          <select value={view} onChange={(e) => setView(e.target.value as "grid" | "list")}>
-            <option value="grid">Grid</option>
-            <option value="list">List</option>
-          </select>
-        </label>
-        <label>
-          Sort{" "}
-          <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
-            <option value="name">Name</option>
-            <option value="modified">Last change</option>
-            <option value="size">Size</option>
-          </select>
-        </label>
-        <span className="muted">Your role: {ROLE_LABEL[data.role]}</span>
-        {data.role !== "owner" && data.files.some((f) => f.uploadedBy === data.you) && (
-          <label>
-            <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} /> Added by you · {data.files.filter((f) => f.uploadedBy === data.you).length}
-          </label>
-        )}
-        {data.can.download && !data.can.share && (data.folders.length > 0 || data.files.length > 0) && (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() =>
-              act(async () => {
-                const keys = [...data.folders.map((f) => f.key), ...data.files.map((f) => f.key)];
-                const saved = await saveToFolder(bucketId, keys, setNotice);
-                if (!saved) await downloadItems(bucketId, keys, `${nameOfKey(prefix) || bucketName}.zip`, setNotice);
-                return "Download finished.";
-              })
-            }
-          >
-            Download all
-          </button>
-        )}
+      <div className={dropping ? "rounded-lg outline-2 outline-offset-8 outline-link outline-dashed" : undefined}>
+        <LibraryHeader
+          data={data}
+          links={links}
+          rootPrefix={rootPrefix}
+          view={view}
+          onView={changeView}
+          sort={sort}
+          onSort={changeSort}
+          mine={mine}
+          onMine={setMine}
+          loading={loading}
+          busy={busy}
+          onRefresh={() => load(true)}
+          showUpload={!isEmpty}
+          showShare={data.can.share && !selectedKeys.length}
+          showDownloadAll={data.can.download && !data.can.share && (data.folders.length > 0 || data.files.length > 0)}
+          onUploadFiles={pickFiles}
+          onUploadFolder={pickFolder}
+          onNewFolder={() => (setPanel("folder"), setInput(""))}
+          onShare={() => setPanel("share")}
+          onDownloadAll={downloadAll}
+        />
         <input
           ref={fileInput}
           type="file"
@@ -304,384 +308,193 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
             e.target.value = "";
           }}
         />
-      </div>
 
-      {data.scanning && <p className="muted">Drey is still reading this bucket. Folders fill in as they're read.</p>}
-      {data.error && !unreachable && data.bucket.reachable && (
-        <p className="warn" role="status">
-          Showing the last index. The bucket didn't answer just now: {data.error}
-        </p>
-      )}
-      {notice && <p className="ok">{notice}</p>}
-
-      {selectedKeys.length > 0 && (
-        <div className="panel row" role="region" aria-label="Selection">
-          <strong>
-            {selectedKeys.length} selected · {formatBytes(selectedBytes)}
-          </strong>
-          {data.can.share && single && (
-            <button type="button" onClick={() => setPanel("share")}>
-              Share
-            </button>
-          )}
-          {data.can.download && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() =>
-                act(async () => {
-                  await downloadItems(bucketId, selectedKeys, `${nameOfKey(prefix) || bucketName}.zip`, setNotice);
-                })
+        <div ref={panelsRef} className="mt-5 grid scroll-mt-4 gap-3 empty:hidden">
+          {data.scanning && <Banner tone="info">Drey is still reading this storage. Folders fill in as they&apos;re read.</Banner>}
+          {data.error && !unreachable && data.bucket.reachable && (
+            <Banner
+              tone="warn"
+              title="Showing the last index"
+              action={
+                <Button type="button" size="sm" icon="refresh" loading={loading} onClick={() => load(true)}>
+                  Try again
+                </Button>
               }
             >
-              Download
-            </button>
+              Your storage didn&apos;t answer just now: {data.error}
+            </Banner>
           )}
-          {data.can.modify && (
-            <>
-              <button type="button" onClick={() => (setPanel("move"), setInput(prefix))}>
-                Move
-              </button>
-              {single && (
-                <button type="button" onClick={() => (setPanel("rename"), setInput(nameOfKey(single)))}>
-                  Rename
-                </button>
-              )}
-              <button type="button" onClick={() => setPanel("delete")}>
-                Delete
-              </button>
-            </>
+          {notice && (
+            <Banner tone={busy ? "info" : "ok"} onDismiss={busy ? undefined : () => setNotice("")}>
+              {notice}
+            </Banner>
           )}
-          <button type="button" onClick={() => setSelected(new Set())}>
-            Clear selection
-          </button>
-        </div>
-      )}
+          {actionError && !panel && (
+            <Banner tone="bad" onDismiss={() => setActionError("")}>
+              {actionError}
+            </Banner>
+          )}
 
-      {panel === "folder" && (
-        <form
-          className="panel row"
-          onSubmit={(e) => {
-            e.preventDefault();
-            act(async () => {
-              await api("/folders", { body: { bucket: bucketId, prefix, name: input } });
-            });
-          }}
-        >
-          <label>
-            Folder name <input autoFocus required value={input} onChange={(e) => setInput(e.target.value)} />
-          </label>
-          <button type="submit" disabled={busy}>
-            Create
-          </button>
-          <button type="button" onClick={() => setPanel(null)}>
-            Cancel
-          </button>
-        </form>
-      )}
-      {panel === "move" && (
-        <form
-          className="panel row"
-          onSubmit={(e) => {
-            e.preventDefault();
-            act(async () => {
-              const r = await api("/files/move", { body: { bucket: bucketId, keys: selectedKeys, dest: input } });
-              return `Moved ${r.moved} file(s).`;
-            });
-          }}
-        >
-          <label>
-            Move to folder (S3 path){" "}
-            <input className="mono" autoFocus value={input} onChange={(e) => setInput(e.target.value)} placeholder="Photos/2026/" />
-          </label>
-          <button type="submit" disabled={busy}>
-            {busy ? "Moving…" : "Move"}
-          </button>
-          <button type="button" onClick={() => setPanel(null)}>
-            Cancel
-          </button>
-          <span className="muted">S3 has no move: Drey copies each file, then deletes the original.</span>
-        </form>
-      )}
-      {panel === "rename" && single && (
-        <form
-          className="panel row"
-          onSubmit={(e) => {
-            e.preventDefault();
-            act(async () => {
-              await api("/files/rename", { body: { bucket: bucketId, key: single, name: input } });
-            });
-          }}
-        >
-          <label>
-            New name <input autoFocus required value={input} onChange={(e) => setInput(e.target.value)} />
-          </label>
-          <button type="submit" disabled={busy}>
-            Rename
-          </button>
-          <button type="button" onClick={() => setPanel(null)}>
-            Cancel
-          </button>
-        </form>
-      )}
-      {panel === "delete" && (
-        <div className="panel">
-          <p>
-            Delete {selectedKeys.length} item{selectedKeys.length === 1 ? "" : "s"}
-            {selectedKeys.some((k) => k.endsWith("/")) ? " and everything inside" : ""}?{" "}
-            {data.bucket.versioning === "Enabled"
-              ? "Versioning is on, so the owner can bring them back from Recently deleted."
-              : "Versioning is off for this bucket, so this can't be undone."}
-          </p>
-          <div className="row">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() =>
+          {panel === "folder" && (
+            <NewFolderPanel
+              where={where}
+              value={input}
+              onChange={setInput}
+              busy={busy}
+              error={actionError}
+              onCancel={closePanel}
+              onSubmit={() =>
+                act(async () => {
+                  await api("/folders", { body: { bucket: bucketId, prefix, name: input } });
+                })
+              }
+            />
+          )}
+          {panel === "rename" && single && (
+            <RenamePanel
+              current={nameOfKey(single)}
+              value={input}
+              onChange={setInput}
+              busy={busy}
+              error={actionError}
+              onCancel={closePanel}
+              onSubmit={() =>
+                act(async () => {
+                  await api("/files/rename", { body: { bucket: bucketId, key: single, name: input } });
+                })
+              }
+            />
+          )}
+          {panel === "delete" && (
+            <DeletePanel
+              keys={selectedKeys}
+              versioning={data.bucket.versioning}
+              busy={busy}
+              error={actionError}
+              onCancel={closePanel}
+              onConfirm={() =>
                 act(async () => {
                   const r = await api("/files/delete", { body: { bucket: bucketId, keys: selectedKeys } });
+                  await animateOut(selectedKeys);
                   return `Deleted ${r.deleted} file(s).${r.recoverable ? " You can bring them back from Recently deleted." : ""}`;
                 })
               }
-            >
-              {busy ? "Deleting…" : "Delete"}
-            </button>
-            <button type="button" onClick={() => setPanel(null)}>
-              Cancel
-            </button>
+            />
+          )}
+          {panel === "share" && (
+            <ShareDialog
+              bucketId={bucketId}
+              target={single ?? prefix}
+              targetName={single ? nameOfKey(single) : prefix ? nameOfKey(prefix) : bucketName}
+              onClose={() => (setPanel(null), load())}
+            />
+          )}
+          {(unreachable || !data.bucket.reachable) && data.error && <UnreachableState data={data} loading={loading} onRetry={() => load(true)} full={unreachable} />}
+        </div>
+
+        <MoveDialog
+          open={panel === "move"}
+          keys={selectedKeys}
+          value={input}
+          onChange={setInput}
+          busy={busy}
+          error={panel === "move" ? actionError : ""}
+          crumbs={data.crumbs}
+          folders={data.folders}
+          rootPrefix={rootPrefix}
+          onCancel={closePanel}
+          onSubmit={() =>
+            act(async () => {
+              const r = await api("/files/move", { body: { bucket: bucketId, keys: selectedKeys, dest: input } });
+              return `Moved ${r.moved} file(s).`;
+            })
+          }
+        />
+
+        {isEmpty && (
+          <div className="mt-5">
+            <EmptyFolder data={data} prefix={prefix} onUploadFiles={pickFiles} onUploadFolder={pickFolder} onInvite={() => setPanel("share")} />
           </div>
+        )}
+
+        {!prefix && recent.length > 0 && !isEmpty && (
+          <div className="mt-5">
+            <RecentCard files={recent} bucketName={bucketName} links={links} />
+          </div>
+        )}
+
+        <div className={single ? "mt-5 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]" : "mt-5"}>
+          <div ref={itemsRef} className="min-w-0">
+            {(data.folders.length > 0 || files.length > 0) &&
+              (view === "grid" ? (
+                <GridView
+                  bucketName={bucketName}
+                  links={links}
+                  folders={data.folders}
+                  files={files}
+                  selected={selected}
+                  onToggle={toggle}
+                  rowMenu={rowMenu}
+                  thumbUrl={thumbUrl}
+                />
+              ) : (
+                <ListView
+                  bucketName={bucketName}
+                  links={links}
+                  folders={data.folders}
+                  files={files}
+                  selected={selected}
+                  onToggle={toggle}
+                  rowMenu={rowMenu}
+                  thumbUrl={thumbUrl}
+                />
+              ))}
+            {data.files.some((f) => f.archived) && (
+              <p className="mt-3 flex items-start gap-2 text-small text-muted">
+                <Icon name="archive" size={16} className="mt-px shrink-0 text-archive" />
+                Files in Archive or Deep freeze need to be brought back before they open. That takes minutes to hours and costs a little extra with Amazon.
+              </p>
+            )}
+          </div>
+          {single && (
+            <div className="min-w-0 lg:sticky lg:top-[calc(var(--topbar-height)+16px)]">
+              <DetailsPanel
+                bucketId={bucketId}
+                itemKey={single}
+                bucketName={bucketName}
+                links={links}
+                thumbUrl={singleItem?.thumb ? thumbUrl(single) : undefined}
+                onShare={data.can.share ? () => setPanel("share") : undefined}
+              />
+            </div>
+          )}
+        </div>
+      </div>
+
+      {dropping && (
+        <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 bottom-[calc(28px+var(--safe-bottom))] z-30 flex justify-center px-4">
+          <span className="inline-flex items-center gap-2 rounded-lg bg-ink px-4 py-3 text-body font-semibold text-paper shadow-xl motion-safe:animate-rise-in">
+            <Icon name="upload" size={18} />
+            Drop to upload to {where}
+          </span>
         </div>
       )}
-      {panel === "share" && (
-        <ShareDialog
-          bucketId={bucketId}
-          target={single ?? prefix}
-          targetName={single ? nameOfKey(single) : prefix ? nameOfKey(prefix) : bucketName}
-          onClose={() => (setPanel(null), load())}
+
+      {selectedKeys.length > 0 && (
+        <SelectionBar
+          count={selectedKeys.length}
+          bytes={selectedBytes}
+          busy={busy}
+          onShare={data.can.share && single ? () => setPanel("share") : undefined}
+          onDownload={data.can.download ? () => downloadKeys(selectedKeys) : undefined}
+          onMove={data.can.modify ? () => (setPanel("move"), setInput(prefix)) : undefined}
+          onRename={data.can.modify && single ? () => (setPanel("rename"), setInput(nameOfKey(single))) : undefined}
+          onDelete={data.can.modify ? () => setPanel("delete") : undefined}
+          onClear={() => setSelected(new Set())}
         />
       )}
-      {actionError && (
-        <p className="error" role="alert">
-          {actionError}
-        </p>
-      )}
 
-      {(unreachable || !data.bucket.reachable) && data.error && (
-        <div className="panel" role="alert">
-          <h2>Drey can't reach {bucketName}</h2>
-          <p>You can browse names from the index, but files won't open or upload.</p>
-          <div className="row">
-            {data.can.share && <Link href="/settings/storage">Update access key</Link>}
-            <button type="button" onClick={() => load(true)}>
-              Try again
-            </button>
-          </div>
-          {data.bucket.lastGoodScanAt && <p className="muted">Showing the index from the last good scan, {formatDateTime(data.bucket.lastGoodScanAt)}.</p>}
-          <h3>What happened</h3>
-          <p>{data.bucket.lastError ?? data.error}</p>
-          <p className="mono muted">
-            {data.bucket.lastErrorCode ?? "error"} · ListObjectsV2 · {data.bucket.region}
-            {data.bucket.lastErrorAt ? ` · first seen ${formatDateTime(data.bucket.lastErrorAt)}` : ""}
-          </p>
-          <h3>Your files are fine</h3>
-          <p>Nothing was moved or deleted. Shares from this bucket come back when access does.</p>
-        </div>
-      )}
-      {isEmpty && (
-        <div className="panel">
-          <h2>{prefix ? "This folder is empty" : "This bucket is empty"}</h2>
-          <p>
-            {data.can.upload
-              ? `Drop files or whole folders anywhere on this page. They upload straight to ${bucketName}${data.bucket.region ? ` in ${data.bucket.region}` : ""}, keeping their folder names.`
-              : "Nothing has been added here yet."}
-          </p>
-          {data.can.upload && (
-            <div className="row">
-              <button type="button" onClick={() => fileInput.current?.click()}>
-                Upload files
-              </button>
-              <button type="button" onClick={() => folderInput.current?.click()}>
-                Upload a folder
-              </button>
-            </div>
-          )}
-          {data.can.share && !prefix && (
-            <ul>
-              <li>
-                <Link href="/backup">Back up your phone</Link>: install Drey on your phone and send new camera photos here.
-              </li>
-              <li>
-                <button type="button" onClick={() => setPanel("share")}>
-                  Invite someone
-                </button>{" "}
-                Give family or a client their own folder with an end date.
-              </li>
-              <li>
-                <Link href="/settings/storage/connect">Files already in S3?</Link> Connect that bucket too. Drey reads it where it is.
-              </li>
-            </ul>
-          )}
-        </div>
-      )}
-      {!prefix && recent.length > 0 && !isEmpty && (
-        <section>
-          <h3>Recent</h3>
-          <ul>
-            {recent.map((f) => (
-              <li key={f.key}>
-                <Link href={links.file(bucketName, f.key)}>{f.name}</Link>{" "}
-                <span className="muted">
-                  {formatBytes(f.size)} · {formatDate(f.lastModified)} · <span className="mono">{f.key}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {view === "grid" ? (
-        <div className="grid">
-          {data.folders.map((f) => (
-            <div key={f.key} className={`tile${selected.has(f.key) ? " selected" : ""}`}>
-              <label className="row">
-                <input type="checkbox" checked={selected.has(f.key)} onChange={() => toggle(f.key)} aria-label={`Select ${f.name}`} />
-                <Link href={links.folder(bucketName, f.key)}>📁 {f.name}</Link>
-              </label>
-              <div className="muted">
-                {f.items.toLocaleString()} items{f.shared ? ` · Shared` : ""}
-              </div>
-            </div>
-          ))}
-          {files.map((f) => (
-            <div key={f.key} className={`tile${selected.has(f.key) ? " selected" : ""}`}>
-              <Link href={links.file(bucketName, f.key)} aria-label={`Open ${f.name}`}>
-                {f.thumb ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img className="thumb" src={apiUrl("/thumb", { bucket: bucketId, key: f.key })} alt="" loading="lazy" />
-                ) : (
-                  <div className="thumb">{f.archived ? "ARCHIVED" : f.name.split(".").pop()?.toUpperCase()}</div>
-                )}
-              </Link>
-              <label className="row">
-                <input type="checkbox" checked={selected.has(f.key)} onChange={() => toggle(f.key)} aria-label={`Select ${f.name}`} />
-                <span>{f.name}</span>
-              </label>
-              <div className="muted">
-                {formatBytes(f.size)} · {formatDate(f.lastModified)}
-                {f.shared ? " · Shared" : ""}
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">
-                <span className="muted">Select</span>
-              </th>
-              <th scope="col">Name</th>
-              <th scope="col">Size</th>
-              <th scope="col">Modified</th>
-              <th scope="col">Storage class</th>
-              <th scope="col">Sharing</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.folders.map((f) => (
-              <tr key={f.key} className={selected.has(f.key) ? "selected" : undefined}>
-                <td>
-                  <input type="checkbox" checked={selected.has(f.key)} onChange={() => toggle(f.key)} aria-label={`Select ${f.name}`} />
-                </td>
-                <td>
-                  <Link href={links.folder(bucketName, f.key)}>📁 {f.name}</Link> <span className="muted">{f.items.toLocaleString()} items</span>
-                </td>
-                <td>{formatBytes(f.bytes)}</td>
-                <td>{formatDate(f.lastModified)}</td>
-                <td>—</td>
-                <td>{f.shared ? `${f.shared} share${f.shared === 1 ? "" : "s"}` : "—"}</td>
-              </tr>
-            ))}
-            {files.map((f) => (
-              <tr key={f.key} className={selected.has(f.key) ? "selected" : undefined}>
-                <td>
-                  <input type="checkbox" checked={selected.has(f.key)} onChange={() => toggle(f.key)} aria-label={`Select ${f.name}`} />
-                </td>
-                <td>
-                  <Link href={links.file(bucketName, f.key)}>{f.name}</Link>
-                </td>
-                <td>{formatBytes(f.size)}</td>
-                <td>{formatDateTime(f.lastModified)}</td>
-                <td className="mono">
-                  {f.storageClass}
-                  {f.archived && <div className="warn">Restore to open</div>}
-                </td>
-                <td>{f.shared ? `${f.shared} share${f.shared === 1 ? "" : "s"}` : "—"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      {data.files.some((f) => f.archived) && (
-        <p className="muted">Glacier files need a restore from S3 before they can be opened. Restores take minutes to hours and cost extra in AWS.</p>
-      )}
-      {single && <Details bucketId={bucketId} itemKey={single} />}
+      {showFab && <Fab icon="upload" label="Upload files" onClick={pickFiles} />}
     </div>
-  );
-}
-
-function Details({ bucketId, itemKey }: { bucketId: number; itemKey: string }) {
-  const [d, setD] = useState<Record<string, any> | null>(null);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    setD(null);
-    setError("");
-    api(`/object?bucket=${bucketId}&key=${encodeURIComponent(itemKey)}`).then(setD, (err) => setError(errorText(err)));
-  }, [bucketId, itemKey]);
-  if (error) return <p className="error">{error}</p>;
-  if (!d) return <p className="muted">Loading details…</p>;
-  return (
-    <aside className="panel" aria-label="Details">
-      <h3>{d.name}</h3>
-      <dl>
-        <dt>S3 path</dt>
-        <dd className="mono">{d.key}</dd>
-        {d.type === "folder" ? (
-          <>
-            <dt>Contents</dt>
-            <dd>
-              {(d.stats.kinds.image ?? 0).toLocaleString()} photos · {(d.stats.kinds.video ?? 0).toLocaleString()} videos · {d.stats.items.toLocaleString()} files · {d.stats.folders.toLocaleString()} folders
-            </dd>
-            <dt>Size</dt>
-            <dd>{formatBytes(d.stats.bytes)}</dd>
-            <dt>Last change</dt>
-            <dd>{formatDateTime(d.stats.lastModified)}</dd>
-          </>
-        ) : (
-          <>
-            <dt>Size</dt>
-            <dd>{formatBytes(d.size)}</dd>
-            <dt>Last change</dt>
-            <dd>{formatDateTime(d.lastModified)}</dd>
-            <dt>Type</dt>
-            <dd>{d.contentType ?? "—"}</dd>
-            <dt>Storage class</dt>
-            <dd className="mono">{d.storageClass}</dd>
-          </>
-        )}
-      </dl>
-      {d.shares?.length > 0 && (
-        <>
-          <h4>Shared with</h4>
-          <ul>
-            {d.shares.map((s: any) => (
-              <li key={s.id}>
-                {s.kind === "link" ? "Link" : s.person?.name ?? s.person?.email} · {ROLE_LABEL[s.role]} · ends {formatDate(s.endsAt)}
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-    </aside>
   );
 }

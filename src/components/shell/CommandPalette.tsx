@@ -1,0 +1,278 @@
+"use client";
+
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { Dialog as BaseDialog } from "@base-ui/react/dialog";
+import { api, errorText } from "@/client/api";
+import { fileHref, folderHref } from "@/client/format";
+import { paletteIn } from "@/client/motion";
+import { Button, FileIcon, Icon, Kbd, Spinner, cn, fileKind, iconButtonClass, type IconName } from "@/components/ui";
+import { useSingleDialog } from "@/components/ui/dialog-stack";
+import { ACCOUNT_HREF, CONNECT_HREF, navItems, type Role } from "./nav";
+import { setPaletteOpen, togglePalette, usePaletteOpen, useShortcutLabel } from "./palette-store";
+
+type Hit = {
+  bucketId: number;
+  bucketName: string;
+  key: string;
+  name: string;
+  folder: boolean;
+  page?: number | null;
+  match: "name" | "content";
+};
+
+type Command = {
+  id: string;
+  section: string;
+  label: string;
+  hint?: string;
+  icon?: IconName;
+  file?: { name: string; folder: boolean };
+  href: string;
+};
+
+export function CommandPalette({ role, storage }: { role: Role; storage: { id: number; name: string }[] }) {
+  const open = usePaletteOpen();
+  const router = useRouter();
+  const path = usePathname();
+  const [q, setQ] = useState("");
+  const [hits, setHits] = useState<Hit[] | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const [active, setActive] = useState(0);
+  const popup = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const listId = useId();
+  const mac = useShortcutLabel().startsWith("⌘");
+
+  const close = () => {
+    setPaletteOpen(false);
+    setQ("");
+    setHits(null);
+    setError("");
+    setActive(0);
+  };
+  useSingleDialog(open, close);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k" && !location.pathname.startsWith("/search")) {
+        e.preventDefault();
+        togglePalette();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  useEffect(() => {
+    setPaletteOpen(false);
+    setQ("");
+  }, [path]);
+
+  useEffect(() => {
+    const term = q.trim();
+    if (!term) {
+      setHits(null);
+      setLoading(false);
+      setError("");
+      return;
+    }
+    let live = true;
+    setLoading(true);
+    const t = setTimeout(() => {
+      api<{ hits: Hit[] }>(`/search?${new URLSearchParams({ q: term })}`).then(
+        (r) => {
+          if (!live) return;
+          setHits(r.hits);
+          setError("");
+          setLoading(false);
+        },
+        (e) => {
+          if (!live) return;
+          setError(errorText(e));
+          setLoading(false);
+        },
+      );
+    }, 200);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [q, attempt]);
+
+  const commands = useMemo(() => {
+    const term = q.trim().toLowerCase();
+    const pages: Command[] = [
+      ...navItems(role).map((n) => ({ id: `go:${n.href}`, section: "Go to", label: n.label, icon: n.icon, href: n.href })),
+      { id: "go:account", section: "Go to", label: "Your account", icon: "user" as IconName, href: ACCOUNT_HREF },
+      ...(role === "owner"
+        ? [
+            ...storage.map((s) => ({ id: `storage:${s.id}`, section: "Go to", label: s.name, hint: "Storage", icon: "drive" as IconName, href: folderHref(s.name, "") })),
+            { id: "go:connect", section: "Go to", label: "Connect storage", icon: "plus" as IconName, href: CONNECT_HREF },
+          ]
+        : []),
+    ].filter((c) => !term || c.label.toLowerCase().includes(term));
+    if (!term) return pages;
+    const parent = (h: Hit) => {
+      const rest = h.key.slice(0, h.key.length - h.name.length - (h.folder ? 1 : 0)).replace(/\/$/, "");
+      return rest ? `${h.bucketName}/${rest}` : h.bucketName;
+    };
+    const href = (h: Hit) => (h.folder ? folderHref(h.bucketName, h.key) : fileHref(h.bucketName, h.key));
+    const names: Command[] = (hits ?? [])
+      .filter((h) => h.match === "name")
+      .slice(0, 6)
+      .map((h) => ({ id: `n:${h.bucketId}:${h.key}`, section: "Files", label: h.name, hint: parent(h), file: { name: h.name, folder: h.folder }, href: href(h) }));
+    const inside: Command[] = (hits ?? [])
+      .filter((h) => h.match === "content")
+      .slice(0, 3)
+      .map((h) => ({
+        id: `c:${h.bucketId}:${h.key}`,
+        section: "Inside files",
+        label: h.name,
+        hint: h.page ? `Page ${h.page}` : parent(h),
+        file: { name: h.name, folder: false },
+        href: href(h),
+      }));
+    const all: Command = { id: "all", section: "Search", label: `See all results for “${q.trim()}”`, icon: "search", href: `/search?q=${encodeURIComponent(q.trim())}` };
+    return [...names, ...inside, ...pages, all];
+  }, [q, hits, role, storage]);
+
+  useEffect(() => {
+    setActive(0);
+  }, [commands.length, q]);
+
+  useEffect(() => {
+    if (!open) return;
+    let tl: ReturnType<typeof paletteIn> | undefined;
+    const frame = requestAnimationFrame(() => {
+      if (popup.current) tl = paletteIn(popup.current, list.current?.querySelectorAll("[role=option]"));
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      tl?.kill();
+    };
+  }, [open]);
+
+  useEffect(() => {
+    list.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [active]);
+
+  const run = (c: Command | undefined, newTab = false) => {
+    if (!c) return;
+    if (newTab) {
+      window.open(c.href, "_blank", "noopener");
+      return;
+    }
+    close();
+    router.push(c.href);
+  };
+
+  const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      setActive((a) => (commands.length ? (a + 1) % commands.length : 0));
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      setActive((a) => (commands.length ? (a - 1 + commands.length) % commands.length : 0));
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      run(commands[active], e.metaKey || e.ctrlKey);
+    }
+  };
+
+  const term = q.trim();
+  const nothing = !!term && hits !== null && !loading && !error && commands.length === 1;
+  const optionId = (i: number) => `${listId}-o${i}`;
+  let lastSection = "";
+
+  return (
+    <BaseDialog.Root open={open} onOpenChange={(o) => (o ? setPaletteOpen(true) : close())}>
+      <BaseDialog.Portal>
+        <BaseDialog.Backdrop className="fixed inset-0 z-40 bg-scrim transition-opacity duration-(--duration-quick) ease-drey data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
+        <BaseDialog.Popup
+          ref={popup}
+          className="fixed top-[90px] left-1/2 z-40 flex max-h-[calc(100dvh-120px)] w-[620px] max-w-[calc(100vw-32px)] -translate-x-1/2 flex-col overflow-hidden rounded-xl border border-line bg-surface text-ink shadow-xl outline-none max-sm:top-[calc(8px+var(--safe-top))] max-sm:max-h-[calc(100dvh-16px-var(--safe-top))] max-sm:max-w-[calc(100vw-16px)]"
+        >
+          <BaseDialog.Title className="sr-only">Search and go to</BaseDialog.Title>
+          <div className="flex items-center gap-3 border-b border-line px-[18px] py-4 max-sm:px-4 max-sm:py-3">
+            <Icon name="search" size={18} className="text-muted" />
+            <input
+              autoFocus
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              onKeyDown={onKeyDown}
+              placeholder="Search files or go to a page"
+              aria-label="Search files or go to a page"
+              role="combobox"
+              aria-expanded="true"
+              aria-controls={listId}
+              aria-autocomplete="list"
+              aria-activedescendant={commands.length ? optionId(active) : undefined}
+              className="h-7 min-w-0 flex-1 rounded-none border-0 bg-transparent p-0 text-body-lg text-ink shadow-none outline-none placeholder:text-muted focus-visible:shadow-none"
+            />
+            {loading && <Spinner size={16} label="Searching" className="text-muted" />}
+            <Kbd className="max-sm:hidden">esc</Kbd>
+            <BaseDialog.Close aria-label="Close" className={iconButtonClass({ dense: true, className: "sm:hidden" })}>
+              <Icon name="close" size={16} />
+            </BaseDialog.Close>
+          </div>
+          {error && (
+            <div role="alert" className="flex items-center gap-3 border-b border-line bg-bad-tint px-[18px] py-3 text-small text-bad">
+              <Icon name="error" size={16} />
+              <span className="min-w-0 flex-1">Couldn’t search right now. {error}</span>
+              <Button size="sm" type="button" onClick={() => setAttempt((n) => n + 1)}>
+                Try again
+              </Button>
+            </div>
+          )}
+          <div ref={list} id={listId} role="listbox" aria-label="Results" className="min-h-0 flex-1 overflow-y-auto p-2">
+            {nothing && <p className="px-2.5 pt-2 pb-1 text-small text-muted">No file or folder names match “{term}”.</p>}
+            {commands.map((c, i) => {
+              const heading = c.section !== lastSection ? c.section : null;
+              lastSection = c.section;
+              return (
+                <div key={c.id} role="presentation">
+                  {heading && (
+                    <p role="presentation" className={cn("mx-2.5 mb-1.5 text-label tracking-[0.06em] text-muted uppercase", i === 0 ? "mt-1.5" : "mt-2.5")}>
+                      {heading}
+                    </p>
+                  )}
+                  <div
+                    id={optionId(i)}
+                    data-index={i}
+                    role="option"
+                    aria-selected={i === active}
+                    onMouseMove={() => setActive(i)}
+                    onClick={(e) => run(c, e.metaKey || e.ctrlKey)}
+                    className={cn(
+                      "flex min-h-9 cursor-pointer items-center gap-2.5 rounded-sm px-2.5 py-1 text-body text-ink pointer-coarse:min-h-11",
+                      i === active && "bg-sunken",
+                    )}
+                  >
+                    {c.file ? (
+                      <FileIcon kind={fileKind(c.file.folder ? c.file.name + "/" : c.file.name)} size="sm" />
+                    ) : (
+                      <Icon name={c.icon ?? "chev-r"} size={18} className="text-muted" />
+                    )}
+                    <span className="min-w-0 flex-1 ellipsis">{c.label}</span>
+                    {c.hint && <span className="max-w-[45%] shrink-0 ellipsis pl-3 text-caption font-normal text-muted">{c.hint}</span>}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <div className="flex items-center gap-2 border-t border-line px-4 py-2.5 text-caption font-normal text-muted max-sm:hidden" aria-hidden="true">
+            <Kbd>↑↓</Kbd>
+            <span className="mr-2">move</span>
+            <Kbd>↵</Kbd>
+            <span className="mr-2">open</span>
+            <Kbd>{mac ? "⌘↵" : "Ctrl ↵"}</Kbd>
+            <span>open in new tab</span>
+          </div>
+        </BaseDialog.Popup>
+      </BaseDialog.Portal>
+    </BaseDialog.Root>
+  );
+}

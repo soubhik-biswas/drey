@@ -5,25 +5,43 @@ import { api, ApiError, errorText } from "@/client/api";
 import { uploads } from "@/client/uploader";
 import { useUploads } from "@/components/UploadPanel";
 import { destinations, type Dest } from "@/client/destinations";
-import { formatBytes } from "@/client/format";
+import { formatBytes, formatWhen } from "@/client/format";
+import { Banner, Button, Card, EmptyState, Field, Icon, Input, Mascot, PageHeader, Progress, Select, SkeletonRows, Switch, buttonClass } from "@/components/ui";
+import { JustSaved } from "@/components/photos/JustSaved";
 
 function pad(n: number) {
   return String(n).padStart(2, "0");
 }
 
+const ACTIVE = ["queued", "starting", "uploading", "paused"];
+
 export default function BackupPage() {
   const [dests, setDests] = useState<Dest[]>([]);
+  const [ready, setReady] = useState(false);
   const [dest, setDest] = useState(0);
   const [folder, setFolder] = useState("Phone backup");
   const [byMonth, setByMonth] = useState(true);
   const [device, setDevice] = useState("");
   const [wifiOnly, setWifiOnly] = useState(false);
   const [error, setError] = useState("");
+  const [wifiBlocked, setWifiBlocked] = useState(false);
   const [last, setLast] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [destsFailed, setDestsFailed] = useState(false);
   const jobs = useUploads();
 
+  function loadDests() {
+    setDestsFailed(false);
+    destinations()
+      .then(setDests, (e) => {
+        setError(errorText(e));
+        setDestsFailed(true);
+      })
+      .finally(() => setReady(true));
+  }
+
   useEffect(() => {
-    destinations().then(setDests, (e) => setError(errorText(e)));
+    loadDests();
     try {
       const saved = JSON.parse(localStorage.getItem("drey-backup") ?? "{}");
       if (saved.folder !== undefined) setFolder(saved.folder);
@@ -33,15 +51,18 @@ export default function BackupPage() {
       else setDevice(/iPhone/.test(navigator.userAgent) ? "iPhone" : /iPad/.test(navigator.userAgent) ? "iPad" : /Android/.test(navigator.userAgent) ? "Android phone" : "");
       if (saved.wifiOnly !== undefined) setWifiOnly(saved.wifiOnly);
     } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function start(list: FileList | null) {
     setError("");
+    setWifiBlocked(false);
     const d = dests[dest];
     if (!d || !list?.length) return;
     const conn = (navigator as unknown as { connection?: { type?: string } }).connection;
     if (wifiOnly && conn?.type && conn.type !== "wifi" && conn.type !== "ethernet") {
       setError("You're not on Wi-Fi, and “Only on Wi-Fi” is on. Connect to Wi-Fi or turn the setting off.");
+      setWifiBlocked(true);
       return;
     }
     const sub = [folder, device].map((p) => p.trim().replace(/^\/+|\/+$/g, "")).filter(Boolean).join("/");
@@ -65,7 +86,9 @@ export default function BackupPage() {
       uploads().add(files, d.bucketId, prefix, "skipSame");
       const when = new Date().toISOString();
       setLast(when);
-      localStorage.setItem("drey-backup", JSON.stringify({ folder, byMonth, last: when, device, wifiOnly }));
+      try {
+        localStorage.setItem("drey-backup", JSON.stringify({ folder, byMonth, last: when, device, wifiOnly }));
+      } catch {}
     } catch (err) {
       setError(errorText(err));
     }
@@ -73,57 +96,175 @@ export default function BackupPage() {
 
   const done = jobs.filter((j) => j.status === "done").length;
   const skipped = jobs.filter((j) => j.status === "skipped").length;
-  const left = jobs.filter((j) => ["queued", "starting", "uploading", "paused"].includes(j.status)).reduce((a, j) => a + j.file.size - j.loaded, 0);
+  const failed = jobs.filter((j) => j.status === "error" || j.status === "conflict").length;
+  const active = jobs.filter((j) => ACTIVE.includes(j.status));
+  const left = active.reduce((a, j) => a + j.file.size - j.loaded, 0);
+  const finished = jobs.length > 0 && active.length === 0;
+  const pct = jobs.length ? Math.round(((done + skipped) / jobs.length) * 100) : 0;
+  const now = new Date();
+  const path = [dests[dest]?.label, folder, device].map((p) => (p ?? "").trim().replace(/^\/+|\/+$/g, "")).filter(Boolean);
+
+  const choose = (
+    <label className={buttonClass({ variant: "primary", size: "lg", block: true, className: "cursor-pointer has-[:focus-visible]:focus-ring" })}>
+      <Icon name="photos" size={18} />
+      Choose photos and videos
+      <input
+        type="file"
+        accept="image/*,video/*"
+        multiple
+        className="sr-only"
+        onChange={(e) => (start(e.target.files), (e.target.value = ""))}
+      />
+    </label>
+  );
+
   return (
-    <>
-      <h1>Phone backup</h1>
-      <p>Pick photos and videos from your camera roll. Drey uploads them straight to your bucket and skips any that are already there with the same name and size.</p>
-      {error && <p className="error">{error}</p>}
-      {!dests.length && <p className="muted">You don't have a folder you can upload to.</p>}
-      {dests.length > 0 && (
-        <div className="stack">
-          <label className="field">
-            Back up to
-            <select value={dest} onChange={(e) => setDest(Number(e.target.value))}>
-              {dests.map((d, i) => (
-                <option key={d.label} value={i}>
-                  {d.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            Folder
-            <input className="mono" value={folder} onChange={(e) => setFolder(e.target.value)} />
-          </label>
-          <label className="field">
-            This device's folder (optional)
-            <input className="mono" value={device} onChange={(e) => setDevice(e.target.value)} placeholder="Pixel 9" />
-          </label>
-          <p className="mono muted">
-            Save to {dests[dest]?.label}
-            {[folder, device].filter((x) => x.trim()).map((x) => x.trim() + "/").join("")}
-          </p>
-          <label>
-            <input type="checkbox" checked={byMonth} onChange={(e) => setByMonth(e.target.checked)} /> Sort into year and month folders (2026/11/…)
-          </label>
-          <label>
-            <input type="checkbox" checked={wifiOnly} onChange={(e) => setWifiOnly(e.target.checked)} /> Only on Wi-Fi (where the browser can tell)
-          </label>
-          <p className="muted">Original quality: full size, nothing compressed.</p>
-          <label className="button" style={{ border: "1px solid #888", display: "inline-block", width: "fit-content" }}>
-            Choose photos and videos
-            <input type="file" accept="image/*,video/*" multiple hidden onChange={(e) => (start(e.target.files), (e.target.value = ""))} />
-          </label>
-          {last && <p className="muted">Last backup started {new Date(last).toLocaleString()}.</p>}
+    <div className="mx-auto w-full max-w-[560px]">
+      <PageHeader
+        title="Phone backup"
+        description="Pick photos and videos from your camera roll. Drey uploads them straight to your storage and skips any already there with the same name and size."
+      />
+
+      {error && (
+        <Banner
+          tone="bad"
+          className="mt-5"
+          action={
+            wifiBlocked ? (
+              <Button
+                size="sm"
+                type="button"
+                onClick={() => {
+                  setWifiOnly(false);
+                  setWifiBlocked(false);
+                  setError("");
+                }}
+              >
+                Turn off Only on Wi-Fi
+              </Button>
+            ) : destsFailed ? (
+              <Button
+                size="sm"
+                type="button"
+                icon="refresh"
+                onClick={() => {
+                  setError("");
+                  loadDests();
+                }}
+              >
+                Try again
+              </Button>
+            ) : undefined
+          }
+        >
+          {error}
+        </Banner>
+      )}
+
+      {!ready && <SkeletonRows rows={4} label="Loading backup settings" className="mt-6" />}
+
+      {ready && !dests.length && !destsFailed && (
+        <EmptyState
+          pose="locked"
+          drawKey="backup-none"
+          className="mt-6"
+          title="Nowhere to back up to yet"
+          description="You don't have a folder you can upload to. Ask the owner to share one with you as an uploader or editor."
+        />
+      )}
+
+      {ready && dests.length > 0 && (
+        <>
+          <div className="mt-4 flex justify-center">
+            <Mascot pose={finished ? "celebrating" : jobs.length ? "carrying" : "hello"} size={100} hop={finished} />
+          </div>
+
           {jobs.length > 0 && (
-            <p>
-              Backing up {done + skipped} of {jobs.length} · {done} uploaded · {skipped} already backed up · {formatBytes(left)} left
+            <Card padding="md" className="mt-2" aria-live="polite">
+              <div className="flex items-baseline gap-2">
+                <p className="flex-1 font-semibold text-ink">
+                  {finished ? `Backed up ${done + skipped} of ${jobs.length}` : `Backing up ${done + skipped} of ${jobs.length}`}
+                </p>
+                {!finished && <span className="text-small text-muted tnum">{formatBytes(left)} left</span>}
+              </div>
+              <Progress value={pct} tone={finished ? "ok" : "action"} label="Backup progress" className="mt-3" />
+              <p className="mt-2.5 text-small text-muted tnum">
+                {done.toLocaleString()} uploaded · {skipped.toLocaleString()} already backed up
+                {failed > 0 && <span className="text-bad"> · {failed.toLocaleString()} need a look in the upload panel</span>}
+              </p>
+              {!finished && (
+                <p className="mt-2 text-small text-muted">
+                  Keep Drey open until it finishes. Phones pause web apps in the background; big videos pick up from the last finished part next time.
+                </p>
+              )}
+            </Card>
+          )}
+
+          <Card padding="none" className="mt-4 px-4">
+            <Switch
+              checked={wifiOnly}
+              onCheckedChange={setWifiOnly}
+              label="Only on Wi-Fi"
+              description="Where the browser can tell"
+              className="py-3.5"
+            />
+            <Switch
+              checked={byMonth}
+              onCheckedChange={setByMonth}
+              label="Sort into year and month folders"
+              description={`For example ${now.getFullYear()}/${pad(now.getMonth() + 1)}/…`}
+              className="border-t border-line py-3.5"
+            />
+            <div className="flex items-center gap-4 border-t border-line py-3.5">
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold text-ink">Full size</span>
+                <span className="block text-small text-muted">Original quality, nothing is compressed</span>
+              </span>
+              <Icon name="ok" size={18} className="text-ok" />
+            </div>
+            <div className="border-t border-line py-3.5">
+              <div className="flex items-center gap-4">
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold text-ink">Save to</span>
+                  <span className="block text-small break-words text-muted">{path.join(" / ")}</span>
+                </span>
+                <Button size="sm" variant="ghost" type="button" iconEnd={editing ? "chev-d" : "chev-r"} aria-expanded={editing} onClick={() => setEditing((v) => !v)}>
+                  {editing ? "Done" : "Change"}
+                </Button>
+              </div>
+              {editing && (
+                <div className="mt-4 flex flex-col gap-4 pb-1 motion-safe:animate-rise-in">
+                  <Field label="Back up to">
+                    <Select block value={dest} onChange={(e) => setDest(Number(e.target.value))}>
+                      {dests.map((d, i) => (
+                        <option key={d.label} value={i}>
+                          {d.label}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                  <Field label="Folder">
+                    <Input inputClassName="font-mono" value={folder} onChange={(e) => setFolder(e.target.value)} />
+                  </Field>
+                  <Field label="This device's folder" optional>
+                    <Input inputClassName="font-mono" value={device} onChange={(e) => setDevice(e.target.value)} placeholder="Pixel 9" />
+                  </Field>
+                </div>
+              )}
+            </div>
+          </Card>
+
+          <div className="mt-5">{choose}</div>
+          {last && <p className="mt-2.5 text-center text-small text-muted">Last backup started {formatWhen(new Date(last).getTime(), { style: "sentence" })}.</p>}
+          {!jobs.length && (
+            <p className="mt-2 text-center text-small text-muted">
+              Keep Drey open until this finishes. Phones pause web apps in the background; big videos pick up from the last finished part next time.
             </p>
           )}
-          <p className="muted">Keep Drey open until this finishes. Phones pause web apps in the background; big videos pick up from the last finished part next time.</p>
-        </div>
+
+          <JustSaved jobs={jobs} />
+        </>
       )}
-    </>
+    </div>
   );
 }

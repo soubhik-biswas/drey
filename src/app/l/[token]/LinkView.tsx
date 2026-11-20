@@ -3,10 +3,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { api, errorText, setLinkToken } from "@/client/api";
-import { endsIn, formatDate, ROLE_LABEL, ROLE_TEXT } from "@/client/format";
+import { formatDateTime, formatDay, formatEnds, formatShortDate, formatWhen, ROLE_TEXT } from "@/client/format";
+import { Badge, Button, Field, IconButton, Input, Lockup, Mascot, Spinner, type MascotPose } from "@/components/ui";
 import { Browser, type BrowserLinks } from "@/components/Browser";
 import { Viewer } from "@/components/Viewer";
 import { UploadPanel } from "@/components/UploadPanel";
+import { roleOf } from "@/components/sharing/text";
 
 type Info = {
   state: "ok" | "ended" | "stopped" | "unknown";
@@ -24,10 +26,31 @@ type Info = {
   message?: string | null;
 };
 
+function NoteCard({ pose, title, children }: { pose: MascotPose; title: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div className="paper-dots min-h-dvh">
+      <header className="flex h-[72px] items-center px-8 max-sm:px-4">
+        <Lockup height={30} />
+      </header>
+      <main className="mx-auto max-w-[480px] px-6 pt-12 pb-16 max-sm:px-4 max-sm:pt-6">
+        <div className="rounded-lg border border-line bg-surface p-7 shadow-md motion-safe:animate-rise-in max-sm:p-5">
+          <div className="flex flex-col items-center text-center">
+            <Mascot pose={pose} size={96} drawKey={`link-${pose}`} />
+            <h1 className="mt-2 text-h2 text-ink">{title}</h1>
+          </div>
+          {children}
+        </div>
+      </main>
+    </div>
+  );
+}
+
 export function LinkView({ token }: { token: string }) {
   const params = useSearchParams();
   const [info, setInfo] = useState<Info | null>(null);
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [unlocking, setUnlocking] = useState(false);
   const [error, setError] = useState("");
 
   const load = () => {
@@ -48,63 +71,100 @@ export function LinkView({ token }: { token: string }) {
     [token, info?.targetType],
   );
 
-  if (error && !info) return <main style={{ padding: 16 }}>{error}</main>;
-  if (!info) return <main style={{ padding: 16 }}>Loading…</main>;
-
-  if (info.state !== "ok") {
+  if (error && !info) {
     return (
-      <main style={{ maxWidth: 520, margin: "40px auto", padding: 16 }}>
-        <h1>{info.state === "unknown" ? "This link doesn't work" : "This link has ended"}</h1>
-        <p>
-          {info.state === "unknown"
-            ? "Check that you copied the whole address."
-            : `${info.ownerName ?? "The owner"} ${info.state === "stopped" ? "stopped sharing" : "shared"} “${info.targetName}”${info.endsAt && info.state === "ended" ? ` until ${formatDate(info.endsAt)}` : ""}. Ask them for a new link.`}
-        </p>
-        <p className="muted">{info.dreyName}</p>
+      <NoteCard pose="confused" title="Couldn't open this link">
+        <p className="mt-2 text-center text-body-lg text-muted">{error}</p>
+        <Button variant="primary" size="lg" block icon="refresh" className="mt-5" type="button" onClick={() => (setError(""), void load())}>
+          Try again
+        </Button>
+      </NoteCard>
+    );
+  }
+  if (!info) {
+    return (
+      <main className="grid min-h-dvh place-items-center">
+        <Spinner size={24} label="Opening the link" />
       </main>
     );
   }
 
-  const header = (
-    <header className="stack" style={{ marginBottom: 12 }}>
-      <p className="muted" style={{ margin: 0 }}>
-        {info.dreyName} · shared by {info.ownerName}
-      </p>
-      <h1 style={{ margin: 0 }}>{info.targetName}</h1>
-      <p style={{ margin: 0 }}>
-        {ROLE_LABEL[info.role!]}: {ROLE_TEXT[info.role!]} Link {endsIn(info.endsAt!)} ({formatDate(info.endsAt!)}).
-      </p>
-      {info.message && <blockquote>“{info.message}”</blockquote>}
-    </header>
-  );
+  const owner = info.ownerName ?? "The owner";
+
+  if (info.state !== "ok") {
+    const unknown = info.state === "unknown";
+    const stopped = info.state === "stopped";
+    const title = unknown
+      ? "This link doesn't work"
+      : stopped
+        ? "This link has been stopped"
+        : info.endsAt
+          ? `This link ended on ${formatDay(info.endsAt)}`
+          : "This link has ended";
+    return (
+      <NoteCard pose={unknown ? "confused" : "goodbye"} title={title}>
+        <p className="mt-2 text-center text-body-lg text-muted">
+          {unknown
+            ? "Check that you copied the whole address."
+            : `${owner} ${stopped ? "stopped sharing" : "shared"} “${info.targetName}”${info.endsAt && !stopped ? " until then" : ""}. Ask them for a new link.`}
+        </p>
+        <p className="mt-5 text-center text-small text-muted">{info.dreyName}</p>
+      </NoteCard>
+    );
+  }
+
+  const endsAt = info.endsAt!;
 
   if (!info.unlocked) {
     return (
-      <main style={{ maxWidth: 520, margin: "40px auto", padding: 16 }}>
-        {header}
+      <NoteCard pose="locked" title="This link has a password">
+        <p className="mt-1.5 text-center text-body-lg text-muted">
+          {owner} shared <b className="font-semibold text-ink">{info.targetName}</b> with a password. They can tell you what it is.
+        </p>
+        <p className="mt-2 text-center text-small text-muted">
+          {roleOf(info.role)} · {formatEnds(endsAt)}
+        </p>
+        {info.message && <p className="mt-4 border-l-2 border-line-strong pl-3 text-small text-ink">“{info.message}”</p>}
         <form
-          className="stack panel"
+          className="mt-5 flex flex-col"
           onSubmit={async (e) => {
             e.preventDefault();
             setError("");
+            setUnlocking(true);
             try {
               await api(`/links/${token}/unlock`, { body: { password } });
               await load();
             } catch (err) {
               setError(errorText(err));
+            } finally {
+              setUnlocking(false);
             }
           }}
         >
-          <label className="field">
-            This link has a password
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoFocus />
-          </label>
-          {error && <p className="error">{error}</p>}
-          <div>
-            <button type="submit">Open</button>
-          </div>
+          <Field label="Password" error={error || undefined}>
+            <Input
+              type={showPassword ? "text" : "password"}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+              autoFocus
+              autoComplete="off"
+              end={
+                <IconButton
+                  dense
+                  variant="ghost"
+                  icon={showPassword ? "eye-off" : "eye"}
+                  label={showPassword ? "Hide password" : "Show password"}
+                  onClick={() => setShowPassword(!showPassword)}
+                />
+              }
+            />
+          </Field>
+          <Button type="submit" variant="primary" size="lg" block loading={unlocking} className="mt-4">
+            {unlocking ? "Opening" : "Open"}
+          </Button>
         </form>
-      </main>
+      </NoteCard>
     );
   }
 
@@ -112,21 +172,48 @@ export function LinkView({ token }: { token: string }) {
   const p = params.get("p");
   const target = info.target ?? "";
   return (
-    <main style={{ padding: 16, maxWidth: 1200, margin: "0 auto" }}>
-      {header}
-      {info.targetType === "file" ? (
-        <Viewer bucketId={info.bucketId!} fileKey={target} links={links} />
-      ) : f ? (
-        <Viewer bucketId={info.bucketId!} fileKey={f} links={links} />
-      ) : (
-        <Browser bucketId={info.bucketId!} prefix={p && p.startsWith(target) ? p : target} links={links} rootPrefix={target} />
-      )}
-      <UploadPanel />
-      <p className="muted">
-        No account needed. {info.needsPassword ? "This link was opened with a password and " : "This link "}stops working on {formatDate(info.endsAt!)}.{" "}
-        {info.allowDownload === false ? "Downloads are turned off; you can view files here." : "Download all asks for a folder on your computer (where the browser allows), then saves each file straight from storage into it, full size. Nothing is zipped or resized."}
-      </p>
-      <p className="muted">Shared from {info.dreyName}, a private Drey.</p>
-    </main>
+    <div className="min-h-dvh">
+      <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-line bg-surface px-8 max-sm:px-4">
+        <Lockup height={26} />
+        <span className="text-small text-muted ellipsis max-sm:hidden">Shared by {owner}</span>
+        <span className="flex-1" />
+        <span className="text-caption text-muted" title={formatDateTime(endsAt)}>
+          Link ends {formatShortDate(endsAt)}
+        </span>
+      </header>
+      <main className="mx-auto max-w-[1312px] px-16 py-8 max-lg:px-8 max-sm:px-4 max-sm:py-5">
+        <div className="mb-5 flex flex-col gap-1.5">
+          <p className="text-small text-muted sm:hidden">Shared by {owner}</p>
+          <h1 className="text-h1 text-ink max-sm:text-[22px] max-sm:leading-7">{info.targetName}</h1>
+          <p className="flex flex-wrap items-center gap-2 text-body text-muted">
+            <Badge tone="link">{roleOf(info.role)}</Badge>
+            {info.allowDownload === false && <Badge icon="eye">View only</Badge>}
+            <span>
+              {info.allowDownload === false && info.role === "viewer" ? "Sees the files here." : ROLE_TEXT[info.role!]} {formatEnds(endsAt)}.
+            </span>
+          </p>
+          {info.message && <p className="mt-2 max-w-[640px] border-l-2 border-line-strong pl-3 text-body text-ink">“{info.message}”</p>}
+        </div>
+        {info.targetType === "file" ? (
+          <Viewer bucketId={info.bucketId!} fileKey={target} links={links} />
+        ) : f ? (
+          <Viewer bucketId={info.bucketId!} fileKey={f} links={links} />
+        ) : (
+          <Browser bucketId={info.bucketId!} prefix={p && p.startsWith(target) ? p : target} links={links} rootPrefix={target} />
+        )}
+        <UploadPanel bottomBar={false} />
+        <div className="mt-10 flex flex-col gap-1.5 border-t border-line pt-5 text-small text-muted">
+          <p>
+            No account needed. {info.needsPassword ? "You opened this link with a password, and it " : "This link "}stops working {formatWhen(endsAt, { style: "sentence" })}.
+          </p>
+          <p>
+            {info.allowDownload === false
+              ? "Downloads are turned off; you can view files here."
+              : "Download all asks for a folder on your computer (where the browser allows), then saves each file straight from storage into it, full size. Nothing is zipped or resized."}
+          </p>
+          <p>Shared from {info.dreyName}, a private Drey.</p>
+        </div>
+      </main>
+    </div>
   );
 }

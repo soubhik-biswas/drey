@@ -1,0 +1,47 @@
+export type Folder = { key: string; name: string; items: number; bytes: number; lastModified: number | null; shared: number };
+
+export type FileItem = {
+  key: string;
+  name: string;
+  size: number;
+  lastModified: number;
+  kind: string;
+  storageClass: string;
+  archived: boolean;
+  thumb: boolean;
+  shared: number;
+  uploadedBy: string | null;
+};
+
+export type Crumb = { name: string; prefix: string; accessible: boolean };
+
+export type Listing = {
+  bucket: {
+    id: number;
+    name: string;
+    region: string;
+    reachable: boolean;
+    lastError: string | null;
+    lastErrorCode: string | null;
+    lastErrorAt: number | null;
+    lastGoodScanAt: number | null;
+    versioning: string | null;
+  };
+  prefix: string;
+  role: string;
+  you: string;
+  can: { upload: boolean; modify: boolean; share: boolean; download: boolean };
+  crumbs: Crumb[];
+  folders: Folder[];
+  files: FileItem[];
+  error: string | null;
+  scanning: boolean;
+};
+
+export type BrowserLinks = { folder: (bucketName: string, prefix: string) => string; file: (bucketName: string, key: string) => string };
+
+export type Sort = "name" | "size" | "modified";
+
+export type ViewMode = "grid" | "list";
+
+export type Panel = null | "folder" | "move" | "rename" | "delete" | "share";

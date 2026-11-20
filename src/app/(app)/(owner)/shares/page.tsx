@@ -3,52 +3,213 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, errorText } from "@/client/api";
-import { fileHref, folderHref } from "@/client/format";
-import { ShareRow, type Share } from "@/components/ShareDialog";
+import { fileHref, folderHref, formatDateTime, formatEnds } from "@/client/format";
+import { Avatar, Badge, Banner, Button, EmptyState, FileIcon, fileKind, Icon, IconButton, PageHeader, SkeletonRows, Tabs, Tooltip } from "@/components/ui";
+import type { Share } from "@/components/ShareDialog";
+import { ShareManage, ShareError, useShareActions } from "@/components/sharing/ShareManage";
+import { endsShort, extendTarget, isOver, lastUsed, lastUsedTitle, roleOf, whoOf } from "@/components/sharing/text";
 
 type Tab = "active" | "ending" | "ended";
 
+const GRID =
+  "grid items-center gap-3 px-4 grid-cols-[minmax(0,1fr)_40px] md:grid-cols-[minmax(0,1fr)_110px_120px_188px] min-[1280px]:grid-cols-[minmax(0,1fr)_180px_100px_120px_110px_188px]";
+
+function hrefOf(s: Share) {
+  return s.targetType === "file" ? fileHref(s.bucketName!, s.target) : folderHref(s.bucketName!, s.target);
+}
+
+function With({ share }: { share: Share }) {
+  if (share.kind === "link") {
+    return (
+      <span className="flex min-w-0 items-center gap-2 text-muted">
+        <span className="grid size-7 shrink-0 place-items-center rounded-full bg-sunken">
+          <Icon name="link" size={14} />
+        </span>
+        <span className="ellipsis">Link{share.hasPassword ? " · password" : ""}</span>
+      </span>
+    );
+  }
+  const who = whoOf(share);
+  return (
+    <span className="flex min-w-0 items-center gap-2 text-muted">
+      <Avatar name={who} seed={share.person?.email ?? who} size="sm" decorative />
+      <span className="ellipsis" title={share.person?.email ?? undefined}>
+        {who}
+      </span>
+    </span>
+  );
+}
+
+function SharesTableRow({ share, onChange }: { share: Share; onChange: () => void }) {
+  const actions = useShareActions(share, onChange);
+  const [open, setOpen] = useState(false);
+  const [confirmStop, setConfirmStop] = useState(false);
+  const ending = share.status === "ending";
+  const stopped = share.status === "stopped";
+  const who = whoOf(share);
+  const canManage = !stopped || !!share.url;
+
+  return (
+    <div role="rowgroup" className="border-t border-line">
+      <div role="row" className={`${GRID} min-h-(--row-height) py-2 ${ending ? "bg-warn-tint" : ""} ${isOver(share) ? "text-muted" : ""}`}>
+        <div role="cell" className="flex min-w-0 items-center gap-3">
+          <FileIcon kind={share.targetType === "file" ? fileKind(share.targetName) : "folder"} size="sm" />
+          <div className="min-w-0">
+            <Link href={hrefOf(share)} className="block font-medium text-ink no-underline ellipsis hover:underline">
+              {share.targetName}
+            </Link>
+            <p className="font-mono text-caption font-normal text-muted ellipsis">
+              {share.bucketName}/{share.target || ""}
+            </p>
+            <p className="text-caption font-normal text-muted ellipsis min-[1280px]:hidden">
+              {share.kind === "link" ? `Link${share.hasPassword ? " · password" : ""}` : who}
+              {share.status === "pending" && <span className="text-warn"> · Invite pending</span>}
+              <span className="md:hidden">
+                {" · "}
+                {roleOf(share.role)} · <span className={ending ? "font-semibold text-warn" : ""}>{endsShort(share)}</span>
+              </span>
+            </p>
+          </div>
+        </div>
+        <div role="cell" className="hidden min-w-0 min-[1280px]:block">
+          <With share={share} />
+          {share.status === "pending" && <span className="mt-0.5 block text-caption text-warn">Invite pending</span>}
+        </div>
+        <div role="cell" className="max-md:hidden">
+          <Badge tone={isOver(share) ? "trash" : "neutral"}>{roleOf(share.role)}</Badge>
+        </div>
+        <div role="cell" className="max-md:hidden" title={stopped ? undefined : formatDateTime(share.endsAt)}>
+          <span className={ending ? "inline-flex items-center gap-1 font-semibold text-warn" : "text-ink"}>
+            {ending && <Icon name="warning" size={14} />}
+            {endsShort(share)}
+          </span>
+        </div>
+        <div role="cell" className="hidden text-muted min-[1280px]:block" title={lastUsedTitle(share)}>
+          {lastUsed(share)}
+        </div>
+        <div role="cell" className="flex items-center justify-end gap-2">
+          {!stopped && (
+            <>
+              <Tooltip content={formatEnds(extendTarget(share))}>
+                <Button size="sm" type="button" className="max-md:hidden" loading={actions.busy === "extend"} onClick={() => void actions.extend()}>
+                  Extend
+                </Button>
+              </Tooltip>
+              <Button size="sm" type="button" className="max-md:hidden" onClick={() => (setOpen(true), setConfirmStop(true))}>
+                End
+              </Button>
+            </>
+          )}
+          {canManage && (
+            <IconButton
+              dense
+              icon={open ? "chev-d" : "settings"}
+              label={open ? `Close settings for ${share.targetName}` : `Settings for ${share.targetName}`}
+              aria-expanded={open}
+              onClick={() => (setOpen(!open), setConfirmStop(false))}
+            />
+          )}
+        </div>
+      </div>
+      {(open || actions.error) && (
+        <div role="row">
+          <div role="cell" className="border-t border-line bg-paper px-4 py-4 md:px-6">
+            {open ? (
+              <div className="max-w-[560px]">
+                <p className="mb-3 text-small text-muted">
+                  Shared with <span className="font-semibold text-ink">{who}</span>
+                  {share.kind === "user" && share.person?.name && share.person.email ? ` (${share.person.email})` : ""} · last used {lastUsed(share).toLowerCase()}
+                </p>
+                <ShareManage share={share} actions={actions} showRole showLink confirmStop={confirmStop} onConfirmStop={setConfirmStop} />
+              </div>
+            ) : (
+              <ShareError actions={actions} />
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function SharesPage() {
-  const [shares, setShares] = useState<Share[]>([]);
+  const [shares, setShares] = useState<Share[] | null>(null);
   const [tab, setTab] = useState<Tab>("active");
   const [error, setError] = useState("");
-  const load = () => api<{ shares: Share[] }>("/shares?all=1").then((r) => setShares(r.shares), (e) => setError(errorText(e)));
+  const load = () => {
+    setError("");
+    return api<{ shares: Share[] }>("/shares?all=1").then((r) => setShares(r.shares), (e) => setError(errorText(e)));
+  };
   useEffect(() => {
     void load();
   }, []);
+  const all = shares ?? [];
   const groups: Record<Tab, Share[]> = {
-    active: shares.filter((s) => ["active", "pending", "ending"].includes(s.status)),
-    ending: shares.filter((s) => s.status === "ending"),
-    ended: shares.filter((s) => s.status === "ended" || s.status === "stopped"),
+    active: all.filter((s) => ["active", "pending", "ending"].includes(s.status)),
+    ending: all.filter((s) => s.status === "ending"),
+    ended: all.filter((s) => s.status === "ended" || s.status === "stopped"),
   };
   const labels: Record<Tab, string> = { active: "Active", ending: "Ending this week", ended: "Ended" };
+  const empty: Record<Tab, { title: string; description: string }> = {
+    active: { title: "Nothing is shared right now", description: "Open a folder or file and choose Share." },
+    ending: { title: "Nothing ends this week", description: "Shares that end in the next few days show up here." },
+    ended: { title: "Nothing has ended yet", description: "Shares that end or that you stop are listed here." },
+  };
+  const list = groups[tab];
+
   return (
-    <>
-      <h1>Shares</h1>
-      <p className="muted">Everything you've shared, and when each one ends.</p>
-      <div className="row" role="tablist">
-        {(Object.keys(labels) as Tab[]).map((t) => (
-          <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)} style={{ fontWeight: tab === t ? 700 : 400 }}>
-            {labels[t]} · {groups[t].length}
-          </button>
-        ))}
-      </div>
-      {error && <p className="error">{error}</p>}
-      {!groups[tab].length && <p>{tab === "active" ? "Nothing is shared right now. Open a folder or file and choose Share." : "Nothing here."}</p>}
-      <ul style={{ listStyle: "none", padding: 0 }}>
-        {groups[tab].map((s) => (
-          <li key={s.id}>
-            <strong>{s.targetName}</strong>{" "}
-            <Link href={s.targetType === "file" ? fileHref(s.bucketName!, s.target) : folderHref(s.bucketName!, s.target)} className="mono">
-              {s.bucketName}/{s.target || "(whole bucket)"}
-            </Link>
-            <ul style={{ listStyle: "none", padding: 0 }}>
-              <ShareRow share={s} onChange={load} />
-            </ul>
-          </li>
-        ))}
-      </ul>
-      <p className="muted">When a share ends, the person or link loses access straight away. Files they added stay in your bucket.</p>
-    </>
+    <div className="flex flex-col gap-5">
+      <PageHeader title="Sharing" description="Everything you’ve shared, and when each one ends." />
+      <Tabs<Tab>
+        aria-label="Shares"
+        value={tab}
+        onValueChange={setTab}
+        items={(Object.keys(labels) as Tab[]).map((t) => ({ value: t, label: labels[t], count: shares ? groups[t].length : undefined }))}
+      />
+      {error && (
+        <Banner
+          tone="bad"
+          action={
+            <Button size="sm" type="button" icon="refresh" onClick={() => void load()}>
+              Try again
+            </Button>
+          }
+        >
+          {error}
+        </Banner>
+      )}
+      {shares === null && !error ? (
+        <SkeletonRows rows={5} label="Loading shares" />
+      ) : shares && !list.length ? (
+        <EmptyState pose={tab === "active" ? "hello" : "sleeping"} size="compact" title={empty[tab].title} description={empty[tab].description} drawKey={`shares-${tab}`} />
+      ) : list.length ? (
+        <div role="table" aria-label={labels[tab]} className="overflow-hidden rounded-lg border border-line bg-surface">
+          <div role="rowgroup">
+            <div role="row" className={`${GRID} min-h-10 bg-paper text-caption font-semibold tracking-[0.06em] text-muted uppercase`}>
+              <span role="columnheader">What</span>
+              <span role="columnheader" className="hidden min-[1280px]:block">
+                With
+              </span>
+              <span role="columnheader" className="max-md:hidden">
+                Role
+              </span>
+              <span role="columnheader" className="max-md:hidden">
+                Ends
+              </span>
+              <span role="columnheader" className="hidden min-[1280px]:block">
+                Last used
+              </span>
+              <span role="columnheader">
+                <span className="sr-only">Actions</span>
+              </span>
+            </div>
+          </div>
+          {list.map((s) => (
+            <SharesTableRow key={s.id} share={s} onChange={load} />
+          ))}
+        </div>
+      ) : null}
+      <p className="text-small text-muted">When a share ends, access stops straight away. Anything people added stays in your storage.</p>
+    </div>
   );
 }

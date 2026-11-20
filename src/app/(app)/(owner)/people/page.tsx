@@ -1,13 +1,38 @@
 "use client";
 
-import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { api, errorText } from "@/client/api";
-import { endsIn, formatDate, formatDateTime, ROLE_LABEL } from "@/client/format";
+import { formatDate, formatDateTime, formatEnds, ROLE_LABEL } from "@/client/format";
 import { ShareDialog, type Share } from "@/components/ShareDialog";
+import {
+  Avatar,
+  Badge,
+  Banner,
+  Button,
+  EmptyState,
+  Fab,
+  Field,
+  Icon,
+  InlinePanel,
+  Input,
+  PageHeader,
+  Select,
+  SkeletonRows,
+  Table,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  toast,
+} from "@/components/ui";
+import { exitRows, seenLabel } from "@/components/admin/rows";
 
 type Person = { id: number; email: string; name: string; createdAt: number; lastSeenAt: number | null; signIn: string; status: string; shares: Share[] };
 type Data = { owner: { name: string; email: string; lastSeenAt: number | null; signIn: string }; people: Person[]; pending: Share[]; links: Share[] };
+
+const COLUMNS = "minmax(0,1fr) 150px 90px 160px 130px 112px";
+const PHONE_COLUMNS = "minmax(0,1fr) auto";
 
 function InviteGuest({ onDone }: { onDone: () => void }) {
   const [buckets, setBuckets] = useState<{ id: number; name: string }[]>([]);
@@ -21,172 +46,383 @@ function InviteGuest({ onDone }: { onDone: () => void }) {
     return <ShareDialog bucketId={bucket} target={target} targetName={target ? target.replace(/\/$/, "").split("/").pop()! : buckets.find((b) => b.id === bucket)?.name ?? ""} onClose={onDone} />;
   return (
     <form
-      className="panel row"
+      className="mb-6"
       onSubmit={(e) => {
         e.preventDefault();
         const p = path.trim().replace(/^\/+/, "");
         setTarget(p && !p.endsWith("/") && !/\.[a-z0-9]{1,5}$/i.test(p) ? p + "/" : p);
       }}
     >
-      <label>
-        Bucket{" "}
-        <select value={bucket ?? ""} onChange={(e) => setBucket(Number(e.target.value))}>
-          {buckets.map((b) => (
-            <option key={b.id} value={b.id}>
-              {b.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Folder or file to share (S3 path, empty for the whole bucket) <input className="mono" value={path} onChange={(e) => setPath(e.target.value)} placeholder="Photos/Wedding 2026/" />
-      </label>
-      <button type="submit">Next</button>
-      <button type="button" onClick={onDone}>
-        Cancel
-      </button>
+      <InlinePanel
+        title="Invite someone"
+        description="Pick what to share first. You choose their email and role on the next step."
+        icon="user-plus"
+        onClose={onDone}
+        footer={
+          <>
+            <Button type="button" onClick={onDone}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" iconEnd="chev-r">
+              Next
+            </Button>
+          </>
+        }
+      >
+        <div className="grid gap-4 md:grid-cols-[minmax(0,240px)_minmax(0,1fr)]">
+          <Field label="Storage">
+            <Select block value={bucket ?? ""} onChange={(e) => setBucket(Number(e.target.value))}>
+              {buckets.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Folder or file to share" hint="A path in your storage. Leave it empty to share everything." optional>
+            <Input icon="folder" inputClassName="font-mono" value={path} onChange={(e) => setPath(e.target.value)} placeholder="Photos/Wedding 2026/" />
+          </Field>
+        </div>
+      </InlinePanel>
     </form>
+  );
+}
+
+function OwnerBadge() {
+  return <span className="inline-flex h-[22px] items-center rounded-full bg-ink px-2 text-caption font-semibold text-paper">Owner</span>;
+}
+
+function PersonCell({ name, email, extra }: { name: string; email: string; extra?: React.ReactNode }) {
+  return (
+    <span className="flex min-w-0 items-center gap-3">
+      <Avatar name={name || email} seed={email} size="md" decorative />
+      <span className="flex min-w-0 flex-col">
+        <span className="font-semibold text-ink ellipsis">{name || email}</span>
+        {name && <span className="text-caption font-normal text-muted ellipsis">{email}</span>}
+        {extra && <span className="mt-0.5 text-caption font-normal text-muted md:hidden">{extra}</span>}
+      </span>
+    </span>
   );
 }
 
 export default function PeoplePage() {
   const [data, setData] = useState<Data | null>(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<{ message: string; retry: () => void } | null>(null);
   const [inviting, setInviting] = useState(false);
   const [reset, setReset] = useState<{ id: number; url: string; emailed: boolean } | null>(null);
   const [resent, setResent] = useState<Record<number, string>>({});
   const [confirm, setConfirm] = useState<number | null>(null);
-  const load = () => api<Data>("/people").then(setData, (e) => setError(errorText(e)));
+  const [open, setOpen] = useState<number | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const tableRef = useRef<HTMLDivElement>(null);
+  const load = () =>
+    api<Data>("/people").then(
+      (d) => (setData(d), setError(null)),
+      (e) => setError({ message: errorText(e), retry: () => void load() }),
+    );
   useEffect(() => {
     void load();
   }, []);
 
-  const act = async (fn: () => Promise<unknown>) => {
-    setError("");
+  const act = async (id: string, fn: () => Promise<unknown>) => {
+    setError(null);
+    setBusy(id);
     try {
       await fn();
     } catch (e) {
-      setError(errorText(e));
+      setError({ message: errorText(e), retry: () => void act(id, fn) });
+    } finally {
+      setBusy(null);
     }
   };
 
+  const removePerson = (p: Person) =>
+    act("remove" + p.id, async () => {
+      await api(`/people/${p.id}`, { method: "DELETE", body: {} });
+      setConfirm(null);
+      setOpen(null);
+      toast.ok(`Removed ${p.name || p.email}`);
+      exitRows(
+        tableRef.current,
+        (el) => el.dataset.exitRow === "u" + p.id,
+        () => {
+          flushSync(() => setData((d) => (d ? { ...d, people: d.people.filter((x) => x.id !== p.id) } : d)));
+          void load();
+        },
+      );
+    });
+
+  const total = data ? 1 + data.people.length + data.pending.length : 0;
+  const nobody = data && !data.people.length && !data.pending.length;
+
   return (
-    <>
-      <h1>People</h1>
-      <p className="muted">Guests only see what you share with them. You're the only owner.</p>
+    <div className="mx-auto w-full max-w-[1120px] pb-28 md:pb-8">
+      <PageHeader
+        title="People"
+        description={data ? `${total} ${total === 1 ? "person" : "people"} · guests only see what you share with them. You're the only owner.` : "Guests only see what you share with them. You're the only owner."}
+        actions={
+          !inviting &&
+          confirm === null && (
+            <Button variant="primary" icon="user-plus" className="max-md:hidden" onClick={() => setInviting(true)}>
+              Invite someone
+            </Button>
+          )
+        }
+      />
+      {!inviting && confirm === null && <Fab icon="user-plus" label="Invite someone" onClick={() => setInviting(true)} />}
+
       {data && (
-        <p>
-          Guests {data.people.length} · Waiting to accept {data.pending.length} · Active links {data.links.length}
-        </p>
+        <dl className="mb-4 flex flex-wrap gap-x-6 gap-y-1 text-small text-muted">
+          {[
+            ["Guests", data.people.length],
+            ["Waiting to accept", data.pending.length],
+            ["Active links", data.links.length],
+          ].map(([label, n]) => (
+            <div key={label} className="flex items-baseline gap-1.5">
+              <dt>{label}</dt>
+              <dd className="font-semibold text-ink">{n}</dd>
+            </div>
+          ))}
+        </dl>
       )}
-      <button type="button" onClick={() => setInviting(true)}>
-        Invite a guest
-      </button>
+
       {inviting && <InviteGuest onDone={() => (setInviting(false), load())} />}
-      {error && <p className="error">{error}</p>}
-      {data && (
-        <table>
-          <thead>
-            <tr>
-              <th>Person</th>
-              <th>Status</th>
-              <th>Shares</th>
-              <th>Last seen</th>
-              <th>Sign-in</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td>
-                {data.owner.name}
-                <div className="muted">{data.owner.email}</div>
-              </td>
-              <td>Owner</td>
-              <td>Everything</td>
-              <td>Now</td>
-              <td>{data.owner.signIn}</td>
-              <td>
-                <Link href="/account">Your account</Link>
-              </td>
-            </tr>
-            {data.people.map((p) => (
-              <tr key={p.id}>
-                <td>
-                  {p.name}
-                  <div className="muted">{p.email}</div>
-                </td>
-                <td>{p.status === "active" ? "Active" : "No active shares"}</td>
-                <td>
-                  {p.shares.length}
-                  <ul>
-                    {p.shares.map((s) => (
-                      <li key={s.id} className="muted">
-                        <span className="mono">
-                          {s.bucketName}/{s.target}
-                        </span>{" "}
-                        · {ROLE_LABEL[s.role]} · {endsIn(s.endsAt)}
-                      </li>
-                    ))}
-                  </ul>
-                </td>
-                <td>{p.lastSeenAt ? formatDateTime(p.lastSeenAt) : "Never"}</td>
-                <td>{p.signIn}</td>
-                <td className="stack">
-                  <button type="button" onClick={() => act(async () => setReset({ id: p.id, ...(await api<{ url: string; emailed: boolean }>(`/people/${p.id}/reset-link`, { body: {} })) }))}>
-                    Send reset link
-                  </button>
-                  {!p.shares.length && <Link href="/library">Share something</Link>}
-                  {confirm === p.id ? (
-                    <span>
-                      Remove {p.name}?{" "}
-                      <button type="button" onClick={() => act(async () => (await api(`/people/${p.id}`, { method: "DELETE", body: {} }), setConfirm(null), await load()))}>
-                        Remove
-                      </button>{" "}
-                      <button type="button" onClick={() => setConfirm(null)}>
-                        Keep
-                      </button>
-                    </span>
-                  ) : (
-                    <button type="button" onClick={() => setConfirm(p.id)}>
-                      Remove…
-                    </button>
-                  )}
-                  {reset?.id === p.id && (
-                    <span className="ok">
-                      {reset.emailed ? "Emailed. " : ""}Link (7 days): <input readOnly value={reset.url} className="mono" aria-label="Reset link" />
-                    </span>
-                  )}
-                </td>
-              </tr>
-            ))}
-            {data.pending.map((s) => (
-              <tr key={"p" + s.id}>
-                <td>{s.person?.email}</td>
-                <td>Invited {formatDate(s.createdAt)}</td>
-                <td>
-                  1{" "}
-                  <span className="muted mono">
-                    {s.bucketName}/{s.target}
-                  </span>
-                </td>
-                <td>—</td>
-                <td>—</td>
-                <td>
-                  <button type="button" onClick={() => act(async () => {
-                    const r = await api(`/shares/${s.id}/resend`, { body: {} });
-                    setResent({ ...resent, [s.id]: r.emailed ? "Sent again." : r.url });
-                  })}>
-                    Resend invite
-                  </button>
-                  {resent[s.id] && <div className="ok mono">{resent[s.id]}</div>}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+
+      {error && (
+        <Banner
+          tone="bad"
+          className="mb-4"
+          action={
+            <Button size="sm" icon="refresh" onClick={error.retry}>
+              Try again
+            </Button>
+          }
+        >
+          {error.message}
+        </Banner>
       )}
-      <p className="muted">Removing a guest ends their shares and signs them out. Files they added stay in your bucket.</p>
-    </>
+
+      {!data && !error && <SkeletonRows rows={4} label="Loading people" />}
+
+      {data && (
+        <div ref={tableRef}>
+          <Table label="People">
+            <TableHeader columns={COLUMNS} phoneColumns={PHONE_COLUMNS} className="tracking-[0.06em] uppercase">
+              <TableHead>Person</TableHead>
+              <TableHead hideOnPhone>Status</TableHead>
+              <TableHead hideOnPhone>Shares</TableHead>
+              <TableHead hideOnPhone>Last seen</TableHead>
+              <TableHead hideOnPhone>Sign-in</TableHead>
+              <TableHead align="end">
+                <span className="sr-only">Actions</span>
+              </TableHead>
+            </TableHeader>
+
+            <TableRow columns={COLUMNS} phoneColumns={PHONE_COLUMNS} className="py-2.5">
+              <TableCell>
+                <PersonCell name={data.owner.name} email={data.owner.email} extra={`Owner · ${data.owner.signIn}`} />
+              </TableCell>
+              <TableCell hideOnPhone>
+                <OwnerBadge />
+              </TableCell>
+              <TableCell hideOnPhone muted>
+                Everything
+              </TableCell>
+              <TableCell hideOnPhone muted>
+                Now
+              </TableCell>
+              <TableCell hideOnPhone muted className="ellipsis">
+                {data.owner.signIn}
+              </TableCell>
+              <TableCell align="end">
+                <Button size="sm" href="/account">
+                  Your account
+                </Button>
+              </TableCell>
+            </TableRow>
+
+            {data.people.map((p) => {
+              const expanded = open === p.id;
+              const seen = p.lastSeenAt ? seenLabel(p.lastSeenAt) : "Never";
+              const status = p.status === "active" ? "Guest" : "No active shares";
+              return (
+                <div key={p.id} data-exit-row={"u" + p.id}>
+                  <TableRow columns={COLUMNS} phoneColumns={PHONE_COLUMNS} selected={expanded} className="py-2.5">
+                    <TableCell>
+                      <PersonCell name={p.name} email={p.email} extra={`${status} · ${p.shares.length} ${p.shares.length === 1 ? "share" : "shares"} · Seen ${seen.toLowerCase()}`} />
+                    </TableCell>
+                    <TableCell hideOnPhone>{p.status === "active" ? <span className="text-ink">Guest</span> : <span className="text-muted">No active shares</span>}</TableCell>
+                    <TableCell hideOnPhone muted>
+                      {p.shares.length}
+                    </TableCell>
+                    <TableCell hideOnPhone muted>
+                      <span title={p.lastSeenAt ? formatDateTime(p.lastSeenAt) : undefined}>{seen}</span>
+                    </TableCell>
+                    <TableCell hideOnPhone muted className="ellipsis">
+                      {p.signIn}
+                    </TableCell>
+                    <TableCell align="end">
+                      <Button size="sm" iconEnd={expanded ? "chev-d" : "chev-r"} aria-expanded={expanded} aria-controls={`person-${p.id}`} onClick={() => (setOpen(expanded ? null : p.id), setConfirm(null))}>
+                        Manage
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                  {expanded && (
+                    <div role="row" id={`person-${p.id}`} className="border-t border-line bg-paper px-4 py-4 motion-safe:animate-rise-in">
+                      <div role="cell" className="flex flex-col gap-4">
+                        <div>
+                          <p className="mb-2 text-label tracking-[0.06em] text-muted uppercase">What {p.name || "they"} can open</p>
+                          {p.shares.length ? (
+                            <ul className="flex flex-col gap-1.5">
+                              {p.shares.map((s) => (
+                                <li key={s.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-small">
+                                  <Icon name={s.targetType === "file" ? "file" : "folder"} size={16} className="text-muted" />
+                                  <span className="min-w-0 font-mono break-all text-ink">
+                                    {s.bucketName}/{s.target}
+                                  </span>
+                                  <Badge tone="link">{ROLE_LABEL[s.role] ?? s.role}</Badge>
+                                  <span className="text-muted">{formatEnds(s.endsAt)}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          ) : (
+                            <p className="text-small text-muted">Nothing shared with them right now.</p>
+                          )}
+                        </div>
+
+                        {reset?.id === p.id && (
+                          <Banner tone="ok" title={reset.emailed ? "Reset link emailed" : "Reset link ready"}>
+                            <p className="mb-2 text-small">It works for 7 days. {reset.emailed ? "You can also send it yourself:" : "Send it to them yourself:"}</p>
+                            <Input readOnly value={reset.url} inputClassName="font-mono" aria-label="Reset link" onFocus={(e) => e.currentTarget.select()} />
+                          </Banner>
+                        )}
+
+                        {confirm === p.id ? (
+                          <InlinePanel
+                            tone="bad"
+                            title={`Remove ${p.name || p.email}?`}
+                            description={`${p.shares.length ? `Their ${p.shares.length} ${p.shares.length === 1 ? "share ends" : "shares end"} and they` : "They"}'re signed out straight away. Files they added stay in your storage.`}
+                            footer={
+                              <>
+                                <Button type="button" onClick={() => setConfirm(null)}>
+                                  Keep {p.name || "them"}
+                                </Button>
+                                <Button type="button" variant="danger" icon="user" loading={busy === "remove" + p.id} onClick={() => removePerson(p)}>
+                                  {busy === "remove" + p.id ? "Removing" : "Remove"}
+                                </Button>
+                              </>
+                            }
+                          />
+                        ) : (
+                          <div className="flex flex-wrap gap-2 max-sm:flex-col max-sm:items-stretch">
+                            <Button
+                              type="button"
+                              size="sm"
+                              icon="key-lock"
+                              loading={busy === "reset" + p.id}
+                              onClick={() => act("reset" + p.id, async () => setReset({ id: p.id, ...(await api<{ url: string; emailed: boolean }>(`/people/${p.id}/reset-link`, { body: {} })) }))}
+                            >
+                              Send reset link
+                            </Button>
+                            {!p.shares.length && (
+                              <Button size="sm" icon="share" href="/library">
+                                Share something
+                              </Button>
+                            )}
+                            <Button type="button" size="sm" variant="ghost" icon="trash" className="sm:ml-auto" onClick={() => setConfirm(p.id)}>
+                              Remove…
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+
+            {data.pending.map((s) => (
+              <div key={"p" + s.id} data-exit-row={"p" + s.id}>
+                <TableRow columns={COLUMNS} phoneColumns={PHONE_COLUMNS} className="py-2.5">
+                  <TableCell>
+                    <PersonCell
+                      name=""
+                      email={s.person?.email ?? ""}
+                      extra={
+                        <>
+                          Invited {formatDate(s.createdAt)} ·{" "}
+                          <span className="font-mono">
+                            {s.bucketName}/{s.target}
+                          </span>
+                        </>
+                      }
+                    />
+                    <span className="mt-1 hidden pl-11 text-caption text-muted md:block">
+                      <span className="font-mono break-all">
+                        {s.bucketName}/{s.target}
+                      </span>
+                    </span>
+                  </TableCell>
+                  <TableCell hideOnPhone>
+                    <span className="flex flex-col items-start gap-0.5">
+                      <Badge tone="warn">Invited</Badge>
+                      <span className="text-caption text-muted" title={formatDateTime(s.createdAt)}>
+                        {formatDate(s.createdAt)}
+                      </span>
+                    </span>
+                  </TableCell>
+                  <TableCell hideOnPhone muted>
+                    1
+                  </TableCell>
+                  <TableCell hideOnPhone muted>
+                    —
+                  </TableCell>
+                  <TableCell hideOnPhone muted>
+                    —
+                  </TableCell>
+                  <TableCell align="end">
+                    <Button
+                      type="button"
+                      size="sm"
+                      icon="send"
+                      loading={busy === "resend" + s.id}
+                      onClick={() =>
+                        act("resend" + s.id, async () => {
+                          const r = await api(`/shares/${s.id}/resend`, { body: {} });
+                          setResent({ ...resent, [s.id]: r.emailed ? "Sent again." : r.url });
+                        })
+                      }
+                    >
+                      Resend
+                    </Button>
+                  </TableCell>
+                </TableRow>
+                {resent[s.id] && (
+                  <div role="row" className="border-t border-line bg-ok-tint px-4 py-2.5 motion-safe:animate-rise-in">
+                    <p role="cell" className="flex items-center gap-2 text-small text-ink">
+                      <Icon name="ok" size={16} className="shrink-0 text-ok" />
+                      {resent[s.id] === "Sent again." ? "Invite sent again." : <span className="min-w-0 font-mono break-all">{resent[s.id]}</span>}
+                    </p>
+                  </div>
+                )}
+              </div>
+            ))}
+          </Table>
+        </div>
+      )}
+
+      {nobody && (
+        <EmptyState
+          className="mt-4"
+          size="compact"
+          pose="hello"
+          drawKey="people"
+          title="Just you so far"
+          description="Invite someone and they'll only see the folder or file you pick."
+        />
+      )}
+
+      <p className="mt-4 text-small text-muted">Removing a guest ends their shares and signs them out. Files they added stay in your storage.</p>
+    </div>
   );
 }

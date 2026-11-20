@@ -1,0 +1,155 @@
+"use client";
+
+import Link from "next/link";
+import { formatBytes } from "@/client/format";
+import {
+  Checkbox,
+  FileName,
+  IconButton,
+  LIBRARY_COLUMNS,
+  LIBRARY_COLUMNS_PHONE,
+  Menu,
+  StatusMark,
+  Table,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  Icon,
+  cn,
+  fileKind,
+  type MenuEntry,
+} from "@/components/ui";
+import type { BrowserLinks, FileItem, Folder } from "./types";
+import { modifiedLabel, modifiedTitle, plural, storageState } from "./util";
+
+export type ItemsViewProps = {
+  bucketName: string;
+  links: BrowserLinks;
+  folders: Folder[];
+  files: FileItem[];
+  selected: Set<string>;
+  onToggle: (key: string) => void;
+  rowMenu: (key: string, name: string) => MenuEntry[];
+  thumbUrl: (key: string) => string;
+};
+
+export function selectBoxClass(on: boolean, any: boolean) {
+  return cn(
+    "flex shrink-0 transition-opacity duration-(--duration-instant) ease-drey",
+    on || any ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100",
+  );
+}
+
+function SharingCell({ shared }: { shared: number }) {
+  if (!shared) return <span className="text-muted">Not shared</span>;
+  return (
+    <span className="inline-flex items-center gap-1.5 text-ink">
+      <Icon name="share" size={16} className="text-link" />
+      {plural(shared, "share")}
+    </span>
+  );
+}
+
+export function ListView({ bucketName, links, folders, files, selected, onToggle, rowMenu }: ItemsViewProps) {
+  const any = selected.size > 0;
+  const rowClass = "group max-md:min-h-16";
+  return (
+    <Table label="Files and folders">
+      <TableHeader columns={LIBRARY_COLUMNS} phoneColumns={LIBRARY_COLUMNS_PHONE}>
+        <TableHead className="pl-[30px]">Name</TableHead>
+        <TableHead hideOnPhone>Access</TableHead>
+        <TableHead hideOnPhone>Size</TableHead>
+        <TableHead hideOnPhone>Modified</TableHead>
+        <TableHead align="end">
+          <span className="sr-only">Actions</span>
+        </TableHead>
+      </TableHeader>
+      {folders.map((f) => {
+        const on = selected.has(f.key);
+        return (
+          <TableRow key={f.key} data-key={f.key} data-flip-id={f.key} columns={LIBRARY_COLUMNS} phoneColumns={LIBRARY_COLUMNS_PHONE} selected={on} interactive className={rowClass}>
+            <TableCell className="flex items-center gap-3">
+              <span className={selectBoxClass(on, any)}>
+                <Checkbox checked={on} onCheckedChange={() => onToggle(f.key)} aria-label={`Select ${f.name}`} />
+              </span>
+              <Link href={links.folder(bucketName, f.key)} className="flex min-w-0 flex-1 rounded-sm text-ink no-underline">
+                <FileName
+                  name={f.name}
+                  kind="folder"
+                  sub={
+                    <>
+                      {plural(f.items, "item")}
+                      <span className="md:hidden">
+                        {" · "}
+                        {formatBytes(f.bytes)}
+                        {f.shared ? ` · ${plural(f.shared, "share")}` : ""}
+                      </span>
+                    </>
+                  }
+                />
+              </Link>
+            </TableCell>
+            <TableCell hideOnPhone className="text-small">
+              <SharingCell shared={f.shared} />
+            </TableCell>
+            <TableCell hideOnPhone muted>
+              {formatBytes(f.bytes)}
+            </TableCell>
+            <TableCell hideOnPhone muted>
+              <span title={modifiedTitle(f.lastModified)}>{modifiedLabel(f.lastModified)}</span>
+            </TableCell>
+            <TableCell align="end">
+              <Menu trigger={<IconButton icon="more" label={`More for ${f.name}`} variant="ghost" dense tooltip={false} />} items={rowMenu(f.key, f.name)} />
+            </TableCell>
+          </TableRow>
+        );
+      })}
+      {files.map((f) => {
+        const on = selected.has(f.key);
+        const mark = storageState(f.storageClass);
+        return (
+          <TableRow key={f.key} data-key={f.key} data-flip-id={f.key} columns={LIBRARY_COLUMNS} phoneColumns={LIBRARY_COLUMNS_PHONE} selected={on} interactive className={rowClass}>
+            <TableCell className="flex items-center gap-3">
+              <span className={selectBoxClass(on, any)}>
+                <Checkbox checked={on} onCheckedChange={() => onToggle(f.key)} aria-label={`Select ${f.name}`} />
+              </span>
+              <Link href={links.file(bucketName, f.key)} className="flex min-w-0 flex-1 rounded-sm text-ink no-underline">
+                <FileName
+                  name={f.name}
+                  kind={fileKind(f.name)}
+                  sub={
+                    f.archived ? (
+                      <>
+                        Open it to bring it back
+                        <span className="md:hidden"> · {formatBytes(f.size)}</span>
+                      </>
+                    ) : (
+                      <span className="md:hidden">
+                        {formatBytes(f.size)} · {modifiedLabel(f.lastModified)}
+                        {f.shared ? ` · ${plural(f.shared, "share")}` : ""}
+                      </span>
+                    )
+                  }
+                />
+              </Link>
+              {mark && <StatusMark state={mark} />}
+            </TableCell>
+            <TableCell hideOnPhone className="text-small">
+              <SharingCell shared={f.shared} />
+            </TableCell>
+            <TableCell hideOnPhone muted>
+              {formatBytes(f.size)}
+            </TableCell>
+            <TableCell hideOnPhone muted>
+              <span title={modifiedTitle(f.lastModified)}>{modifiedLabel(f.lastModified)}</span>
+            </TableCell>
+            <TableCell align="end">
+              <Menu trigger={<IconButton icon="more" label={`More for ${f.name}`} variant="ghost" dense tooltip={false} />} items={rowMenu(f.key, f.name)} />
+            </TableCell>
+          </TableRow>
+        );
+      })}
+    </Table>
+  );
+}

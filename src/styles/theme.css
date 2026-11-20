@@ -1,0 +1,86 @@
+@theme inline {
+  --color-*: initial;
+  --color-paper: var(--paper);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-action: var(--action);
+  --color-action-hover: var(--action-hover);
+  --color-on-action: var(--on-action);
+  --color-link: var(--link);
+  --color-selected: var(--selected);
+  --color-focus: var(--focus);
+  --color-brass: var(--brass);
+  --color-brass-text: var(--brass-text);
+  --color-marker: var(--marker);
+  --color-sticky: var(--sticky);
+  --color-sticky-ink: var(--sticky-ink);
+  --color-ok: var(--ok);
+  --color-ok-tint: var(--ok-tint);
+  --color-warn: var(--warn);
+  --color-warn-tint: var(--warn-tint);
+  --color-bad: var(--bad);
+  --color-bad-tint: var(--bad-tint);
+  --color-archive: var(--archive);
+  --color-archive-tint: var(--archive-tint);
+  --color-freeze: var(--freeze);
+  --color-freeze-tint: var(--freeze-tint);
+  --color-locked: var(--locked);
+  --color-locked-tint: var(--locked-tint);
+  --color-vault: var(--vault);
+  --color-vault-tint: var(--vault-tint);
+  --color-trash: var(--trash);
+  --color-trash-tint: var(--trash-tint);
+  --color-scrim: var(--scrim);
+
+  --font-sans: var(--font-sans);
+  --font-hand: var(--font-hand);
+  --font-mono: var(--font-mono);
+
+  --text-display-xl: 4.5000rem; --text-display-xl--line-height: 4.7500rem; --text-display-xl--font-weight: 700;
+  --text-display: 3.0000rem; --text-display--line-height: 3.3750rem; --text-display--font-weight: 700;
+  --text-hand-lg: 2.0000rem; --text-hand-lg--line-height: 2.3750rem; --text-hand-lg--font-weight: 700;
+  --text-hand: 1.3750rem; --text-hand--line-height: 1.7500rem; --text-hand--font-weight: 400;
+  --text-h1: 2.0000rem; --text-h1--line-height: 2.3750rem; --text-h1--font-weight: 600;
+  --text-h2: 1.5000rem; --text-h2--line-height: 1.8750rem; --text-h2--font-weight: 600;
+  --text-h3: 1.1250rem; --text-h3--line-height: 1.6250rem; --text-h3--font-weight: 600;
+  --text-body-lg: 1.0000rem; --text-body-lg--line-height: 1.5000rem; --text-body-lg--font-weight: 400;
+  --text-body: 0.8750rem; --text-body--line-height: 1.2500rem; --text-body--font-weight: 400;
+  --text-small: 0.8125rem; --text-small--line-height: 1.1250rem; --text-small--font-weight: 400;
+  --text-caption: 0.7500rem; --text-caption--line-height: 1.0000rem; --text-caption--font-weight: 500;
+  --text-label: 0.6875rem; --text-label--line-height: 0.8750rem; --text-label--font-weight: 600;
+
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+
+  --shadow-xs: 0 1px 2px rgba(20,27,43,.06);
+  --shadow-sm: 0 2px 8px rgba(20,27,43,.08);
+  --shadow-md: 0 10px 30px rgba(20,27,43,.10);
+  --shadow-lg: 0 16px 40px rgba(20,27,43,.16);
+  --shadow-xl: 0 24px 64px rgba(20,27,43,.28);
+
+  --ease-drey: cubic-bezier(.2,.8,.2,1);
+  --ease-move: cubic-bezier(.65,0,.35,1);
+  --ease-exit: cubic-bezier(.4,0,1,1);
+  --ease-mascot: cubic-bezier(.34,1.56,.64,1);
+  --animate-sheet-in: sheet-in var(--duration-sheet) var(--ease-drey) both;
+  --animate-fade-in: fade-in var(--duration-quick) var(--ease-drey) both;
+
+  @keyframes sheet-in { from { transform: translateY(100%); } }
+  @keyframes fade-in { from { opacity: 0; transform: scale(.98); } }
+}
+
+@layer base {
+  body { background: var(--paper); color: var(--ink); font: 400 14px/20px var(--font-sans); font-feature-settings: "tnum" 1; -webkit-font-smoothing: antialiased; }
+  :focus-visible { outline: none; box-shadow: var(--focus-ring); }
+}
+
+@utility hand { font-family: var(--font-hand); }
+@utility focus-ring { box-shadow: var(--focus-ring); }
+@utility marker { background: var(--marker); border-radius: 3px 9px 4px 8px; padding: 0 5px; }

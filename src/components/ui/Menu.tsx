@@ -1,0 +1,82 @@
+"use client";
+
+import Link from "next/link";
+import { Menu as BaseMenu } from "@base-ui/react/menu";
+import { cn } from "./cn";
+import { Icon, type IconName } from "./Icon";
+
+export type MenuAction = {
+  label: string;
+  icon?: IconName;
+  onSelect?: () => void;
+  href?: string;
+  external?: boolean;
+  shortcut?: string;
+  danger?: boolean;
+  disabled?: boolean;
+};
+
+export type MenuEntry = MenuAction | "separator" | { heading: string };
+
+export type MenuProps = {
+  trigger: React.ReactElement<Record<string, unknown>>;
+  items: MenuEntry[];
+  side?: "top" | "bottom" | "left" | "right";
+  align?: "start" | "center" | "end";
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  className?: string;
+};
+
+export const menuItemClass =
+  "flex h-9 cursor-default select-none items-center gap-2.5 rounded-[8px] px-2.5 text-body text-ink no-underline outline-none data-[disabled]:opacity-45 data-[highlighted]:bg-sunken pointer-coarse:h-11";
+
+export const menuPopupClass =
+  "max-h-(--available-height) min-w-[220px] origin-(--transform-origin) overflow-y-auto rounded-lg border border-line bg-surface p-1.5 shadow-lg outline-none transition-[opacity,scale] duration-(--duration-quick) ease-drey data-[ending-style]:opacity-0 data-[starting-style]:scale-[.98] data-[starting-style]:opacity-0";
+
+function Body({ item }: { item: MenuAction }) {
+  return (
+    <>
+      {item.icon && <Icon name={item.icon} size={18} className={item.danger ? "" : "text-muted"} />}
+      <span className="min-w-0 flex-1 ellipsis">{item.label}</span>
+      {item.shortcut && <span className="ml-auto pl-3 text-caption text-muted">{item.shortcut}</span>}
+    </>
+  );
+}
+
+export function Menu({ trigger, items, side = "bottom", align = "end", open, onOpenChange, className }: MenuProps) {
+  return (
+    <BaseMenu.Root open={open} onOpenChange={onOpenChange ? (o) => onOpenChange(o) : undefined}>
+      <BaseMenu.Trigger render={trigger} />
+      <BaseMenu.Portal>
+        <BaseMenu.Positioner side={side} align={align} sideOffset={6} collisionPadding={12} className="z-50 outline-none">
+          <BaseMenu.Popup className={cn(menuPopupClass, className)}>
+            {items.map((item, i) => {
+              if (item === "separator") return <BaseMenu.Separator key={`s${i}`} className="mx-1 my-1.5 h-px bg-line" />;
+              if ("heading" in item)
+                return (
+                  <div key={`h${i}`} role="presentation" className="px-2.5 pt-2 pb-1 text-label tracking-[0.06em] text-muted uppercase">
+                    {item.heading}
+                  </div>
+                );
+              const cls = cn(menuItemClass, item.danger && "text-bad");
+              if (item.href) {
+                const anchor = item.external || /^[a-z]+:/i.test(item.href) ? <a href={item.href} /> : <Link href={item.href} />;
+                return (
+                  <BaseMenu.LinkItem key={item.label} render={anchor} className={cls} label={item.label}>
+                    <Body item={item} />
+                  </BaseMenu.LinkItem>
+                );
+              }
+              return (
+                <BaseMenu.Item key={item.label} onClick={item.onSelect} disabled={item.disabled} className={cls} label={item.label}>
+                  <Body item={item} />
+                </BaseMenu.Item>
+              );
+            })}
+          </BaseMenu.Popup>
+        </BaseMenu.Positioner>
+      </BaseMenu.Portal>
+    </BaseMenu.Root>
+  );
+}

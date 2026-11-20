@@ -1,0 +1,211 @@
+"use client";
+
+import { useState } from "react";
+import { api, errorText } from "@/client/api";
+import { formatEnds, fromDateInput, ROLE_LABEL, ROLE_TEXT, toDateInput } from "@/client/format";
+import { Banner, Button, Field, InlinePanel, Input, Select, Switch, toast } from "@/components/ui";
+import type { Share } from "@/components/ShareDialog";
+import { CopyLink } from "./CopyLink";
+import { DAY, extendTarget, isOver, whoOf } from "./text";
+
+export type ShareActions = ReturnType<typeof useShareActions>;
+
+export function useShareActions(share: Share, onChange: () => void) {
+  const [role, setRole] = useState(share.role);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
+  const [resent, setResent] = useState<{ emailed: boolean; url: string } | null>(null);
+
+  async function run(what: string, fn: () => Promise<unknown>) {
+    setError("");
+    setBusy(what);
+    try {
+      await fn();
+      return true;
+    } catch (err) {
+      setError(errorText(err));
+      return false;
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const save = (patch: Record<string, unknown>, what = "save") =>
+    run(what, async () => {
+      await api(`/shares/${share.id}`, { method: "PATCH", body: patch });
+      onChange();
+    });
+
+  return {
+    role,
+    error,
+    busy,
+    resent,
+    clearError: () => setError(""),
+    save,
+    setRole: (next: string) => {
+      setRole(next);
+      void save({ role: next }, "role");
+    },
+    extend: async () => {
+      const next = extendTarget(share);
+      if (await save({ endsAt: next }, "extend")) toast.ok("Extended", { description: formatEnds(next) });
+    },
+    stop: () =>
+      run("stop", async () => {
+        await api(`/shares/${share.id}`, { method: "DELETE", body: {} });
+        onChange();
+      }),
+    resend: () =>
+      run("resend", async () => {
+        const r = await api(`/shares/${share.id}/resend`, { body: {} });
+        setResent({ emailed: !!r.emailed, url: r.url });
+      }),
+  };
+}
+
+export function RoleSelect({ share, actions, size = "default", block }: { share: Share; actions: ShareActions; size?: "sm" | "default"; block?: boolean }) {
+  return (
+    <Select
+      size={size}
+      block={block}
+      aria-label={`Role for ${whoOf(share)}`}
+      value={actions.role}
+      disabled={actions.busy === "role"}
+      onChange={(e) => actions.setRole(e.target.value)}
+    >
+      {Object.keys(ROLE_TEXT)
+        .filter((r) => r !== "uploader" || share.targetType !== "file")
+        .map((r) => (
+          <option key={r} value={r}>
+            {ROLE_LABEL[r]}
+          </option>
+        ))}
+    </Select>
+  );
+}
+
+export function ShareError({ actions }: { actions: ShareActions }) {
+  if (!actions.error) return null;
+  return (
+    <Banner tone="bad" onDismiss={actions.clearError}>
+      {actions.error}
+    </Banner>
+  );
+}
+
+export function ShareManage({
+  share,
+  actions,
+  showRole,
+  showLink,
+  confirmStop,
+  onConfirmStop,
+}: {
+  share: Share;
+  actions: ShareActions;
+  showRole?: boolean;
+  showLink?: boolean;
+  confirmStop: boolean;
+  onConfirmStop: (on: boolean) => void;
+}) {
+  const [ends, setEnds] = useState(toDateInput(share.endsAt));
+  const stopped = share.status === "stopped";
+  const who = whoOf(share);
+  const next = extendTarget(share);
+  const dateChanged = ends !== toDateInput(share.endsAt);
+
+  return (
+    <div className="flex flex-col gap-4 motion-safe:animate-rise-in">
+      {share.status === "pending" && (
+        <Banner
+          tone="warn"
+          title="Invite not accepted yet"
+          action={
+            <Button size="sm" type="button" icon="send" loading={actions.busy === "resend"} onClick={() => void actions.resend()}>
+              Resend invite
+            </Button>
+          }
+        >
+          {share.person?.email ? `We'll send the link to ${share.person.email} again.` : "Send the invite again."}
+        </Banner>
+      )}
+      {actions.resent &&
+        (actions.resent.emailed ? (
+          <Banner tone="ok">Sent again.</Banner>
+        ) : (
+          <Banner tone="info" title="Email isn't set up">
+            <span className="mb-2 block">Send this new link yourself:</span>
+            <CopyLink url={actions.resent.url} label="Invite link" title={share.targetName} />
+          </Banner>
+        ))}
+
+      {showLink && share.url && <CopyLink url={share.url} title={share.targetName} />}
+
+      {!stopped && (
+        <>
+          {share.kind === "link" && (
+            <Switch
+              checked={share.allowDownload}
+              disabled={actions.busy === "save"}
+              onCheckedChange={(on) => void actions.save({ allowDownload: on })}
+              label="Allow downloads"
+              description={share.allowDownload ? "People can save the files." : "People can only view the files here."}
+            />
+          )}
+
+          {showRole && (
+            <Field label="Role" hint={ROLE_TEXT[actions.role]}>
+              <RoleSelect share={share} actions={actions} block />
+            </Field>
+          )}
+
+          <Field label="Access ends" hint={dateChanged ? formatEnds(fromDateInput(ends)) : formatEnds(share.endsAt)}>
+            <div className="flex flex-wrap items-center gap-2">
+              <Input type="date" value={ends} min={toDateInput(Date.now() + DAY)} onChange={(e) => setEnds(e.target.value)} className="w-[180px] max-sm:flex-1" />
+              <Button type="button" disabled={!dateChanged || !ends} loading={actions.busy === "save" && dateChanged} onClick={() => void actions.save({ endsAt: fromDateInput(ends) })}>
+                Save end date
+              </Button>
+            </div>
+          </Field>
+
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <Button type="button" icon="clock-end" loading={actions.busy === "extend"} onClick={() => void actions.extend()}>
+              Extend 30 days
+            </Button>
+            <span className="text-small text-muted">New end: {formatEnds(next).replace(/^Ends /, "")}</span>
+          </div>
+
+          {confirmStop ? (
+            <InlinePanel
+              tone="bad"
+              icon="link-off"
+              title={share.kind === "link" ? "Stop this link?" : `Stop sharing with ${who}?`}
+              description="Access stops straight away. Anything they added stays in your storage."
+              onClose={() => onConfirmStop(false)}
+              footer={
+                <>
+                  <Button type="button" onClick={() => onConfirmStop(false)}>
+                    Keep sharing
+                  </Button>
+                  <Button type="button" variant="danger" icon="link-off" loading={actions.busy === "stop"} onClick={() => void actions.stop()}>
+                    Stop sharing
+                  </Button>
+                </>
+              }
+            />
+          ) : (
+            <div>
+              <Button type="button" variant="ghost" icon="link-off" onClick={() => onConfirmStop(true)}>
+                Stop sharing
+              </Button>
+            </div>
+          )}
+        </>
+      )}
+
+      {isOver(share) && !stopped && <p className="text-small text-muted">This share has ended. Extend it to turn access back on.</p>}
+      <ShareError actions={actions} />
+    </div>
+  );
+}

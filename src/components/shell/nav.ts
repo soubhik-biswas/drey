@@ -1,0 +1,56 @@
+import type { IconName } from "@/components/ui";
+import { api } from "@/client/api";
+
+export type Role = "owner" | "guest";
+export type Me = { name: string; role: Role; email: string };
+export type StorageItem = { id: number; name: string; reachable: boolean; bytes: number };
+
+export type NavItem = {
+  href: string;
+  label: string;
+  short: string;
+  icon: IconName;
+  group: "main" | "owner";
+  match?: (path: string) => boolean;
+};
+
+const under = (href: string) => (path: string) => path === href || path.startsWith(href + "/");
+
+export function navItems(role: Role): NavItem[] {
+  const owner = role === "owner";
+  const items: (NavItem | false)[] = [
+    owner
+      ? { href: "/library", label: "Library", short: "Library", icon: "files", group: "main", match: (p) => p === "/library" || p.startsWith("/b/") }
+      : { href: "/shared", label: "Shared with you", short: "Shared", icon: "shared", group: "main" },
+    { href: "/photos", label: "Photos", short: "Photos", icon: "photos", group: "main" },
+    owner && { href: "/shares", label: "Sharing", short: "Sharing", icon: "share", group: "main" },
+    { href: "/search", label: "Search", short: "Search", icon: "search", group: "main" },
+    owner && { href: "/deleted", label: "Recently deleted", short: "Deleted", icon: "trash", group: "main" },
+    { href: "/backup", label: "Phone backup", short: "Backup", icon: "backup", group: "main" },
+    owner && { href: "/people", label: "People", short: "People", icon: "group", group: "owner" },
+    owner && { href: "/activity", label: "Activity", short: "Activity", icon: "activity", group: "owner" },
+    owner && {
+      href: "/settings",
+      label: "Settings",
+      short: "Settings",
+      icon: "settings",
+      group: "owner",
+      match: (p) => p === "/settings" || (p.startsWith("/settings/") && !p.startsWith("/settings/storage/connect")),
+    },
+  ];
+  return items.filter((i): i is NavItem => !!i);
+}
+
+export const CONNECT_HREF = "/settings/storage/connect";
+export const ACCOUNT_HREF = "/account";
+
+export function isActive(item: { href: string; match?: (path: string) => boolean }, path: string) {
+  return (item.match ?? under(item.href))(path);
+}
+
+export async function signOut() {
+  await api("/auth/signout", { body: {} });
+  location.href = "/signin";
+}
+
+export const roleLabel = (role: Role) => (role === "owner" ? "Owner" : "Guest");

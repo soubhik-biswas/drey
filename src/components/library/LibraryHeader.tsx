@@ -1,0 +1,146 @@
+"use client";
+
+import { ROLE_LABEL } from "@/client/format";
+import { Breadcrumbs, Button, Chip, IconButton, Menu, Segmented, Select, type MenuEntry } from "@/components/ui";
+import type { BrowserLinks, Listing, Sort, ViewMode } from "./types";
+
+export function LibraryHeader({
+  data,
+  links,
+  rootPrefix,
+  view,
+  onView,
+  sort,
+  onSort,
+  mine,
+  onMine,
+  loading,
+  busy,
+  onRefresh,
+  showUpload,
+  showShare,
+  showDownloadAll,
+  onUploadFiles,
+  onUploadFolder,
+  onNewFolder,
+  onShare,
+  onDownloadAll,
+}: {
+  data: Listing;
+  links: BrowserLinks;
+  rootPrefix: string;
+  view: ViewMode;
+  onView: (v: ViewMode) => void;
+  sort: Sort;
+  onSort: (s: Sort) => void;
+  mine: boolean;
+  onMine: (v: boolean) => void;
+  loading: boolean;
+  busy: boolean;
+  onRefresh: () => void;
+  showUpload: boolean;
+  showShare: boolean;
+  showDownloadAll: boolean;
+  onUploadFiles: () => void;
+  onUploadFolder: () => void;
+  onNewFolder: () => void;
+  onShare: () => void;
+  onDownloadAll: () => void;
+}) {
+  const bucketName = data.bucket.name;
+  const crumbs = data.crumbs.map((c, i) => {
+    const last = i === data.crumbs.length - 1;
+    const reachable = c.accessible && c.prefix.length >= rootPrefix.length;
+    return { label: c.name, href: last || !reachable ? undefined : links.folder(bucketName, c.prefix) };
+  });
+  const title = data.crumbs[data.crumbs.length - 1]?.name ?? bucketName;
+  const mineCount = data.files.filter((f) => f.uploadedBy === data.you).length;
+  const shareLabel = data.prefix ? "Share this folder" : "Share everything here";
+
+  const phoneMenu: MenuEntry[] = [
+    ...(data.can.upload
+      ? [
+          { label: "Upload a folder", icon: "folder-open" as const, onSelect: onUploadFolder },
+          { label: "New folder", icon: "folder-plus" as const, onSelect: onNewFolder },
+        ]
+      : []),
+    ...(showShare ? [{ label: shareLabel, icon: "share" as const, onSelect: onShare }] : []),
+    ...(showDownloadAll ? [{ label: "Download all", icon: "download" as const, onSelect: onDownloadAll, disabled: busy }] : []),
+  ];
+
+  return (
+    <header className="grid gap-3">
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          {crumbs.length > 1 && <Breadcrumbs items={crumbs} />}
+          <h1 className="text-h2 tracking-[-0.01em] ellipsis text-ink max-md:text-[22px] max-md:leading-7" title={title}>
+            {title}
+          </h1>
+        </div>
+        <div className="flex items-center gap-2">
+          {showShare && (
+            <Button type="button" icon="share" onClick={onShare} aria-label={shareLabel} className="max-md:hidden">
+              Share
+            </Button>
+          )}
+          {showDownloadAll && (
+            <Button type="button" icon="download" loading={busy} onClick={onDownloadAll} className="max-md:hidden">
+              Download all
+            </Button>
+          )}
+          {data.can.upload && (
+            <Button type="button" icon="folder-plus" onClick={onNewFolder} className="max-md:hidden">
+              New folder
+            </Button>
+          )}
+          {data.can.upload && showUpload && (
+            <span className="max-md:hidden">
+              <Menu
+                align="end"
+                trigger={
+                  <Button type="button" variant="primary" icon="upload" iconEnd="chev-d">
+                    Upload
+                  </Button>
+                }
+                items={[
+                  { label: "Upload files", icon: "upload", onSelect: onUploadFiles },
+                  { label: "Upload a folder", icon: "folder-open", onSelect: onUploadFolder },
+                ]}
+              />
+            </span>
+          )}
+          {phoneMenu.length > 0 && (
+            <span className="md:hidden">
+              <Menu align="end" trigger={<IconButton icon="more" label="More options" variant="outline" tooltip={false} />} items={phoneMenu} />
+            </span>
+          )}
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-small text-muted">Your role: {ROLE_LABEL[data.role] ?? data.role}</span>
+        {data.role !== "owner" && mineCount > 0 && (
+          <Chip icon="user" selected={mine} onClick={() => onMine(!mine)}>
+            Added by you · {mineCount.toLocaleString()}
+          </Chip>
+        )}
+        <span className="flex-1" />
+        <Select size="sm" aria-label="Sort by" value={sort} onChange={(e) => onSort(e.target.value as Sort)}>
+          <option value="name">Name</option>
+          <option value="modified">Last change</option>
+          <option value="size">Size</option>
+        </Select>
+        <Segmented<ViewMode>
+          aria-label="View"
+          iconOnly
+          value={view}
+          onValueChange={onView}
+          options={[
+            { value: "grid", label: "Grid", icon: "grid" },
+            { value: "list", label: "List", icon: "list" },
+          ]}
+        />
+        <IconButton icon="refresh" label={loading ? "Refreshing" : "Refresh"} loading={loading} onClick={onRefresh} />
+      </div>
+    </header>
+  );
+}

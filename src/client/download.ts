@@ -21,7 +21,7 @@ export async function downloadItems(bucketId: number, keys: string[], zipName: s
     for (const f of files) {
       onStatus?.(`Adding ${++i} of ${files.length}: ${f.path}`);
       const res = await fetch(f.url);
-      if (!res.ok) throw new Error(`S3 refused ${f.path} (${res.status}).`);
+      if (!res.ok) throw new Error(`Your storage refused ${f.path} (${res.status}).`);
       yield { name: f.path, input: res, size: f.size };
     }
   }
@@ -57,7 +57,7 @@ export async function saveToFolder(bucketId: number, keys: string[], onStatus?: 
     for (const p of parts.slice(0, -1)) d = await d.getDirectoryHandle(p, { create: true });
     const handle = await d.getFileHandle(parts[parts.length - 1], { create: true });
     const res = await fetch(f.url);
-    if (!res.ok || !res.body) throw new Error(`S3 refused ${f.path} (${res.status}).`);
+    if (!res.ok || !res.body) throw new Error(`Your storage refused ${f.path} (${res.status}).`);
     const writable = await (handle as unknown as { createWritable: () => Promise<WritableStream> }).createWritable();
     await res.body.pipeTo(writable);
   }

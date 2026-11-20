@@ -36,7 +36,17 @@ Links can have a password. Guests set a password once when they accept an invite
 - **Phone:** installable PWA, photo backup into a device folder and year/month folders that skips files already backed up, and the system share sheet ("Share to Drey").
 - **Scripts:** scoped API tokens (for example Uploader on `Backups/` only) that use the same `/api/v1` as the app.
 
-The UI is plain HTML for now. The visual design (the Drey canvas, exported to `design/drey-design.html`) is still to be applied.
+## Design
+
+The interface follows the Drey design in [`design/`](design/): stage boards for every screen, and a handoff kit in [`design/handoff/`](design/handoff/README.md) with tokens, the Tailwind theme, motion specs, icons and brand assets.
+
+- **Styles:** Tailwind CSS v4 with the design tokens in `src/styles/` (day and night). Night follows the system; Account › Appearance has an Auto / Light / Dark switch.
+- **Components:** the shared kit is in `src/components/ui/`, built on Base UI. Screens use it instead of their own buttons, fields or dialogs.
+- **Type:** Inter for the interface, Kalam for empty states and the mascot.
+- **Motion:** GSAP helpers in `src/client/motion.ts`. Every animation checks the system's reduced-motion setting and settles within 120 ms when it is on.
+- **Dates:** the helpers in `src/client/format.ts`, for example "Saturday, 26 September 2026 · 10:00 PM".
+
+Boards for features the app doesn't have yet (albums, tags, starred, notifications, cost, vault and others) are not built.
 
 ## Run it locally
 

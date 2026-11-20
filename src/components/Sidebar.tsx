@@ -1,82 +1,91 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect } from "react";
-import { usePathname, useRouter } from "next/navigation";
-import { api } from "@/client/api";
-import { folderHref } from "@/client/format";
+import { useState } from "react";
+import { usePathname } from "next/navigation";
+import { Icon, Logo, cn } from "@/components/ui";
+import { AccountBlock, NavList, StorageMeter } from "@/components/shell/NavList";
+import { MoreSheet } from "@/components/shell/MoreSheet";
+import { isActive, navItems, type Me, type StorageItem } from "@/components/shell/nav";
 
 type Props = {
   dreyName: string;
-  me: { name: string; role: "owner" | "guest"; email: string };
-  buckets: { id: number; name: string; reachable: boolean; bytes: number }[];
+  me: Me;
+  buckets: StorageItem[];
   endingSoon: number;
 };
 
+const homeHref = (me: Me) => (me.role === "owner" ? "/library" : "/shared");
+
 export function Sidebar({ dreyName, me, buckets, endingSoon }: Props) {
-  const path = usePathname();
-  const router = useRouter();
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k" && !location.pathname.startsWith("/search")) {
-        e.preventDefault();
-        router.push("/search");
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [router]);
-  const isOwner = me.role === "owner";
-  const item = (href: string, label: React.ReactNode, active = path === href || path.startsWith(href + "/")) => (
-    <Link href={href} aria-current={active ? "page" : undefined} style={{ fontWeight: active ? 700 : 400 }}>
-      {label}
-    </Link>
-  );
+  const owner = me.role === "owner";
   return (
-    <nav aria-label="Drive">
-      <strong>
-        Drey <span className="muted">{dreyName}</span>
-      </strong>
-      {isOwner ? item("/library", "Library", path === "/library" || path.startsWith("/b/")) : item("/shared", "Shared with you")}
-      {item("/photos", "Photos")}
-      {isOwner && item("/shares", <>Shares{endingSoon ? <span className="warn"> · {endingSoon} ending</span> : null}</>)}
-      {item("/search", <>Search <span className="muted mono">⌘K</span></>)}
-      {isOwner && item("/deleted", "Recently deleted")}
-      {item("/backup", "Phone backup")}
-      {isOwner && (
-        <>
-          <p className="muted mono" style={{ margin: "12px 0 0" }}>
-            BUCKETS
-          </p>
-          {buckets.map((b) => (
-            <Link key={b.id} href={folderHref(b.name, "")} className="mono">
-              {b.reachable ? "●" : "○"} {b.name}
+    <>
+      <aside className="sticky top-0 flex h-dvh w-(--sidebar-width) shrink-0 flex-col border-r border-line bg-paper max-lg:hidden">
+        <div className="flex shrink-0 flex-col px-6 pt-5 pb-4">
+          <Link href={homeHref(me)} className="inline-flex items-center gap-1.5 self-start rounded-sm text-ink no-underline">
+            <Logo size={29} decorative />
+            <span className="pt-[3px] font-hand text-[26px] leading-none font-bold tracking-[-0.01em]">drey</span>
+            <span className="sr-only">, go to {owner ? "Library" : "Shared with you"}</span>
+          </Link>
+          <span className="mt-1 ellipsis text-caption font-normal text-muted" title={dreyName}>
+            {dreyName}
+          </span>
+        </div>
+        <nav aria-label="Drive" className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overscroll-contain px-3 pb-4">
+          <NavList me={me} storage={buckets} endingSoon={endingSoon} />
+          <div className="mt-auto pt-4">
+            {owner && <StorageMeter storage={buckets} />}
+            <AccountBlock me={me} />
+          </div>
+        </nav>
+      </aside>
+      <Rail dreyName={dreyName} me={me} buckets={buckets} endingSoon={endingSoon} />
+    </>
+  );
+}
+
+function Rail({ dreyName, me, buckets, endingSoon }: Props) {
+  const path = usePathname();
+  const [more, setMore] = useState(false);
+  const items = navItems(me.role).filter((i) => i.href !== "/search");
+  const item = "flex w-full flex-col items-center gap-1 rounded-md border-0 bg-transparent px-1 py-2 text-center text-[11px] leading-[14px] font-semibold no-underline";
+  const box = (active: boolean) =>
+    cn(
+      "relative inline-flex size-10 items-center justify-center rounded-md transition-[background-color] duration-(--duration-quick) ease-drey",
+      active ? "bg-surface text-ink shadow-xs" : "group-hover:bg-sunken",
+    );
+  return (
+    <aside className="sticky top-0 flex h-dvh w-(--rail-width) shrink-0 flex-col items-center border-r border-line bg-paper py-4 max-md:hidden lg:hidden">
+      <Link href={homeHref(me)} className="rounded-sm text-ink no-underline" aria-label={`Drey, go to ${me.role === "owner" ? "Library" : "Shared with you"}`}>
+        <Logo size={34} decorative />
+      </Link>
+      <nav aria-label="Drive" className="mt-4 flex min-h-0 w-full flex-1 flex-col gap-0.5 overflow-y-auto overscroll-contain px-2">
+        {items.map((i) => {
+          const active = isActive(i, path);
+          return (
+            <Link key={i.href} href={i.href} aria-current={active ? "page" : undefined} title={i.label} className={cn("group", item, active ? "text-ink" : "text-muted hover:text-ink")}>
+              <span className={box(active)}>
+                <Icon name={i.icon} size={18} />
+                {i.href === "/shares" && endingSoon > 0 && (
+                  <span aria-hidden="true" className="absolute -top-1.5 -right-2.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-warn-tint px-1.5 text-[11px] leading-none font-semibold text-warn tnum">
+                    {endingSoon}
+                  </span>
+                )}
+              </span>
+              {i.short}
+              {i.href === "/shares" && endingSoon > 0 && <span className="sr-only">, {endingSoon} ending soon</span>}
             </Link>
-          ))}
-          {item("/settings/storage/connect", "+ Connect a bucket")}
-          <p className="muted mono" style={{ margin: "12px 0 0" }}>
-            OWNER
-          </p>
-          {item("/people", "People")}
-          {item("/activity", "Activity")}
-          {item("/settings", "Settings", path === "/settings" || (path.startsWith("/settings/") && !path.startsWith("/settings/storage/connect")))}
-        </>
-      )}
-      <div style={{ flex: 1 }} />
-      <div className="stack" style={{ borderTop: "1px solid #8884", paddingTop: 8, gap: 2 }}>
-        <span>{me.name}</span>
-        <span className="muted">{isOwner ? "Owner" : "Guest"}</span>
-        {item("/account", "Your account")}
-        <button
-          type="button"
-          onClick={async () => {
-            await api("/auth/signout", { body: {} });
-            location.href = "/signin";
-          }}
-        >
-          Sign out
+          );
+        })}
+        <button type="button" onClick={() => setMore(true)} aria-haspopup="dialog" className={cn("group mt-auto text-muted hover:text-ink", item)}>
+          <span className={box(false)}>
+            <Icon name="menu" size={18} />
+          </span>
+          More
         </button>
-      </div>
-    </nav>
+      </nav>
+      <MoreSheet open={more} onOpenChange={setMore} me={me} storage={buckets} endingSoon={endingSoon} dreyName={dreyName} />
+    </aside>
   );
 }

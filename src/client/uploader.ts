@@ -77,11 +77,11 @@ function put(job: UploadJob, url: string, body: Blob, headers: Record<string, st
       job.xhrs.delete(xhr);
       if (xhr.status >= 200 && xhr.status < 300) resolve(xhr.getResponseHeader("ETag") ?? "");
       else if (xhr.status === 412) reject(new ApiError(409, "Someone added a file with this name while you were uploading.", "upload_conflict"));
-      else reject(new Error(`S3 refused the upload (${xhr.status}).`));
+      else reject(new Error(`Your storage refused the upload (${xhr.status}).`));
     };
     xhr.onerror = () => {
       job.xhrs.delete(xhr);
-      reject(new Error("The connection to S3 dropped. Check that browser access (CORS) is set on the bucket."));
+      reject(new Error("The connection to your storage dropped. Check that browser uploads are allowed in Settings, under Storage."));
     };
     xhr.onabort = () => {
       job.xhrs.delete(xhr);
@@ -318,7 +318,7 @@ export class UploadManager {
             throw err;
           }
         });
-        if (!etag) throw new Error("S3 didn't return the part's ETag. Add ETag to ExposeHeaders in the bucket's CORS rule.");
+        if (!etag) throw new Error("Your storage didn't confirm part of the upload. Run Check storage in Settings and apply the browser upload fix.");
         st.parts[n] = etag;
         progress[n] = blob.size;
         save(j, st);

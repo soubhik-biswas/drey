@@ -3,33 +3,76 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, errorText } from "@/client/api";
-import { endsIn, fileHref, folderHref, formatDate, ROLE_LABEL, ROLE_TEXT } from "@/client/format";
+import { fileHref, folderHref, formatDateTime, ROLE_TEXT } from "@/client/format";
+import { Badge, Banner, Button, cardClass, EmptyState, FileIcon, fileKind, Icon, PageHeader, SkeletonRows } from "@/components/ui";
 import type { Share } from "@/components/ShareDialog";
+import { endsLong, isOver, roleOf, targetLabel } from "@/components/sharing/text";
 
 export default function SharedWithMePage() {
   const [shares, setShares] = useState<Share[] | null>(null);
   const [error, setError] = useState("");
-  useEffect(() => {
+  const load = () => {
+    setError("");
     api<{ shares: Share[] }>("/shared-with-me").then((r) => setShares(r.shares), (e) => setError(errorText(e)));
-  }, []);
+  };
+  useEffect(load, []);
+
   return (
-    <>
-      <h1>Shared with you</h1>
-      {error && <p className="error">{error}</p>}
-      {shares && !shares.length && <p>Nothing is shared with you right now. Shares end on a date the owner picks; ask them to extend one if you need it.</p>}
-      <ul>
-        {shares?.map((s) => (
-          <li key={s.id} className="panel" style={{ listStyle: "none" }}>
-            <Link href={s.targetType === "file" ? fileHref(s.bucketName!, s.target) : folderHref(s.bucketName!, s.target)}>
-              <strong>{s.targetName}</strong>
-            </Link>{" "}
-            <span className="muted">
-              {s.targetType} · {ROLE_LABEL[s.role]} ({ROLE_TEXT[s.role]}) · {endsIn(s.endsAt)}, {formatDate(s.endsAt)}
-            </span>
-            {s.message && <blockquote>“{s.message}”</blockquote>}
-          </li>
-        ))}
-      </ul>
-    </>
+    <div className="flex max-w-[720px] flex-col gap-5">
+      <PageHeader title="Shared with me" description="What people have shared with you, and when each one ends." />
+      {error && (
+        <Banner
+          tone="bad"
+          action={
+            <Button size="sm" type="button" icon="refresh" onClick={load}>
+              Try again
+            </Button>
+          }
+        >
+          {error}
+        </Banner>
+      )}
+      {!shares && !error && <SkeletonRows rows={3} label="Loading shares" />}
+      {shares && !shares.length && (
+        <EmptyState
+          pose="sleeping"
+          title="Nothing shared with you yet"
+          description="Shares end on a date the owner picks. If one you need has ended, ask them to extend it."
+          drawKey="shared-with-me"
+        />
+      )}
+      {shares && shares.length > 0 && (
+        <ul className="m-0 flex list-none flex-col gap-3 p-0">
+          {shares.map((s) => {
+            const over = isOver(s);
+            return (
+              <li key={s.id}>
+                <Link
+                  href={s.targetType === "file" ? fileHref(s.bucketName!, s.target) : folderHref(s.bucketName!, s.target)}
+                  className={cardClass({ interactive: true, padding: "sm", className: "flex items-start gap-3 text-ink no-underline" })}
+                >
+                  <FileIcon kind={s.targetType === "file" ? fileKind(s.targetName) : "folder"} />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-2">
+                      <span className="font-semibold ellipsis">{s.targetName}</span>
+                      {over && <Badge tone="trash">Ended</Badge>}
+                    </span>
+                    <span className="mt-0.5 block text-caption font-normal text-muted" title={formatDateTime(s.endsAt)}>
+                      {targetLabel(s.targetType)} · {roleOf(s.role)} · {endsLong(s)}
+                      {over && " · ask the owner to extend it"}
+                    </span>
+                    <span className="mt-1 block text-small text-muted">{ROLE_TEXT[s.role]}</span>
+                    {s.message && (
+                      <span className="mt-2 block border-l-2 border-line-strong pl-3 text-small text-ink">“{s.message}”</span>
+                    )}
+                  </span>
+                  <Icon name="chev-r" size={18} className="mt-2.5 shrink-0 text-muted" />
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
   );
 }

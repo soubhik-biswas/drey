@@ -1,16 +1,25 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, errorText } from "@/client/api";
+import { riseIn } from "@/client/motion";
+import { Banner, Button, cn, Field, FileIcon, Icon, Input, Progress, RadioGroup, Select, SkeletonRows, Spinner, type FileKind, type IconName } from "@/components/ui";
+import { ActionBar, PasswordInput, StepHeading } from "@/components/setup/WizardChrome";
 
 type Region = { id: string; name: string };
 export type Check = { id: string; label: string; status: "pass" | "fail" | "warn"; detail: string; fix?: "cors" | "versioning" };
+type Layout = "page" | "panel";
 
-export function BucketConnectForm({ onConnected }: { onConnected: (bucket: { id: number; name: string }) => void }) {
+const AUTH_OPTIONS: { value: "key" | "role"; label: string; description: string }[] = [
+  { value: "key", label: "Sign-in ID and secret", description: "From an Amazon user made for Drey. Stored encrypted on this server." },
+  { value: "role", label: "This server's own role", description: "When Drey runs on Amazon EC2 or ECS, it signs in by itself." },
+];
+
+export function BucketConnectForm({ onConnected, layout = "panel" }: { onConnected: (bucket: { id: number; name: string }) => void; layout?: Layout }) {
   const [regions, setRegions] = useState<Region[]>([]);
   const [form, setForm] = useState({ auth: "key", name: "", region: "us-east-1", accessKeyId: "", secretAccessKey: "" });
   const [status, setStatus] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"test" | "connect" | null>(null);
 
   useEffect(() => {
     api<{ regions: Region[] }>("/regions").then((r) => setRegions(r.regions));
@@ -19,25 +28,25 @@ export function BucketConnectForm({ onConnected }: { onConnected: (bucket: { id:
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm({ ...form, [k]: e.target.value });
 
   async function test() {
-    setBusy(true);
+    setBusy("test");
     setStatus(null);
     try {
       const r = await api<{ ok: boolean; error?: string; sample?: number; more?: boolean }>("/buckets/test", { body: form });
       setStatus(
         r.ok
-          ? { kind: "ok", text: `Connected to ${form.name}. Found ${r.more ? `more than ${r.sample?.toLocaleString()}` : r.sample?.toLocaleString()} objects.` }
+          ? { kind: "ok", text: `Found ${r.more ? `more than ${r.sample?.toLocaleString()}` : r.sample?.toLocaleString()} files already in ${form.name}.` }
           : { kind: "error", text: r.error ?? "Couldn't connect." },
       );
     } catch (err) {
       setStatus({ kind: "error", text: errorText(err) });
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
   async function connect(e: React.FormEvent) {
     e.preventDefault();
-    setBusy(true);
+    setBusy("connect");
     setStatus(null);
     try {
       const r = await api<{ bucket: { id: number; name: string } }>("/buckets", { body: form });
@@ -45,75 +54,133 @@ export function BucketConnectForm({ onConnected }: { onConnected: (bucket: { id:
     } catch (err) {
       setStatus({ kind: "error", text: errorText(err) });
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
   return (
-    <form onSubmit={connect} className="stack">
-      <fieldset>
-        <legend>How should Drey sign in to AWS?</legend>
-        <label>
-          <input type="radio" name="auth" value="key" checked={form.auth === "key"} onChange={set("auth")} /> Access key (an IAM user's key ID and secret)
-        </label>
-        <br />
-        <label>
-          <input type="radio" name="auth" value="role" checked={form.auth === "role"} onChange={set("auth")} /> Instance role (when Drey runs on EC2 or ECS)
-        </label>
-      </fieldset>
-      <label className="field">
-        Bucket name
-        <input className="mono" required value={form.name} onChange={set("name")} autoCapitalize="off" spellCheck={false} />
-      </label>
-      <label className="field">
-        Region
-        <select value={form.region} onChange={set("region")}>
-          {regions.map((r) => (
-            <option key={r.id} value={r.id}>
-              {r.id} · {r.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      {form.auth === "key" && (
-        <>
-          <label className="field">
-            Access key ID
-            <input className="mono" required value={form.accessKeyId} onChange={set("accessKeyId")} autoComplete="off" spellCheck={false} />
-          </label>
-          <label className="field">
-            Secret access key
-            <input type="password" required value={form.secretAccessKey} onChange={set("secretAccessKey")} autoComplete="off" />
-          </label>
-          <p className="muted">Stored encrypted on this server. See docs/iam-policy.md for the smallest IAM policy Drey needs.</p>
-        </>
-      )}
-      {status && (
-        <p role="status" className={status.kind === "ok" ? "ok" : "error"}>
-          {status.text}
-        </p>
-      )}
-      <div className="row">
-        <button type="button" onClick={test} disabled={busy || !form.name}>
-          Test connection
-        </button>
-        <button type="submit" disabled={busy}>
-          Connect and continue
-        </button>
+    <form onSubmit={connect}>
+      <div className="flex flex-col gap-4">
+        <RadioGroup<"key" | "role">
+          label="How should Drey sign in to Amazon?"
+          variant="cards"
+          name="auth"
+          options={AUTH_OPTIONS}
+          value={form.auth as "key" | "role"}
+          onValueChange={(v) => setForm({ ...form, auth: v })}
+        />
+        <Field label="Storage name" hint="The name you gave it in Amazon S3.">
+          <Input inputClassName="font-mono" required value={form.name} onChange={set("name")} autoCapitalize="off" autoCorrect="off" spellCheck={false} />
+        </Field>
+        <Field label="Where it lives" hint="The region you picked in Amazon. The one closest to you makes photos faster.">
+          <Select block value={form.region} onChange={set("region")}>
+            {regions.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name} · {r.id}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        {form.auth === "key" && (
+          <>
+            <Field label="Sign-in ID">
+              <Input inputClassName="font-mono" required value={form.accessKeyId} onChange={set("accessKeyId")} autoComplete="off" autoCapitalize="off" spellCheck={false} />
+            </Field>
+            <Field label="Sign-in secret" hint="Stored encrypted on this server. The smallest set of permissions Drey needs is in docs/iam-policy.md.">
+              <PasswordInput required value={form.secretAccessKey} onChange={set("secretAccessKey")} autoComplete="off" spellCheck={false} />
+            </Field>
+          </>
+        )}
       </div>
+      {status &&
+        (status.kind === "ok" ? (
+          <Banner tone="ok" className="mt-5 motion-safe:animate-fade-in">
+            <b className="font-semibold">Connected.</b> {status.text}
+          </Banner>
+        ) : (
+          <Banner
+            tone="bad"
+            title="Couldn't connect"
+            className="mt-5"
+            action={
+              <Button type="button" size="sm" icon="refresh" disabled={!!busy || !form.name} onClick={test}>
+                Test again
+              </Button>
+            }
+          >
+            {status.text}
+          </Banner>
+        ))}
+      <ActionBar pinned={layout === "page"}>
+        <Button type="button" size={layout === "page" ? "lg" : "default"} onClick={test} loading={busy === "test"} disabled={!!busy || !form.name}>
+          {busy === "test" ? "Testing" : "Test connection"}
+        </Button>
+        <Button type="submit" variant="primary" size={layout === "page" ? "lg" : "default"} loading={busy === "connect"} disabled={!!busy}>
+          {busy === "connect" ? "Connecting" : "Connect and continue"}
+        </Button>
+      </ActionBar>
     </form>
   );
 }
 
-export function BucketChecks({ bucketId, bucketName, onReady }: { bucketId: number; bucketName: string; onReady?: () => void }) {
+const NUMBER_WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
+const countWord = (n: number) => NUMBER_WORDS[n] ?? n.toLocaleString();
+
+function describe(c: Check): { title: string; note?: string } {
+  const pass = c.status === "pass";
+  switch (c.id) {
+    case "permissions":
+      return pass
+        ? { title: "Drey can read and write files" }
+        : { title: "Drey can't read and write files yet", note: "Let Drey's sign-in list, read, write and delete files, then check again." };
+    case "multipart":
+      return pass ? { title: "Large files can upload in pieces" } : { title: "Large uploads are refused", note: "Let Drey's sign-in upload large files in pieces, then check again." };
+    case "encryption":
+      return pass
+        ? { title: "Files are encrypted at rest" }
+        : { title: "Files aren't encrypted at rest", note: "Optional. Turn on default encryption for this storage in Amazon to add it." };
+    case "cors-read":
+      return { title: "Drey couldn't read the browser upload rules", note: "Drey will try to add its own rule anyway." };
+    case "cors":
+      return pass
+        ? { title: "Browsers can upload straight to your storage" }
+        : { title: "Browsers can't upload straight to your storage yet", note: "Without this, uploads and previews won't work." };
+    case "versioning":
+      return pass ? { title: "Deleted files can come back" } : { title: "Deleted files can't come back yet", note: "Turn on versions so Trash and Undo always work." };
+    default:
+      return { title: c.label };
+  }
+}
+
+const STATUS_ICON: Record<Check["status"], { icon: IconName; className: string; sr: string }> = {
+  pass: { icon: "ok", className: "text-ok", sr: "Passed" },
+  fail: { icon: "error", className: "text-bad", sr: "Needs a fix" },
+  warn: { icon: "warning", className: "text-warn", sr: "Worth a look" },
+};
+
+export function BucketChecks({
+  bucketId,
+  bucketName,
+  onReady,
+  layout = "panel",
+  footnote,
+}: {
+  bucketId: number;
+  bucketName: string;
+  onReady?: () => void;
+  layout?: Layout;
+  footnote?: React.ReactNode;
+}) {
   const [checks, setChecks] = useState<Check[] | null>(null);
   const [rule, setRule] = useState<unknown>(null);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const shown = useRef(false);
 
   async function run(path = "checks") {
-    setBusy(true);
+    setBusy(path);
     setError("");
     try {
       const r = await api<{ checks: Check[]; ready: boolean; corsRule: unknown }>(`/buckets/${bucketId}/${path}`, { body: {} });
@@ -123,7 +190,7 @@ export function BucketChecks({ bucketId, bucketName, onReady }: { bucketId: numb
     } catch (err) {
       setError(errorText(err));
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
@@ -132,49 +199,114 @@ export function BucketChecks({ bucketId, bucketName, onReady }: { bucketId: numb
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bucketId]);
 
+  useEffect(() => {
+    if (!checks || shown.current || !listRef.current) return;
+    shown.current = true;
+    const t = riseIn(listRef.current.children, { stagger: 0.04 });
+    return () => {
+      t?.kill();
+    };
+  }, [checks]);
+
+  const total = checks?.length ?? 0;
   const failing = checks?.filter((c) => c.status === "fail").length ?? 0;
+  const passed = checks?.filter((c) => c.status === "pass").length ?? 0;
+  const fixable = checks?.filter((c) => c.status === "fail" && c.fix).length ?? 0;
+  const firstFix = checks?.find((c) => c.status === "fail" && c.fix)?.id;
+  const page = layout === "page";
+
+  const title = !checks ? "Checking your storage" : page ? `${countWord(total)} quick checks` : failing ? `${failing === 1 ? "One thing" : `${countWord(failing)} things`} to fix before you start` : "Your storage is ready";
+  const summary = !checks
+    ? "This takes a few seconds."
+    : failing
+      ? `${passed} of ${total} passed. ${failing === 1 ? "One needs" : `${countWord(failing)} need`} a fix before you start${fixable ? `, and Drey can ${fixable === failing ? (fixable === 1 ? "do it" : "do them") : `do ${fixable === 1 ? "one" : countWord(fixable).toLowerCase()}`} for you` : ""}.`
+      : passed === total
+        ? `All ${total} passed. Your storage is ready.`
+        : `${passed} of ${total} passed. The rest are optional, so you can carry on.`;
+
   return (
-    <div className="stack">
-      <h2>{checks ? (failing ? `${failing === 1 ? "One thing" : `${failing} things`} to fix before you start` : "The bucket is ready") : "Checking the bucket…"}</h2>
-      <p className="muted mono">{bucketName}</p>
-      {error && <p className="error">{error}</p>}
-      <ul>
-        {checks?.map((c) => (
-          <li key={c.id} className={c.status === "pass" ? "ok" : c.status === "fail" ? "error" : "warn"}>
-            <strong>
-              {c.status === "pass" ? "✓" : c.status === "fail" ? "✗" : "!"} {c.label}
-            </strong>{" "}
-            <span className="muted">{c.detail}</span>
-            {c.fix === "cors" && (
-              <div className="stack">
-                <div>
-                  <button type="button" disabled={busy} onClick={() => run("cors")}>
-                    Set it for me
-                  </button>
+    <div>
+      {page ? (
+        <StepHeading title={title} description={summary} />
+      ) : (
+        <div>
+          <h2 className="text-h3 text-ink">{title}</h2>
+          <p className="mt-0.5 text-small text-muted">{summary}</p>
+        </div>
+      )}
+      <p className="mt-2 font-mono text-caption text-muted ellipsis" title={bucketName}>
+        {bucketName}
+      </p>
+      {error && (
+        <Banner
+          tone="bad"
+          className="mt-4"
+          action={
+            <Button type="button" size="sm" icon="refresh" disabled={!!busy} onClick={() => run()}>
+              Check again
+            </Button>
+          }
+        >
+          {error}
+        </Banner>
+      )}
+      {!checks && !error && <SkeletonRows rows={5} label="Checking your storage" className="mt-4" />}
+      {checks && (
+        <ul ref={listRef} className="mt-4">
+          {checks.map((c) => {
+            const d = describe(c);
+            const s = STATUS_ICON[c.status];
+            return (
+              <li key={c.id} className="flex flex-wrap items-start gap-x-4 gap-y-2 border-t border-line py-3.5">
+                <Icon name={s.icon} size={24} className={s.className} />
+                <div className="min-w-0 flex-1 basis-48">
+                  <p className="text-[15px] leading-[22px] font-semibold text-ink">
+                    <span className="sr-only">{s.sr}: </span>
+                    {d.title}
+                  </p>
+                  {d.note && <p className="text-small text-muted">{d.note}</p>}
+                  {c.status !== "pass" && (
+                    <details className="mt-1 text-small" open={c.fix === "cors" && error ? true : undefined}>
+                      <summary className="inline-flex cursor-pointer items-center gap-1 rounded-xs font-medium text-link pointer-coarse:min-h-11">
+                        <Icon name="chev-d" size={16} />
+                        {c.fix === "cors" ? "Details, or set it up by hand" : "Details"}
+                      </summary>
+                      <p className="mt-1 text-muted">{c.detail}</p>
+                      {c.fix === "cors" && (
+                        <pre className="mt-2 max-h-64 overflow-auto rounded-md border border-line bg-sunken p-3 font-mono text-caption text-ink">{JSON.stringify([rule], null, 2)}</pre>
+                      )}
+                    </details>
+                  )}
                 </div>
-                <pre className="text mono">{JSON.stringify([rule], null, 2)}</pre>
-              </div>
-            )}
-            {c.fix === "versioning" && (
-              <div>
-                <button type="button" disabled={busy} onClick={() => run("versioning")}>
-                  Turn on versioning
-                </button>
-              </div>
-            )}
-          </li>
-        ))}
-      </ul>
-      <div className="row">
-        <button type="button" disabled={busy} onClick={() => run()}>
+                {c.fix && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={!ready && c.id === firstFix ? "primary" : "default"}
+                    icon="wand"
+                    loading={busy === (c.fix === "cors" ? "cors" : "versioning")}
+                    disabled={!!busy}
+                    onClick={() => run(c.fix === "cors" ? "cors" : "versioning")}
+                  >
+                    {c.fix === "versioning" ? "Turn on versions" : "Fix it for me"}
+                  </Button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {footnote && <p className="mt-3 text-small text-muted">{footnote}</p>}
+      <ActionBar pinned={page} align={page ? "end" : "start"}>
+        <Button type="button" size={page ? "lg" : "default"} icon="refresh" loading={busy === "checks"} disabled={!!busy} onClick={() => run()}>
           Check again
-        </button>
+        </Button>
         {onReady && (
-          <button type="button" disabled={!ready || busy} onClick={onReady}>
+          <Button type="button" size={page ? "lg" : "default"} variant={ready ? "primary" : "default"} disabled={!ready || !!busy} onClick={onReady}>
             Continue
-          </button>
+          </Button>
         )}
-      </div>
+      </ActionBar>
     </div>
   );
 }
@@ -185,9 +317,13 @@ type ScanInfo = {
   counts: Record<string, number>;
 };
 
-export function IndexProgress({ bucketId, start }: { bucketId: number; start: boolean }) {
+const plural = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+
+export function IndexProgress({ bucketId, start, layout = "panel", actions }: { bucketId: number; start: boolean; layout?: Layout; actions?: React.ReactNode }) {
   const [info, setInfo] = useState<ScanInfo | null>(null);
   const [error, setError] = useState("");
+  const rowsRef = useRef<HTMLUListElement>(null);
+  const shown = useRef(false);
 
   useEffect(() => {
     let stop = false;
@@ -209,29 +345,103 @@ export function IndexProgress({ bucketId, start }: { bucketId: number; start: bo
     };
   }, [bucketId, start]);
 
-  if (error) return <p className="error">{error}</p>;
-  if (!info) return <p>Starting…</p>;
-  const s = info.bucket.scan;
-  const pct = s.total ? Math.min(100, Math.round((s.listed / s.total) * 100)) : null;
-  const c = info.counts;
-  const other = Object.entries(c)
-    .filter(([k]) => !["folders", "image", "video"].includes(k))
-    .reduce((a, [, n]) => a + n, 0);
+  useEffect(() => {
+    if (!info || shown.current || !rowsRef.current) return;
+    shown.current = true;
+    const t = riseIn(rowsRef.current.children, { stagger: 0.04 });
+    return () => {
+      t?.kill();
+    };
+  }, [info]);
+
+  const page = layout === "page";
+  const s = info?.bucket.scan;
+  const running = s?.state === "running";
+  const title = !s ? "Getting ready to read your storage" : running ? "Reading your storage" : s.state === "error" ? "The index stopped" : s.listed ? `You already have ${plural(s.listed, "file", "files")}` : "Your storage is empty";
+  const description = !s || running
+    ? "You can open your files now. Folders fill in as they're read, and nothing in your storage changes while Drey reads it."
+    : s.state === "error"
+      ? "What was read so far is kept. You can read it again from Storage in Settings."
+      : s.listed
+        ? "They stay exactly where they are, with the same names and folders. Nothing is copied or moved."
+        : "Add files once you're in. They go straight to your storage.";
+
+  let body: React.ReactNode;
+  if (error) {
+    body = (
+      <Banner tone="bad" title="Couldn't read your storage" className={page ? "mt-5" : undefined}>
+        {error}
+      </Banner>
+    );
+  } else if (!info || !s) {
+    body = (
+      <p role="status" className={cn("flex items-center gap-2 text-body text-muted", page && "mt-5")}>
+        <Spinner size={16} />
+        Starting…
+      </p>
+    );
+  } else {
+    const pct = s.total ? Math.min(100, Math.round((s.listed / s.total) * 100)) : null;
+    const c = info.counts;
+    const other = Object.entries(c)
+      .filter(([k]) => !["folders", "image", "video"].includes(k))
+      .reduce((a, [, n]) => a + n, 0);
+    const rows: { kind: FileKind; label: string; count: string }[] = [
+      { kind: "folder", label: "Folders", count: plural(c.folders ?? 0, "folder", "folders") },
+      { kind: "image", label: "Photos", count: plural(c.image ?? 0, "file", "files") },
+      { kind: "video", label: "Videos", count: plural(c.video ?? 0, "file", "files") },
+      { kind: "file", label: "Other files", count: plural(other, "file", "files") },
+    ];
+    body = (
+      <>
+        <div className={page ? "mt-5" : undefined} aria-live="polite">
+          <p className="flex flex-wrap items-baseline gap-x-2 text-body">
+            <strong className="font-semibold text-ink">
+              {running
+                ? `${s.listed.toLocaleString()}${s.total ? ` of ${s.total.toLocaleString()}` : ""} files listed`
+                : s.state === "error"
+                  ? page
+                    ? `${s.listed.toLocaleString()} files read before it stopped`
+                    : "The index stopped"
+                  : `${s.listed.toLocaleString()} files indexed`}
+            </strong>
+            {pct !== null && running && <span className="text-muted">{pct}%</span>}
+          </p>
+          {running && <Progress value={pct} label="Indexing progress" className="mt-2" />}
+          {s.current && (
+            <p className="mt-2 font-mono text-caption text-muted ellipsis" title={s.current}>
+              {s.current}
+            </p>
+          )}
+        </div>
+        {s.error && (
+          <Banner tone="bad" className="mt-4">
+            {s.error}
+          </Banner>
+        )}
+        <ul ref={rowsRef} className="mt-4">
+          {rows.map((r) => (
+            <li key={r.label} className="flex items-center gap-3 border-t border-line py-2.5">
+              <FileIcon kind={r.kind} />
+              <span className="min-w-0 flex-1 font-semibold text-ink">{r.label}</span>
+              <span className="text-small text-muted">{r.count}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-3 text-small text-muted">Thumbnails and video posters are made in the background after listing. It's safe to close this tab.</p>
+      </>
+    );
+  }
+
   return (
-    <div className="stack">
-      <p>
-        <strong>
-          {s.state === "running" ? `${s.listed.toLocaleString()}${s.total ? ` of ${s.total.toLocaleString()}` : ""} objects listed` : s.state === "error" ? "The index stopped" : `${s.listed.toLocaleString()} objects indexed`}
-        </strong>
-        {pct !== null && s.state === "running" && <span className="muted"> · {pct}%</span>}
-      </p>
-      {s.state === "running" && <progress max={s.total ?? undefined} value={s.listed} aria-label="Indexing progress" />}
-      {s.current && <p className="mono muted">{s.current}</p>}
-      {s.error && <p className="error">{s.error}</p>}
-      <p>
-        Folders {c.folders?.toLocaleString() ?? 0} · Photos {c.image?.toLocaleString() ?? 0} · Videos {c.video?.toLocaleString() ?? 0} · Other files {other.toLocaleString()}
-      </p>
-      <p className="muted">Thumbnails and video posters are made in the background after listing. It's safe to close this tab.</p>
+    <div>
+      {page && <StepHeading title={title} description={description} />}
+      {body}
+      {actions && (
+        <ActionBar pinned={page} align={page ? "end" : "start"}>
+          {actions}
+        </ActionBar>
+      )}
     </div>
   );
 }

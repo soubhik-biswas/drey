@@ -1,0 +1,117 @@
+"use client";
+
+import { useState } from "react";
+import { apiUrl } from "@/client/api";
+import { ROLE_LABEL, formatBytes, formatDateTime, formatWhen } from "@/client/format";
+import { Badge, Button, StatusMark, Tabs } from "@/components/ui";
+import { type Detail, lengthWords, storageLabel, storageMark, whereLabel } from "./detail";
+
+const TAB_KEY = "drey:viewer-tab";
+
+type InfoTab = "details" | "versions";
+
+function readTab(): InfoTab {
+  try {
+    return localStorage.getItem(TAB_KEY) === "versions" ? "versions" : "details";
+  } catch {
+    return "details";
+  }
+}
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="border-t border-line py-2.5 first:border-t-0">
+      <dt className="text-caption text-muted">{label}</dt>
+      <dd className="m-0 mt-0.5 text-body break-words text-ink">{children}</dd>
+    </div>
+  );
+}
+
+function Details({ d }: { d: Detail }) {
+  const m = d.media;
+  const dims = m?.width && m?.height ? ` · ${m.width} × ${m.height}` : "";
+  const mark = storageMark(d.storageClass);
+  return (
+    <dl className="m-0">
+      {m?.takenAt && <Row label={d.kind === "video" ? "Recorded" : "Taken"}>{formatDateTime(m.takenAt)}</Row>}
+      {m?.camera && <Row label="Camera">{m.camera}</Row>}
+      {m?.duration && <Row label="Length">{lengthWords(m.duration)}</Row>}
+      {m?.info && <Row label="Format">{m.info}</Row>}
+      <Row label="Size">
+        {formatBytes(d.size)}
+        {dims}
+      </Row>
+      <Row label="Modified">{formatWhen(d.lastModified)}</Row>
+      <Row label="Type">{d.contentType ?? "—"}</Row>
+      {d.uploadedBy && (
+        <Row label="Uploaded by">
+          {d.uploadedBy}
+          {d.uploadedVia ? ` · via ${d.uploadedVia === "link" ? "share link" : d.uploadedVia}` : ""}
+        </Row>
+      )}
+      <Row label="Where">{whereLabel(d)}</Row>
+      <Row label="Real name in storage">
+        <span className="font-mono text-caption break-all">{d.key}</span>
+      </Row>
+      <Row label="Storage">
+        {mark ? <StatusMark state={mark} /> : storageLabel(d.storageClass)}
+        {d.restore === "restored" && <span className="mt-1 block text-small text-muted">A restored copy is ready to open.</span>}
+      </Row>
+      <Row label="Your access">{ROLE_LABEL[d.role] ?? d.role}</Row>
+    </dl>
+  );
+}
+
+function Versions({ d }: { d: Detail }) {
+  return (
+    <ul className="m-0 list-none p-0">
+      {d.versions.map((v) => (
+        <li key={v.versionId} className="flex items-center gap-3 border-t border-line py-3 first:border-t-0">
+          <span className="min-w-0 flex-1">
+            <span className="block ellipsis font-semibold text-ink">{formatWhen(v.lastModified)}</span>
+            <span className="text-small text-muted">{formatBytes(v.size)}</span>
+          </span>
+          {v.latest ? (
+            <Badge tone="ok">Current</Badge>
+          ) : (
+            <Button
+              size="sm"
+              href={apiUrl("/object/version", { bucket: d.bucket.id, key: d.key, versionId: v.versionId })}
+              external
+              target="_blank"
+              rel="noreferrer"
+              iconEnd="external"
+            >
+              Open
+            </Button>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function InfoPanel({ d }: { d: Detail }) {
+  const [tab, setTab] = useState<InfoTab>(readTab);
+  const hasVersions = d.versions.length > 1;
+  const choose = (t: InfoTab) => {
+    setTab(t);
+    try {
+      localStorage.setItem(TAB_KEY, t);
+    } catch {
+      return;
+    }
+  };
+  return (
+    <Tabs<InfoTab>
+      aria-label="File information"
+      value={hasVersions ? tab : "details"}
+      onValueChange={choose}
+      panelClassName="pt-3"
+      items={[
+        { value: "details", label: "Details", icon: "info", content: <Details d={d} /> },
+        ...(hasVersions ? [{ value: "versions" as const, label: "Versions", icon: "versions" as const, count: d.versions.length, content: <Versions d={d} /> }] : []),
+      ]}
+    />
+  );
+}

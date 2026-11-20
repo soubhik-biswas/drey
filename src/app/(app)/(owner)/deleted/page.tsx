@@ -1,14 +1,51 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { api, errorText } from "@/client/api";
-import { formatBytes, formatDate, formatDateTime } from "@/client/format";
+import { formatBytes, formatEnds, formatRelative, formatWhen } from "@/client/format";
+import {
+  Avatar,
+  Badge,
+  Banner,
+  Button,
+  Checkbox,
+  EmptyState,
+  FileName,
+  IconButton,
+  InlinePanel,
+  Menu,
+  PageHeader,
+  Select,
+  SkeletonRows,
+  Table,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  toast,
+} from "@/components/ui";
+import { exitRows } from "@/components/admin/rows";
 
 type Item = { type: "deleted" | "version"; key: string; name: string; deletedAt: number; versionId: string; size: number | null; deletedBy: string | null; goneAt: number | null; group: string | null };
 type Bucket = { id: number; name: string; versioning: string | null };
 type Row = { id: string; items: Item[]; label: string; group: boolean };
 
+const COLUMNS = "28px minmax(0,1fr) 170px 150px 150px 132px";
+const PHONE_COLUMNS = "28px minmax(0,1fr) auto";
+const WEEK = 7 * 86400_000;
+
 const parentOf = (k: string) => k.slice(0, k.lastIndexOf("/") + 1);
+const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en-GB")} ${n === 1 ? one : many}`;
+
+function GoneFor({ at }: { at: number | null }) {
+  if (!at) return <span className="text-muted">Kept until you delete it</span>;
+  return (
+    <span className={at - Date.now() < WEEK ? "text-bad" : "text-muted"} title={formatEnds(at)}>
+      {formatRelative(at)}
+    </span>
+  );
+}
 
 export default function DeletedPage() {
   const [buckets, setBuckets] = useState<Bucket[]>([]);
@@ -17,10 +54,12 @@ export default function DeletedPage() {
   const [next, setNext] = useState<{ keyMarker: string; versionIdMarker: string } | null>(null);
   const [versioning, setVersioning] = useState(true);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [confirmPurge, setConfirmPurge] = useState(false);
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [purge, setPurge] = useState<Row[] | null>(null);
+  const [error, setError] = useState<{ message: string; retry: () => void } | null>(null);
   const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const tableRef = useRef<HTMLDivElement>(null);
+  const purgeRef = useRef<HTMLDivElement>(null);
 
   const loadBuckets = () =>
     api<{ buckets: Bucket[] }>("/buckets").then((r) => {
@@ -28,14 +67,17 @@ export default function DeletedPage() {
       setBucket((b) => b ?? r.buckets[0]?.id ?? null);
     });
 
+  const firstLoad = () => loadBuckets().catch((err) => setError({ message: errorText(err), retry: () => void firstLoad() }));
+
   useEffect(() => {
-    void loadBuckets();
+    void firstLoad();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function load(more?: { keyMarker: string; versionIdMarker: string }) {
     if (!bucket) return;
     setLoading(true);
-    setError("");
+    setError(null);
     try {
       const r = await api(`/deleted?${new URLSearchParams({ bucket: String(bucket), ...(more ?? {}) })}`);
       setVersioning(r.versioning);
@@ -43,7 +85,7 @@ export default function DeletedPage() {
       setNext(r.next);
       if (!more) setSelected(new Set());
     } catch (err) {
-      setError(errorText(err));
+      setError({ message: errorText(err), retry: () => void load(more) });
     } finally {
       setLoading(false);
     }
@@ -53,6 +95,10 @@ export default function DeletedPage() {
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bucket]);
+
+  useEffect(() => {
+    if (purge) purgeRef.current?.focus();
+  }, [purge]);
 
   const rows: Row[] = useMemo(() => {
     const out: Row[] = [];
@@ -71,141 +117,254 @@ export default function DeletedPage() {
     return out;
   }, [items]);
 
-  const chosen = rows.filter((r) => selected.has(r.id)).flatMap((r) => r.items);
+  const chosenRows = rows.filter((r) => selected.has(r.id));
+  const chosen = chosenRows.flatMap((r) => r.items);
 
-  async function run(path: "restore" | "purge", list: Item[]) {
-    setError("");
-    setNotice("");
+  async function run(path: "restore" | "purge", target: Row[], tag: string) {
+    const list = target.flatMap((r) => r.items);
+    setError(null);
+    setBusy(tag);
     try {
       const r = await api(`/deleted/${path}`, { body: { bucket, items: list.map((i) => ({ key: i.key, versionId: i.versionId, type: i.type })) } });
-      setNotice(path === "restore" ? `Restored ${r.restored.length} file(s).` : `Deleted ${r.removed} version(s) for good.`);
-      setConfirmPurge(false);
-      await load();
+      toast.ok(path === "restore" ? `Restored ${plural(r.restored.length, "file", "files")}` : `Deleted ${plural(r.removed, "version", "versions")} for good`);
+      setPurge(null);
+      const ids = new Set(target.map((t) => t.id));
+      exitRows(
+        tableRef.current,
+        (el) => ids.has(el.dataset.exitRow ?? ""),
+        () => {
+          flushSync(() => setItems((prev) => prev.filter((i) => !list.includes(i))));
+          void load();
+        },
+      );
     } catch (err) {
-      setError(errorText(err));
+      setError({ message: errorText(err), retry: () => void run(path, target, tag) });
+    } finally {
+      setBusy(null);
     }
   }
 
+  async function turnOnVersioning(b: Bucket) {
+    setBusy("v" + b.id);
+    try {
+      await api(`/buckets/${b.id}/versioning`, { body: {} });
+      await loadBuckets();
+    } catch (err) {
+      setError({ message: errorText(err), retry: () => void turnOnVersioning(b) });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const toggle = (id: string, on: boolean) => {
+    const s = new Set(selected);
+    if (on) s.add(id);
+    else s.delete(id);
+    setSelected(s);
+  };
+
   const current = buckets.find((b) => b.id === bucket);
-  return (
+  const allChosen = rows.length > 0 && chosenRows.length === rows.length;
+  const showSelection = chosen.length > 0 && !purge;
+  const selectionActions = (compact?: boolean) => (
     <>
-      <h1>Recently deleted</h1>
-      <p className="muted">Deleted files stay in the bucket as older versions until your lifecycle rule removes them. Restore puts the file back at the same path. If something new is there now, Drey keeps both.</p>
+      <Button type="button" icon="trash" onClick={() => setPurge(chosenRows)}>
+        {compact ? "Delete…" : `Delete ${chosen.length} forever…`}
+      </Button>
+      <Button type="button" variant="primary" icon="restore" loading={busy === "bulk"} onClick={() => run("restore", chosenRows, "bulk")}>
+        {busy === "bulk" ? "Restoring" : compact ? "Restore" : `Restore ${chosen.length}`}
+      </Button>
+    </>
+  );
+  const purgeCount = purge?.reduce((n, r) => n + r.items.length, 0) ?? 0;
+
+  return (
+    <div className="mx-auto w-full max-w-[1120px] pb-8">
+      <PageHeader title="Recently deleted" actions={showSelection && <div className="flex gap-2 max-md:hidden">{selectionActions()}</div>} />
+
+      <div className="mb-4 flex flex-col gap-3">
+        <Banner tone="info">
+          Deleted files stay in your storage as older versions until your clean-up rule removes them. Restore puts a file back where it was. If something new is there now, Drey keeps both.
+        </Banner>
+        {buckets
+          .filter((b) => b.versioning !== "Enabled")
+          .map((b) => (
+            <Banner
+              key={b.id}
+              tone="warn"
+              title={`${b.name} has versioning off`}
+              action={
+                <Button type="button" size="sm" icon="versions" loading={busy === "v" + b.id} onClick={() => turnOnVersioning(b)}>
+                  Turn on versioning
+                </Button>
+              }
+            >
+              Files deleted there can&apos;t come back. Turn it on so the next ones can.
+            </Banner>
+          ))}
+        {error && (
+          <Banner
+            tone="bad"
+            action={
+              <Button type="button" size="sm" icon="refresh" onClick={error.retry}>
+                Try again
+              </Button>
+            }
+          >
+            {error.message}
+          </Banner>
+        )}
+      </div>
+
       {buckets.length > 1 && (
-        <label>
-          Bucket{" "}
-          <select value={bucket ?? ""} onChange={(e) => setBucket(Number(e.target.value))}>
+        <label className="mb-4 flex items-center gap-2 text-small font-semibold text-ink">
+          Storage
+          <Select size="sm" value={bucket ?? ""} onChange={(e) => setBucket(Number(e.target.value))}>
             {buckets.map((b) => (
               <option key={b.id} value={b.id}>
                 {b.name}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
       )}
-      {buckets
-        .filter((b) => b.versioning !== "Enabled")
-        .map((b) => (
-          <div key={b.id} className="panel warn row">
-            <span>{b.name} has versioning off, so files deleted there can't come back.</span>
-            <button
-              type="button"
-              onClick={async () => {
-                try {
-                  await api(`/buckets/${b.id}/versioning`, { body: {} });
-                  await loadBuckets();
-                } catch (err) {
-                  setError(errorText(err));
-                }
-              }}
-            >
-              Turn on versioning
-            </button>
-          </div>
-        ))}
-      {error && <p className="error">{error}</p>}
-      {notice && <p className="ok">{notice}</p>}
-      {chosen.length > 0 && (
-        <div className="panel row">
-          <button type="button" onClick={() => run("restore", chosen)}>
-            Restore {chosen.length}
-          </button>
-          {confirmPurge ? (
-            <>
-              <span className="error">Every selected version will be gone for good.</span>
-              <button type="button" onClick={() => run("purge", chosen)}>
-                Delete {chosen.length} forever
-              </button>
-              <button type="button" onClick={() => setConfirmPurge(false)}>
-                Keep
-              </button>
-            </>
-          ) : (
-            <button type="button" onClick={() => setConfirmPurge(true)}>
-              Delete {chosen.length} forever…
-            </button>
-          )}
+
+      {purge && (
+        <div ref={purgeRef} tabIndex={-1} className="mb-4 rounded-lg outline-none">
+          <InlinePanel
+            tone="bad"
+            icon="trash"
+            title={`Delete ${plural(purgeCount, "file", "files")} forever?`}
+            description="They're gone for good straight away, with every older version you picked. Nobody can restore them, not even you."
+            onClose={() => setPurge(null)}
+            footer={
+              <>
+                <Button type="button" onClick={() => setPurge(null)}>
+                  Keep them
+                </Button>
+                <Button type="button" variant="danger" icon="trash" loading={busy === "purge"} onClick={() => run("purge", purge, "purge")}>
+                  {busy === "purge" ? "Deleting" : `Delete ${purgeCount.toLocaleString("en-GB")} forever`}
+                </Button>
+              </>
+            }
+          >
+            <p className="mb-2 text-label tracking-[0.06em] text-bad uppercase">Can&apos;t be undone</p>
+            <ul className="overflow-hidden rounded-lg border border-line">
+              {purge.slice(0, 5).map((r) => (
+                <li key={r.id} className="flex items-center gap-3 border-t border-line px-4 py-2 first:border-t-0">
+                  <FileName name={r.group ? r.label + "/" : r.label} className="min-w-0 flex-1" />
+                  <span className="shrink-0 text-small text-muted">{r.group ? plural(r.items.length, "file", "files") : r.items[0].type === "version" ? "Older version" : formatBytes(r.items[0].size)}</span>
+                </li>
+              ))}
+              {purge.length > 5 && <li className="border-t border-line px-4 py-2.5 text-small text-muted">and {plural(purge.length - 5, "more item", "more items")}</li>}
+            </ul>
+          </InlinePanel>
         </div>
       )}
-      {versioning && current?.versioning === "Enabled" && !loading && !items.length && <p>Nothing deleted recently.</p>}
+
+      {versioning && current?.versioning === "Enabled" && !loading && !items.length && (
+        <EmptyState size="compact" pose="sleeping" drawKey="deleted" title="Nothing deleted recently" description="Files you delete wait here until they're gone for good." />
+      )}
+
+      {loading && !items.length && <SkeletonRows rows={5} label="Reading versions" />}
+
       {rows.length > 0 && (
-        <table>
-          <thead>
-            <tr>
-              <th>Select</th>
-              <th>Name</th>
-              <th>Was in</th>
-              <th>Deleted by</th>
-              <th>Deleted</th>
-              <th>Gone for good</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
+        <div ref={tableRef}>
+          <Table label="Recently deleted">
+            <TableHeader columns={COLUMNS} phoneColumns={PHONE_COLUMNS} className="tracking-[0.06em] uppercase">
+              <TableHead>
+                <Checkbox
+                  aria-label="Select everything shown"
+                  checked={allChosen}
+                  indeterminate={chosenRows.length > 0 && !allChosen}
+                  onCheckedChange={(on) => setSelected(on ? new Set(rows.map((r) => r.id)) : new Set())}
+                />
+              </TableHead>
+              <TableHead>Name</TableHead>
+              <TableHead hideOnPhone>Was in</TableHead>
+              <TableHead hideOnPhone>Deleted by</TableHead>
+              <TableHead hideOnPhone>Gone for good</TableHead>
+              <TableHead align="end">
+                <span className="sr-only">Actions</span>
+              </TableHead>
+            </TableHeader>
             {rows.map((r) => {
               const first = r.items[0];
+              const was = r.group ? parentOf(first.group!.slice(0, -1)) || "/" : parentOf(first.key) || "/";
+              const by = first.type === "version" ? null : first.deletedBy;
+              const isOn = selected.has(r.id);
+              const sub = [r.group ? plural(r.items.length, "file", "files") : formatBytes(first.size), `Deleted ${formatWhen(first.deletedAt, { style: "sentence" })}`].join(" · ");
               return (
-                <tr key={r.id}>
-                  <td>
-                    <input
-                      type="checkbox"
-                      checked={selected.has(r.id)}
-                      onChange={() => {
-                        const s = new Set(selected);
-                        if (s.has(r.id)) s.delete(r.id);
-                        else s.add(r.id);
-                        setSelected(s);
-                      }}
-                      aria-label={`Select ${r.label}`}
-                    />
-                  </td>
-                  <td>
-                    {r.group ? `📁 ${r.label}` : r.label}
-                    {r.group && <span className="muted"> · {r.items.length} files</span>}
-                    {first.type === "version" && <span className="muted"> · older version</span>}
-                    {!r.group && <div className="muted">{formatBytes(first.size)}</div>}
-                  </td>
-                  <td className="mono">{r.group ? parentOf(first.group!.slice(0, -1)) || "/" : parentOf(first.key) || "/"}</td>
-                  <td>{first.type === "version" ? "Replaced by a newer upload" : first.deletedBy ?? "Outside Drey"}</td>
-                  <td>{formatDateTime(first.deletedAt)}</td>
-                  <td>{first.goneAt ? formatDate(first.goneAt) : "Kept until you delete it"}</td>
-                  <td>
-                    <button type="button" onClick={() => run("restore", r.items)}>
+                <TableRow key={r.id} data-exit-row={r.id} columns={COLUMNS} phoneColumns={PHONE_COLUMNS} selected={isOn} className="py-2">
+                  <TableCell>
+                    <Checkbox aria-label={`Select ${r.label}`} checked={isOn} onCheckedChange={(on) => toggle(r.id, on)} />
+                  </TableCell>
+                  <TableCell>
+                    <span className="flex min-w-0 items-center gap-2">
+                      <FileName name={r.group ? r.label + "/" : r.label} sub={sub} className="min-w-0" />
+                      {first.type === "version" && <Badge className="max-sm:hidden">Older version</Badge>}
+                    </span>
+                    <span className="mt-1 block pl-12 text-caption text-muted md:hidden">
+                      {first.type === "version" && <span className="sm:hidden">Older version · </span>}
+                      <span className="font-mono">{was}</span> · <GoneFor at={first.goneAt} />
+                    </span>
+                  </TableCell>
+                  <TableCell hideOnPhone muted>
+                    <span className="block font-mono text-small ellipsis" title={was}>
+                      {was}
+                    </span>
+                  </TableCell>
+                  <TableCell hideOnPhone>
+                    {first.type === "version" ? (
+                      <span className="text-small text-muted">Replaced by a newer upload</span>
+                    ) : by ? (
+                      <span className="flex min-w-0 items-center gap-2">
+                        <Avatar name={by} seed={by} size="sm" decorative />
+                        <span className="ellipsis">{by}</span>
+                      </span>
+                    ) : (
+                      <span className="text-muted">Outside Drey</span>
+                    )}
+                  </TableCell>
+                  <TableCell hideOnPhone className="text-small">
+                    <GoneFor at={first.goneAt} />
+                  </TableCell>
+                  <TableCell align="end" className="items-center gap-1">
+                    <Button type="button" size="sm" loading={busy === "row" + r.id} onClick={() => run("restore", [r], "row" + r.id)}>
                       Restore
-                    </button>
-                  </td>
-                </tr>
+                    </Button>
+                    <Menu
+                      align="end"
+                      trigger={<IconButton icon="more" label={`More for ${r.label}`} dense variant="ghost" />}
+                      items={[{ label: "Delete forever…", icon: "trash", danger: true, onSelect: () => setPurge([r]) }]}
+                    />
+                  </TableCell>
+                </TableRow>
               );
             })}
-          </tbody>
-        </table>
+          </Table>
+        </div>
       )}
-      {loading && <p role="status">Reading versions…</p>}
+
       {next && !loading && (
-        <button type="button" onClick={() => load(next)}>
-          Load more
-        </button>
+        <div className="mt-6 flex justify-center">
+          <Button type="button" onClick={() => load(next)}>
+            Load more
+          </Button>
+        </div>
       )}
-    </>
+      {loading && items.length > 0 && (
+        <p role="status" className="mt-4 flex justify-center text-small text-muted">
+          Reading versions…
+        </p>
+      )}
+
+      {showSelection && (
+        <div className="sticky bottom-[calc(var(--bottombar-height)+12px+var(--safe-bottom))] z-10 mt-4 flex items-center gap-2 rounded-lg border border-line bg-surface p-3 shadow-lg md:hidden">
+          <span className="flex-1 text-small font-semibold text-ink">{plural(chosen.length, "file", "files")} chosen</span>
+          {selectionActions(true)}
+        </div>
+      )}
+    </div>
   );
 }

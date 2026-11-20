@@ -1,0 +1,138 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
+import { destinations, type Dest } from "@/client/destinations";
+import { uploads } from "@/client/uploader";
+import { Button, Dialog, DialogClose, Fab, Field, Input, Select } from "@/components/ui";
+import { useOnline } from "./OfflineBanner";
+
+let shared: Promise<Dest[]> | null = null;
+function loadDestinations(fresh = false) {
+  if (fresh || !shared)
+    shared = destinations().catch(() => {
+      shared = null;
+      return [];
+    });
+  return shared;
+}
+
+type Target = { bucketId: number; prefix: string; sub: string };
+
+function folderTarget(path: string, dests: Dest[]): Target | null {
+  const m = /^\/b\/([^/]+)(?:\/(.*))?$/.exec(path);
+  if (!m) return null;
+  let bucket: string;
+  let prefix: string;
+  try {
+    bucket = decodeURIComponent(m[1]);
+    const rest = (m[2] ?? "").split("/").filter(Boolean).map(decodeURIComponent).join("/");
+    prefix = rest ? rest + "/" : "";
+  } catch {
+    return null;
+  }
+  const d = dests.find((x) => x.bucketName === bucket && prefix.startsWith(x.prefix));
+  return d ? { bucketId: d.bucketId, prefix, sub: "" } : null;
+}
+
+// The library folder header has its own Upload menu, so the top bar steps aside there.
+const OWN_UPLOAD = (p: string) => p.startsWith("/b/");
+// Pages with no navy button of their own, where the top bar Upload can be the one primary.
+const PRIMARY_HERE = ["/library", "/photos", "/search", "/shares", "/shared", "/activity", "/settings", "/settings/addons"];
+
+export function UploadButton({ variant }: { variant: "bar" | "bar-sm" | "fab" }) {
+  const path = usePathname();
+  const online = useOnline();
+  const [dests, setDests] = useState<Dest[]>([]);
+  const [picking, setPicking] = useState(false);
+  const [dest, setDest] = useState(0);
+  const [folder, setFolder] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  const target = useRef<Target | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    if (online) loadDestinations().then((d) => live && setDests(d));
+    return () => {
+      live = false;
+    };
+  }, [online]);
+
+  if (!dests.length) return null;
+  if (variant === "fab" ? !PRIMARY_HERE.includes(path) : OWN_UPLOAD(path)) return null;
+
+  const start = () => {
+    const here = folderTarget(path, dests);
+    if (here) {
+      target.current = here;
+      input.current?.click();
+      return;
+    }
+    setDest(0);
+    setFolder("");
+    setPicking(true);
+    loadDestinations(true).then(setDests);
+  };
+
+  const choose = () => {
+    const d = dests[dest];
+    if (!d) return;
+    target.current = { bucketId: d.bucketId, prefix: d.prefix, sub: folder.trim().replace(/^\/+|\/+$/g, "") };
+    input.current?.click();
+  };
+
+  const onFiles = (list: FileList | null) => {
+    const t = target.current;
+    const files = Array.from(list ?? []);
+    if (input.current) input.current.value = "";
+    if (!t || !files.length) return;
+    uploads().add(
+      files.map((file) => ({ file, path: t.sub ? `${t.sub}/${file.name}` : file.name })),
+      t.bucketId,
+      t.prefix,
+    );
+    setPicking(false);
+  };
+
+  return (
+    <>
+      <input ref={input} type="file" multiple hidden tabIndex={-1} aria-hidden="true" onChange={(e) => onFiles(e.target.files)} />
+      {variant === "fab" ? (
+        <Fab icon="upload" label="Upload" onClick={start} disabled={!online} />
+      ) : (
+        <Button type="button" variant={PRIMARY_HERE.includes(path) ? "primary" : "default"} size={variant === "bar-sm" ? "sm" : "default"} icon="upload" onClick={start} disabled={!online} title={online ? undefined : "You’re offline"}>
+          Upload
+        </Button>
+      )}
+      <Dialog
+        open={picking}
+        onOpenChange={setPicking}
+        title="Upload files"
+        description="Pick where they go. You choose the files next."
+        footer={
+          <>
+            <DialogClose>Cancel</DialogClose>
+            <Button type="button" variant="primary" icon="upload" onClick={choose} disabled={!dests[dest] || !online}>
+              Choose files
+            </Button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-4">
+          <Field label="Save to">
+            <Select block value={dest} onChange={(e) => setDest(Number(e.target.value))}>
+              {dests.map((d, i) => (
+                <option key={d.label} value={i}>
+                  {d.label}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Folder inside it" optional hint="Leave empty to upload to the top level.">
+            <Input value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="Holiday 2026" />
+          </Field>
+        </div>
+      </Dialog>
+    </>
+  );
+}

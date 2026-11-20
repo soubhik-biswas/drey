@@ -1,38 +1,34 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { api, errorText } from "@/client/api";
-import { fileHref, folderHref, formatBytes, formatDate } from "@/client/format";
+import { Banner, Button, EmptyState, Icon, IconButton, Kbd, PageHeader, SkeletonRows, Spinner } from "@/components/ui";
+import { useShortcutLabel } from "@/components/shell/palette-store";
+import { ContentResults, FilterMenu, NameResults, SectionLabel, type FilterOption, type Hit } from "@/components/search/SearchParts";
 
-type Hit = {
-  bucketId: number;
-  bucketName: string;
-  key: string;
-  name: string;
-  folder: boolean;
-  size: number | null;
-  lastModified: number | null;
-  kind: string | null;
-  snippet?: string;
-  page?: number | null;
-  match: "name" | "content";
-  shared?: boolean;
-};
+const TYPE_OPTIONS: FilterOption[] = [
+  { value: "image", label: "Photos", icon: "image" },
+  { value: "video", label: "Videos", icon: "video" },
+  { value: "audio", label: "Audio", icon: "audio" },
+  { value: "pdf", label: "PDFs", icon: "pdf" },
+  { value: "text", label: "Text and code", icon: "code" },
+  { value: "document", label: "Documents", icon: "doc" },
+  { value: "archive", label: "Zip files", icon: "files" },
+];
 
-function Highlight({ text, q }: { text: string; q: string }) {
-  const terms = q.split(/\s+/).filter(Boolean).map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-  if (!terms.length) return <>{text}</>;
-  const parts = text.split(new RegExp(`(${terms.join("|")})`, "ig"));
-  return <>{parts.map((p, i) => (i % 2 ? <mark key={i}>{p}</mark> : p))}</>;
-}
+const WHEN_OPTIONS: FilterOption[] = [
+  { value: "7d", label: "Last 7 days" },
+  { value: "30d", label: "Last 30 days" },
+  { value: "year", label: "This year" },
+];
 
-function Snippet({ text }: { text: string }) {
-  const parts = text.split(/«|»/);
-  return <>{parts.map((p, i) => (i % 2 ? <mark key={i}>{p}</mark> : p))}</>;
-}
+const SHARED_OPTIONS: FilterOption[] = [
+  { value: "yes", label: "Shared", icon: "shared" },
+  { value: "no", label: "Not shared", icon: "locked" },
+];
 
 export default function SearchPage() {
+  const shortcut = useShortcutLabel();
   const [q, setQ] = useState("");
   const [kind, setKind] = useState("");
   const [since, setSince] = useState("");
@@ -42,6 +38,8 @@ export default function SearchPage() {
   const [isOwner, setIsOwner] = useState(false);
   const [result, setResult] = useState<{ hits: Hit[]; stats: { names: number; docs: number; ms: number } } | null>(null);
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -61,108 +59,159 @@ export default function SearchPage() {
   }, []);
 
   useEffect(() => {
-    if (!q.trim()) return setResult(null);
+    if (!q.trim()) return (setResult(null), setLoading(false), setError(""));
     const t = setTimeout(() => {
       const params = new URLSearchParams({ q, ...(kind ? { kind } : {}), ...(since ? { since } : {}), ...(shared ? { shared } : {}), ...(bucket ? { bucket } : {}) });
-      api(`/search?${params}`).then(
-        (r) => (setResult(r), setError("")),
-        (e) => setError(errorText(e)),
-      );
+      setLoading(true);
+      api(`/search?${params}`)
+        .then(
+          (r) => (setResult(r), setError("")),
+          (e) => setError(errorText(e)),
+        )
+        .finally(() => setLoading(false));
       history.replaceState(null, "", `/search?q=${encodeURIComponent(q)}`);
     }, 250);
     return () => clearTimeout(t);
-  }, [q, kind, since, shared, bucket]);
+  }, [q, kind, since, shared, bucket, attempt]);
 
   const names = result?.hits.filter((h) => h.match === "name") ?? [];
   const inside = result?.hits.filter((h) => h.match === "content") ?? [];
-  const href = (h: Hit) => (h.folder ? folderHref(h.bucketName, h.key) : fileHref(h.bucketName, h.key));
+  const filtered = !!(kind || since || shared || bucket);
+  const clearFilters = () => (setKind(""), setSince(""), setShared(""), setBucket(""));
+  const hasQuery = !!q.trim();
 
   return (
-    <>
-      <h1>Search</h1>
-      <input ref={input} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search all buckets" aria-label="Search" style={{ width: "100%", maxWidth: 640 }} />
-      <div className="row" style={{ marginTop: 8 }}>
-        {buckets.length > 1 && (
-          <select value={bucket} onChange={(e) => setBucket(e.target.value)} aria-label="Bucket">
-            <option value="">All buckets</option>
-            {buckets.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
-            ))}
-          </select>
-        )}
-        <select value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Type">
-          <option value="">Any type</option>
-          <option value="image">Photos</option>
-          <option value="video">Videos</option>
-          <option value="audio">Audio</option>
-          <option value="pdf">PDFs</option>
-          <option value="text">Text and code</option>
-          <option value="document">Documents</option>
-          <option value="archive">Archives</option>
-        </select>
-        <select value={since} onChange={(e) => setSince(e.target.value)} aria-label="When">
-          <option value="">Any time</option>
-          <option value="7d">Last 7 days</option>
-          <option value="30d">Last 30 days</option>
-          <option value="year">This year</option>
-        </select>
-        {isOwner && (
-          <select value={shared} onChange={(e) => setShared(e.target.value)} aria-label="Shared">
-            <option value="">Shared or not</option>
-            <option value="yes">Shared</option>
-            <option value="no">Not shared</option>
-          </select>
+    <div className="flex w-full min-w-0 flex-col">
+      <PageHeader title="Search" />
+
+      <div
+        className={
+          "mb-3 flex h-12 items-center gap-3 rounded-[12px] border border-line-strong bg-surface px-4 text-muted transition-[border-color] duration-(--duration-quick) ease-drey focus-within:border-focus focus-within:text-ink focus-within:focus-ring"
+        }
+      >
+        <Icon name="search" size={18} />
+        <input
+          ref={input}
+          type="search"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Search names, folders and words inside files"
+          aria-label="Search"
+          className="h-full min-h-0 w-full min-w-0 flex-1 rounded-none border-0 bg-transparent p-0 text-body-lg text-ink outline-none placeholder:text-muted focus-visible:shadow-none [&::-webkit-search-cancel-button]:appearance-none"
+        />
+        {loading && <Spinner size={16} label="Searching" />}
+        {q ? (
+          <IconButton
+            icon="close"
+            label="Clear search"
+            dense
+            tooltip={false}
+            onClick={() => {
+              setQ("");
+              input.current?.focus();
+            }}
+          />
+        ) : (
+          !loading && <Kbd className="pointer-coarse:hidden">{shortcut}</Kbd>
         )}
       </div>
-      {error && <p className="error">{error}</p>}
-      {result && !result.hits.length && <p>Nothing matches “{q}”.</p>}
-      {names.length > 0 && (
-        <section>
-          <h2>Names and paths · {names.length}</h2>
-          <ul>
-            {names.map((h) => (
-              <li key={h.bucketId + h.key}>
-                <Link href={href(h)}>
-                  {h.folder ? "📁 " : ""}
-                  <Highlight text={h.name} q={q} />
-                </Link>{" "}
-                <span className="mono muted">
-                  {h.bucketName}/{h.key.slice(0, h.key.length - h.name.length - (h.folder ? 1 : 0))}
-                </span>{" "}
-                <span className="muted">
-                  {h.folder ? "" : `${formatBytes(h.size)} · ${formatDate(h.lastModified)}`}
-                  {h.shared ? " · Shared" : ""}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
+
+      <div role="group" aria-label="Filters" className="-mx-1 mb-5 flex gap-2 overflow-x-auto px-1 py-1 md:flex-wrap md:overflow-visible">
+        {buckets.length > 1 && (
+          <FilterMenu
+            name="Storage"
+            icon="drive"
+            value={bucket}
+            allLabel="All storage"
+            options={buckets.map((b) => ({ value: String(b.id), label: b.name }))}
+            onChange={setBucket}
+          />
+        )}
+        <FilterMenu name="Type" icon="files" value={kind} allLabel="Any type" options={TYPE_OPTIONS} onChange={setKind} />
+        <FilterMenu name="When" icon="calendar" value={since} allLabel="Any time" options={WHEN_OPTIONS} onChange={setSince} />
+        {isOwner && <FilterMenu name="Shared" icon="share" value={shared} allLabel="Shared or not" options={SHARED_OPTIONS} onChange={setShared} />}
+        {filtered && (
+          <Button size="sm" variant="ghost" type="button" onClick={clearFilters} className="shrink-0">
+            Clear filters
+          </Button>
+        )}
+      </div>
+
+      {error && (
+        <Banner
+          tone="bad"
+          title="Search didn’t finish"
+          className="mb-5"
+          action={
+            <Button size="sm" type="button" icon="refresh" onClick={() => setAttempt((a) => a + 1)}>
+              Try again
+            </Button>
+          }
+        >
+          {error}
+        </Banner>
       )}
-      {inside.length > 0 && (
-        <section>
-          <h2>Inside files · {inside.length}</h2>
-          <ul>
-            {inside.map((h) => (
-              <li key={h.bucketId + h.key}>
-                <Link href={href(h)}>{h.name}</Link>
-                {h.page ? <span className="muted"> · page {h.page}</span> : null} <span className="muted">· {formatDate(h.lastModified)}</span>
-                {h.snippet && (
-                  <div className="muted">
-                    <Snippet text={h.snippet} />
-                  </div>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
+
+      {!hasQuery && (
+        <EmptyState
+          pose="searching"
+          drawKey="search"
+          title="What are you looking for?"
+          description="Type a file name, a folder, or words from inside your documents."
+        />
       )}
+
+      {hasQuery && !result && !error && <SkeletonRows rows={6} label="Searching" />}
+
+      {hasQuery && result && !result.hits.length && (
+        <EmptyState
+          pose="confused"
+          drawKey="search-none"
+          title={<>Nothing matches “{q}”</>}
+          description={filtered ? "Try fewer words, or clear the filters to search everything." : "Try fewer words, or check the spelling."}
+          actions={
+            filtered ? (
+              <Button size="sm" type="button" onClick={clearFilters}>
+                Clear filters
+              </Button>
+            ) : undefined
+          }
+        />
+      )}
+
+      {hasQuery && result && result.hits.length > 0 && (
+        <div className={loading ? "opacity-60 transition-opacity duration-(--duration-quick) ease-drey" : "transition-opacity duration-(--duration-quick) ease-drey"}>
+          <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <b className="flex-1 text-body-lg font-semibold text-ink tnum" aria-live="polite">
+              {result.hits.length.toLocaleString()} {result.hits.length === 1 ? "result" : "results"}
+            </b>
+            <span className="text-small text-muted tnum">
+              Searched {result.stats.names.toLocaleString()} names and {result.stats.docs.toLocaleString()} indexed documents in {result.stats.ms} ms
+            </span>
+          </div>
+
+          {names.length > 0 && (
+            <section className="mb-6 motion-safe:animate-rise-in">
+              <SectionLabel count={names.length}>Names and paths</SectionLabel>
+              <NameResults hits={names} q={q} />
+            </section>
+          )}
+
+          {inside.length > 0 && (
+            <section className="mb-6 motion-safe:animate-rise-in">
+              <SectionLabel count={inside.length}>Inside files</SectionLabel>
+              <ContentResults hits={inside} />
+            </section>
+          )}
+        </div>
+      )}
+
       {result && (
-        <p className="muted">
-          Searched {result.stats.names.toLocaleString()} names and {result.stats.docs.toLocaleString()} indexed documents in {result.stats.ms} ms. Guests only ever see results from what's shared with them. Turn on the Search add-on in Settings to search inside files.
+        <p className="mt-2 flex items-start gap-2 text-small text-muted">
+          <Icon name="info" size={16} className="mt-px shrink-0" />
+          <span>Guests only ever see results from what’s shared with them. To search inside files, turn on the Search add-on in Settings.</span>
         </p>
       )}
-    </>
+    </div>
   );
 }

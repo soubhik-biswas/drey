@@ -4,15 +4,42 @@ import { listBuckets, bucketStats } from "@/lib/buckets";
 import { endingSoonCount } from "@/lib/shares";
 import { Sidebar } from "@/components/Sidebar";
 import { UploadPanel } from "@/components/UploadPanel";
+import { TopBar } from "@/components/shell/TopBar";
+import { PhoneAppBar } from "@/components/shell/PhoneAppBar";
+import { PhoneBottomBar } from "@/components/shell/PhoneBottomBar";
+import { CommandPalette } from "@/components/shell/CommandPalette";
+import { OfflineBanner } from "@/components/shell/OfflineBanner";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const me = await requirePageUser();
   const isOwner = me.role === "owner";
   const buckets = isOwner ? listBuckets().map((b) => ({ id: b.id, name: b.name, reachable: !!b.reachable, bytes: bucketStats(b.id).bytes })) : [];
+  const endingSoon = isOwner ? endingSoonCount() : 0;
+  const who = { name: me.name, email: me.email, role: me.role };
+  const name = dreyName();
   return (
-    <div className="shell">
-      <Sidebar dreyName={dreyName()} me={{ name: me.name, email: me.email, role: me.role }} buckets={buckets} endingSoon={isOwner ? endingSoonCount() : 0} />
-      <main>{children}</main>
+    <div className="flex min-h-dvh bg-paper text-ink">
+      <a
+        href="#main"
+        className="sr-only z-50 rounded-md bg-surface px-4 py-2 text-ink shadow-md focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
+      >
+        Skip to content
+      </a>
+      <Sidebar dreyName={name} me={who} buckets={buckets} endingSoon={endingSoon} />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <TopBar me={who} />
+        <PhoneAppBar me={who} />
+        <OfflineBanner />
+        <main
+          id="main"
+          tabIndex={-1}
+          className="min-w-0 flex-1 px-4 pt-1 pb-[calc(var(--bottombar-height)+var(--safe-bottom)+88px)] outline-none md:px-6 md:pt-6 md:pb-24 lg:px-8 lg:pt-7"
+        >
+          {children}
+        </main>
+      </div>
+      <PhoneBottomBar me={who} storage={buckets} endingSoon={endingSoon} dreyName={name} />
+      <CommandPalette role={me.role} storage={buckets.map((b) => ({ id: b.id, name: b.name }))} />
       <UploadPanel />
     </div>
   );

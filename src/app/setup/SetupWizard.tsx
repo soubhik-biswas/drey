@@ -1,19 +1,55 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, errorText } from "@/client/api";
 import { BucketChecks, BucketConnectForm, IndexProgress } from "@/components/BucketSetup";
+import { ActionBar, PasswordInput, SetupTopBar, StepHeading } from "@/components/setup/WizardChrome";
+import { Banner, Button, Field, Input, Logo, Mascot } from "@/components/ui";
 
-const STEPS = ["Owner account", "Connect bucket", "Check bucket", "First index"];
+const STEPS = ["You", "Storage", "Checks", "Your files"];
+
+function Welcome({ onStart }: { onStart: () => void }) {
+  return (
+    <main className="paper-dots min-h-dvh px-4 pt-16 pb-[calc(40px+var(--safe-bottom))] md:px-8 md:pt-28">
+      <div className="mx-auto flex max-w-[560px] flex-col items-center text-center">
+        <Logo size={96} draw title="Drey" />
+        <h1 className="mt-6 font-hand text-[40px] leading-[1.05] font-bold text-ink md:text-[56px]">
+          Yours to <span className="marker">keep</span>,
+          <br />
+          yours to share.
+        </h1>
+        <p className="mt-4 max-w-[420px] text-body-lg text-muted">Let&rsquo;s set up your own drive. It takes about five minutes and an Amazon account.</p>
+        <Button variant="primary" size="lg" className="mt-7 min-w-[220px]" onClick={onStart}>
+          Set up Drey
+        </Button>
+        <Mascot pose="hello" size={120} drawKey="setup-welcome" className="mt-6" />
+      </div>
+    </main>
+  );
+}
 
 export function SetupWizard({ hasOwner, bucket: initialBucket }: { hasOwner: boolean; bucket: { id: number; name: string } | null }) {
   const router = useRouter();
+  const [welcome, setWelcome] = useState(!hasOwner);
   const [step, setStep] = useState(hasOwner ? (initialBucket ? 2 : 1) : 0);
   const [bucket, setBucket] = useState(initialBucket);
   const [form, setForm] = useState({ name: "", email: "", password: "", dreyName: "" });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [finishing, setFinishing] = useState(false);
+  const [finishError, setFinishError] = useState("");
+  const mainRef = useRef<HTMLElement>(null);
+  const moved = useRef(false);
+
+  useEffect(() => {
+    if (!moved.current) {
+      moved.current = true;
+      return;
+    }
+    window.scrollTo({ top: 0 });
+    mainRef.current?.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true });
+  }, [step, welcome]);
 
   async function createOwner(e: React.FormEvent) {
     e.preventDefault();
@@ -30,89 +66,119 @@ export function SetupWizard({ hasOwner, bucket: initialBucket }: { hasOwner: boo
   }
 
   async function finish() {
-    await api("/setup/done", { body: {} });
+    setFinishing(true);
+    setFinishError("");
+    try {
+      await api("/setup/done", { body: {} });
+    } catch (err) {
+      setFinishing(false);
+      setFinishError(errorText(err));
+      return;
+    }
     router.push("/library");
     router.refresh();
   }
 
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.target.value });
 
+  if (welcome) return <Welcome onStart={() => setWelcome(false)} />;
+
   return (
-    <main style={{ maxWidth: 760, margin: "0 auto", padding: 16 }}>
-      <h1>Drey setup</h1>
-      <ol>
-        {STEPS.map((s, i) => (
-          <li key={s} aria-current={i === step ? "step" : undefined} style={{ fontWeight: i === step ? 700 : 400 }}>
-            {i < step ? "✓ " : ""}
-            {s}
-          </li>
-        ))}
-      </ol>
-      <p className="muted">Step {step + 1} of 4</p>
+    <div className="min-h-dvh bg-paper">
+      <SetupTopBar steps={STEPS} current={step} />
+      <main ref={mainRef} className="mx-auto max-w-[560px] px-4 pt-6 pb-[calc(120px+var(--safe-bottom))] md:px-8 md:pt-14 md:pb-14">
+        {step === 0 && (
+          <form key="owner" onSubmit={createOwner} className="motion-safe:animate-rise-in">
+            <StepHeading
+              title="Hi, I’m the owner"
+              description="You’ll see everything and invite everyone else. There’s one owner per Drey, and only the first person to open this address can finish setup."
+            />
+            <div className="mt-6 flex flex-col gap-4">
+              <Field label="Your name">
+                <Input required value={form.name} onChange={set("name")} autoComplete="name" />
+              </Field>
+              <Field label="Email" hint="You sign in with this. We never share it.">
+                <Input required type="email" value={form.email} onChange={set("email")} autoComplete="email" autoCapitalize="off" spellCheck={false} />
+              </Field>
+              <Field label="Password" hint="At least 12 characters. You can add a passkey after setup.">
+                <PasswordInput required minLength={12} value={form.password} onChange={set("password")} autoComplete="new-password" />
+              </Field>
+              <Field label="Name this Drey" optional hint="Guests see this name in invites and on shared links.">
+                <Input value={form.dreyName} onChange={set("dreyName")} placeholder="Sen Home" />
+              </Field>
+            </div>
+            {error && (
+              <Banner tone="bad" title="Couldn't create the owner" className="mt-5">
+                {error}
+              </Banner>
+            )}
+            <ActionBar pinned>
+              <Button type="submit" variant="primary" size="lg" loading={busy}>
+                {busy ? "Creating" : "Continue"}
+              </Button>
+            </ActionBar>
+          </form>
+        )}
 
-      {step === 0 && (
-        <form onSubmit={createOwner} className="stack">
-          <h2>Create the owner account</h2>
-          <p>The owner connects buckets, invites guests and can see everything. There is one owner per Drey. Only the first person to open this address can finish setup.</p>
-          <label className="field">
-            Your name
-            <input required value={form.name} onChange={set("name")} autoComplete="name" />
-          </label>
-          <label className="field">
-            Email
-            <input required type="email" value={form.email} onChange={set("email")} autoComplete="email" />
-          </label>
-          <label className="field">
-            Password
-            <input required type="password" minLength={12} value={form.password} onChange={set("password")} autoComplete="new-password" />
-            <span className="muted">At least 12 characters. You can add a passkey after setup.</span>
-          </label>
-          <label className="field">
-            Name this Drey
-            <input value={form.dreyName} onChange={set("dreyName")} placeholder="Sen Home" />
-            <span className="muted">Guests see this name in invites and on shared links.</span>
-          </label>
-          {error && <p className="error">{error}</p>}
-          <div>
-            <button type="submit" disabled={busy}>
-              Continue
-            </button>
-          </div>
-        </form>
-      )}
+        {step === 1 && (
+          <section key="connect" className="motion-safe:animate-rise-in">
+            <StepHeading
+              title="Connect your storage"
+              description="Use Amazon S3 storage that’s empty or already full of files. Drey reads what’s there and never moves anything. Drey works with Amazon S3 only for now."
+            />
+            <div className="mt-6">
+              <BucketConnectForm
+                layout="page"
+                onConnected={(b) => {
+                  setBucket(b);
+                  setStep(2);
+                }}
+              />
+            </div>
+          </section>
+        )}
 
-      {step === 1 && (
-        <section className="stack">
-          <h2>Connect your S3 bucket</h2>
-          <p>Use a bucket that's empty or already full of files. Drey reads what's there and never moves anything. Drey supports Amazon S3 only for now.</p>
-          <BucketConnectForm
-            onConnected={(b) => {
-              setBucket(b);
-              setStep(2);
-            }}
-          />
-        </section>
-      )}
+        {step === 2 && bucket && (
+          <section key="checks" className="motion-safe:animate-rise-in">
+            <BucketChecks
+              layout="page"
+              bucketId={bucket.id}
+              bucketName={bucket.name}
+              onReady={() => setStep(3)}
+              footnote="Files go straight between your browser and your storage, so it has to accept requests from this address."
+            />
+          </section>
+        )}
 
-      {step === 2 && bucket && (
-        <section>
-          <p className="muted">Files go straight between your browser and the bucket, so the bucket has to accept requests from this address.</p>
-          <BucketChecks bucketId={bucket.id} bucketName={bucket.name} onReady={() => setStep(3)} />
-        </section>
-      )}
-
-      {step === 3 && bucket && (
-        <section className="stack">
-          <h2>Reading your bucket</h2>
-          <p>You can open the library now. Folders fill in as they're read. The index is a copy of the bucket's listing; nothing in the bucket changes while it builds.</p>
-          <IndexProgress bucketId={bucket.id} start />
-          <div>
-            <button type="button" onClick={finish}>
-              Open the library
-            </button>
-          </div>
-        </section>
-      )}
-    </main>
+        {step === 3 && bucket && (
+          <section key="index" className="motion-safe:animate-rise-in">
+            <IndexProgress
+              layout="page"
+              bucketId={bucket.id}
+              start
+              actions={
+                <Button type="button" variant="primary" size="lg" iconEnd="chev-r" loading={finishing} onClick={finish}>
+                  Show my files
+                </Button>
+              }
+            />
+            {finishError && (
+              <Banner
+                tone="bad"
+                title="Couldn't finish setup"
+                className="mt-5"
+                action={
+                  <Button type="button" size="sm" icon="refresh" disabled={finishing} onClick={finish}>
+                    Try again
+                  </Button>
+                }
+              >
+                {finishError}
+              </Banner>
+            )}
+          </section>
+        )}
+      </main>
+    </div>
   );
 }

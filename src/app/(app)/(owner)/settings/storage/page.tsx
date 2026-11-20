@@ -1,11 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api, errorText } from "@/client/api";
-import { formatBytes, formatDateTime, folderHref } from "@/client/format";
+import { formatBytes, formatWhen, folderHref } from "@/client/format";
 import { BucketChecks, IndexProgress } from "@/components/BucketSetup";
-import { SettingsNav } from "../SettingsNav";
+import { Badge, Banner, Button, Card, CardHeader, EmptyState, Fab, Field, InlinePanel, Input, PageHeader, RadioGroup, Select, SkeletonRows, Spinner, toast } from "@/components/ui";
+import { CheckRow, Stat, TileIcon } from "@/components/settings/parts";
+import { SettingsFrame } from "../SettingsNav";
 
 type Bucket = {
   id: number;
@@ -30,133 +33,266 @@ type Bucket = {
   scanRemoved: number | null;
 };
 
-function BucketCard({ b, reload }: { b: Bucket; reload: () => void }) {
-  const [panel, setPanel] = useState<null | "checks" | "scan" | "keys" | "remove">(null);
+type Panel = null | "checks" | "scan" | "rebuild" | "keys" | "remove";
+
+function BucketCard({ b, reload, timeZone }: { b: Bucket; reload: () => void; timeZone?: string }) {
+  const [panel, setPanel] = useState<Panel>(null);
   const [rebuild, setRebuild] = useState(false);
   const [form, setForm] = useState({ region: b.region, auth: b.auth, accessKeyId: "", secretAccessKey: "" });
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
   async function run(fn: () => Promise<unknown>) {
     setError("");
+    setBusy(true);
     try {
       await fn();
       reload();
     } catch (e) {
       setError(errorText(e));
+    } finally {
+      setBusy(false);
     }
   }
 
+  const toggle = (p: Panel) => {
+    setError("");
+    setPanel(panel === p ? null : p);
+  };
+  const lastScanAt = b.reachable ? b.scan.finishedAt : b.lastGoodScanAt;
+  const running = b.scan.state === "running";
+  const versionsOn = b.versioning === "Enabled";
+  const tz = { timeZone };
+
   return (
-    <section className="panel">
-      <h2 className="mono" style={{ margin: 0 }}>
-        <Link href={folderHref(b.name, "")}>{b.name}</Link>
-      </h2>
-      <p>
-        {b.reachable ? (
-          <span className="ok">Connected</span>
-        ) : (
-          <span className="error">
-            {b.lastErrorCode ?? "Unreachable"} since {formatDateTime(b.lastErrorAt)}: {b.lastError}
-          </span>
-        )}{" "}
-        · {b.region} · {b.auth === "key" ? `Access key ${b.accessKeyHint}` : "Instance role"}
-      </p>
-      <p>
-        {b.objects.toLocaleString()} objects · {formatBytes(b.bytes)} · Versioning {b.versioning ?? "unknown"} · CORS {b.corsOk === null ? "not checked" : b.corsOk ? "set" : "missing"} · Encryption {b.encryption ?? "not checked"}
-      </p>
-      <p className="muted">
-        {b.reachable ? "Last scan" : "Last good scan"}:{" "}
-        {b.scan.state === "running" ? `running, ${b.scan.listed.toLocaleString()} listed` : (b.reachable ? b.scan.finishedAt : b.lastGoodScanAt) ? formatDateTime(b.reachable ? b.scan.finishedAt : b.lastGoodScanAt) : "never"}
-        {b.scanAdded ? ` · ${b.scanAdded} new` : ""}
-        {b.scanRemoved ? ` · ${b.scanRemoved} gone` : ""}
-        {b.lastRebuildAt ? ` · last full rebuild ${formatDateTime(b.lastRebuildAt)}` : ""}
-        {b.scan.error && <span className="error"> · {b.scan.error}</span>}
-      </p>
-      <label>
-        Scans{" "}
-        <select
-          value={b.scanEveryMin ?? ""}
-          onChange={(e) => run(() => api(`/buckets/${b.id}/scan-interval`, { method: "PATCH", body: { minutes: e.target.value ? Number(e.target.value) : null } }))}
-        >
-          <option value="">Server default (DREY_SCAN_EVERY_HOURS)</option>
-          <option value="15">Every 15 min</option>
-          <option value="60">Every hour</option>
-          <option value="360">Every 6 hours</option>
-          <option value="1440">Once a day</option>
-          <option value="10080">Once a week</option>
-        </select>
-      </label>
-      <div className="row">
-        <button type="button" onClick={() => setPanel(panel === "checks" ? null : "checks")}>
-          Check bucket
-        </button>
-        <button type="button" onClick={() => (setRebuild(false), setPanel("scan"))}>
-          Scan now
-        </button>
-        <button type="button" onClick={() => (setRebuild(true), setPanel("scan"))}>
-          Rebuild index
-        </button>
-        <button type="button" onClick={() => setPanel(panel === "keys" ? null : "keys")}>
-          {b.reachable ? "Edit access" : "Update access key"}
-        </button>
-        <button type="button" onClick={() => setPanel(panel === "remove" ? null : "remove")}>
-          Disconnect…
-        </button>
+    <Card as="section" padding="md" aria-labelledby={`bucket-${b.id}`}>
+      <div className="flex items-start gap-3">
+        <TileIcon icon="drive" tone="link" />
+        <div className="min-w-0 flex-1">
+          <h2 id={`bucket-${b.id}`} className="text-body-lg font-semibold">
+            <Link href={folderHref(b.name, "")} className="font-mono break-all text-ink no-underline hover:underline">
+              {b.name}
+            </Link>
+          </h2>
+          <p className="text-small text-muted tnum">
+            {b.region} · {formatBytes(b.bytes)} · {b.objects.toLocaleString()} files
+          </p>
+        </div>
+        {b.reachable ? <Badge tone="ok" icon="ok">Connected</Badge> : <Badge tone="bad" icon="error">Can't reach</Badge>}
       </div>
-      {error && <p className="error">{error}</p>}
-      {panel === "checks" && <BucketChecks bucketId={b.id} bucketName={b.name} />}
-      {panel === "scan" && <ScanPanel bucketId={b.id} rebuild={rebuild} />}
+
+      {!b.reachable && (
+        <Banner
+          tone="bad"
+          className="mt-4"
+          title={`${b.lastErrorCode ?? "Unreachable"} since ${b.lastErrorAt ? formatWhen(b.lastErrorAt, { ...tz, style: "sentence" }) : "—"}`}
+          action={
+            panel !== "keys" && (
+              <Button size="sm" type="button" icon="key-lock" onClick={() => toggle("keys")}>
+                Update sign-in details
+              </Button>
+            )
+          }
+        >
+          {b.lastError}
+        </Banner>
+      )}
+
+      <ul className="mt-4">
+        <CheckRow
+          tone={b.reachable ? "ok" : "bad"}
+          state={b.reachable ? "Connected" : "Not reachable"}
+          title={b.auth === "key" ? "Signs in with an access ID" : "Signs in with the server's instance role"}
+          note={b.auth === "key" && b.accessKeyHint ? <span className="font-mono">{b.accessKeyHint}</span> : undefined}
+        />
+        <CheckRow
+          tone={b.versioning == null ? "idle" : versionsOn ? "ok" : "warn"}
+          state={b.versioning ?? "Not checked"}
+          title={b.versioning == null ? "Versions not checked" : versionsOn ? "Old versions are kept" : "Versions are off"}
+          note={b.versioning && !versionsOn ? `Versioning is ${b.versioning.toLowerCase()}.` : undefined}
+        />
+        <CheckRow
+          tone={b.corsOk === null ? "idle" : b.corsOk ? "ok" : "warn"}
+          state={b.corsOk === null ? "Not checked" : b.corsOk ? "Set" : "Missing"}
+          title={b.corsOk === null ? "Browser uploads not checked" : b.corsOk ? "Browsers upload straight to storage" : "Browsers can't upload straight to storage"}
+          note={b.corsOk === false ? "Run the storage check to set this up." : undefined}
+        >
+          {b.corsOk === false && panel !== "checks" && (
+            <Button size="sm" type="button" onClick={() => toggle("checks")}>
+              Check storage
+            </Button>
+          )}
+        </CheckRow>
+        <CheckRow tone={b.encryption ? "ok" : "idle"} state={b.encryption ?? "Not checked"} title={b.encryption ? "Encrypted at rest" : "Encryption not checked"} note={b.encryption ?? undefined} />
+        <CheckRow
+          tone={b.scan.error ? "bad" : running ? "busy" : lastScanAt ? "ok" : "idle"}
+          state={b.scan.error ? "Scan failed" : running ? "Scanning" : lastScanAt ? "Scanned" : "Never scanned"}
+          title={running ? `Scanning, ${b.scan.listed.toLocaleString()} listed` : `${b.reachable ? "Last scan" : "Last good scan"}: ${lastScanAt ? formatWhen(lastScanAt, tz) : "never"}`}
+          note={
+            <>
+              {[b.scanAdded ? `${b.scanAdded} new` : "", b.scanRemoved ? `${b.scanRemoved} gone` : "", b.lastRebuildAt ? `last full rebuild ${formatWhen(b.lastRebuildAt, { ...tz, style: "sentence" })}` : ""].filter(Boolean).join(" · ")}
+              {b.scan.error && <span className="block text-bad">{b.scan.error}</span>}
+            </>
+          }
+        >
+          {running && <Spinner size={16} label="Scanning" />}
+        </CheckRow>
+      </ul>
+
+      <div className="mt-4 flex flex-wrap items-end gap-x-4 gap-y-3 border-t border-line pt-4">
+        <Field label="Scan for changes" className="min-w-0 basis-64">
+          <Select
+            block
+            value={b.scanEveryMin ?? ""}
+            onChange={(e) => void run(() => api(`/buckets/${b.id}/scan-interval`, { method: "PATCH", body: { minutes: e.target.value ? Number(e.target.value) : null } }))}
+          >
+            <option value="">Server default (DREY_SCAN_EVERY_HOURS)</option>
+            <option value="15">Every 15 min</option>
+            <option value="60">Every hour</option>
+            <option value="360">Every 6 hours</option>
+            <option value="1440">Once a day</option>
+            <option value="10080">Once a week</option>
+          </Select>
+        </Field>
+      </div>
+
+      <div className="mt-4 flex flex-wrap gap-2 max-sm:grid max-sm:grid-cols-2">
+        <Button type="button" size="sm" icon="shield-check" aria-expanded={panel === "checks"} onClick={() => toggle("checks")}>
+          Check storage
+        </Button>
+        <Button type="button" size="sm" icon="refresh" onClick={() => (setError(""), setRebuild(false), setPanel("scan"))}>
+          Scan now
+        </Button>
+        <Button type="button" size="sm" icon="redo" aria-expanded={panel === "rebuild"} onClick={() => toggle("rebuild")}>
+          Rebuild index
+        </Button>
+        <Button type="button" size="sm" icon="key-lock" aria-expanded={panel === "keys"} onClick={() => toggle("keys")}>
+          {b.reachable ? "Edit access" : "Update sign-in details"}
+        </Button>
+        <Button type="button" size="sm" variant="ghost" icon="link-off" aria-expanded={panel === "remove"} onClick={() => toggle("remove")}>
+          Disconnect…
+        </Button>
+      </div>
+
+      {error && (
+        <Banner tone="bad" className="mt-4">
+          {error}
+        </Banner>
+      )}
+
+      {panel === "checks" && (
+        <div className="mt-4 motion-safe:animate-rise-in">
+          <BucketChecks bucketId={b.id} bucketName={b.name} />
+        </div>
+      )}
+      {panel === "scan" && (
+        <div className="mt-4 motion-safe:animate-rise-in">
+          <ScanPanel bucketId={b.id} rebuild={rebuild} />
+        </div>
+      )}
+      {panel === "rebuild" && (
+        <InlinePanel
+          className="mt-4"
+          tone="info"
+          icon="redo"
+          title={`Rebuild the index for ${b.name}?`}
+          description="Drey reads this storage again from scratch. Shares, guests and activity are kept, and nothing in S3 is changed."
+          onClose={() => setPanel(null)}
+          footer={
+            <>
+              <Button type="button" variant="ghost" onClick={() => setPanel(null)}>
+                Not now
+              </Button>
+              <Button type="button" onClick={() => (setRebuild(true), setPanel("scan"))}>
+                Rebuild index
+              </Button>
+            </>
+          }
+        />
+      )}
       {panel === "keys" && (
         <form
-          className="stack"
+          className="mt-4"
           onSubmit={(e) => {
             e.preventDefault();
-            run(() => api(`/buckets/${b.id}`, { method: "PATCH", body: form }).then(() => setPanel(null)));
+            void run(() => api(`/buckets/${b.id}`, { method: "PATCH", body: form }).then(() => (setPanel(null), toast.ok("Access saved."))));
           }}
         >
-          <label className="field">
-            Region <input className="mono" value={form.region} onChange={(e) => setForm({ ...form, region: e.target.value })} />
-          </label>
-          <label>
-            <input type="radio" checked={form.auth === "key"} onChange={() => setForm({ ...form, auth: "key" })} /> Access key
-          </label>
-          <label>
-            <input type="radio" checked={form.auth === "role"} onChange={() => setForm({ ...form, auth: "role" })} /> Instance role
-          </label>
-          {form.auth === "key" && (
-            <>
-              <label className="field">
-                Access key ID <input className="mono" required value={form.accessKeyId} onChange={(e) => setForm({ ...form, accessKeyId: e.target.value })} />
-              </label>
-              <label className="field">
-                Secret access key <input type="password" required value={form.secretAccessKey} onChange={(e) => setForm({ ...form, secretAccessKey: e.target.value })} />
-              </label>
-            </>
-          )}
-          <div>
-            <button type="submit">Test and save</button>
-          </div>
+          <InlinePanel
+            title={b.reachable ? "Edit access" : "Update sign-in details"}
+            description="Drey tests the new details before saving them."
+            onClose={() => setPanel(null)}
+            footer={
+              <>
+                <Button type="button" variant="ghost" onClick={() => setPanel(null)}>
+                  Cancel
+                </Button>
+                <Button type="submit" loading={busy}>
+                  {busy ? "Testing" : "Test and save"}
+                </Button>
+              </>
+            }
+          >
+            <div className="flex flex-col gap-4">
+              <Field label="Region">
+                <Input inputClassName="font-mono" value={form.region} onChange={(e) => setForm({ ...form, region: e.target.value })} />
+              </Field>
+              <RadioGroup
+                label="Sign in with"
+                orientation="horizontal"
+                value={form.auth}
+                onValueChange={(v) => setForm({ ...form, auth: v })}
+                options={[
+                  { value: "key", label: "Access ID and secret" },
+                  { value: "role", label: "The server's instance role" },
+                ]}
+              />
+              {form.auth === "key" && (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field label="Access ID" hint="Starts with AKIA or ASIA.">
+                    <Input inputClassName="font-mono" required value={form.accessKeyId} onChange={(e) => setForm({ ...form, accessKeyId: e.target.value })} autoComplete="off" />
+                  </Field>
+                  <Field label="Secret" hint="AWS shows it once, next to the access ID.">
+                    <Input type="password" required value={form.secretAccessKey} onChange={(e) => setForm({ ...form, secretAccessKey: e.target.value })} autoComplete="new-password" />
+                  </Field>
+                </div>
+              )}
+            </div>
+          </InlinePanel>
         </form>
       )}
       {panel === "remove" && (
         <form
-          className="stack"
+          className="mt-4"
           onSubmit={(e) => {
             e.preventDefault();
-            run(() => api(`/buckets/${b.id}`, { method: "DELETE", body: { confirm } }));
+            void run(() => api(`/buckets/${b.id}`, { method: "DELETE", body: { confirm } }));
           }}
         >
-          <p>Disconnecting removes the index and every share on this bucket. Nothing in S3 is touched. Type the bucket name to confirm.</p>
-          <input className="mono" value={confirm} onChange={(e) => setConfirm(e.target.value)} aria-label="Bucket name" />
-          <div>
-            <button type="submit" disabled={confirm !== b.name}>
-              Disconnect {b.name}
-            </button>
-          </div>
+          <InlinePanel
+            tone="bad"
+            title={`Disconnect ${b.name}?`}
+            description="Disconnecting removes the index and every share on this storage. Nothing in S3 is touched."
+            onClose={() => setPanel(null)}
+            footer={
+              <>
+                <Button type="button" variant="ghost" onClick={() => setPanel(null)}>
+                  Keep it
+                </Button>
+                <Button type="submit" variant="danger" disabled={confirm !== b.name} loading={busy}>
+                  Disconnect {b.name}
+                </Button>
+              </>
+            }
+          >
+            <Field label="Type the storage name to confirm" hint={<span className="font-mono">{b.name}</span>}>
+              <Input inputClassName="font-mono" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" spellCheck={false} />
+            </Field>
+          </InlinePanel>
         </form>
       )}
-    </section>
+    </Card>
   );
 }
 
@@ -166,56 +302,129 @@ function ScanPanel({ bucketId, rebuild }: { bucketId: number; rebuild: boolean }
   useEffect(() => {
     api(`/buckets/${bucketId}/scan`, { body: { rebuild } }).then(() => setStarted(true), (e) => setError(errorText(e)));
   }, [bucketId, rebuild]);
-  if (error) return <p className="error">{error}</p>;
-  return started ? <IndexProgress bucketId={bucketId} start={false} /> : <p>Starting…</p>;
+  if (error) return <Banner tone="bad">{error}</Banner>;
+  return started ? (
+    <IndexProgress bucketId={bucketId} start={false} />
+  ) : (
+    <p className="flex items-center gap-2 text-small text-muted">
+      <Spinner size={16} /> Starting…
+    </p>
+  );
 }
 
 export default function StoragePage() {
+  const router = useRouter();
   const [buckets, setBuckets] = useState<Bucket[] | null>(null);
   const [info, setInfo] = useState<any>(null);
   const [error, setError] = useState("");
+  const [clearing, setClearing] = useState(false);
   const load = () => {
-    api<{ buckets: Bucket[] }>("/buckets").then((r) => setBuckets(r.buckets), (e) => setError(errorText(e)));
+    api<{ buckets: Bucket[] }>("/buckets").then(
+      (r) => (setError(""), setBuckets(r.buckets)),
+      (e) => setError(errorText(e)),
+    );
     api("/settings").then(setInfo, () => {});
   };
   useEffect(() => {
     load();
   }, []);
+
+  const clearThumbnails = () => {
+    setClearing(true);
+    api("/thumbnails/clear", { body: {} })
+      .then(
+        () => (toast.ok("Thumbnails cleared"), load()),
+        (e) => toast.error(errorText(e), { action: { label: "Try again", onClick: clearThumbnails } }),
+      )
+      .finally(() => setClearing(false));
+  };
+
+  const empty = buckets !== null && buckets.length === 0;
+  const total = buckets?.reduce((n, b) => n + b.bytes, 0) ?? 0;
+
   return (
-    <>
-      <h1>Storage</h1>
-      <SettingsNav />
-      <p className="muted">The database only indexes your buckets. Rebuild the index any time; files in S3 are never changed by a scan.</p>
-      {error && <p className="error">{error}</p>}
-      {buckets?.map((b) => (
-        <BucketCard key={b.id} b={b} reload={load} />
-      ))}
-      <Link href="/settings/storage/connect">+ Connect a bucket</Link>
-      {info && (
-        <section className="panel">
-          <h2>Index</h2>
-          <p>
-            The index is Drey's copy of your bucket listings, kept in SQLite on this server. Rebuilding reads a bucket again from scratch. Shares, guests and activity are kept.
-          </p>
-          <p>
-            {info.index.objects.toLocaleString()} objects
-            {info.index.lastRebuild ? ` · last full rebuild ${formatDateTime(info.index.lastRebuild)}` : ""} · thumbnails use {formatBytes(info.environment.thumbnailBytes)} on this server
-          </p>
-          <button
-            type="button"
-            onClick={() =>
-              api("/thumbnails/clear", { body: {} }).then(
-                () => load(),
-                (e) => setError(errorText(e)),
-              )
-            }
-          >
-            Clear thumbnails
-          </button>{" "}
-          <span className="muted">They're made again in the background.</span>
-        </section>
+    <SettingsFrame>
+      <PageHeader
+        title="Storage"
+        description={
+          buckets?.length
+            ? `${buckets.length} connected, ${formatBytes(total)} in all. Scans never change files in your storage.`
+            : "The database only indexes your storage. Rebuild the index any time; files in S3 are never changed by a scan."
+        }
+        actions={
+          !empty && (
+            <Button variant="primary" icon="plus" href="/settings/storage/connect" className="max-md:hidden">
+              Add storage
+            </Button>
+          )
+        }
+      />
+      {!empty && <Fab icon="plus" label="Add storage" onClick={() => router.push("/settings/storage/connect")} />}
+
+      {error && (
+        <Banner
+          tone="bad"
+          className="mb-4"
+          action={
+            <Button size="sm" type="button" onClick={load}>
+              Try again
+            </Button>
+          }
+        >
+          {error}
+        </Banner>
       )}
-      <p className="muted">Disconnecting a bucket removes it from Drey only. Nothing in S3 is touched.</p>
-    </>
+
+      {buckets === null && !error && <SkeletonRows rows={4} label="Loading storage" />}
+
+      {empty && (
+        <EmptyState
+          pose="carrying"
+          title="No storage yet"
+          description="Connect your Amazon S3 storage and Drey lists what's in it. Nothing in S3 is changed."
+          drawKey="settings-storage"
+          actions={
+            <Button variant="primary" icon="plus" href="/settings/storage/connect">
+              Add storage
+            </Button>
+          }
+        />
+      )}
+
+      {buckets && buckets.length > 0 && (
+        <div className="flex flex-col gap-4">
+          {buckets.map((b) => (
+            <BucketCard key={b.id} b={b} reload={load} timeZone={info?.settings?.timeZone} />
+          ))}
+        </div>
+      )}
+
+      {info && (
+        <Card as="section" padding="lg" className="mt-4">
+          <CardHeader
+            title="Index"
+            description="The index is Drey's copy of your storage listings, kept in SQLite on this server. Rebuilding reads a storage again from scratch. Shares, guests and activity are kept."
+          />
+          <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+            <Stat label="Files indexed" value={info.index.objects.toLocaleString()} />
+            <Stat label="Last full rebuild" value={<span className="text-body font-semibold">{info.index.lastRebuild ? formatWhen(info.index.lastRebuild, { timeZone: info.settings?.timeZone }) : "Never"}</span>} />
+            <Stat label="Thumbnails on this server" value={formatBytes(info.environment.thumbnailBytes)} />
+          </dl>
+          <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line pt-4 max-sm:flex-col max-sm:items-stretch">
+            <p className="min-w-0 flex-1 text-small text-muted">Clearing frees that space. They're made again in the background.</p>
+            <Button
+              type="button"
+              icon="broom"
+              loading={clearing}
+              onClick={clearThumbnails}
+            >
+              {clearing ? "Clearing" : "Clear thumbnails"}
+            </Button>
+          </div>
+        </Card>
+      )}
+
+      <p className="mt-4 text-small text-muted">Disconnecting storage removes it from Drey only. Nothing in S3 is touched.</p>
+    </SettingsFrame>
   );
 }

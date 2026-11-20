@@ -1,121 +1,75 @@
 "use client";
 
-import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { api, apiUrl, errorText } from "@/client/api";
-import { formatBytes, formatDateTime, ROLE_LABEL } from "@/client/format";
+import { api, errorText } from "@/client/api";
+import { fileHref, folderHref, formatBytes } from "@/client/format";
+import { duration, gsap, reducedMotion } from "@/client/motion";
+import {
+  Banner,
+  Button,
+  EmptyState,
+  Field,
+  Icon,
+  IconButton,
+  InlinePanel,
+  Input,
+  Menu,
+  Sheet,
+  Skeleton,
+  Spinner,
+  cn,
+  useMediaQuery,
+  type IconName,
+  type MenuEntry,
+} from "@/components/ui";
 import { ShareDialog } from "./ShareDialog";
 import type { BrowserLinks } from "./Browser";
-import { fileHref, folderHref } from "@/client/format";
+import { type Detail, clock, parentOf, previewMode, whereLabel } from "./viewer/detail";
+import { ArchivedState, AudioPlayer, ImagePreview, NoPreview, PdfPreview, TEXT_LIMIT, TextPreview, VideoPreview } from "./viewer/previews";
+import { InfoPanel } from "./viewer/InfoPanel";
+import { Filmstrip } from "./viewer/Filmstrip";
 
-type Detail = {
-  type: "file";
-  key: string;
-  name: string;
-  bucket: { id: number; name: string };
-  role: string;
-  can: { modify: boolean; share: boolean };
-  kind: string;
-  size: number;
-  lastModified: number;
-  contentType: string | null;
-  storageClass: string;
-  restore: "none" | "archived" | "restoring" | "restored";
-  viewUrl: string | null;
-  downloadUrl: string | null;
-  prev: string | null;
-  next: string | null;
-  parentAccessible: boolean;
-  previewable: boolean;
-  uploadedBy: string | null;
-  uploadedVia: string | null;
-  media: { takenAt: number | null; width: number | null; height: number | null; camera: string | null; duration: number | null; info: string | null } | null;
-  position: { index: number; total: number } | null;
-  versions: { versionId: string; size: number; lastModified: number; latest: boolean }[];
-};
-
-function duration(sec: number) {
-  const m = Math.floor(sec / 60);
-  const s = Math.round(sec % 60);
-  return m ? `${m} min ${s} s` : `${s} s`;
-}
-
-const BROWSER_IMAGES = /\.(jpe?g|png|gif|webp|avif|svg|bmp)$/i;
-const SAFARI_IMAGES = /\.(heic|heif|tiff?)$/i;
-
-function TextPreview({ url, size }: { url: string; size: number }) {
-  const [text, setText] = useState<string | null>(null);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    if (size > 2 * 1024 ** 2) return;
-    fetch(url)
-      .then((r) => (r.ok ? r.text() : Promise.reject(new Error(`S3 answered ${r.status}`))))
-      .then(setText, (e) => setError(errorText(e)));
-  }, [url, size]);
-  if (size > 2 * 1024 ** 2) return <p>This file is too big to preview ({formatBytes(size)}). Download it instead.</p>;
-  if (error) return <p className="error">Couldn't load the preview: {error}. Check the bucket's CORS rule.</p>;
-  if (text === null) return <p>Loading…</p>;
-  return <pre className="text mono">{text}</pre>;
-}
-
-function ImagePreview({ d, onFail }: { d: Detail; onFail: () => void }) {
-  const [src, setSrc] = useState(d.previewable ? apiUrl("/preview", { bucket: d.bucket.id, key: d.key }) : d.viewUrl!);
-  useEffect(() => setSrc(d.previewable ? apiUrl("/preview", { bucket: d.bucket.id, key: d.key }) : d.viewUrl!), [d]);
-  const usingPreview = src !== d.viewUrl;
-  return (
-    <div className="stack">
-      <img className="viewer-media" src={src} alt={d.name} onError={() => (usingPreview ? setSrc(d.viewUrl!) : onFail())} />
-      {usingPreview && <p className="muted">This preview is a resized copy made by the worker. Download gets the original from the bucket.</p>}
-    </div>
+function BarButton({ icon, label, onClick, href, pressed }: { icon: IconName; label: string; onClick?: () => void; href?: string; pressed?: boolean }) {
+  const cls =
+    "inline-flex min-h-11 min-w-14 flex-col items-center justify-center gap-1 rounded-md px-2 text-[11px]/[14px] font-semibold text-ink hover:bg-sunken aria-pressed:text-link";
+  const inner = (
+    <>
+      <Icon name={icon} size={22} />
+      {label}
+    </>
   );
-}
-
-function Preview({ d }: { d: Detail }) {
-  const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [d.key]);
-  if (d.restore === "archived" || d.restore === "restoring") return null;
-  const url = d.viewUrl!;
-  const noPreview = (
-    <div className="panel">
-      <h2>No preview for this file</h2>
-      <p>
-        {d.name} · {formatBytes(d.size)} · {d.contentType ?? "unknown type"}
-      </p>
-    </div>
-  );
-  if (failed) return noPreview;
-  if (d.kind === "image" && (BROWSER_IMAGES.test(d.name) || SAFARI_IMAGES.test(d.name) || d.previewable)) {
-    return <ImagePreview d={d} onFail={() => setFailed(true)} />;
-  }
-  if (d.kind === "video") {
+  if (href)
     return (
-      <div className="stack">
-        <video className="viewer-media" src={url} controls preload="metadata" onError={() => setFailed(true)}>
-          Your browser can't play this video. Download it instead.
-        </video>
-        <p className="muted">Streaming the original file from S3. Seeking only loads the part you jump to.</p>
-        <p className="muted">
-          <strong>Won't play?</strong> Some formats, like HEVC on older browsers or MKV, can't play here. Download it and open it in your video app.
-        </p>
-      </div>
+      <a href={href} className={cls}>
+        {inner}
+      </a>
     );
-  }
-  if (d.kind === "audio") return <audio src={url} controls onError={() => setFailed(true)} />;
-  if (d.kind === "pdf") return <iframe src={url} title={d.name} style={{ width: "100%", height: "75vh", border: "1px solid #8884" }} />;
-  if (d.kind === "text") return <TextPreview url={url} size={d.size} />;
-  return noPreview;
+  return (
+    <button type="button" onClick={onClick} aria-pressed={pressed} className={cls}>
+      {inner}
+    </button>
+  );
 }
 
 export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey: string; links?: BrowserLinks }) {
   const router = useRouter();
   const l = links ?? { folder: folderHref, file: fileHref };
+  const embedded = !!links;
   const [d, setD] = useState<Detail | null>(null);
   const [error, setError] = useState("");
   const [panel, setPanel] = useState<null | "share" | "rename" | "delete" | "move">(null);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState("");
+  const [failed, setFailed] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
+  const wide = useMediaQuery("(min-width: 1024px)");
+  const stageRef = useRef<HTMLDivElement>(null);
+  const chromeRef = useRef<HTMLElement>(null);
+  const barRef = useRef<HTMLElement>(null);
+  const opened = useRef(false);
+  const swipe = useRef<{ x: number; y: number } | null>(null);
 
   const load = () =>
     api<Detail>(`/object?bucket=${bucketId}&key=${encodeURIComponent(fileKey)}`).then(
@@ -126,6 +80,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
   useEffect(() => {
     setD(null);
     setPanel(null);
+    setFailed(false);
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bucketId, fileKey]);
@@ -141,6 +96,30 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
     return () => window.removeEventListener("keydown", onKey);
   }, [d, router, l]);
 
+  // The tile lives on another route, so the opening grows from centre instead of a true Flip.
+  useLayoutEffect(() => {
+    const stage = stageRef.current;
+    if (!d || !stage) return;
+    const first = !opened.current;
+    opened.current = true;
+    const tl = gsap.timeline();
+    if (reducedMotion()) {
+      tl.fromTo(stage, { autoAlpha: 0 }, { autoAlpha: 1, duration: duration.instant, ease: "none", clearProps: "opacity,visibility" });
+    } else {
+      tl.fromTo(
+        stage,
+        { autoAlpha: 0, scale: first ? 0.94 : 1 },
+        { autoAlpha: 1, scale: 1, duration: first ? duration.sheet : duration.quick, ease: first ? "move" : "drey", clearProps: "transform,opacity,visibility" },
+      );
+      const chrome = [chromeRef.current, barRef.current].filter(Boolean);
+      if (first && chrome.length) tl.from(chrome, { autoAlpha: 0, duration: duration.quick, clearProps: "opacity,visibility" }, duration.instant);
+    }
+    return () => {
+      tl.progress(1).kill();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [d?.key]);
+
   async function act(fn: () => Promise<void>) {
     setBusy(true);
     setActionError("");
@@ -153,219 +132,312 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
     }
   }
 
+  const frame = embedded
+    ? "relative flex h-[min(88dvh,900px)] min-h-[520px] flex-col overflow-hidden rounded-lg border border-line bg-paper"
+    : "fixed inset-0 z-30 flex flex-col bg-paper pt-safe px-safe";
+
   if (error) {
     return (
-      <div className="panel" role="alert">
-        <h2>Couldn't open this file</h2>
-        <p>{error}</p>
+      <div className={frame}>
+        {!embedded && (
+          <header className="flex h-(--topbar-height) shrink-0 items-center gap-2 border-b border-line px-4 max-md:px-2">
+            <IconButton icon="arrow-l" label="Go back" onClick={() => router.back()} />
+          </header>
+        )}
+        <div className="flex flex-1 items-center justify-center overflow-y-auto p-6" role="alert">
+          <EmptyState
+            pose="confused"
+            title="Couldn’t open this file"
+            description={error}
+            drawKey="viewer-error"
+            actions={
+              <Button variant="primary" icon="refresh" onClick={() => void load()}>
+                Try again
+              </Button>
+            }
+          />
+        </div>
       </div>
     );
   }
-  if (!d) return <p role="status">Loading…</p>;
-  const parent = d.key.includes("/") ? d.key.slice(0, d.key.lastIndexOf("/") + 1) : "";
+
+  if (!d) {
+    return (
+      <div className={frame}>
+        <header className="flex h-(--topbar-height) shrink-0 items-center gap-3 border-b border-line px-4 max-md:px-2">
+          <Skeleton className="size-10 rounded-md" />
+          <div className="flex flex-col gap-1.5">
+            <Skeleton className="h-3.5 w-48" />
+            <Skeleton className="h-3 w-28" />
+          </div>
+        </header>
+        <div className="flex flex-1 items-center justify-center gap-2 text-body text-muted" role="status">
+          <Spinner size={16} />
+          Opening the file
+        </div>
+      </div>
+    );
+  }
+
+  const parent = parentOf(d.key);
+  const mode = previewMode(d, failed);
+  const url = d.viewUrl!;
+  const media = mode === "image" || mode === "video";
+  const bodyPrimary =
+    mode === "audio" ||
+    mode === "none" ||
+    (mode === "text" && d.size > TEXT_LIMIT) ||
+    (mode === "archived" && d.restore === "archived" && d.can.share) ||
+    panel === "rename" ||
+    panel === "move";
+  const folderName = parent ? parent.replace(/\/$/, "").split("/").pop() : d.bucket.name;
+  const backHref = d.parentAccessible ? l.folder(d.bucket.name, parent) : !links ? "/shared" : null;
+  const backLabel = d.parentAccessible ? `Back to ${folderName}` : "Back to Shared with you";
+  const fileLink = (key: string) => l.file(d.bucket.name, key);
+  const facts = [
+    d.position ? `${d.position.index} of ${d.position.total}` : null,
+    mode === "image" ? null : formatBytes(d.size),
+    d.media?.duration ? clock(d.media.duration) : null,
+  ].filter(Boolean);
+
+  const editItems: MenuEntry[] = d.can.modify
+    ? [
+        { label: "Rename", icon: "rename", onSelect: () => (setPanel("rename"), setInput(d.name)) },
+        { label: "Move", icon: "move", onSelect: () => (setPanel("move"), setInput(parent)) },
+      ]
+    : [];
+  const desktopItems: MenuEntry[] = d.can.modify ? [...editItems, "separator", { label: "Delete", icon: "trash", danger: true, onSelect: () => setPanel("delete") }] : [];
+
+  const restore = (tier: "Standard" | "Bulk") =>
+    act(async () => (await api("/files/restore-archive", { body: { bucket: bucketId, key: d.key, tier } }), await load()));
+
+  const preview =
+    mode === "archived" ? (
+      <ArchivedState d={d} busy={busy} onRestore={restore} />
+    ) : mode === "image" ? (
+      <ImagePreview d={d} onFail={() => setFailed(true)} />
+    ) : mode === "video" ? (
+      <VideoPreview url={url} onFail={() => setFailed(true)} />
+    ) : mode === "audio" ? (
+      <AudioPlayer d={d} url={url} onFail={() => setFailed(true)} />
+    ) : mode === "pdf" ? (
+      <PdfPreview d={d} url={url} />
+    ) : mode === "text" ? (
+      <TextPreview d={d} url={url} />
+    ) : (
+      <NoPreview d={d} primary={panel !== "rename" && panel !== "move"} />
+    );
+
+  const sideArrow = (dir: "prev" | "next") => {
+    const key = dir === "prev" ? d.prev : d.next;
+    const label = dir === "prev" ? "Previous file" : "Next file";
+    const icon = dir === "prev" ? "chev-l" : "chev-r";
+    return key ? (
+      <IconButton icon={icon} label={label} shortcut={dir === "prev" ? "←" : "→"} variant="outline" href={fileLink(key)} className="shrink-0 max-md:hidden" />
+    ) : (
+      <span aria-hidden="true" className="size-10 shrink-0 max-md:hidden" />
+    );
+  };
+
+  const showPanels = (panel !== null && panel !== "share") || !!actionError;
 
   return (
-    <div className="stack">
-      <div className="row">
-        {d.parentAccessible ? (
-          <Link href={l.folder(d.bucket.name, parent)}>← Back to {parent ? parent.replace(/\/$/, "").split("/").pop() : d.bucket.name}</Link>
-        ) : (
-          !links && <Link href="/shared">← Shared with you</Link>
-        )}
-        {d.prev && <Link href={l.file(d.bucket.name, d.prev)}>Previous</Link>}
-        {d.next && <Link href={l.file(d.bucket.name, d.next)}>Next</Link>}
-      </div>
-      <h1 style={{ wordBreak: "break-all", margin: 0 }}>{d.name}</h1>
-      <p className="mono muted" style={{ wordBreak: "break-all" }}>
-        {d.bucket.name}/{d.key}
-      </p>
-      <p>
-        {parent || d.bucket.name}
-        {d.position ? ` · ${d.position.index} of ${d.position.total}` : ""} · {d.kind}
-        {d.media?.width && d.media?.height ? ` · ${d.media.width} × ${d.media.height}` : ""} · Your role: {ROLE_LABEL[d.role]}
-      </p>
-      <details>
-        <summary>Details</summary>
-        <dl>
-          {d.media?.takenAt && (
-            <>
-              <dt>{d.kind === "video" ? "Recorded" : "Taken"}</dt>
-              <dd>{formatDateTime(d.media.takenAt)}</dd>
-            </>
-          )}
-          {d.media?.camera && (
-            <>
-              <dt>Camera</dt>
-              <dd>{d.media.camera}</dd>
-            </>
-          )}
-          {d.media?.duration && (
-            <>
-              <dt>Length</dt>
-              <dd>{duration(d.media.duration)}</dd>
-            </>
-          )}
-          {d.media?.info && (
-            <>
-              <dt>Format</dt>
-              <dd>{d.media.info}</dd>
-            </>
-          )}
-          <dt>Size</dt>
-          <dd>
-            {formatBytes(d.size)}
-            {d.media?.width && d.media?.height ? ` · ${d.media.width} × ${d.media.height}` : ""}
-          </dd>
-          <dt>Modified</dt>
-          <dd>{formatDateTime(d.lastModified)}</dd>
-          <dt>Type</dt>
-          <dd>{d.contentType ?? "—"}</dd>
-          {d.uploadedBy && (
-            <>
-              <dt>Uploaded by</dt>
-              <dd>
-                {d.uploadedBy}
-                {d.uploadedVia ? ` · via ${d.uploadedVia === "link" ? "share link" : d.uploadedVia}` : ""}
-              </dd>
-            </>
-          )}
-          <dt>S3 key</dt>
-          <dd className="mono">{d.key}</dd>
-          <dt>Storage class</dt>
-          <dd className="mono">{d.storageClass}</dd>
-          {d.versions.length > 1 && (
-            <>
-              <dt>Versions</dt>
-              <dd>
-                {d.versions.length}
-                <ul>
-                  {d.versions.map((v) => (
-                    <li key={v.versionId}>
-                      {formatDateTime(v.lastModified)} · {formatBytes(v.size)}{" "}
-                      {v.latest ? (
-                        "(current)"
-                      ) : (
-                        <a href={apiUrl("/object/version", { bucket: d.bucket.id, key: d.key, versionId: v.versionId })} target="_blank" rel="noreferrer">
-                          see older version
-                        </a>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </dd>
-            </>
-          )}
-        </dl>
-      </details>
-      <div className="row">
-        {d.downloadUrl && <a href={d.downloadUrl}>Download</a>}
-        {d.can.share && (
-          <button type="button" onClick={() => setPanel("share")}>
-            Share
-          </button>
-        )}
-        {d.can.modify && (
-          <>
-            <button type="button" onClick={() => (setPanel("rename"), setInput(d.name))}>
-              Rename
-            </button>
-            <button type="button" onClick={() => (setPanel("move"), setInput(parent))}>
-              Move
-            </button>
-            <button type="button" onClick={() => setPanel("delete")}>
-              Delete
-            </button>
-          </>
-        )}
-      </div>
-      {panel === "move" && (
-        <form
-          className="panel row"
-          onSubmit={(e) => {
-            e.preventDefault();
-            act(async () => {
-              const r = await api("/files/move", { body: { bucket: bucketId, keys: [d.key], dest: input } });
-              router.replace(l.file(d.bucket.name, r.to[0]));
-            });
-          }}
-        >
-          <label>
-            Move to folder (S3 path) <input className="mono" autoFocus value={input} onChange={(e) => setInput(e.target.value)} />
-          </label>
-          <button type="submit" disabled={busy}>
-            Move
-          </button>
-          <button type="button" onClick={() => setPanel(null)}>
-            Cancel
-          </button>
-        </form>
-      )}
-      {(d.restore === "archived" || d.restore === "restoring") && (
-        <div className="panel">
-          <h2>{d.restore === "restoring" ? "Restoring from Glacier" : "This file is archived in Glacier"}</h2>
-          <p>
-            {d.restore === "restoring"
-              ? "S3 is restoring a temporary copy. Standard restores take 3 to 5 hours (up to 12 for Deep Archive). Check back later."
-              : "Glacier files need a restore before they can be opened or downloaded. It costs extra in AWS and the copy lasts 7 days."}
+    <div className={frame}>
+      <header ref={chromeRef} className="flex h-(--topbar-height) shrink-0 items-center gap-2 border-b border-line px-4 max-md:h-auto max-md:min-h-16 max-md:px-2 max-md:py-2">
+        {backHref && <IconButton icon="arrow-l" label={backLabel} href={backHref} />}
+        <div className="min-w-0 flex-1 px-1">
+          <h1 className="m-0 ellipsis text-body font-semibold text-ink" title={d.name}>
+            {d.name}
+          </h1>
+          <p className="ellipsis text-caption text-muted">
+            <span className="max-md:hidden">
+              {whereLabel(d)}
+              {facts.length ? " · " : ""}
+            </span>
+            {facts.join(" · ")}
           </p>
-          {d.restore === "archived" && d.can.share && (
-            <div className="row">
-              <button type="button" disabled={busy} onClick={() => act(async () => (await api("/files/restore-archive", { body: { bucket: bucketId, key: d.key, tier: "Standard" } }), await load()))}>
-                Restore (Standard)
-              </button>
-              <button type="button" disabled={busy} onClick={() => act(async () => (await api("/files/restore-archive", { body: { bucket: bucketId, key: d.key, tier: "Bulk" } }), await load()))}>
-                Restore (Bulk, cheaper and slower)
-              </button>
+        </div>
+        {!media && (d.prev || d.next) && (
+          <div className="flex items-center gap-1">
+            {d.prev ? (
+              <IconButton icon="chev-l" label="Previous file" shortcut="←" dense href={fileLink(d.prev)} />
+            ) : (
+              <IconButton icon="chev-l" label="Previous file" dense disabled />
+            )}
+            {d.next ? (
+              <IconButton icon="chev-r" label="Next file" shortcut="→" dense href={fileLink(d.next)} />
+            ) : (
+              <IconButton icon="chev-r" label="Next file" dense disabled />
+            )}
+          </div>
+        )}
+        <div className="flex items-center gap-1 max-md:hidden">
+          {d.downloadUrl && <IconButton icon="download" label="Download" href={d.downloadUrl} />}
+          <IconButton icon="info" label="Details" aria-pressed={infoOpen} onClick={() => setInfoOpen((o) => !o)} />
+          {desktopItems.length > 0 && <Menu trigger={<IconButton icon="more" label="More options" />} items={desktopItems} />}
+        </div>
+        {d.can.share && (
+          <Button variant={bodyPrimary ? "default" : "primary"} size="sm" icon="share" onClick={() => setPanel("share")} className="ml-1 max-md:hidden">
+            Share
+          </Button>
+        )}
+        {editItems.length > 0 && (
+          <div className="md:hidden">
+            <Menu trigger={<IconButton icon="more" label="More options" />} items={editItems} />
+          </div>
+        )}
+      </header>
+
+      <div className="flex min-h-0 flex-1">
+        <div className="flex min-w-0 flex-1 flex-col">
+          {showPanels && (
+            <div className="mx-auto w-full max-w-[560px] shrink-0 space-y-3 px-4 pt-4">
+              {panel === "rename" && (
+                <InlinePanel title="Rename" onClose={() => setPanel(null)}>
+                  <form
+                    className="mt-4 flex flex-col gap-4"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      act(async () => {
+                        const r = await api("/files/rename", { body: { bucket: bucketId, key: d.key, name: input } });
+                        router.replace(l.file(d.bucket.name, r.to[0]));
+                      });
+                    }}
+                  >
+                    <Field label="New name">
+                      <Input autoFocus required value={input} onChange={(e) => setInput(e.target.value)} />
+                    </Field>
+                    <div className="flex justify-end gap-2 max-sm:flex-col-reverse max-sm:items-stretch">
+                      <Button type="button" onClick={() => setPanel(null)}>
+                        Cancel
+                      </Button>
+                      <Button type="submit" variant="primary" loading={busy}>
+                        Rename
+                      </Button>
+                    </div>
+                  </form>
+                </InlinePanel>
+              )}
+              {panel === "move" && (
+                <InlinePanel title="Move to another folder" onClose={() => setPanel(null)}>
+                  <form
+                    className="mt-4 flex flex-col gap-4"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      act(async () => {
+                        const r = await api("/files/move", { body: { bucket: bucketId, keys: [d.key], dest: input } });
+                        router.replace(l.file(d.bucket.name, r.to[0]));
+                      });
+                    }}
+                  >
+                    <Field label="Folder" hint="The folder’s path in your storage, for example Photos/2026/. Leave it empty for the top level.">
+                      <Input inputClassName="font-mono" autoFocus value={input} onChange={(e) => setInput(e.target.value)} />
+                    </Field>
+                    <div className="flex justify-end gap-2 max-sm:flex-col-reverse max-sm:items-stretch">
+                      <Button type="button" onClick={() => setPanel(null)}>
+                        Cancel
+                      </Button>
+                      <Button type="submit" variant="primary" loading={busy}>
+                        Move
+                      </Button>
+                    </div>
+                  </form>
+                </InlinePanel>
+              )}
+              {panel === "delete" && (
+                <InlinePanel
+                  tone="bad"
+                  icon="trash"
+                  title={`Delete ${d.name}?`}
+                  onClose={() => setPanel(null)}
+                  footer={
+                    <>
+                      <Button type="button" onClick={() => setPanel(null)}>
+                        Cancel
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="danger"
+                        icon="trash"
+                        loading={busy}
+                        onClick={() =>
+                          act(async () => {
+                            await api("/files/delete", { body: { bucket: bucketId, keys: [d.key] } });
+                            router.replace(d.parentAccessible ? l.folder(d.bucket.name, parent) : "/shared");
+                          })
+                        }
+                      >
+                        Delete
+                      </Button>
+                    </>
+                  }
+                />
+              )}
+              {actionError && (
+                <Banner tone="bad" title="That didn’t work" onDismiss={() => setActionError("")}>
+                  {actionError}
+                </Banner>
+              )}
             </div>
           )}
-          {d.restore === "archived" && !d.can.share && <p>Ask the owner to restore it.</p>}
+
+          <div
+            ref={stageRef}
+            className={cn("flex min-h-0 flex-1", media ? "items-center justify-center gap-6 p-6 max-md:p-0" : "overflow-y-auto")}
+            onTouchStart={(e) => {
+              if (mode !== "image" || e.touches.length !== 1) return;
+              swipe.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+            }}
+            onTouchEnd={(e) => {
+              const start = swipe.current;
+              swipe.current = null;
+              if (!start) return;
+              const dx = e.changedTouches[0].clientX - start.x;
+              const dy = e.changedTouches[0].clientY - start.y;
+              if (Math.abs(dx) < 60 || Math.abs(dy) > Math.abs(dx)) return;
+              const to = dx > 0 ? d.prev : d.next;
+              if (to) router.push(fileLink(to));
+            }}
+          >
+            {media && sideArrow("prev")}
+            <div className={cn("flex min-w-0 flex-1", media ? "h-full min-h-0 items-center justify-center" : "min-h-full flex-col")}>{preview}</div>
+            {media && sideArrow("next")}
+          </div>
+
+          {media && (d.prev || d.next) && <Filmstrip bucketId={d.bucket.id} current={d.key} prev={d.prev} next={d.next} href={fileLink} />}
         </div>
+
+        {wide && infoOpen && (
+          <aside aria-label="Details" className="w-[360px] shrink-0 overflow-y-auto border-l border-line bg-surface p-4 motion-safe:animate-fade-in">
+            <div className="mb-2 flex items-start gap-2">
+              <p className="min-w-0 flex-1 pt-1.5 font-semibold break-words text-ink">{d.name}</p>
+              <IconButton icon="close" label="Close details" dense onClick={() => setInfoOpen(false)} />
+            </div>
+            <InfoPanel d={d} />
+          </aside>
+        )}
+      </div>
+
+      <nav
+        ref={barRef}
+        aria-label="File actions"
+        className={cn(
+          "flex shrink-0 justify-around border-t border-line bg-surface px-6 pt-2 pb-[calc(12px+var(--safe-bottom))] md:hidden",
+          embedded && "sticky bottom-0",
+        )}
+      >
+        {d.can.share && <BarButton icon="share" label="Share" onClick={() => setPanel("share")} />}
+        {d.downloadUrl && <BarButton icon="download" label="Save" href={d.downloadUrl} />}
+        <BarButton icon="info" label="Info" pressed={infoOpen} onClick={() => setInfoOpen((o) => !o)} />
+        {d.can.modify && <BarButton icon="trash" label="Delete" onClick={() => setPanel("delete")} />}
+      </nav>
+
+      {!wide && (
+        <Sheet open={infoOpen} onOpenChange={setInfoOpen} title={d.name} description="Details">
+          <InfoPanel d={d} />
+        </Sheet>
       )}
       {panel === "share" && <ShareDialog bucketId={bucketId} target={d.key} targetName={d.name} onClose={() => setPanel(null)} />}
-      {panel === "rename" && (
-        <form
-          className="panel row"
-          onSubmit={(e) => {
-            e.preventDefault();
-            act(async () => {
-              const r = await api("/files/rename", { body: { bucket: bucketId, key: d.key, name: input } });
-              router.replace(l.file(d.bucket.name, r.to[0]));
-            });
-          }}
-        >
-          <label>
-            New name <input autoFocus required value={input} onChange={(e) => setInput(e.target.value)} />
-          </label>
-          <button type="submit" disabled={busy}>
-            Rename
-          </button>
-          <button type="button" onClick={() => setPanel(null)}>
-            Cancel
-          </button>
-        </form>
-      )}
-      {panel === "delete" && (
-        <div className="panel row">
-          <span>Delete {d.name}?</span>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() =>
-              act(async () => {
-                await api("/files/delete", { body: { bucket: bucketId, keys: [d.key] } });
-                router.replace(d.parentAccessible ? l.folder(d.bucket.name, parent) : "/shared");
-              })
-            }
-          >
-            Delete
-          </button>
-          <button type="button" onClick={() => setPanel(null)}>
-            Cancel
-          </button>
-        </div>
-      )}
-      {actionError && <p className="error">{actionError}</p>}
-      <Preview d={d} />
     </div>
   );
 }
