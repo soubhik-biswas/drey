@@ -44,10 +44,11 @@ function SharesTableRow({ share, onChange }: { share: Share; onChange: () => voi
   const actions = useShareActions(share, onChange);
   const [open, setOpen] = useState(false);
   const [confirmStop, setConfirmStop] = useState(false);
-  const ending = share.status === "ending";
+  const ending = share.endingSoon ?? share.status === "ending";
   const stopped = share.status === "stopped";
   const who = whoOf(share);
-  const canManage = !stopped || !!share.url;
+  const canManage = !stopped;
+  const path = `${share.bucketName}/${share.target || ""}`;
 
   return (
     <div role="rowgroup" className="border-t border-line">
@@ -58,8 +59,8 @@ function SharesTableRow({ share, onChange }: { share: Share; onChange: () => voi
             <Link href={hrefOf(share)} className="block font-medium text-ink no-underline ellipsis hover:underline">
               {share.targetName}
             </Link>
-            <p className="font-mono text-caption font-normal text-muted ellipsis">
-              {share.bucketName}/{share.target || ""}
+            <p className="font-mono text-caption font-normal text-muted ellipsis [direction:rtl] text-left" title={path}>
+              <bdi>{path}</bdi>
             </p>
             <p className="text-caption font-normal text-muted ellipsis xl:hidden">
               {share.kind === "link" ? `Link${share.hasPassword ? " · password" : ""}` : who}
@@ -91,13 +92,22 @@ function SharesTableRow({ share, onChange }: { share: Share; onChange: () => voi
           {!stopped && (
             <>
               <Tooltip content={formatEnds(extendTarget(share))}>
-                <Button size="sm" type="button" className="max-md:hidden" loading={actions.busy === "extend"} onClick={() => void actions.extend()}>
+                <Button
+                  size="sm"
+                  type="button"
+                  className="max-md:hidden"
+                  aria-label={`Extend ${share.targetName} to ${formatEnds(extendTarget(share)).replace(/^Ends /, "")}`}
+                  loading={actions.busy === "extend"}
+                  onClick={() => void actions.extend()}
+                >
                   Extend
                 </Button>
               </Tooltip>
-              <Button size="sm" type="button" className="max-md:hidden" onClick={() => (setOpen(true), setConfirmStop(true))}>
-                End
-              </Button>
+              {!isOver(share) && (
+                <Button size="sm" type="button" className="max-md:hidden" aria-label={`End sharing ${share.targetName}`} onClick={() => (setOpen(true), setConfirmStop(true))}>
+                  End
+                </Button>
+              )}
             </>
           )}
           {canManage && (
@@ -146,7 +156,7 @@ export default function SharesPage() {
   const all = shares ?? [];
   const groups: Record<Tab, Share[]> = {
     active: all.filter((s) => ["active", "pending", "ending"].includes(s.status)),
-    ending: all.filter((s) => s.status === "ending"),
+    ending: all.filter((s) => s.endingSoon ?? s.status === "ending"),
     ended: all.filter((s) => s.status === "ended" || s.status === "stopped"),
   };
   const labels: Record<Tab, string> = { active: "Active", ending: "Ending this week", ended: "Ended" };

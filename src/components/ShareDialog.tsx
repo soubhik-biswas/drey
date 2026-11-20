@@ -24,6 +24,7 @@ import {
   Textarea,
   useMediaQuery,
 } from "@/components/ui";
+import { PathText } from "@/components/admin/PathText";
 import { CopyLink } from "@/components/sharing/CopyLink";
 import { RoleSelect, ShareManage, useShareActions } from "@/components/sharing/ShareManage";
 import { DAY, endsPhrase, isOver, lastUsed, lastUsedTitle, roleOf, whoOf } from "@/components/sharing/text";
@@ -40,6 +41,7 @@ export type Share = {
   endsAt: number;
   createdAt: number;
   status: string;
+  endingSoon?: boolean;
   hasPassword: boolean;
   allowDownload: boolean;
   lastUsedAt: number | null;
@@ -100,7 +102,7 @@ export function ShareRow({ share, onChange }: { share: Share; onChange: () => vo
           />
         )}
       </div>
-      {link && share.url && (
+      {link && !stopped && share.url && (
         <div className="mt-3">
           <CopyLink url={share.url} title={share.targetName} />
         </div>
@@ -175,7 +177,7 @@ export function ShareDialog({ bucketId, target, targetName, onClose }: { bucketI
   const custom = picking || !PRESETS.some(presetOn);
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const title = `Share “${targetName}”`;
-  const description = target ? <span className="font-mono text-small break-all">{target}</span> : "Everything in this drive";
+  const description = target ? <PathText path={target} className="text-small" /> : "Everything in this drive";
 
   const body = (
     <>
@@ -283,14 +285,19 @@ export function ShareDialog({ bucketId, target, targetName, onClose }: { bucketI
         )}
 
         {error && <Banner tone="bad">{error}</Banner>}
-        {result && (
-          <Banner tone="ok" title={result.kind === "link" ? "Link made" : result.emailed ? "Invite sent by email" : "Invite made"}>
-            {result.kind !== "link" && !result.emailed && <span className="mb-2 block">Email isn&apos;t set up, so send this link yourself:</span>}
-            <span className="mt-2 block">
-              <CopyLink url={result.url} label={result.kind === "link" ? "Share link" : "Invite link"} title={targetName} />
-            </span>
-          </Banner>
-        )}
+        {result &&
+          (result.kind === "link" ? (
+            <Banner tone="ok" title="Link made">
+              Copy it from the list below.
+            </Banner>
+          ) : (
+            <Banner tone="ok" title={result.emailed ? "Invite sent by email" : "Invite made"}>
+              {!result.emailed && <span className="mb-2 block">Email isn&apos;t set up, so send this link yourself:</span>}
+              <span className="mt-2 block">
+                <CopyLink url={result.url} label="Invite link" title={targetName} />
+              </span>
+            </Banner>
+          ))}
       </form>
 
       <SectionTitle className="mt-6 mb-1">People with access</SectionTitle>

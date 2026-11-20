@@ -28,7 +28,7 @@ export type RadioGroupProps<T extends string = string> = {
 };
 
 const dot =
-  "hit-area mt-px inline-flex size-[18px] shrink-0 items-center justify-center rounded-full border-[1.6px] border-line-strong bg-surface transition-[border-color] duration-(--duration-instant) ease-drey hover:border-muted focus-visible:focus-ring data-[checked]:border-action data-[disabled]:opacity-45";
+  "hit-area mt-px inline-flex size-[18px] shrink-0 items-center justify-center rounded-full border-[1.6px] border-control bg-surface transition-[border-color] duration-(--duration-instant) ease-drey hover:border-muted focus-visible:focus-ring data-[checked]:border-action data-[disabled]:opacity-45";
 
 export function RadioGroup<T extends string = string>({
   options,
@@ -121,7 +121,7 @@ export function Segmented<T extends string = string>({ options, value, onValueCh
       {thumb && (
         <span
           aria-hidden="true"
-          className="absolute top-[3px] bottom-[3px] left-0 rounded-[8px] bg-surface shadow-xs transition-[translate,width] duration-(--duration-base) ease-drey"
+          className="absolute top-[3px] bottom-[3px] left-0 rounded-[8px] border border-control bg-surface shadow-xs transition-[translate,width] duration-(--duration-base) ease-drey"
           style={{ width: thumb.w, translate: `${thumb.x}px 0` }}
         />
       )}

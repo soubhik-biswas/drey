@@ -53,24 +53,34 @@ export function LinkView({ token }: { token: string }) {
   const [unlocking, setUnlocking] = useState(false);
   const [error, setError] = useState("");
 
+  const valid = /^[A-Za-z0-9_-]{1,128}$/.test(token);
+  const safe = encodeURIComponent(token);
+
   const load = () => {
     setLinkToken(token);
-    return api<Info>(`/links/${token}`).then(setInfo, (e) => setError(errorText(e)));
+    return api<Info>(`/links/${safe}`).then(setInfo, (e) => setError(errorText(e)));
   };
 
   useEffect(() => {
-    void load();
+    if (valid) void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
   const links: BrowserLinks = useMemo(
     () => ({
-      folder: (_b, prefix) => (info?.targetType === "file" ? `/l/${token}` : `/l/${token}?p=${encodeURIComponent(prefix)}`),
-      file: (_b, key) => `/l/${token}?f=${encodeURIComponent(key)}`,
+      folder: (_b, prefix) => (info?.targetType === "file" ? `/l/${safe}` : `/l/${safe}?p=${encodeURIComponent(prefix)}`),
+      file: (_b, key) => `/l/${safe}?f=${encodeURIComponent(key)}`,
     }),
-    [token, info?.targetType],
+    [safe, info?.targetType],
   );
 
+  if (!valid) {
+    return (
+      <NoteCard pose="confused" title="This link doesn't work">
+        <p className="mt-2 text-center text-body-lg text-muted">Check that you copied the whole address.</p>
+      </NoteCard>
+    );
+  }
   if (error && !info) {
     return (
       <NoteCard pose="confused" title="Couldn't open this link">
@@ -132,7 +142,7 @@ export function LinkView({ token }: { token: string }) {
             setError("");
             setUnlocking(true);
             try {
-              await api(`/links/${token}/unlock`, { body: { password } });
+              await api(`/links/${safe}/unlock`, { body: { password } });
               await load();
             } catch (err) {
               setError(errorText(err));
@@ -184,7 +194,6 @@ export function LinkView({ token }: { token: string }) {
       <main className="mx-auto max-w-[1312px] px-16 py-8 max-lg:px-8 max-sm:px-4 max-sm:py-5">
         <div className="mb-5 flex flex-col gap-1.5">
           <p className="text-small text-muted sm:hidden">Shared by {owner}</p>
-          <h1 className="text-h1 text-ink max-sm:text-[22px] max-sm:leading-7">{info.targetName}</h1>
           <p className="flex flex-wrap items-center gap-2 text-body text-muted">
             <Badge tone="link">{roleOf(info.role)}</Badge>
             {info.allowDownload === false && <Badge icon="eye">View only</Badge>}
@@ -195,23 +204,23 @@ export function LinkView({ token }: { token: string }) {
           {info.message && <p className="mt-2 max-w-[640px] border-l-2 border-line-strong pl-3 text-body text-ink">“{info.message}”</p>}
         </div>
         {info.targetType === "file" ? (
-          <Viewer bucketId={info.bucketId!} fileKey={target} links={links} />
+          <Viewer key={target} bucketId={info.bucketId!} fileKey={target} links={links} />
         ) : f ? (
-          <Viewer bucketId={info.bucketId!} fileKey={f} links={links} />
+          <Viewer key={f} bucketId={info.bucketId!} fileKey={f} links={links} />
         ) : (
           <Browser bucketId={info.bucketId!} prefix={p && p.startsWith(target) ? p : target} links={links} rootPrefix={target} />
         )}
         <UploadPanel bottomBar={false} />
         <div className="mt-10 flex flex-col gap-1.5 border-t border-line pt-5 text-small text-muted">
           <p>
-            No account needed. {info.needsPassword ? "You opened this link with a password, and it " : "This link "}stops working {formatWhen(endsAt, { style: "sentence" })}.
+            Comes straight from {info.ownerName ? `${info.ownerName}’s` : "the owner’s"} storage. No account needed. This link stops working{" "}
+            {formatWhen(endsAt, { style: "sentence" })}.
           </p>
-          <p>
-            {info.allowDownload === false
-              ? "Downloads are turned off; you can view files here."
-              : "Download all asks for a folder on your computer (where the browser allows), then saves each file straight from storage into it, full size. Nothing is zipped or resized."}
-          </p>
-          <p>Shared from {info.dreyName}, a private Drey.</p>
+          {info.allowDownload === false ? (
+            <p>Downloads are turned off; you can view files here.</p>
+          ) : (
+            info.targetType !== "file" && <p>Download all saves each file, full size, into a folder you pick on your computer. Nothing is zipped or resized.</p>
+          )}
         </div>
       </main>
     </div>

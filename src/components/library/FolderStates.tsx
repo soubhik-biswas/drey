@@ -20,8 +20,19 @@ function StateCard({ pose, title, children, actions }: { pose: MascotPose; title
   );
 }
 
-export function LoadErrorState({ status, message, onRetry }: { status: number; message: string; onRetry: () => void }) {
-  const title = status === 403 ? "You don't have access to this folder" : status === 404 ? "This folder isn't in your storage" : "Couldn't open this folder";
+export function LoadErrorState({
+  status,
+  message,
+  onRetry,
+  home,
+}: {
+  status: number;
+  message: string;
+  onRetry: () => void;
+  home?: { href: string; label: string };
+}) {
+  const stuck = (status === 403 || status === 404) && !!home;
+  const title = status === 403 ? "This folder is private" : status === 404 ? "This folder isn't in your storage" : "Couldn't open this folder";
   const pose: MascotPose = status === 403 ? "locked" : status === 404 ? "searching" : "confused";
   return (
     <div role="alert">
@@ -29,12 +40,18 @@ export function LoadErrorState({ status, message, onRetry }: { status: number; m
         pose={pose}
         title={title}
         actions={
-          <Button type="button" size="sm" icon="refresh" onClick={onRetry}>
-            Try again
-          </Button>
+          stuck ? (
+            <Button size="sm" icon="arrow-l" href={home.href}>
+              {home.label}
+            </Button>
+          ) : (
+            <Button type="button" size="sm" icon="refresh" onClick={onRetry}>
+              Try again
+            </Button>
+          )
         }
       >
-        <p className="mt-1 max-w-[52ch] text-body text-muted">{message}</p>
+        <p className="mt-1 max-w-[52ch] text-body text-muted">{status === 403 ? "Ask the owner if you need it." : message}</p>
       </StateCard>
     </div>
   );
@@ -42,26 +59,28 @@ export function LoadErrorState({ status, message, onRetry }: { status: number; m
 
 export function UnreachableState({ data, onRetry, loading, full }: { data: Listing; onRetry: () => void; loading: boolean; full: boolean }) {
   const b = data.bucket;
+  const owner = data.role === "owner";
   const actions = (
     <>
       <Button type="button" size="sm" icon="refresh" loading={loading} onClick={onRetry}>
         {loading ? "Trying" : "Try again"}
       </Button>
-      {data.can.share && (
+      {owner && (
         <Button size="sm" variant="ghost" href="/settings/storage" icon="settings">
           Check storage settings
         </Button>
       )}
     </>
   );
-  const details = (
+  const lead = owner ? "You can browse names from the index, but files won't open or upload." : "Files here can't open right now. Try again in a little while.";
+  const details = owner && (
     <div className="mt-4 grid w-full max-w-[560px] gap-3 text-left">
       {b.lastGoodScanAt && <p className="text-small text-muted">Showing the index from the last good scan, {formatWhen(b.lastGoodScanAt, { style: "sentence" })}.</p>}
       <div className="rounded-md bg-sunken px-4 py-3">
         <h3 className="text-small font-semibold text-ink">What happened</h3>
         <p className="mt-1 text-body text-ink">{b.lastError ?? data.error}</p>
         <p className="mt-1.5 font-mono text-caption [overflow-wrap:anywhere] text-muted">
-          {b.lastErrorCode ?? "error"} · {b.region}
+          {[b.lastErrorCode, b.region].filter(Boolean).join(" · ")}
           {b.lastErrorAt ? ` · first seen ${formatWhen(b.lastErrorAt, { style: "sentence" })}` : ""}
         </p>
       </div>
@@ -77,7 +96,7 @@ export function UnreachableState({ data, onRetry, loading, full }: { data: Listi
     return (
       <div role="alert">
         <StateCard pose="confused" title={`We can't reach ${b.name}`} actions={actions}>
-          <p className="mt-1 max-w-[52ch] text-body text-muted">You can browse names from the index, but files won&apos;t open or upload.</p>
+          <p className="mt-1 max-w-[52ch] text-body text-muted">{lead}</p>
           {details}
         </StateCard>
       </div>
@@ -89,7 +108,7 @@ export function UnreachableState({ data, onRetry, loading, full }: { data: Listi
         <Icon name="error" size={18} className="mt-1 text-bad" />
         <div className="min-w-0 flex-1">
           <h2 className="text-h3 text-ink">We can&apos;t reach {b.name}</h2>
-          <p className="mt-0.5 text-body text-muted">You can browse names from the index, but files won&apos;t open or upload.</p>
+          <p className="mt-0.5 text-body text-muted">{lead}</p>
           <div className="mt-3 flex flex-wrap gap-2">{actions}</div>
           {details}
         </div>

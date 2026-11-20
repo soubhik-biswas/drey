@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { cn, Icon, IconButton, Input, Lockup, Progress, type InputProps } from "@/components/ui";
+import { Button, cn, Icon, IconButton, Input, Lockup, Progress, type InputProps } from "@/components/ui";
 
 const mark = "inline-flex size-[26px] shrink-0 items-center justify-center rounded-[50%_46%_52%_48%] border-2 font-hand text-[14px] leading-none font-bold";
 
@@ -74,17 +74,37 @@ export function StepHeading({ title, description }: { title: React.ReactNode; de
 }
 
 // On phones the page variant pins its actions to the bottom, in the thumb zone; the last child is the main action.
-export function ActionBar({ children, pinned, align = "end", className }: { children: React.ReactNode; pinned?: boolean; align?: "start" | "end"; className?: string }) {
+export function ActionBar({
+  children,
+  pinned,
+  align = "end",
+  onBack,
+  className,
+}: {
+  children: React.ReactNode;
+  pinned?: boolean;
+  align?: "start" | "end";
+  onBack?: () => void;
+  className?: string;
+}) {
   return (
     <div
       className={cn(
         "mt-7 flex flex-wrap items-center gap-2 border-t border-line pt-5",
         align === "end" ? "justify-end" : "justify-start",
         pinned &&
-          "max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-20 max-md:mt-0 max-md:flex-nowrap max-md:bg-paper max-md:pt-4 max-md:pr-[calc(16px+var(--safe-right))] max-md:pb-[calc(16px+var(--safe-bottom))] max-md:pl-[calc(16px+var(--safe-left))] max-md:[&>*:last-child]:flex-1",
+          "max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-20 max-md:mt-0 max-md:bg-paper max-md:pt-4 max-md:pr-[calc(16px+var(--safe-right))] max-md:pb-[calc(16px+var(--safe-bottom))] max-md:pl-[calc(16px+var(--safe-left))] max-md:[&>*:last-child]:flex-1",
         className,
       )}
     >
+      {onBack && (
+        <>
+          <Button type="button" variant="ghost" size={pinned ? "lg" : "default"} icon="arrow-l" onClick={onBack}>
+            Back
+          </Button>
+          <span aria-hidden="true" className="flex-1 max-md:hidden" />
+        </>
+      )}
       {children}
     </div>
   );

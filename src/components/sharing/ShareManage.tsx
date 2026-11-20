@@ -110,6 +110,12 @@ export function ShareManage({
   onConfirmStop: (on: boolean) => void;
 }) {
   const [ends, setEnds] = useState(toDateInput(share.endsAt));
+  const [savedEnd, setSavedEnd] = useState(share.endsAt);
+  // An extend or save elsewhere moves the saved date; drop the stale draft with it.
+  if (savedEnd !== share.endsAt) {
+    setSavedEnd(share.endsAt);
+    setEnds(toDateInput(share.endsAt));
+  }
   const stopped = share.status === "stopped";
   const who = whoOf(share);
   const next = extendTarget(share);
@@ -140,7 +146,7 @@ export function ShareManage({
           </Banner>
         ))}
 
-      {showLink && share.url && <CopyLink url={share.url} title={share.targetName} />}
+      {showLink && !stopped && share.url && <CopyLink url={share.url} title={share.targetName} />}
 
       {!stopped && (
         <>

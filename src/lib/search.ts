@@ -149,3 +149,12 @@ export function search(p: Principal, q: string, opts: { bucketId?: number; kind?
   }
   return hits;
 }
+
+export function searchCounts(p: Principal): { names: number; docs: number } {
+  const scope = scopeSql(p, "key");
+  if (!scope) return { names: 0, docs: 0 };
+  const row = getDb()
+    .prepare(`select count(*) as names, coalesce(sum(content_state = 'ok'), 0) as docs from objects where ${scope.sql}`)
+    .get(...scope.args) as { names: number; docs: number };
+  return { names: row.names, docs: row.docs };
+}

@@ -38,7 +38,7 @@ export function partSizeFor(size: number): number {
   const mb = 1024 ** 2;
   const needed = Math.ceil(size / 10_000 / mb) * mb;
   const part = Math.max(MIN_PART, needed);
-  if (part > MAX_PART) throw badRequest("This file is bigger than S3 allows for one object.");
+  if (part > MAX_PART) throw badRequest("This file is bigger than Amazon S3 allows for one file.");
   return part;
 }
 

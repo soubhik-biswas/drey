@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { monthLabel } from "@/client/format";
-import { Banner, Button, Chip, EmptyState, PageHeader, Select, Skeleton, Spinner } from "@/components/ui";
+import { Banner, Button, Chip, EmptyState, Icon, PageHeader, Select, Skeleton } from "@/components/ui";
 import { PhotoTile, type PhotoItem } from "@/components/photos/PhotoTile";
 
 type Item = PhotoItem;
@@ -21,25 +21,48 @@ export default function PhotosPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [year, setYear] = useState<number | null>(null);
+  const [status, setStatus] = useState("");
+  const [more, setMore] = useState(false);
+  const req = useRef(0);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const moreRef = useRef<HTMLButtonElement>(null);
+  const focusFrom = useRef<number | null>(null);
 
   useEffect(() => {
     api<{ buckets: { id: number; name: string }[] }>("/buckets").then((r) => setBuckets(r.buckets), () => {});
   }, []);
 
   async function load(before?: number, replace = !before) {
+    const id = ++req.current;
     setLoading(true);
+    setError("");
+    setMore(!replace);
+    if (!replace) setStatus("Loading older photos");
     try {
       const q = new URLSearchParams({ ...(before ? { before: String(before) } : {}), ...(kind ? { kind } : {}), ...(bucket ? { bucket } : {}) });
       const r = await api<Resp>(`/photos?${q}`);
+      if (id !== req.current) return;
+      const keepFocus = !replace && !r.next && document.activeElement === moreRef.current;
+      focusFrom.current = keepFocus && r.items.length ? items.length : null;
       setItems((prev) => (replace ? r.items : [...prev, ...r.items]));
       setNext(r.next);
       setMeta({ counts: r.counts, years: r.years });
+      setStatus(replace ? "" : r.next ? `Showing ${(items.length + r.items.length).toLocaleString()} photos and videos` : "All photos and videos loaded");
     } catch (err) {
+      if (id !== req.current) return;
       setError(errorText(err));
+      setStatus("");
     } finally {
-      setLoading(false);
+      if (id === req.current) setLoading(false);
     }
   }
+
+  useEffect(() => {
+    const from = focusFrom.current;
+    if (from === null) return;
+    focusFrom.current = null;
+    gridRef.current?.querySelectorAll<HTMLElement>("a")[from]?.focus();
+  }, [items]);
 
   useEffect(() => {
     setYear(null);
@@ -52,11 +75,18 @@ export default function PhotosPage() {
     void load(new Date(y + 1, 0, 1).getTime(), true);
   }
 
-  const groups = new Map<string, Item[]>();
-  for (const i of items) {
-    const m = monthLabel(i.at);
-    groups.set(m, [...(groups.get(m) ?? []), i]);
-  }
+  const groups = useMemo(() => {
+    const out: { id: string; label: string; list: Item[] }[] = [];
+    for (const i of items) {
+      const t = new Date(i.at);
+      const id = `${t.getFullYear()}-${t.getMonth()}`;
+      let g = out[out.length - 1];
+      if (!g || g.id !== id) out.push((g = { id, label: monthLabel(i.at), list: [] }));
+      g.list.push(i);
+    }
+    return out;
+  }, [items]);
+  const missingThumbs = useMemo(() => items.some((i) => !i.thumb), [items]);
 
   const count = (n: number | undefined) => (n === undefined ? "…" : n.toLocaleString());
   const kinds = [
@@ -114,7 +144,7 @@ export default function PhotosPage() {
         )}
       </div>
 
-      <p className="mb-2 text-small text-muted">Grey squares are thumbnails still being made.</p>
+      {missingThumbs && !error && <p className="mb-4 text-small text-muted">Tiles with an icon don’t have a thumbnail. Open one to see the file.</p>}
 
       {error && (
         <Banner
@@ -141,7 +171,8 @@ export default function PhotosPage() {
 
       <div className={years.length ? "lg:pr-16" : undefined}>
         {loading && !items.length && !error && (
-          <div role="status" aria-label="Loading photos">
+          <div role="status">
+            <span className="sr-only">Loading photos</span>
             <Skeleton className="mt-1.5 mb-2 h-5 w-40" />
             <div className={GRID}>
               {Array.from({ length: 30 }, (_, n) => (
@@ -182,29 +213,40 @@ export default function PhotosPage() {
           />
         )}
 
-        {[...groups].map(([month, list], n) => (
-          <section key={month} aria-label={month} className={n ? "mt-5" : "mt-1.5"}>
-            <h2 className="mb-2 text-h3 text-ink">
-              {month} <span className="text-body font-normal text-muted">· {list.length.toLocaleString()}</span>
-            </h2>
-            <div className={GRID}>
-              {list.map((i) => (
-                <PhotoTile key={i.bucketId + i.key} item={i} />
-              ))}
-            </div>
-          </section>
-        ))}
+        <div ref={gridRef}>
+          {groups.map((g, n) => {
+            const partial = n === groups.length - 1 && next !== null;
+            return (
+              <section key={g.id} aria-label={g.label} className={n ? "mt-5" : "mt-1.5"}>
+                <h2 className="mb-2 text-h3 text-ink">
+                  {g.label}
+                  {!partial && <span className="text-body font-normal text-muted"> · {g.list.length.toLocaleString()}</span>}
+                </h2>
+                <div className={GRID}>
+                  {g.list.map((i) => (
+                    <PhotoTile key={i.bucketId + i.key} item={i} />
+                  ))}
+                </div>
+              </section>
+            );
+          })}
+        </div>
 
-        {loading && items.length > 0 && (
-          <p role="status" className="mt-6 flex items-center justify-center gap-2 text-small text-muted">
-            <Spinner size={16} />
-            Loading photos…
-          </p>
-        )}
-        {next && !loading && (
+        <p role="status" className="sr-only">
+          {status}
+        </p>
+        {next !== null && items.length > 0 && (
           <div className="mt-6 flex justify-center">
-            <Button icon="chev-d" onClick={() => load(next)}>
-              Show older
+            <Button
+              ref={moreRef}
+              type="button"
+              icon={loading && more ? undefined : "chev-d"}
+              aria-disabled={loading || undefined}
+              aria-busy={(loading && more) || undefined}
+              onClick={() => !loading && load(next)}
+            >
+              {loading && more && <Icon name="loading" size={16} className="motion-safe:animate-spin" />}
+              {loading && more ? "Loading older photos" : "Show older"}
             </Button>
           </div>
         )}

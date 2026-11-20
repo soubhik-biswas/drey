@@ -69,8 +69,8 @@ export function validateName(name: string): string {
 }
 
 export function validateKey(key: string): string {
-  if (!key || Buffer.byteLength(key) > 1024) throw badRequest("S3 keys must be 1 to 1024 bytes.");
-  if (key.startsWith("/")) throw badRequest("S3 keys can't start with a slash.");
+  if (!key || Buffer.byteLength(key) > 1024) throw badRequest("File paths must be 1 to 1024 bytes long.");
+  if (key.startsWith("/")) throw badRequest("File paths can't start with a slash.");
   if (isHidden(key)) throw badRequest("That path is reserved for Drey.");
   return key;
 }

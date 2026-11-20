@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { apiUrl, errorText } from "@/client/api";
 import { formatBytes, formatDay, formatShortDate } from "@/client/format";
 import { Banner, Button, Card, Icon, IconButton, Mascot, Spinner, StatusMark, fileKind } from "@/components/ui";
-import { type Detail, clock, extensionOf, storageMark, whereLabel } from "./detail";
+import { storageState } from "@/components/library/util";
+import { type Detail, clock, extensionOf, kindLabel, whereLabel } from "./detail";
 
 export const TEXT_LIMIT = 2 * 1024 ** 2;
 
@@ -212,7 +213,7 @@ export function NoPreview({ d, reason, primary = true }: { d: Detail; reason?: s
       )}
       <Card padding="none" className="mt-7 grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-1.5 px-[18px] py-3.5 text-left text-body">
         <span className="text-muted">Kind</span>
-        <span className="break-words">{d.contentType ?? (ext ? `${ext.slice(1).toUpperCase()} file` : "Unknown")}</span>
+        <span className="break-words">{kindLabel(d.name, d.contentType)}</span>
         <span className="text-muted">Modified</span>
         <span>
           {formatShortDate(d.lastModified)}
@@ -226,7 +227,7 @@ export function NoPreview({ d, reason, primary = true }: { d: Detail; reason?: s
 }
 
 export function ArchivedState({ d, busy, onRestore }: { d: Detail; busy: boolean; onRestore: (tier: "Standard" | "Bulk") => void }) {
-  const mark = storageMark(d.storageClass) ?? "archive";
+  const mark = storageState(d.storageClass) ?? "archive";
   const restoring = d.restore === "restoring";
   const place = mark === "freeze" ? "Deep freeze" : "Archive";
   return (
@@ -240,7 +241,7 @@ export function ArchivedState({ d, busy, onRestore }: { d: Detail; busy: boolean
           : `Files in ${place} need a restore before they can be opened or downloaded. It costs a little extra with Amazon, and the copy lasts 7 days.`}
       </p>
       {d.restore === "archived" && d.can.share && (
-        <div className="mt-5 flex flex-wrap justify-center gap-3 max-md:w-full max-md:flex-col-reverse">
+        <div className="mt-5 flex flex-wrap justify-center gap-3 max-md:w-full max-md:flex-col">
           <Button type="button" disabled={busy} onClick={() => onRestore("Bulk")}>
             Restore slowly, for less
           </Button>

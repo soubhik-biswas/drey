@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { startAuthentication } from "@simplewebauthn/browser";
 import { api, errorText } from "@/client/api";
+import { safeNext } from "@/client/redirect";
 import { Banner, Button, Field, InlinePanel, Input, Logo } from "@/components/ui";
 import { AuthCard, AuthShell } from "@/components/auth/AuthShell";
 
@@ -14,7 +15,7 @@ export function SignInForm({ dreyName, host, next }: { dreyName: string; host: s
   const [showReset, setShowReset] = useState(false);
 
   const go = () => {
-    location.href = next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
+    location.href = safeNext(next, location.origin);
   };
 
   async function submit(e: React.FormEvent) {

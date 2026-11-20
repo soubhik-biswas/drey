@@ -2,14 +2,15 @@ import { redirect } from "next/navigation";
 import { dreyName, getOwner } from "@/lib/auth";
 import { currentUser } from "@/lib/server-session";
 import { publicUrl } from "@/lib/config";
+import { safeNext } from "@/client/redirect";
 import { SignInForm } from "./SignInForm";
 
 export const metadata = { title: "Sign in" };
 
-export default async function SignInPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
+export default async function SignInPage({ searchParams }: { searchParams: Promise<{ next?: string | string[] }> }) {
   if (!getOwner()) redirect("/setup");
-  const { next } = await searchParams;
-  if (await currentUser()) redirect(next && next.startsWith("/") && !next.startsWith("//") ? next : "/");
+  const next = safeNext((await searchParams).next);
+  if (await currentUser()) redirect(next);
   const host = (() => {
     try {
       return new URL(publicUrl()).host;

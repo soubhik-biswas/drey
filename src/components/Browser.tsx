@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { api, apiUrl, ApiError, errorText } from "@/client/api";
 import { uploads } from "@/client/uploader";
@@ -8,7 +8,7 @@ import { filesFromDrop } from "@/client/uploader";
 import { downloadItems, saveToFolder } from "@/client/download";
 import { fileHref, folderHref } from "@/client/format";
 import { fadeSwap, reducedMotion, reflow, removeRows } from "@/client/motion";
-import { Banner, Button, Fab, Icon, type MenuEntry } from "@/components/ui";
+import { Banner, Button, Fab, Icon, Sheet, useMediaQuery, type MenuEntry } from "@/components/ui";
 import { ShareDialog } from "./ShareDialog";
 import type { BrowserLinks, FileItem, Listing, Panel, Sort, ViewMode } from "./library/types";
 import { nameOfKey } from "./library/util";
@@ -26,6 +26,8 @@ export type { BrowserLinks } from "./library/types";
 const appLinks: BrowserLinks = { folder: folderHref, file: fileHref };
 
 const FLIP_LIMIT = 200;
+
+type Done = { notice?: string; focus?: string | null } | void;
 
 function useViewMode(): [ViewMode, (v: ViewMode) => void] {
   const [mode, setMode] = useState<ViewMode>("grid");
@@ -55,16 +57,20 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
   const [sort, setSort] = useState<Sort>("name");
   const [dropping, setDropping] = useState(false);
   const [panel, setPanel] = useState<Panel>(null);
-  const [input, setInput] = useState("");
+  const [detailsKey, setDetailsKey] = useState<string | null>(null);
   const [actionError, setActionError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [mine, setMine] = useState(false);
   const [recent, setRecent] = useState<FileItem[]>([]);
+  const wide = useMediaQuery("(min-width: 1024px)");
   const fileInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
   const itemsRef = useRef<HTMLDivElement>(null);
   const panelsRef = useRef<HTMLDivElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const returnTo = useRef<{ el: HTMLElement | null; key: string | null }>({ el: null, key: null });
+  const sheetKey = useRef<string | null>(null);
 
   const load = useCallback(
     async (refresh = false) => {
@@ -85,15 +91,24 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
   useEffect(() => {
     setSelected(new Set());
     setPanel(null);
+    setDetailsKey(null);
     void load();
   }, [load]);
 
   useEffect(() => {
     if (prefix) return setRecent([]);
+    let live = true;
     api<{ files: FileItem[] }>(`/recent?bucket=${bucketId}`).then(
-      (r) => setRecent(r.files),
-      () => setRecent([]),
+      (r) => {
+        if (live) setRecent(r.files);
+      },
+      () => {
+        if (live) setRecent([]);
+      },
     );
+    return () => {
+      live = false;
+    };
   }, [bucketId, prefix]);
 
   useEffect(() => {
@@ -128,42 +143,145 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
     return list;
   }, [data, sort, mine]);
 
-  const toggle = (key: string) => {
-    const next = new Set(selected);
-    if (next.has(key)) next.delete(key);
-    else next.add(key);
-    setSelected(next);
-    setActionError("");
-  };
+  const sizes = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const f of data?.folders ?? []) m.set(f.key, f.bytes);
+    for (const f of data?.files ?? []) m.set(f.key, f.size);
+    return m;
+  }, [data]);
 
-  const selectedKeys = [...selected];
-  const selectedBytes =
-    selectedKeys.reduce((a, k) => a + (data?.files.find((f) => f.key === k)?.size ?? data?.folders.find((f) => f.key === k)?.bytes ?? 0), 0) ?? 0;
+  const selectedKeys = useMemo(() => [...selected], [selected]);
+  const selectedBytes = useMemo(() => selectedKeys.reduce((a, k) => a + (sizes.get(k) ?? 0), 0), [selectedKeys, sizes]);
   const single = selectedKeys.length === 1 ? selectedKeys[0] : null;
+  const showDetails = !!detailsKey && single === detailsKey;
+  if (showDetails) sheetKey.current = detailsKey;
 
-  function addFiles(list: { file: File; path?: string }[]) {
-    if (!data?.can.upload || !list.length) return;
-    uploads().add(list, bucketId, prefix);
-  }
+  useEffect(() => {
+    if (detailsKey && single !== detailsKey) setDetailsKey(null);
+  }, [single, detailsKey]);
 
-  async function act(fn: () => Promise<string | void>) {
+  const toggle = useCallback((key: string) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+    setActionError("");
+  }, []);
+
+  const only = useCallback((key: string) => {
+    setSelected(new Set([key]));
+    setActionError("");
+  }, []);
+
+  const remember = useCallback((key: string | null) => {
+    const a = document.activeElement;
+    const el = a instanceof HTMLElement && a !== document.body && !a.closest('[role="menu"]') ? a : null;
+    returnTo.current = { el, key };
+  }, []);
+
+  const restoreFocus = useCallback((focus?: string | null) => {
+    const { el, key } = returnTo.current;
+    returnTo.current = { el: null, key: null };
+    requestAnimationFrame(() => {
+      const rowOf = (k: string | null | undefined) => (k ? itemsRef.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(k)}"]`) : null);
+      const target =
+        (el?.isConnected ? el : null) ??
+        rowOf(focus)?.querySelector<HTMLElement>("a[href]") ??
+        rowOf(key)?.querySelector<HTMLElement>("[aria-haspopup]") ??
+        rowOf(key)?.querySelector<HTMLElement>("a[href]") ??
+        headingRef.current;
+      target?.focus();
+    });
+  }, []);
+
+  const openPanel = useCallback(
+    (p: Exclude<Panel, null>, key: string | null = null) => {
+      remember(key);
+      setPanel(p);
+    },
+    [remember],
+  );
+
+  const closePanel = useCallback(() => {
+    setPanel(null);
+    restoreFocus();
+  }, [restoreFocus]);
+
+  const act = async (fn: () => Promise<Done>) => {
     setBusy(true);
     setActionError("");
     setNotice("");
     try {
-      const msg = await fn();
-      if (msg) setNotice(msg);
+      const done = await fn();
+      if (done?.notice) setNotice(done.notice);
       setPanel(null);
       setSelected(new Set());
       await load();
+      restoreFocus(done?.focus);
     } catch (err) {
       setActionError(errorText(err));
     } finally {
       setBusy(false);
     }
-  }
+  };
 
   const flipTargets = () => [...(itemsRef.current?.querySelectorAll<HTMLElement>("[data-flip-id]") ?? [])];
+
+  const neighbourOf = (keys: string[]) => {
+    const gone = new Set(keys);
+    const all = flipTargets();
+    const i = all.findIndex((el) => gone.has(el.dataset.key ?? ""));
+    if (i < 0) return null;
+    const stays = (el: HTMLElement) => !gone.has(el.dataset.key ?? "");
+    return (all.slice(i).find(stays) ?? all.slice(0, i).reverse().find(stays))?.dataset.key ?? null;
+  };
+
+  const zipName = `${nameOfKey(prefix) || data?.bucket.name || "files"}.zip`;
+
+  const downloadKeys = (keys: string[]) => {
+    remember(keys[0] ?? null);
+    return act(async () => {
+      await downloadItems(bucketId, keys, zipName, setNotice);
+    });
+  };
+
+  const handlers = useRef({ download: downloadKeys });
+  useLayoutEffect(() => {
+    handlers.current.download = downloadKeys;
+  });
+
+  const rowMenu = useCallback(
+    (key: string): MenuEntry[] => {
+      if (!data) return [];
+      const folder = key.endsWith("/");
+      const bucketName = data.bucket.name;
+      const entries: MenuEntry[] = [
+        { label: "Open", icon: folder ? "folder-open" : "eye", href: folder ? links.folder(bucketName, key) : links.file(bucketName, key) },
+        { label: "Select and show details", icon: "info", onSelect: () => (only(key), setDetailsKey(key)) },
+      ];
+      if (data.can.share) entries.push({ label: "Share", icon: "share", onSelect: () => (only(key), openPanel("share", key)) });
+      if (data.can.download) entries.push({ label: "Download", icon: "download", disabled: busy, onSelect: () => void handlers.current.download([key]) });
+      if (data.can.modify) {
+        entries.push(
+          { label: "Move", icon: "move", onSelect: () => (only(key), openPanel("move", key)) },
+          { label: "Rename", icon: "rename", onSelect: () => (only(key), openPanel("rename", key)) },
+          "separator",
+          { label: "Delete", icon: "trash", danger: true, onSelect: () => (only(key), openPanel("delete", key)) },
+        );
+      }
+      return entries;
+    },
+    [data, busy, links, only, openPanel],
+  );
+
+  const thumbUrl = useCallback((key: string) => apiUrl("/thumb", { bucket: bucketId, key }), [bucketId]);
+
+  function addFiles(list: { file: File; path?: string }[]) {
+    if (!data?.can.upload || !list.length) return;
+    uploads().add(list, bucketId, prefix);
+  }
 
   function changeSort(v: Sort) {
     const els = flipTargets();
@@ -193,62 +311,59 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
 
   const pickFiles = () => fileInput.current?.click();
   const pickFolder = () => folderInput.current?.click();
-  const closePanel = () => setPanel(null);
+  const home = links === appLinks ? { href: "/library", label: "Back to your files" } : prefix !== rootPrefix ? { href: links.folder("", rootPrefix), label: "Back to the shared folder" } : undefined;
 
   if (loading && !data && !loadError) return <LoadingFolder />;
-  if (loadError && !data) return <LoadErrorState status={loadError.status} message={loadError.message} onRetry={() => load(true)} />;
+  if (loadError && !data) return <LoadErrorState status={loadError.status} message={loadError.message} onRetry={() => load(true)} home={home} />;
   if (!data) return null;
 
   const bucketName = data.bucket.name;
   const unreachable = !!data.error && !data.folders.length && !data.files.length;
   const isEmpty = !data.folders.length && !data.files.length && !data.error;
-  const zipName = `${nameOfKey(prefix) || bucketName}.zip`;
-  const thumbUrl = (key: string) => apiUrl("/thumb", { bucket: bucketId, key });
   const where = prefix ? nameOfKey(prefix) : bucketName;
+  const firstSelected = single ?? selectedKeys[0] ?? null;
 
-  const downloadKeys = (keys: string[]) =>
-    act(async () => {
-      await downloadItems(bucketId, keys, zipName, setNotice);
-    });
-
-  const downloadAll = () =>
-    act(async () => {
+  const downloadAll = () => {
+    remember(null);
+    return act(async () => {
       const keys = [...data.folders.map((f) => f.key), ...data.files.map((f) => f.key)];
       const saved = await saveToFolder(bucketId, keys, setNotice);
       if (!saved) await downloadItems(bucketId, keys, zipName, setNotice);
-      return "Download finished.";
+      return { notice: "Download finished." };
     });
-
-  const only = (key: string) => {
-    setSelected(new Set([key]));
-    setActionError("");
-  };
-
-  const rowMenu = (key: string, name: string): MenuEntry[] => {
-    const folder = key.endsWith("/");
-    const entries: MenuEntry[] = [
-      { label: "Open", icon: folder ? "folder-open" : "eye", href: folder ? links.folder(bucketName, key) : links.file(bucketName, key) },
-      { label: "Select and show details", icon: "info", onSelect: () => only(key) },
-    ];
-    if (data.can.share) entries.push({ label: "Share", icon: "share", onSelect: () => (only(key), setPanel("share")) });
-    if (data.can.download) entries.push({ label: "Download", icon: "download", disabled: busy, onSelect: () => downloadKeys([key]) });
-    if (data.can.modify) {
-      entries.push(
-        { label: "Move", icon: "move", onSelect: () => (only(key), setPanel("move"), setInput(prefix)) },
-        { label: "Rename", icon: "rename", onSelect: () => (only(key), setPanel("rename"), setInput(name)) },
-        "separator",
-        { label: "Delete", icon: "trash", danger: true, onSelect: () => (only(key), setPanel("delete")) },
-      );
-    }
-    return entries;
   };
 
   const showFab = data.can.upload && !isEmpty && !selectedKeys.length;
-  const singleItem = single ? data.files.find((f) => f.key === single) : undefined;
+  const detailsFor = showDetails ? detailsKey : sheetKey.current;
+  const detailsItem = detailsFor ? data.files.find((f) => f.key === detailsFor) : undefined;
+  const details = detailsFor ? (
+    <DetailsPanel
+      key={detailsFor}
+      bucketId={bucketId}
+      itemKey={detailsFor}
+      bucketName={bucketName}
+      links={links}
+      bare={!wide}
+      thumbUrl={detailsItem?.thumb ? thumbUrl(detailsFor) : undefined}
+      onShare={
+        data.can.share
+          ? () => {
+              if (!wide) setDetailsKey(null);
+              openPanel("share", detailsFor);
+            }
+          : undefined
+      }
+    />
+  ) : null;
+  const bottomPad = selectedKeys.length
+    ? "pb-[calc(11rem+var(--tray-height,0px))] md:pb-[calc(6rem+var(--tray-height,0px))]"
+    : showFab
+      ? "max-md:pb-[calc(6rem+var(--tray-height,0px))]"
+      : undefined;
 
   return (
     <div
-      className={selectedKeys.length ? "pb-44 md:pb-24" : showFab ? "max-md:pb-24" : undefined}
+      className={bottomPad}
       onDragOver={(e) => {
         if (!data.can.upload) return;
         e.preventDefault();
@@ -283,9 +398,11 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
           showDownloadAll={data.can.download && !data.can.share && (data.folders.length > 0 || data.files.length > 0)}
           onUploadFiles={pickFiles}
           onUploadFolder={pickFolder}
-          onNewFolder={() => (setPanel("folder"), setInput(""))}
-          onShare={() => setPanel("share")}
+          onNewFolder={() => openPanel("folder")}
+          onShare={() => openPanel("share")}
           onDownloadAll={downloadAll}
+          showRole={data.role !== "owner" && links === appLinks}
+          headingRef={headingRef}
         />
         <input
           ref={fileInput}
@@ -338,29 +455,28 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
           {panel === "folder" && (
             <NewFolderPanel
               where={where}
-              value={input}
-              onChange={setInput}
               busy={busy}
               error={actionError}
               onCancel={closePanel}
-              onSubmit={() =>
+              onSubmit={(name) =>
                 act(async () => {
-                  await api("/folders", { body: { bucket: bucketId, prefix, name: input } });
+                  const r = await api<{ key: string }>("/folders", { body: { bucket: bucketId, prefix, name } });
+                  return { focus: r.key };
                 })
               }
             />
           )}
           {panel === "rename" && single && (
             <RenamePanel
+              key={single}
               current={nameOfKey(single)}
-              value={input}
-              onChange={setInput}
               busy={busy}
               error={actionError}
               onCancel={closePanel}
-              onSubmit={() =>
+              onSubmit={(name) =>
                 act(async () => {
-                  await api("/files/rename", { body: { bucket: bucketId, key: single, name: input } });
+                  const r = await api<{ to?: string[] }>("/files/rename", { body: { bucket: bucketId, key: single, name } });
+                  return { focus: r.to?.[0] };
                 })
               }
             />
@@ -374,9 +490,13 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
               onCancel={closePanel}
               onConfirm={() =>
                 act(async () => {
+                  const next = neighbourOf(selectedKeys);
                   const r = await api("/files/delete", { body: { bucket: bucketId, keys: selectedKeys } });
                   await animateOut(selectedKeys);
-                  return `Deleted ${r.deleted} file(s).${r.recoverable ? " You can bring them back from Recently deleted." : ""}`;
+                  return {
+                    notice: `Deleted ${r.deleted} file(s).${r.recoverable ? " You can bring them back from Recently deleted." : ""}`,
+                    focus: next,
+                  };
                 })
               }
             />
@@ -386,7 +506,11 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
               bucketId={bucketId}
               target={single ?? prefix}
               targetName={single ? nameOfKey(single) : prefix ? nameOfKey(prefix) : bucketName}
-              onClose={() => (setPanel(null), load())}
+              onClose={() => {
+                setPanel(null);
+                restoreFocus();
+                void load();
+              }}
             />
           )}
           {(unreachable || !data.bucket.reachable) && data.error && <UnreachableState data={data} loading={loading} onRetry={() => load(true)} full={unreachable} />}
@@ -394,26 +518,27 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
 
         <MoveDialog
           open={panel === "move"}
+          bucketId={bucketId}
           keys={selectedKeys}
-          value={input}
-          onChange={setInput}
+          initial={prefix}
           busy={busy}
           error={panel === "move" ? actionError : ""}
           crumbs={data.crumbs}
           folders={data.folders}
           rootPrefix={rootPrefix}
           onCancel={closePanel}
-          onSubmit={() =>
+          onSubmit={(dest) =>
             act(async () => {
-              const r = await api("/files/move", { body: { bucket: bucketId, keys: selectedKeys, dest: input } });
-              return `Moved ${r.moved} file(s).`;
+              const next = neighbourOf(selectedKeys);
+              const r = await api("/files/move", { body: { bucket: bucketId, keys: selectedKeys, dest } });
+              return { notice: `Moved ${r.moved} file(s).`, focus: next };
             })
           }
         />
 
         {isEmpty && (
           <div className="mt-5">
-            <EmptyFolder data={data} prefix={prefix} onUploadFiles={pickFiles} onUploadFolder={pickFolder} onInvite={() => setPanel("share")} />
+            <EmptyFolder data={data} prefix={prefix} onUploadFiles={pickFiles} onUploadFolder={pickFolder} onInvite={() => openPanel("share")} />
           </div>
         )}
 
@@ -423,7 +548,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
           </div>
         )}
 
-        <div className={single ? "mt-5 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]" : "mt-5"}>
+        <div className={showDetails && wide ? "mt-5 grid grid-cols-[minmax(0,1fr)_320px] items-start gap-5" : "mt-5"}>
           <div ref={itemsRef} className="min-w-0">
             {(data.folders.length > 0 || files.length > 0) &&
               (view === "grid" ? (
@@ -456,20 +581,13 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
               </p>
             )}
           </div>
-          {single && (
-            <div className="min-w-0 lg:sticky lg:top-[calc(var(--topbar-height)+16px)]">
-              <DetailsPanel
-                bucketId={bucketId}
-                itemKey={single}
-                bucketName={bucketName}
-                links={links}
-                thumbUrl={singleItem?.thumb ? thumbUrl(single) : undefined}
-                onShare={data.can.share ? () => setPanel("share") : undefined}
-              />
-            </div>
-          )}
+          {showDetails && wide && <div className="sticky top-[calc(var(--topbar-height)+16px)] min-w-0">{details}</div>}
         </div>
       </div>
+
+      <Sheet open={showDetails && !wide} onOpenChange={(o) => !o && setDetailsKey(null)} title={detailsFor ? nameOfKey(detailsFor) : "Details"}>
+        {!wide && details}
+      </Sheet>
 
       {dropping && (
         <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 bottom-[calc(28px+var(--safe-bottom))] z-30 flex justify-center px-4">
@@ -485,12 +603,18 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
           count={selectedKeys.length}
           bytes={selectedBytes}
           busy={busy}
-          onShare={data.can.share && single ? () => setPanel("share") : undefined}
-          onDownload={data.can.download ? () => downloadKeys(selectedKeys) : undefined}
-          onMove={data.can.modify ? () => (setPanel("move"), setInput(prefix)) : undefined}
-          onRename={data.can.modify && single ? () => (setPanel("rename"), setInput(nameOfKey(single))) : undefined}
-          onDelete={data.can.modify ? () => setPanel("delete") : undefined}
-          onClear={() => setSelected(new Set())}
+          onShare={data.can.share && single ? () => openPanel("share", single) : undefined}
+          onDownload={data.can.download ? () => void downloadKeys(selectedKeys) : undefined}
+          onMove={data.can.modify ? () => openPanel("move", firstSelected) : undefined}
+          onRename={data.can.modify && single ? () => openPanel("rename", single) : undefined}
+          onDelete={data.can.modify ? () => openPanel("delete", firstSelected) : undefined}
+          onDetails={single ? () => setDetailsKey(showDetails ? null : single) : undefined}
+          detailsOn={showDetails}
+          onClear={() => {
+            returnTo.current = { el: null, key: null };
+            setSelected(new Set());
+            restoreFocus(firstSelected);
+          }}
         />
       )}
 

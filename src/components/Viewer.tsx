@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { api, errorText } from "@/client/api";
 import { fileHref, folderHref, formatBytes } from "@/client/format";
 import { duration, gsap, reducedMotion } from "@/client/motion";
@@ -30,6 +30,19 @@ import { ArchivedState, AudioPlayer, ImagePreview, NoPreview, PdfPreview, TEXT_L
 import { InfoPanel } from "./viewer/InfoPanel";
 import { Filmstrip } from "./viewer/Filmstrip";
 
+const KEY_OWNERS = "input, textarea, select, video, audio, [contenteditable], [role=dialog], [role=menu], [role=radiogroup], [role=tablist], [role=listbox], [role=slider]";
+
+// The Navigation API knows whether the previous entry is ours; without it, trust a same-site referrer only.
+function canGoBackInApp() {
+  try {
+    const nav = (window as { navigation?: { canGoBack?: boolean } }).navigation;
+    if (typeof nav?.canGoBack === "boolean") return nav.canGoBack;
+    return window.history.length > 1 && !!document.referrer && new URL(document.referrer).origin === window.location.origin;
+  } catch {
+    return false;
+  }
+}
+
 function BarButton({ icon, label, onClick, href, pressed }: { icon: IconName; label: string; onClick?: () => void; href?: string; pressed?: boolean }) {
   const cls =
     "inline-flex min-h-11 min-w-14 flex-col items-center justify-center gap-1 rounded-md px-2 text-[11px]/[14px] font-semibold text-ink hover:bg-sunken aria-pressed:text-link";
@@ -54,6 +67,7 @@ function BarButton({ icon, label, onClick, href, pressed }: { icon: IconName; la
 
 export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey: string; links?: BrowserLinks }) {
   const router = useRouter();
+  const pathname = usePathname();
   const l = links ?? { folder: folderHref, file: fileHref };
   const embedded = !!links;
   const [d, setD] = useState<Detail | null>(null);
@@ -68,6 +82,8 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
   const stageRef = useRef<HTMLDivElement>(null);
   const chromeRef = useRef<HTMLElement>(null);
   const barRef = useRef<HTMLElement>(null);
+  const moreDesk = useRef<HTMLButtonElement>(null);
+  const morePhone = useRef<HTMLButtonElement>(null);
   const opened = useRef(false);
   const swipe = useRef<{ x: number; y: number } | null>(null);
 
@@ -88,13 +104,14 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
   useEffect(() => {
     if (!d) return;
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.closest("input, textarea, select, video, audio")) return;
+      if (e.defaultPrevented || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || panel !== null || (infoOpen && !wide)) return;
+      if (e.target instanceof Element && e.target.closest(KEY_OWNERS)) return;
       if (e.key === "ArrowLeft" && d.prev) router.push(l.file(d.bucket.name, d.prev));
       if (e.key === "ArrowRight" && d.next) router.push(l.file(d.bucket.name, d.next));
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [d, router, l]);
+  }, [d, router, l, panel, infoOpen, wide]);
 
   // The tile lives on another route, so the opening grows from centre instead of a true Flip.
   useLayoutEffect(() => {
@@ -120,6 +137,12 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [d?.key]);
 
+  // The panels open from the More options menu, so closing one hands focus back to whichever trigger is showing.
+  function closePanel() {
+    setPanel(null);
+    [moreDesk.current, morePhone.current].find((el) => el?.offsetParent)?.focus();
+  }
+
   async function act(fn: () => Promise<void>) {
     setBusy(true);
     setActionError("");
@@ -134,14 +157,24 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
 
   const frame = embedded
     ? "relative flex h-[min(88dvh,900px)] min-h-[520px] flex-col overflow-hidden rounded-lg border border-line bg-paper"
-    : "fixed inset-0 z-30 flex flex-col bg-paper pt-safe px-safe";
+    : "fixed inset-0 z-40 flex flex-col bg-paper pt-safe px-safe";
 
   if (error) {
+    const folderUrl = pathname.startsWith("/v/") ? pathname.replace(/^\/v\//, "/b/").replace(/\/[^/]*$/, "") : "/";
     return (
       <div className={frame}>
         {!embedded && (
           <header className="flex h-(--topbar-height) shrink-0 items-center gap-2 border-b border-line px-4 max-md:px-2">
-            <IconButton icon="arrow-l" label="Go back" onClick={() => router.back()} />
+            <IconButton
+              icon="arrow-l"
+              label="Go back"
+              href={folderUrl}
+              onClick={(e) => {
+                if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !canGoBackInApp()) return;
+                e.preventDefault();
+                router.back();
+              }}
+            />
           </header>
         )}
         <div className="flex flex-1 items-center justify-center overflow-y-auto p-6" role="alert">
@@ -274,7 +307,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
         <div className="flex items-center gap-1 max-md:hidden">
           {d.downloadUrl && <IconButton icon="download" label="Download" href={d.downloadUrl} />}
           <IconButton icon="info" label="Details" aria-pressed={infoOpen} onClick={() => setInfoOpen((o) => !o)} />
-          {desktopItems.length > 0 && <Menu trigger={<IconButton icon="more" label="More options" />} items={desktopItems} />}
+          {desktopItems.length > 0 && <Menu trigger={<IconButton ref={moreDesk} icon="more" label="More options" />} items={desktopItems} />}
         </div>
         {d.can.share && (
           <Button variant={bodyPrimary ? "default" : "primary"} size="sm" icon="share" onClick={() => setPanel("share")} className="ml-1 max-md:hidden">
@@ -283,7 +316,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
         )}
         {editItems.length > 0 && (
           <div className="md:hidden">
-            <Menu trigger={<IconButton icon="more" label="More options" />} items={editItems} />
+            <Menu trigger={<IconButton ref={morePhone} icon="more" label="More options" />} items={editItems} />
           </div>
         )}
       </header>
@@ -293,7 +326,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
           {showPanels && (
             <div className="mx-auto w-full max-w-[560px] shrink-0 space-y-3 px-4 pt-4">
               {panel === "rename" && (
-                <InlinePanel title="Rename" onClose={() => setPanel(null)}>
+                <InlinePanel title="Rename" onClose={closePanel}>
                   <form
                     className="mt-4 flex flex-col gap-4"
                     onSubmit={(e) => {
@@ -307,8 +340,8 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
                     <Field label="New name">
                       <Input autoFocus required value={input} onChange={(e) => setInput(e.target.value)} />
                     </Field>
-                    <div className="flex justify-end gap-2 max-sm:flex-col-reverse max-sm:items-stretch">
-                      <Button type="button" onClick={() => setPanel(null)}>
+                    <div className="flex justify-end gap-2 max-sm:flex-col max-sm:items-stretch">
+                      <Button type="button" onClick={closePanel}>
                         Cancel
                       </Button>
                       <Button type="submit" variant="primary" loading={busy}>
@@ -319,7 +352,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
                 </InlinePanel>
               )}
               {panel === "move" && (
-                <InlinePanel title="Move to another folder" onClose={() => setPanel(null)}>
+                <InlinePanel title="Move to another folder" onClose={closePanel}>
                   <form
                     className="mt-4 flex flex-col gap-4"
                     onSubmit={(e) => {
@@ -333,8 +366,8 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
                     <Field label="Folder" hint="The folder’s path in your storage, for example Photos/2026/. Leave it empty for the top level.">
                       <Input inputClassName="font-mono" autoFocus value={input} onChange={(e) => setInput(e.target.value)} />
                     </Field>
-                    <div className="flex justify-end gap-2 max-sm:flex-col-reverse max-sm:items-stretch">
-                      <Button type="button" onClick={() => setPanel(null)}>
+                    <div className="flex justify-end gap-2 max-sm:flex-col max-sm:items-stretch">
+                      <Button type="button" onClick={closePanel}>
                         Cancel
                       </Button>
                       <Button type="submit" variant="primary" loading={busy}>
@@ -349,10 +382,10 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
                   tone="bad"
                   icon="trash"
                   title={`Delete ${d.name}?`}
-                  onClose={() => setPanel(null)}
+                  onClose={closePanel}
                   footer={
                     <>
-                      <Button type="button" onClick={() => setPanel(null)}>
+                      <Button type="button" onClick={closePanel}>
                         Cancel
                       </Button>
                       <Button
@@ -413,7 +446,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
               <p className="min-w-0 flex-1 pt-1.5 font-semibold break-words text-ink">{d.name}</p>
               <IconButton icon="close" label="Close details" dense onClick={() => setInfoOpen(false)} />
             </div>
-            <InfoPanel d={d} />
+            <InfoPanel d={d} onShare={d.can.share ? () => setPanel("share") : undefined} />
           </aside>
         )}
       </div>
@@ -434,7 +467,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
 
       {!wide && (
         <Sheet open={infoOpen} onOpenChange={setInfoOpen} title={d.name} description="Details">
-          <InfoPanel d={d} />
+          <InfoPanel d={d} onShare={d.can.share ? () => (setInfoOpen(false), setPanel("share")) : undefined} />
         </Sheet>
       )}
       {panel === "share" && <ShareDialog bucketId={bucketId} target={d.key} targetName={d.name} onClose={() => setPanel(null)} />}

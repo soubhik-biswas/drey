@@ -1,10 +1,12 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { api, errorText } from "@/client/api";
 import { formatDate, formatDateTime, formatEnds, ROLE_LABEL } from "@/client/format";
 import { ShareDialog, type Share } from "@/components/ShareDialog";
+import { CopyLink } from "@/components/sharing/CopyLink";
 import {
   Avatar,
   Badge,
@@ -26,24 +28,37 @@ import {
   TableRow,
   toast,
 } from "@/components/ui";
+import { PathText } from "@/components/admin/PathText";
 import { exitRows, seenLabel } from "@/components/admin/rows";
 
 type Person = { id: number; email: string; name: string; createdAt: number; lastSeenAt: number | null; signIn: string; status: string; shares: Share[] };
 type Data = { owner: { name: string; email: string; lastSeenAt: number | null; signIn: string }; people: Person[]; pending: Share[]; links: Share[] };
 
 const COLUMNS = "minmax(0,1fr) 150px 90px 160px 130px 112px";
+const TABLET_COLUMNS = "minmax(0,1fr) 110px 130px 112px";
 const PHONE_COLUMNS = "minmax(0,1fr) auto";
+const TABLET_GRID = "md:max-xl:grid-cols-(--cols-md)";
+const TABLET_HIDE = "md:max-xl:hidden";
 
 function InviteGuest({ onDone }: { onDone: () => void }) {
-  const [buckets, setBuckets] = useState<{ id: number; name: string }[]>([]);
+  const [buckets, setBuckets] = useState<{ id: number; name: string }[] | null>(null);
+  const [listError, setListError] = useState("");
   const [bucket, setBucket] = useState<number | null>(null);
   const [path, setPath] = useState("");
   const [target, setTarget] = useState<string | null>(null);
+  const loadBuckets = () => {
+    setListError("");
+    api<{ buckets: { id: number; name: string }[] }>("/buckets").then(
+      (r) => (setBuckets(r.buckets), setBucket((b) => b ?? r.buckets[0]?.id ?? null)),
+      (e) => setListError(errorText(e)),
+    );
+  };
   useEffect(() => {
-    api<{ buckets: { id: number; name: string }[] }>("/buckets").then((r) => (setBuckets(r.buckets), setBucket(r.buckets[0]?.id ?? null)));
+    loadBuckets();
   }, []);
   if (target !== null && bucket)
-    return <ShareDialog bucketId={bucket} target={target} targetName={target ? target.replace(/\/$/, "").split("/").pop()! : buckets.find((b) => b.id === bucket)?.name ?? ""} onClose={onDone} />;
+    return <ShareDialog bucketId={bucket} target={target} targetName={target ? target.replace(/\/$/, "").split("/").pop()! : buckets?.find((b) => b.id === bucket)?.name ?? ""} onClose={onDone} />;
+  const none = buckets !== null && buckets.length === 0;
   return (
     <form
       className="mb-6"
@@ -63,16 +78,35 @@ function InviteGuest({ onDone }: { onDone: () => void }) {
             <Button type="button" onClick={onDone}>
               Cancel
             </Button>
-            <Button type="submit" variant="primary" iconEnd="chev-r">
+            <Button type="submit" variant="primary" iconEnd="chev-r" disabled={!bucket}>
               Next
             </Button>
           </>
         }
       >
         <div className="grid gap-4 md:grid-cols-[minmax(0,240px)_minmax(0,1fr)]">
-          <Field label="Storage">
-            <Select block value={bucket ?? ""} onChange={(e) => setBucket(Number(e.target.value))}>
-              {buckets.map((b) => (
+          <Field
+            label="Storage"
+            error={listError ? `Couldn't load your storage. ${listError}` : undefined}
+            fix={
+              listError && (
+                <Button type="button" size="sm" variant="ghost" icon="refresh" onClick={loadBuckets}>
+                  Try again
+                </Button>
+              )
+            }
+            hint={
+              none ? (
+                <>
+                  Nothing connected yet. <Link href="/settings/storage/connect">Add storage</Link> first.
+                </>
+              ) : undefined
+            }
+          >
+            <Select block value={bucket ?? ""} disabled={!buckets?.length} onChange={(e) => setBucket(Number(e.target.value))}>
+              {buckets === null && <option value="">{listError ? "Not loaded" : "Loading storage…"}</option>}
+              {none && <option value="">No storage yet</option>}
+              {buckets?.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.name}
                 </option>
@@ -92,7 +126,7 @@ function OwnerBadge() {
   return <span className="inline-flex h-[22px] items-center rounded-full bg-ink px-2 text-caption font-semibold text-paper">Owner</span>;
 }
 
-function PersonCell({ name, email, extra }: { name: string; email: string; extra?: React.ReactNode }) {
+function PersonCell({ name, email, extra, tabletExtra }: { name: string; email: string; extra?: React.ReactNode; tabletExtra?: React.ReactNode }) {
   return (
     <span className="flex min-w-0 items-center gap-3">
       <Avatar name={name || email} seed={email} size="md" decorative />
@@ -100,6 +134,7 @@ function PersonCell({ name, email, extra }: { name: string; email: string; extra
         <span className="font-semibold text-ink ellipsis">{name || email}</span>
         {name && <span className="text-caption font-normal text-muted ellipsis">{email}</span>}
         {extra && <span className="mt-0.5 text-caption font-normal text-muted md:hidden">{extra}</span>}
+        {tabletExtra && <span className="mt-0.5 hidden text-caption font-normal text-muted ellipsis md:max-xl:block">{tabletExtra}</span>}
       </span>
     </span>
   );
@@ -110,7 +145,7 @@ export default function PeoplePage() {
   const [error, setError] = useState<{ message: string; retry: () => void } | null>(null);
   const [inviting, setInviting] = useState(false);
   const [reset, setReset] = useState<{ id: number; url: string; emailed: boolean } | null>(null);
-  const [resent, setResent] = useState<Record<number, string>>({});
+  const [resent, setResent] = useState<Record<number, { emailed: boolean; url: string }>>({});
   const [confirm, setConfirm] = useState<number | null>(null);
   const [open, setOpen] = useState<number | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -205,33 +240,37 @@ export default function PeoplePage() {
       {!data && !error && <SkeletonRows rows={4} label="Loading people" />}
 
       {data && (
-        <div ref={tableRef}>
+        <div ref={tableRef} style={{ "--cols-md": TABLET_COLUMNS } as React.CSSProperties}>
           <Table label="People">
-            <TableHeader columns={COLUMNS} phoneColumns={PHONE_COLUMNS} className="tracking-[0.06em] uppercase">
+            <TableHeader columns={COLUMNS} phoneColumns={PHONE_COLUMNS} className={`tracking-[0.06em] uppercase ${TABLET_GRID}`}>
               <TableHead>Person</TableHead>
               <TableHead hideOnPhone>Status</TableHead>
-              <TableHead hideOnPhone>Shares</TableHead>
+              <TableHead hideOnPhone className={TABLET_HIDE}>
+                Shares
+              </TableHead>
               <TableHead hideOnPhone>Last seen</TableHead>
-              <TableHead hideOnPhone>Sign-in</TableHead>
+              <TableHead hideOnPhone className={TABLET_HIDE}>
+                Sign-in
+              </TableHead>
               <TableHead align="end">
                 <span className="sr-only">Actions</span>
               </TableHead>
             </TableHeader>
 
-            <TableRow columns={COLUMNS} phoneColumns={PHONE_COLUMNS} className="py-2.5">
+            <TableRow columns={COLUMNS} phoneColumns={PHONE_COLUMNS} className={`py-2.5 ${TABLET_GRID}`}>
               <TableCell>
-                <PersonCell name={data.owner.name} email={data.owner.email} extra={`Owner · ${data.owner.signIn}`} />
+                <PersonCell name={data.owner.name} email={data.owner.email} extra={`Owner · ${data.owner.signIn}`} tabletExtra={`Everything · ${data.owner.signIn}`} />
               </TableCell>
               <TableCell hideOnPhone>
                 <OwnerBadge />
               </TableCell>
-              <TableCell hideOnPhone muted>
+              <TableCell hideOnPhone muted className={TABLET_HIDE}>
                 Everything
               </TableCell>
               <TableCell hideOnPhone muted>
                 Now
               </TableCell>
-              <TableCell hideOnPhone muted className="ellipsis">
+              <TableCell hideOnPhone muted className={`ellipsis ${TABLET_HIDE}`}>
                 {data.owner.signIn}
               </TableCell>
               <TableCell align="end">
@@ -245,20 +284,21 @@ export default function PeoplePage() {
               const expanded = open === p.id;
               const seen = p.lastSeenAt ? seenLabel(p.lastSeenAt) : "Never";
               const status = p.status === "active" ? "Guest" : "No active shares";
+              const shareCount = `${p.shares.length} ${p.shares.length === 1 ? "share" : "shares"}`;
               return (
                 <div key={p.id} data-exit-row={"u" + p.id}>
-                  <TableRow columns={COLUMNS} phoneColumns={PHONE_COLUMNS} selected={expanded} className="py-2.5">
+                  <TableRow columns={COLUMNS} phoneColumns={PHONE_COLUMNS} selected={expanded} className={`py-2.5 ${TABLET_GRID}`}>
                     <TableCell>
-                      <PersonCell name={p.name} email={p.email} extra={`${status} · ${p.shares.length} ${p.shares.length === 1 ? "share" : "shares"} · Seen ${seen.toLowerCase()}`} />
+                      <PersonCell name={p.name} email={p.email} extra={`${status} · ${shareCount} · Seen ${seen.toLowerCase()}`} tabletExtra={`${shareCount} · ${p.signIn}`} />
                     </TableCell>
                     <TableCell hideOnPhone>{p.status === "active" ? <span className="text-ink">Guest</span> : <span className="text-muted">No active shares</span>}</TableCell>
-                    <TableCell hideOnPhone muted>
+                    <TableCell hideOnPhone muted className={TABLET_HIDE}>
                       {p.shares.length}
                     </TableCell>
                     <TableCell hideOnPhone muted>
                       <span title={p.lastSeenAt ? formatDateTime(p.lastSeenAt) : undefined}>{seen}</span>
                     </TableCell>
-                    <TableCell hideOnPhone muted className="ellipsis">
+                    <TableCell hideOnPhone muted className={`ellipsis ${TABLET_HIDE}`}>
                       {p.signIn}
                     </TableCell>
                     <TableCell align="end">
@@ -277,9 +317,7 @@ export default function PeoplePage() {
                               {p.shares.map((s) => (
                                 <li key={s.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-small">
                                   <Icon name={s.targetType === "file" ? "file" : "folder"} size={16} className="text-muted" />
-                                  <span className="min-w-0 font-mono break-all text-ink">
-                                    {s.bucketName}/{s.target}
-                                  </span>
+                                  <PathText path={`${s.bucketName}/${s.target}`} className="min-w-0 text-ink" />
                                   <Badge tone="link">{ROLE_LABEL[s.role] ?? s.role}</Badge>
                                   <span className="text-muted">{formatEnds(s.endsAt)}</span>
                                 </li>
@@ -291,9 +329,9 @@ export default function PeoplePage() {
                         </div>
 
                         {reset?.id === p.id && (
-                          <Banner tone="ok" title={reset.emailed ? "Reset link emailed" : "Reset link ready"}>
-                            <p className="mb-2 text-small">It works for 7 days. {reset.emailed ? "You can also send it yourself:" : "Send it to them yourself:"}</p>
-                            <Input readOnly value={reset.url} inputClassName="font-mono" aria-label="Reset link" onFocus={(e) => e.currentTarget.select()} />
+                          <Banner tone={reset.emailed ? "ok" : "info"} title={reset.emailed ? "Reset link emailed" : "Email isn't set up"}>
+                            <p className="mb-2 text-small">It works for 7 days. {reset.emailed ? "You can also send it yourself:" : "Send this link to them yourself:"}</p>
+                            <CopyLink url={reset.url} label="Reset link" title="Reset your password" />
                           </Banner>
                         )}
 
@@ -343,24 +381,19 @@ export default function PeoplePage() {
 
             {data.pending.map((s) => (
               <div key={"p" + s.id} data-exit-row={"p" + s.id}>
-                <TableRow columns={COLUMNS} phoneColumns={PHONE_COLUMNS} className="py-2.5">
+                <TableRow columns={COLUMNS} phoneColumns={PHONE_COLUMNS} className={`py-2.5 ${TABLET_GRID}`}>
                   <TableCell>
                     <PersonCell
                       name=""
                       email={s.person?.email ?? ""}
                       extra={
                         <>
-                          Invited {formatDate(s.createdAt)} ·{" "}
-                          <span className="font-mono">
-                            {s.bucketName}/{s.target}
-                          </span>
+                          Invited {formatDate(s.createdAt)} · <PathText path={`${s.bucketName}/${s.target}`} />
                         </>
                       }
                     />
                     <span className="mt-1 hidden pl-11 text-caption text-muted md:block">
-                      <span className="font-mono break-all">
-                        {s.bucketName}/{s.target}
-                      </span>
+                      <PathText path={`${s.bucketName}/${s.target}`} />
                     </span>
                   </TableCell>
                   <TableCell hideOnPhone>
@@ -371,13 +404,13 @@ export default function PeoplePage() {
                       </span>
                     </span>
                   </TableCell>
-                  <TableCell hideOnPhone muted>
+                  <TableCell hideOnPhone muted className={TABLET_HIDE}>
                     1
                   </TableCell>
                   <TableCell hideOnPhone muted>
                     —
                   </TableCell>
-                  <TableCell hideOnPhone muted>
+                  <TableCell hideOnPhone muted className={TABLET_HIDE}>
                     —
                   </TableCell>
                   <TableCell align="end">
@@ -388,8 +421,8 @@ export default function PeoplePage() {
                       loading={busy === "resend" + s.id}
                       onClick={() =>
                         act("resend" + s.id, async () => {
-                          const r = await api(`/shares/${s.id}/resend`, { body: {} });
-                          setResent({ ...resent, [s.id]: r.emailed ? "Sent again." : r.url });
+                          const r = await api<{ emailed: boolean; url: string }>(`/shares/${s.id}/resend`, { body: {} });
+                          setResent((prev) => ({ ...prev, [s.id]: { emailed: r.emailed, url: r.url } }));
                         })
                       }
                     >
@@ -398,11 +431,17 @@ export default function PeoplePage() {
                   </TableCell>
                 </TableRow>
                 {resent[s.id] && (
-                  <div role="row" className="border-t border-line bg-ok-tint px-4 py-2.5 motion-safe:animate-rise-in">
-                    <p role="cell" className="flex items-center gap-2 text-small text-ink">
-                      <Icon name="ok" size={16} className="shrink-0 text-ok" />
-                      {resent[s.id] === "Sent again." ? "Invite sent again." : <span className="min-w-0 font-mono break-all">{resent[s.id]}</span>}
-                    </p>
+                  <div role="row" className="border-t border-line bg-paper px-4 py-3 motion-safe:animate-rise-in">
+                    <div role="cell">
+                      {resent[s.id].emailed ? (
+                        <Banner tone="ok">Invite sent again.</Banner>
+                      ) : (
+                        <Banner tone="info" title="Email isn't set up">
+                          <span className="mb-2 block">Send this new link yourself:</span>
+                          <CopyLink url={resent[s.id].url} label="Invite link" title={s.targetName} />
+                        </Banner>
+                      )}
+                    </div>
                   </div>
                 )}
               </div>

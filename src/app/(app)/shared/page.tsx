@@ -10,11 +10,16 @@ import { endsLong, isOver, roleOf, targetLabel } from "@/components/sharing/text
 
 export default function SharedWithMePage() {
   const [shares, setShares] = useState<Share[] | null>(null);
+  const [ownerName, setOwnerName] = useState<string | null>(null);
   const [error, setError] = useState("");
   const load = () => {
     setError("");
-    api<{ shares: Share[] }>("/shared-with-me").then((r) => setShares(r.shares), (e) => setError(errorText(e)));
+    api<{ shares: Share[]; ownerName?: string | null }>("/shared-with-me").then(
+      (r) => (setShares(r.shares), setOwnerName(r.ownerName ?? null)),
+      (e) => setError(errorText(e)),
+    );
   };
+  const asker = ownerName ?? "the owner";
   useEffect(load, []);
 
   return (
@@ -37,7 +42,7 @@ export default function SharedWithMePage() {
         <EmptyState
           pose="sleeping"
           title="Nothing shared with you yet"
-          description="Shares end on a date the owner picks. If one you need has ended, ask them to extend it."
+          description={`Shares end on a date ${asker} picks. If one you need has ended, ask ${ownerName ?? "them"} to extend it.`}
           drawKey="shared-with-me"
         />
       )}
@@ -58,8 +63,8 @@ export default function SharedWithMePage() {
                       {over && <Badge tone="trash">Ended</Badge>}
                     </span>
                     <span className="mt-0.5 block text-caption font-normal text-muted" title={formatDateTime(s.endsAt)}>
-                      {targetLabel(s.targetType)} · {roleOf(s.role)} · {endsLong(s)}
-                      {over && " · ask the owner to extend it"}
+                      {ownerName ? `From ${ownerName}` : targetLabel(s.targetType)} · {roleOf(s.role)} · {endsLong(s)}
+                      {over && ` · ask ${asker} to extend it`}
                     </span>
                     <span className="mt-1 block text-small text-muted">{ROLE_TEXT[s.role]}</span>
                     {s.message && (

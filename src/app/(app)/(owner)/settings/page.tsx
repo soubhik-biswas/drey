@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { ROLE_LABEL, formatShortDate, formatWhen } from "@/client/format";
@@ -29,18 +30,23 @@ import {
   toast,
   type IconName,
 } from "@/components/ui";
+import { PathText } from "@/components/admin/PathText";
 import { CheckRow, SwitchRows, TileIcon } from "@/components/settings/parts";
 import { SettingsFrame } from "./SettingsNav";
 
 type Token = { id: number; name: string; role: string; bucket_name: string | null; prefix: string; created_at: number; last_used_at: number | null };
 type Area = "load" | "general" | "email" | "sign-in" | "tokens";
 type Failure = { area: Area; text: string; retry: () => void };
+type Saved = Record<string, any>;
 
 const TOKEN_COLUMNS = "minmax(0,1fr) 220px 170px 96px";
 const TOKEN_COLUMNS_PHONE = "minmax(0,1fr) 96px";
 const TOKEN_CAN: Record<string, string> = { viewer: "View", uploader: "Add files", editor: "Edit" };
 
+const formFrom = (s: Saved) => ({ dreyName: s.dreyName, timeZone: s.timeZone, sessionDays: s.sessionDays, reminders: s.reminders, passkeys: s.passkeys, mail: s.mail });
+
 export default function SettingsGeneral() {
+  const router = useRouter();
   const [data, setData] = useState<any>(null);
   const [form, setForm] = useState<any>(null);
   const [mailPassword, setMailPassword] = useState("");
@@ -52,34 +58,46 @@ export default function SettingsGeneral() {
   const [busy, setBusy] = useState<string | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
 
-  const load = async () => {
-    const r = await api("/settings");
+  const loadData = async () => {
+    const [r, t, b] = await Promise.all([api("/settings"), api<{ tokens: Token[] }>("/tokens"), api<{ buckets: { id: number; name: string }[] }>("/buckets")]);
     setData(r);
-    setForm({ dreyName: r.settings.dreyName, timeZone: r.settings.timeZone, sessionDays: r.settings.sessionDays, reminders: r.settings.reminders, passkeys: r.settings.passkeys, mail: r.settings.mail });
-    setTokens((await api<{ tokens: Token[] }>("/tokens")).tokens);
-    setBuckets((await api<{ buckets: { id: number; name: string }[] }>("/buckets")).buckets);
+    setTokens(t.tokens);
+    setBuckets(b.buckets);
+    return r.settings as Saved;
   };
   const firstLoad = () => {
     setFailure(null);
-    load().catch((e) => setFailure({ area: "load", text: errorText(e), retry: firstLoad }));
+    loadData().then(
+      (saved) => setForm(formFrom(saved)),
+      (e) => setFailure({ area: "load", text: errorText(e), retry: firstLoad }),
+    );
+  };
+  const reload = (keep?: (saved: Saved) => Saved) => {
+    loadData().then(
+      (saved) => keep && setForm((f: Saved) => ({ ...f, ...keep(saved) })),
+      (e) => setFailure({ area: "load", text: errorText(e), retry: () => (setFailure(null), reload(keep)) }),
+    );
   };
   useEffect(() => {
     firstLoad();
   }, []);
 
-  async function run(area: Area, action: string, fn: () => Promise<unknown>, ok: string) {
+  // keep picks the saved fields to copy back into the form, so unsaved edits elsewhere survive
+  async function run(area: Area, action: string, fn: () => Promise<unknown>, ok: string, keep?: (saved: Saved) => Saved) {
     setFailure(null);
     setBusy(action);
     try {
       await fn();
-      toast.ok(ok);
-      await load();
     } catch (err) {
-      setFailure({ area, text: errorText(err), retry: () => void run(area, action, fn, ok) });
+      setFailure({ area, text: errorText(err), retry: () => void run(area, action, fn, ok, keep) });
+      return;
     } finally {
       setBusy(null);
     }
+    toast.ok(ok);
+    reload(keep);
   }
+  const signInFields = (s: Saved) => ({ passkeys: s.passkeys, sessionDays: s.sessionDays });
 
   const failureFor = (area: Area) =>
     failure?.area === area ? (
@@ -108,6 +126,7 @@ export default function SettingsGeneral() {
   const tz = { timeZone: data.settings.timeZone };
   const set = (patch: any) => setForm({ ...form, ...patch });
   const mail = (patch: any) => set({ mail: { ...form.mail, ...patch } });
+  const mailUnsaved = !!mailPassword || JSON.stringify(form.mail) !== JSON.stringify(data.settings.mail);
 
   const sections: { href: string; icon: IconName; title: string; note: string }[] = [
     { href: "#general", icon: "settings", title: "General", note: "Name, address, time zone" },
@@ -133,7 +152,7 @@ export default function SettingsGeneral() {
               <TileIcon icon={s.icon} />
               <span className="min-w-0 flex-1">
                 <span className="block font-semibold">{s.title}</span>
-                <span className="block ellipsis text-small text-muted">{s.note}</span>
+                <span className="line-clamp-2 text-small text-muted">{s.note}</span>
               </span>
               <Icon name="chev-r" size={16} className="text-muted" />
             </Link>
@@ -147,7 +166,13 @@ export default function SettingsGeneral() {
           className="scroll-mt-6"
           onSubmit={(e) => {
             e.preventDefault();
-            void run("general", "general", () => api("/settings", { method: "PATCH", body: { dreyName: form.dreyName, timeZone: form.timeZone } }), "Saved.");
+            void run(
+              "general",
+              "general",
+              () => api("/settings", { method: "PATCH", body: { dreyName: form.dreyName, timeZone: form.timeZone } }).then(() => router.refresh()),
+              "Saved.",
+              (s) => ({ dreyName: s.dreyName, timeZone: s.timeZone }),
+            );
           }}
         >
           <Card as="section" padding="lg">
@@ -168,7 +193,7 @@ export default function SettingsGeneral() {
             <div className="mt-5 border-t border-line pt-4">
               <p className="text-small font-semibold text-ink">Address</p>
               <p className="mt-1 flex flex-wrap items-center gap-2">
-                <span className="font-mono text-small break-all text-ink">{env.publicUrl}</span>
+                <PathText path={env.publicUrl} className="text-small text-ink" />
                 {env.publicUrlFromEnv ? <Badge tone="ok" icon="check">Set on the server</Badge> : <Badge tone="warn" icon="warning">Guessed</Badge>}
               </p>
               {env.publicUrlFromEnv ? (
@@ -203,14 +228,14 @@ export default function SettingsGeneral() {
               description="Face, fingerprint or device PIN."
               checked={form.passkeys.owner}
               disabled={busy === "passkeys"}
-              onCheckedChange={(on) => void run("sign-in", "passkeys", () => api("/settings", { method: "PATCH", body: { passkeys: { owner: on } } }), "Saved.")}
+              onCheckedChange={(on) => void run("sign-in", "passkeys", () => api("/settings", { method: "PATCH", body: { passkeys: { owner: on } } }), "Saved.", signInFields)}
             />
             <Switch
               label="Guests must use a passkey"
               description="Only once they've added one."
               checked={form.passkeys.guests}
               disabled={busy === "passkeys"}
-              onCheckedChange={(on) => void run("sign-in", "passkeys", () => api("/settings", { method: "PATCH", body: { passkeys: { guests: on } } }), "Saved.")}
+              onCheckedChange={(on) => void run("sign-in", "passkeys", () => api("/settings", { method: "PATCH", body: { passkeys: { guests: on } } }), "Saved.", signInFields)}
             />
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               <div className="min-w-0 flex-1 basis-56">
@@ -223,7 +248,7 @@ export default function SettingsGeneral() {
                 id="session-days"
                 value={form.sessionDays}
                 disabled={busy === "session"}
-                onChange={(e) => void run("sign-in", "session", () => api("/settings", { method: "PATCH", body: { sessionDays: Number(e.target.value) } }), "Saved. New sign-ins use this.")}
+                onChange={(e) => void run("sign-in", "session", () => api("/settings", { method: "PATCH", body: { sessionDays: Number(e.target.value) } }), "Saved. New sign-ins use this.", signInFields)}
               >
                 {[1, 7, 14, 30, 90, 365].map((d) => (
                   <option key={d} value={d}>
@@ -245,6 +270,7 @@ export default function SettingsGeneral() {
               "email",
               () => api("/settings", { method: "PATCH", body: { mail: { ...form.mail, password: mailPassword || undefined }, reminders: form.reminders } }).then(() => setMailPassword("")),
               "Email settings saved.",
+              (s) => ({ mail: s.mail, reminders: s.reminders }),
             );
           }}
         >
@@ -283,12 +309,14 @@ export default function SettingsGeneral() {
               <Checkbox label="Use TLS from the start (port 465)" checked={form.mail.secure} onCheckedChange={(on) => mail({ secure: on })} />
               <Checkbox label="Remind guests 3 days before their access ends" checked={form.reminders} onCheckedChange={(on) => set({ reminders: on })} />
             </div>
-            <div className="mt-5 flex flex-wrap items-center justify-end gap-2 max-sm:flex-col-reverse max-sm:items-stretch">
-              {!env.mail && <p className="mr-auto text-small text-muted max-sm:mr-0">Save a mail server first, then send a test.</p>}
+            <div className="mt-5 flex flex-wrap items-center justify-end gap-2 max-sm:flex-col max-sm:items-stretch">
+              {(!env.mail || mailUnsaved) && (
+                <p className="mr-auto text-small text-muted max-sm:mr-0">{env.mail ? "Save your changes first. The test uses the saved settings." : "Save a mail server first, then send a test."}</p>
+              )}
               <Button
                 type="button"
                 icon="send"
-                disabled={!env.mail}
+                disabled={!env.mail || mailUnsaved}
                 loading={busy === "test"}
                 onClick={() => void run("email", "test", () => api("/settings/test-email", { body: {} }), `Test email sent to ${data.owner.email}.`)}
               >

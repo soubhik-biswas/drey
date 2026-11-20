@@ -138,11 +138,17 @@ export function getShare(id: number): ShareRow {
 
 export type ShareStatus = "active" | "pending" | "ending" | "ended" | "stopped";
 
+const ENDING_SOON_MS = 7 * 86400_000;
+
+export function isEndingSoon(s: ShareRow, at = now()): boolean {
+  return !s.stopped_at && s.ends_at > at && s.ends_at - at < ENDING_SOON_MS;
+}
+
 export function shareStatus(s: ShareRow, at = now()): ShareStatus {
   if (s.stopped_at) return "stopped";
   if (s.ends_at <= at) return "ended";
   if (s.kind === "user" && !s.user_id) return "pending";
-  if (s.ends_at - at < 7 * 86400_000) return "ending";
+  if (isEndingSoon(s, at)) return "ending";
   return "active";
 }
 
@@ -160,6 +166,7 @@ export function publicShare(s: ShareRow & { bucket_name?: string; user_name?: st
     createdAt: s.created_at,
     stoppedAt: s.stopped_at,
     status: shareStatus(s),
+    endingSoon: isEndingSoon(s),
     hasPassword: !!s.password_hash,
     allowDownload: s.allow_download !== 0,
     lastUsedAt: s.last_used_at ?? null,
@@ -188,7 +195,7 @@ export function listShares(filter: { bucketId?: number; target?: string; userId?
 export function endingSoonCount(): number {
   const r = getDb()
     .prepare("select count(*) as n from shares where stopped_at is null and ends_at > ? and ends_at < ?")
-    .get(now(), now() + 7 * 86400_000) as { n: number };
+    .get(now(), now() + ENDING_SOON_MS) as { n: number };
   return r.n;
 }
 

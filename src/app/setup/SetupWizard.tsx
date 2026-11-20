@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, errorText } from "@/client/api";
-import { BucketChecks, BucketConnectForm, IndexProgress } from "@/components/BucketSetup";
+import { BucketChecks, BucketConnectForm, IndexProgress, type ConnectDraft, type ConnectedStorage } from "@/components/BucketSetup";
 import { ActionBar, PasswordInput, SetupTopBar, StepHeading } from "@/components/setup/WizardChrome";
 import { Banner, Button, Field, Input, Logo, Mascot } from "@/components/ui";
 
@@ -29,11 +29,13 @@ function Welcome({ onStart }: { onStart: () => void }) {
   );
 }
 
-export function SetupWizard({ hasOwner, bucket: initialBucket }: { hasOwner: boolean; bucket: { id: number; name: string } | null }) {
+export function SetupWizard({ hasOwner, bucket: initialBucket }: { hasOwner: boolean; bucket: ConnectedStorage | null }) {
   const router = useRouter();
   const [welcome, setWelcome] = useState(!hasOwner);
   const [step, setStep] = useState(hasOwner ? (initialBucket ? 2 : 1) : 0);
   const [bucket, setBucket] = useState(initialBucket);
+  const [draft, setDraft] = useState<ConnectDraft | undefined>();
+  const [scannedFor, setScannedFor] = useState<number | null>(null);
   const [form, setForm] = useState({ name: "", email: "", password: "", dreyName: "" });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -86,7 +88,7 @@ export function SetupWizard({ hasOwner, bucket: initialBucket }: { hasOwner: boo
   return (
     <div className="min-h-dvh bg-paper">
       <SetupTopBar steps={STEPS} current={step} />
-      <main ref={mainRef} className="mx-auto max-w-[560px] px-4 pt-6 pb-[calc(120px+var(--safe-bottom))] md:px-8 md:pt-14 md:pb-14">
+      <main ref={mainRef} className="mx-auto max-w-[560px] px-4 pt-6 pb-[calc(176px+var(--safe-bottom))] md:px-8 md:pt-14 md:pb-14">
         {step === 0 && (
           <form key="owner" onSubmit={createOwner} className="motion-safe:animate-rise-in">
             <StepHeading
@@ -112,7 +114,7 @@ export function SetupWizard({ hasOwner, bucket: initialBucket }: { hasOwner: boo
                 {error}
               </Banner>
             )}
-            <ActionBar pinned>
+            <ActionBar pinned onBack={() => setWelcome(true)}>
               <Button type="submit" variant="primary" size="lg" loading={busy}>
                 {busy ? "Creating" : "Continue"}
               </Button>
@@ -129,8 +131,13 @@ export function SetupWizard({ hasOwner, bucket: initialBucket }: { hasOwner: boo
             <div className="mt-6">
               <BucketConnectForm
                 layout="page"
-                onConnected={(b) => {
+                existing={bucket}
+                initial={draft}
+                onDisconnected={() => setBucket(null)}
+                onConnected={(b, d) => {
                   setBucket(b);
+                  setDraft(d);
+                  setScannedFor(null);
                   setStep(2);
                 }}
               />
@@ -145,6 +152,7 @@ export function SetupWizard({ hasOwner, bucket: initialBucket }: { hasOwner: boo
               bucketId={bucket.id}
               bucketName={bucket.name}
               onReady={() => setStep(3)}
+              onBack={() => setStep(1)}
               footnote="Files go straight between your browser and your storage, so it has to accept requests from this address."
             />
           </section>
@@ -155,7 +163,9 @@ export function SetupWizard({ hasOwner, bucket: initialBucket }: { hasOwner: boo
             <IndexProgress
               layout="page"
               bucketId={bucket.id}
-              start
+              start={scannedFor !== bucket.id}
+              onStarted={() => setScannedFor(bucket.id)}
+              onBack={() => setStep(2)}
               actions={
                 <Button type="button" variant="primary" size="lg" iconEnd="chev-r" loading={finishing} onClick={finish}>
                   Show my files

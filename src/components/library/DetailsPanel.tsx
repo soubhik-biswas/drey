@@ -2,8 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { api, errorText } from "@/client/api";
-import { formatBytes, formatDateTime, formatEnds, ROLE_LABEL } from "@/client/format";
-import { Avatar, Banner, Button, Card, FileIcon, Icon, Skeleton, StatusMark, Tabs, fileKind } from "@/components/ui";
+import { formatBytes, formatDateTime } from "@/client/format";
+import { Banner, Button, Card, FileIcon, Skeleton, StatusMark, Tabs, fileKind } from "@/components/ui";
+import { PathText } from "@/components/admin/PathText";
+import { AccessList, type ShareSummary } from "@/components/viewer/AccessList";
+import { kindLabel } from "@/components/viewer/detail";
 import type { BrowserLinks } from "./types";
 import { nameOfKey, parentPath, plural, storageName, storageState } from "./util";
 
@@ -23,6 +26,7 @@ export function DetailsPanel({
   links,
   thumbUrl,
   onShare,
+  bare,
 }: {
   bucketId: number;
   itemKey: string;
@@ -30,13 +34,25 @@ export function DetailsPanel({
   links: BrowserLinks;
   thumbUrl?: string;
   onShare?: () => void;
+  bare?: boolean;
 }) {
   const [d, setD] = useState<Record<string, any> | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
+    let live = true;
     setD(null);
     setError("");
-    api(`/object?bucket=${bucketId}&key=${encodeURIComponent(itemKey)}`).then(setD, (err) => setError(errorText(err)));
+    api(`/object?bucket=${bucketId}&key=${encodeURIComponent(itemKey)}`).then(
+      (r) => {
+        if (live) setD(r);
+      },
+      (err) => {
+        if (live) setError(errorText(err));
+      },
+    );
+    return () => {
+      live = false;
+    };
   }, [bucketId, itemKey]);
 
   const isFolder = itemKey.endsWith("/");
@@ -47,7 +63,8 @@ export function DetailsPanel({
     body = <Banner tone="bad">{error}</Banner>;
   } else if (!d) {
     body = (
-      <div role="status" aria-label="Loading details" className="grid gap-3">
+      <div role="status" className="grid gap-3">
+        <span className="sr-only">Loading details</span>
         <Skeleton className="h-36 w-full" />
         <Skeleton className="h-3 w-24" />
         <Skeleton className="h-3 w-40" />
@@ -82,7 +99,7 @@ export function DetailsPanel({
         <dl>
           <Row label="Where">{where || bucketName}</Row>
           <Row label="Real name in storage">
-            <span className="font-mono text-small break-all">{d.key}</span>
+            <PathText path={d.key} className="text-small" />
           </Row>
           {d.type === "folder" ? (
             <>
@@ -102,49 +119,15 @@ export function DetailsPanel({
                 {d.media?.width && d.media?.height ? ` · ${d.media.width} × ${d.media.height}` : ""}
               </Row>
               <Row label="Last change">{formatDateTime(d.lastModified)}</Row>
-              <Row label="Type">{d.contentType ?? "—"}</Row>
+              <Row label="Type">{kindLabel(name, d.contentType)}</Row>
               <Row label="Kept as">{mark ? <StatusMark state={mark} label={storageName(d.storageClass)} /> : storageName(d.storageClass)}</Row>
             </>
           )}
         </dl>
       </div>
     );
-    const shares: any[] | undefined = d.shares;
-    const access = (
-      <div>
-        {shares?.length ? (
-          <ul>
-            {shares.map((s) => {
-              const who = s.kind === "link" ? "Link" : (s.person?.name ?? s.person?.email ?? "Someone");
-              return (
-                <li key={s.id} className="flex items-center gap-3 border-t border-line py-3 first:border-t-0">
-                  {s.kind === "link" ? (
-                    <span aria-hidden="true" className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-selected text-link">
-                      <Icon name="link" size={16} />
-                    </span>
-                  ) : (
-                    <Avatar name={who} seed={s.person?.email ?? who} size="sm" decorative />
-                  )}
-                  <span className="min-w-0 flex-1">
-                    <span className="block font-semibold ellipsis">{who}</span>
-                    <span className="block text-small text-muted">
-                      {ROLE_LABEL[s.role] ?? s.role} · {s.endsAt ? formatEnds(s.endsAt) : "No end date"}
-                    </span>
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        ) : (
-          <p className="text-body text-muted">Not shared yet.</p>
-        )}
-        {onShare && (
-          <Button type="button" block icon="share" className="mt-3" onClick={onShare}>
-            Share
-          </Button>
-        )}
-      </div>
-    );
+    const shares: ShareSummary[] | undefined = d.shares;
+    const access = <AccessList shares={shares ?? []} onShare={onShare} />;
     body = shares && (shares.length > 0 || onShare) ? (
       <Tabs
         aria-label="Details"
@@ -159,6 +142,8 @@ export function DetailsPanel({
       details
     );
   }
+
+  if (bare) return <div className="pt-1">{body}</div>;
 
   return (
     <Card as="aside" padding="md" aria-label={`Details for ${name}`} className="motion-safe:animate-rise-in">

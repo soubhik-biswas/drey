@@ -9,29 +9,68 @@ import { ActionBar, PasswordInput, StepHeading } from "@/components/setup/Wizard
 type Region = { id: string; name: string };
 export type Check = { id: string; label: string; status: "pass" | "fail" | "warn"; detail: string; fix?: "cors" | "versioning" };
 type Layout = "page" | "panel";
+type Auth = "key" | "role";
+export type ConnectedStorage = { id: number; name: string; region?: string; auth?: Auth };
+export type ConnectDraft = { auth: Auth; name: string; region: string; accessKeyId: string; secretAccessKey: string };
 
-const AUTH_OPTIONS: { value: "key" | "role"; label: string; description: string }[] = [
+const AUTH_OPTIONS: { value: Auth; label: string; description: string }[] = [
   { value: "key", label: "Sign-in ID and secret", description: "From an Amazon user made for Drey. Stored encrypted on this server." },
   { value: "role", label: "This server's own role", description: "When Drey runs on Amazon EC2 or ECS, it signs in by itself." },
 ];
 
-export function BucketConnectForm({ onConnected, layout = "panel" }: { onConnected: (bucket: { id: number; name: string }) => void; layout?: Layout }) {
-  const [regions, setRegions] = useState<Region[]>([]);
-  const [form, setForm] = useState({ auth: "key", name: "", region: "us-east-1", accessKeyId: "", secretAccessKey: "" });
+type TestResult = { ok: boolean; error?: string; sample?: number; more?: boolean };
+
+export function BucketConnectForm({
+  onConnected,
+  onDisconnected,
+  existing,
+  initial,
+  layout = "panel",
+}: {
+  onConnected: (storage: ConnectedStorage, draft: ConnectDraft) => void;
+  onDisconnected?: () => void;
+  existing?: ConnectedStorage | null;
+  initial?: Partial<ConnectDraft>;
+  layout?: Layout;
+}) {
+  const [regions, setRegions] = useState<Region[] | null>(null);
+  const [regionsError, setRegionsError] = useState("");
+  const [regionsAttempt, setRegionsAttempt] = useState(0);
+  const [form, setForm] = useState<ConnectDraft>(() => ({
+    auth: initial?.auth ?? existing?.auth ?? "key",
+    name: initial?.name ?? existing?.name ?? "",
+    region: initial?.region ?? existing?.region ?? "us-east-1",
+    accessKeyId: initial?.accessKeyId ?? "",
+    secretAccessKey: initial?.secretAccessKey ?? "",
+  }));
   const [status, setStatus] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState<"test" | "connect" | null>(null);
+  const page = layout === "page";
+  const reenterSecret = !!existing && !initial?.secretAccessKey;
 
   useEffect(() => {
-    api<{ regions: Region[] }>("/regions").then((r) => setRegions(r.regions));
-  }, []);
+    let stop = false;
+    api<{ regions: Region[] }>("/regions").then(
+      (r) => !stop && setRegions(r.regions),
+      (err) => !stop && setRegionsError(errorText(err)),
+    );
+    return () => {
+      stop = true;
+    };
+  }, [regionsAttempt]);
 
-  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm({ ...form, [k]: e.target.value });
+  function retryRegions() {
+    setRegionsError("");
+    setRegionsAttempt((a) => a + 1);
+  }
+
+  const set = (k: keyof ConnectDraft) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm({ ...form, [k]: e.target.value });
 
   async function test() {
     setBusy("test");
     setStatus(null);
     try {
-      const r = await api<{ ok: boolean; error?: string; sample?: number; more?: boolean }>("/buckets/test", { body: form });
+      const r = await api<TestResult>("/buckets/test", { body: form });
       setStatus(
         r.ok
           ? { kind: "ok", text: `Found ${r.more ? `more than ${r.sample?.toLocaleString()}` : r.sample?.toLocaleString()} files already in ${form.name}.` }
@@ -44,13 +83,27 @@ export function BucketConnectForm({ onConnected, layout = "panel" }: { onConnect
     }
   }
 
+  // Going back to this step edits the connection already made instead of adding a second one.
+  async function save(): Promise<ConnectedStorage | null> {
+    if (!existing) return (await api<{ bucket: ConnectedStorage }>("/buckets", { body: form })).bucket;
+    if (form.name.trim() === existing.name) return (await api<{ bucket: ConnectedStorage }>(`/buckets/${existing.id}`, { method: "PATCH", body: form })).bucket;
+    const t = await api<TestResult>("/buckets/test", { body: form });
+    if (!t.ok) {
+      setStatus({ kind: "error", text: t.error ?? "Couldn't connect." });
+      return null;
+    }
+    await api(`/buckets/${existing.id}`, { method: "DELETE", body: { confirm: existing.name } });
+    onDisconnected?.();
+    return (await api<{ bucket: ConnectedStorage }>("/buckets", { body: form })).bucket;
+  }
+
   async function connect(e: React.FormEvent) {
     e.preventDefault();
     setBusy("connect");
     setStatus(null);
     try {
-      const r = await api<{ bucket: { id: number; name: string } }>("/buckets", { body: form });
-      onConnected(r.bucket);
+      const storage = await save();
+      if (storage) onConnected(storage, form);
     } catch (err) {
       setStatus({ kind: "error", text: errorText(err) });
     } finally {
@@ -61,24 +114,37 @@ export function BucketConnectForm({ onConnected, layout = "panel" }: { onConnect
   return (
     <form onSubmit={connect}>
       <div className="flex flex-col gap-4">
-        <RadioGroup<"key" | "role">
+        <RadioGroup<Auth>
           label="How should Drey sign in to Amazon?"
           variant="cards"
           name="auth"
           options={AUTH_OPTIONS}
-          value={form.auth as "key" | "role"}
+          value={form.auth}
           onValueChange={(v) => setForm({ ...form, auth: v })}
         />
         <Field label="Storage name" hint="The name you gave it in Amazon S3.">
           <Input inputClassName="font-mono" required value={form.name} onChange={set("name")} autoCapitalize="off" autoCorrect="off" spellCheck={false} />
         </Field>
-        <Field label="Where it lives" hint="The region you picked in Amazon. The one closest to you makes photos faster.">
+        <Field
+          label="Where it lives"
+          hint="The region you picked in Amazon. The one closest to you makes photos faster."
+          error={regionsError ? "Couldn't load the list of regions." : undefined}
+          fix={
+            <Button type="button" size="sm" variant="ghost" icon="refresh" onClick={retryRegions}>
+              Try again
+            </Button>
+          }
+        >
           <Select block value={form.region} onChange={set("region")}>
-            {regions.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.name} · {r.id}
-              </option>
-            ))}
+            {regions ? (
+              regions.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name} · {r.id}
+                </option>
+              ))
+            ) : (
+              <option value={form.region}>{form.region}</option>
+            )}
           </Select>
         </Field>
         {form.auth === "key" && (
@@ -86,7 +152,14 @@ export function BucketConnectForm({ onConnected, layout = "panel" }: { onConnect
             <Field label="Sign-in ID">
               <Input inputClassName="font-mono" required value={form.accessKeyId} onChange={set("accessKeyId")} autoComplete="off" autoCapitalize="off" spellCheck={false} />
             </Field>
-            <Field label="Sign-in secret" hint="Stored encrypted on this server. The smallest set of permissions Drey needs is in docs/iam-policy.md.">
+            <Field
+              label="Sign-in secret"
+              hint={
+                reenterSecret
+                  ? "Drey never shows a saved secret, so enter it again to save changes."
+                  : "Stored encrypted on this server. The smallest set of permissions Drey needs is in docs/iam-policy.md."
+              }
+            >
               <PasswordInput required value={form.secretAccessKey} onChange={set("secretAccessKey")} autoComplete="off" spellCheck={false} />
             </Field>
           </>
@@ -111,12 +184,12 @@ export function BucketConnectForm({ onConnected, layout = "panel" }: { onConnect
             {status.text}
           </Banner>
         ))}
-      <ActionBar pinned={layout === "page"}>
-        <Button type="button" size={layout === "page" ? "lg" : "default"} onClick={test} loading={busy === "test"} disabled={!!busy || !form.name}>
+      <ActionBar pinned={page}>
+        <Button type="button" size={page ? "lg" : "default"} onClick={test} loading={busy === "test"} disabled={!!busy || !form.name}>
           {busy === "test" ? "Testing" : "Test connection"}
         </Button>
-        <Button type="submit" variant="primary" size={layout === "page" ? "lg" : "default"} loading={busy === "connect"} disabled={!!busy}>
-          {busy === "connect" ? "Connecting" : "Connect and continue"}
+        <Button type="submit" variant="primary" size={page ? "lg" : "default"} loading={busy === "connect"} disabled={!!busy}>
+          {page ? "Continue" : busy === "connect" ? "Connecting" : "Connect and continue"}
         </Button>
       </ActionBar>
     </form>
@@ -162,12 +235,14 @@ export function BucketChecks({
   bucketId,
   bucketName,
   onReady,
+  onBack,
   layout = "panel",
   footnote,
 }: {
   bucketId: number;
   bucketName: string;
   onReady?: () => void;
+  onBack?: () => void;
   layout?: Layout;
   footnote?: React.ReactNode;
 }) {
@@ -296,11 +371,18 @@ export function BucketChecks({
           })}
         </ul>
       )}
-      {footnote && <p className="mt-3 text-small text-muted">{footnote}</p>}
-      <ActionBar pinned={page} align={page ? "end" : "start"}>
-        <Button type="button" size={page ? "lg" : "default"} icon="refresh" loading={busy === "checks"} disabled={!!busy} onClick={() => run()}>
+      {page && checks && (
+        <Button type="button" size="sm" icon="refresh" className="mt-3" loading={busy === "checks"} disabled={!!busy} onClick={() => run()}>
           Check again
         </Button>
+      )}
+      {footnote && <p className="mt-3 text-small text-muted">{footnote}</p>}
+      <ActionBar pinned={page} align={page ? "end" : "start"} onBack={onBack}>
+        {!page && (
+          <Button type="button" icon="refresh" loading={busy === "checks"} disabled={!!busy} onClick={() => run()}>
+            Check again
+          </Button>
+        )}
         {onReady && (
           <Button type="button" size={page ? "lg" : "default"} variant={ready ? "primary" : "default"} disabled={!ready || !!busy} onClick={onReady}>
             Continue
@@ -319,31 +401,73 @@ type ScanInfo = {
 
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
-export function IndexProgress({ bucketId, start, layout = "panel", actions }: { bucketId: number; start: boolean; layout?: Layout; actions?: React.ReactNode }) {
+export function IndexProgress({
+  bucketId,
+  start,
+  layout = "panel",
+  actions,
+  onStarted,
+  onDone,
+  onBack,
+}: {
+  bucketId: number;
+  start: boolean;
+  layout?: Layout;
+  actions?: React.ReactNode;
+  onStarted?: () => void;
+  onDone?: () => void;
+  onBack?: () => void;
+}) {
   const [info, setInfo] = useState<ScanInfo | null>(null);
   const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const startedFor = useRef<number | null>(null);
+  const onStartedRef = useRef(onStarted);
+  const onDoneRef = useRef(onDone);
   const rowsRef = useRef<HTMLUListElement>(null);
   const shown = useRef(false);
 
   useEffect(() => {
+    onStartedRef.current = onStarted;
+    onDoneRef.current = onDone;
+  });
+
+  useEffect(() => {
     let stop = false;
     let timer: ReturnType<typeof setTimeout>;
+    const fail = (err: unknown) => {
+      if (!stop) setError(errorText(err));
+    };
     const poll = async () => {
       try {
         const r = await api<ScanInfo>(`/buckets/${bucketId}/scan`);
         if (stop) return;
         setInfo(r);
         if (r.running || r.bucket.scan.state === "running") timer = setTimeout(poll, 1500);
+        else onDoneRef.current?.();
       } catch (err) {
-        setError(errorText(err));
+        fail(err);
       }
     };
-    (start ? api(`/buckets/${bucketId}/scan`, { body: {} }) : Promise.resolve()).then(poll, (err) => setError(errorText(err)));
+    // A retry only resumes polling; the read itself is started once per storage.
+    const begin =
+      start && startedFor.current !== bucketId
+        ? api(`/buckets/${bucketId}/scan`, { body: {} }).then(() => {
+            startedFor.current = bucketId;
+            onStartedRef.current?.();
+          })
+        : Promise.resolve();
+    begin.then(poll, fail);
     return () => {
       stop = true;
       clearTimeout(timer);
     };
-  }, [bucketId, start]);
+  }, [bucketId, start, attempt]);
+
+  function retry() {
+    setError("");
+    setAttempt((a) => a + 1);
+  }
 
   useEffect(() => {
     if (!info || shown.current || !rowsRef.current) return;
@@ -366,13 +490,24 @@ export function IndexProgress({ bucketId, start, layout = "panel", actions }: { 
         ? "They stay exactly where they are, with the same names and folders. Nothing is copied or moved."
         : "Add files once you're in. They go straight to your storage.";
 
+  const errorBanner = error && (
+    <Banner
+      tone="bad"
+      title={info ? "Progress stopped updating" : "Couldn't start reading your storage"}
+      className={info ? "mt-4" : page ? "mt-5" : undefined}
+      action={
+        <Button type="button" size="sm" icon="refresh" onClick={retry}>
+          Try again
+        </Button>
+      }
+    >
+      {error}
+    </Banner>
+  );
+
   let body: React.ReactNode;
-  if (error) {
-    body = (
-      <Banner tone="bad" title="Couldn't read your storage" className={page ? "mt-5" : undefined}>
-        {error}
-      </Banner>
-    );
+  if (error && (!info || !s)) {
+    body = errorBanner;
   } else if (!info || !s) {
     body = (
       <p role="status" className={cn("flex items-center gap-2 text-body text-muted", page && "mt-5")}>
@@ -414,6 +549,7 @@ export function IndexProgress({ bucketId, start, layout = "panel", actions }: { 
             </p>
           )}
         </div>
+        {errorBanner}
         {s.error && (
           <Banner tone="bad" className="mt-4">
             {s.error}
@@ -437,8 +573,8 @@ export function IndexProgress({ bucketId, start, layout = "panel", actions }: { 
     <div>
       {page && <StepHeading title={title} description={description} />}
       {body}
-      {actions && (
-        <ActionBar pinned={page} align={page ? "end" : "start"}>
+      {(actions || onBack) && (
+        <ActionBar pinned={page} align={page ? "end" : "start"} onBack={onBack}>
           {actions}
         </ActionBar>
       )}

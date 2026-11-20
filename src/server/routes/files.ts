@@ -23,7 +23,7 @@ import { listShares, publicShare } from "@/lib/shares";
 import { logActivity } from "@/lib/activity";
 import { thumbFile } from "@/lib/thumbs";
 import { getDb } from "@/lib/db";
-import { search } from "@/lib/search";
+import { search, searchCounts } from "@/lib/search";
 import { listDeleted, purgeDeleted, restoreDeleted, versionsOf } from "@/lib/deleted";
 import { previewFor } from "@/lib/thumbs";
 import { requestContext } from "@/lib/activity";
@@ -33,7 +33,7 @@ import { s3 } from "@/lib/s3";
 function bucketFrom(ctx: Ctx, source: "query" | "body" = "query"): BucketRow {
   const raw = source === "query" ? ctx.query.get("bucket") : ctx.body.bucket;
   const id = Number(raw);
-  if (!Number.isInteger(id) || id < 1) throw badRequest("Missing bucket.");
+  if (!Number.isInteger(id) || id < 1) throw badRequest("Pick a storage.");
   return getBucket(id);
 }
 
@@ -59,6 +59,8 @@ export function fileJson(o: ObjectRow, shares: Map<string, number>) {
   };
 }
 
+const UNAVAILABLE = "These files can't be opened right now. Try again in a little while.";
+
 async function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | "timeout"> {
   return Promise.race([p, new Promise<"timeout">((r) => setTimeout(() => r("timeout"), ms))]);
 }
@@ -74,20 +76,21 @@ route("GET", "/list", async (ctx) => {
     error = s3ErrorMessage(err);
   }
   if (prefix && !folderExists(bucket.id, prefix)) {
-    if (!error) throw notFound("This folder isn't in the bucket.");
+    if (!error) throw notFound("This folder doesn't exist.");
   }
   const { folders, files } = listChildren(bucket.id, prefix);
   const shares = shareCounts(ctx.principal, bucket.id);
   const fresh = getBucket(bucket.id);
+  const isOwner = ctx.principal.type === "owner";
   return {
     bucket: {
       id: fresh.id,
       name: fresh.name,
-      region: fresh.region,
+      region: isOwner ? fresh.region : null,
       reachable: !!fresh.reachable,
-      lastError: fresh.last_error,
-      lastErrorCode: fresh.last_error_code,
-      lastErrorAt: fresh.last_error_at,
+      lastError: isOwner ? fresh.last_error : null,
+      lastErrorCode: isOwner ? fresh.last_error_code : null,
+      lastErrorAt: isOwner ? fresh.last_error_at : null,
       lastGoodScanAt: fresh.last_good_scan_at,
       versioning: fresh.versioning,
     },
@@ -102,7 +105,7 @@ route("GET", "/list", async (ctx) => {
     ),
     folders: folders.map((f) => ({ key: f.prefix, name: f.name, items: f.items, bytes: f.bytes, lastModified: f.lastModified, shared: shares.get(f.prefix) ?? 0 })),
     files: files.map((o) => fileJson(o, shares)),
-    error,
+    error: error && !isOwner ? UNAVAILABLE : error,
     scanning: isScanning(bucket.id) || fresh.scan_state === "running",
     scan: { state: fresh.scan_state, listed: fresh.scan_listed, finishedAt: fresh.scan_finished_at },
   };
@@ -111,18 +114,18 @@ route("GET", "/list", async (ctx) => {
 route("GET", "/object", async (ctx) => {
   const bucket = bucketFrom(ctx);
   const key = str(ctx.query.get("key"));
-  if (!key) throw badRequest("Missing key.");
+  if (!key) throw badRequest("Pick a file.");
   const role = requireRole(ctx.principal, bucket.id, key, "read");
   const isOwner = ctx.principal.type === "owner";
   const sharesOnIt = isOwner ? listShares({ bucketId: bucket.id, target: key }).map((s) => publicShare(s, ctx.origin)) : [];
   if (isFolderKey(key)) {
-    if (!folderExists(bucket.id, key)) throw notFound("This folder isn't in the bucket.");
+    if (!folderExists(bucket.id, key)) throw notFound("This folder doesn't exist.");
     return { type: "folder", key, name: nameOf(key), bucket: { id: bucket.id, name: bucket.name }, role, stats: folderStats(bucket.id, key), shares: sharesOnIt };
   }
   const head = await headObject(bucket, key);
   if (!head) {
     await syncObject(bucket, key);
-    throw notFound("This file isn't in the bucket any more.");
+    throw notFound("This file isn't there any more.");
   }
   const row = getObjectRow(bucket.id, key) ?? (await syncObject(bucket, key), getObjectRow(bucket.id, key));
   const restore = restoreStateOf(head.storageClass, head.restore);
@@ -397,9 +400,7 @@ route("GET", "/search", (ctx) => {
     if (shared === "yes") hits = hits.filter((h) => (h as { shared?: boolean }).shared);
     if (shared === "no") hits = hits.filter((h) => !(h as { shared?: boolean }).shared);
   }
-  const names = (getDb().prepare("select count(*) as n from objects").get() as { n: number }).n;
-  const docs = (getDb().prepare("select count(*) as n from objects where content_state = 'ok'").get() as { n: number }).n;
-  return { q, hits, stats: { names, docs, ms: Math.round(performance.now() - started) } };
+  return { q, hits, stats: { ...searchCounts(ctx.principal), ms: Math.round(performance.now() - started) } };
 });
 
 route("GET", "/deleted", async (ctx) => {

@@ -1,4 +1,4 @@
-import type { StorageState } from "@/components/ui";
+import type { ShareSummary } from "./AccessList";
 
 export type Detail = {
   type: "file";
@@ -24,6 +24,7 @@ export type Detail = {
   media: { takenAt: number | null; width: number | null; height: number | null; camera: string | null; duration: number | null; info: string | null } | null;
   position: { index: number; total: number } | null;
   versions: { versionId: string; size: number; lastModified: number; latest: boolean }[];
+  shares?: ShareSummary[];
 };
 
 export type PreviewMode = "archived" | "image" | "video" | "audio" | "pdf" | "text" | "none";
@@ -62,29 +63,41 @@ export function clock(sec: number) {
   return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
 }
 
-const STORAGE_LABEL: Record<string, string> = {
-  STANDARD: "Standard",
-  STANDARD_IA: "Infrequent access",
-  ONEZONE_IA: "Infrequent access, one zone",
-  INTELLIGENT_TIERING: "Automatic tiers",
-  GLACIER_IR: "Archive, instant",
-  GLACIER: "Archive",
-  DEEP_ARCHIVE: "Deep freeze",
-  REDUCED_REDUNDANCY: "Reduced redundancy",
-  EXPRESS_ONEZONE: "Express",
-};
-
-export function storageLabel(cls: string) {
-  return STORAGE_LABEL[cls] ?? cls;
-}
-
-export function storageMark(cls: string): StorageState | null {
-  if (cls === "DEEP_ARCHIVE") return "freeze";
-  if (cls === "GLACIER" || cls === "GLACIER_IR") return "archive";
-  return null;
-}
-
 export function extensionOf(name: string) {
   const dot = name.lastIndexOf(".");
   return dot > 0 && dot < name.length - 1 ? name.slice(dot).toLowerCase() : "";
+}
+
+const KIND_NAMES: Record<string, string> = {
+  "image/jpeg": "JPEG photo",
+  "image/png": "PNG image",
+  "image/gif": "GIF image",
+  "image/webp": "WebP image",
+  "image/heic": "HEIC photo",
+  "image/heif": "HEIF photo",
+  "image/avif": "AVIF image",
+  "image/svg+xml": "SVG image",
+  "image/tiff": "TIFF image",
+  "video/mp4": "MP4 video",
+  "video/quicktime": "QuickTime video",
+  "video/webm": "WebM video",
+  "audio/mpeg": "MP3 audio",
+  "audio/mp4": "M4A audio",
+  "audio/wav": "WAV audio",
+  "audio/x-wav": "WAV audio",
+  "application/pdf": "PDF document",
+  "application/zip": "ZIP file",
+  "application/json": "JSON file",
+  "text/plain": "Text file",
+  "text/markdown": "Markdown file",
+  "text/csv": "CSV spreadsheet",
+  "text/html": "Web page",
+};
+
+export function kindLabel(name: string, contentType: string | null | undefined) {
+  const type = (contentType ?? "").split(";")[0].trim().toLowerCase();
+  if (KIND_NAMES[type]) return KIND_NAMES[type];
+  const ext = extensionOf(name);
+  if (ext) return `${ext.slice(1).toUpperCase()} file`;
+  return "Unknown kind";
 }

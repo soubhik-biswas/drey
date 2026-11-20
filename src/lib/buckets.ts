@@ -30,13 +30,13 @@ export const REGIONS: [string, string][] = [
 
 export function validateConnection(input: Record<string, unknown>): BucketConnection {
   const name = String(input.name ?? "").trim();
-  if (!/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(name)) throw badRequest("Bucket names are 3 to 63 lowercase letters, numbers, dots and hyphens.");
+  if (!/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(name)) throw badRequest("Storage names are 3 to 63 lowercase letters, numbers, dots and hyphens.");
   const region = String(input.region ?? "").trim();
-  if (!/^[a-z]{2}(-[a-z]+)+-\d$/.test(region)) throw badRequest("Pick the bucket's region.");
+  if (!/^[a-z]{2}(-[a-z]+)+-\d$/.test(region)) throw badRequest("Pick the region this storage is in.");
   const auth = input.auth === "role" ? "role" : "key";
   const accessKeyId = auth === "key" ? String(input.accessKeyId ?? "").trim() : null;
   const secret = auth === "key" ? String(input.secretAccessKey ?? "").trim() : null;
-  if (auth === "key" && (!accessKeyId || !secret)) throw badRequest("Enter the access key ID and secret access key.");
+  if (auth === "key" && (!accessKeyId || !secret)) throw badRequest("Enter the sign-in ID and sign-in secret.");
   return { name, region, auth, access_key_id: accessKeyId, secret };
 }
 
@@ -56,19 +56,19 @@ export function listBuckets(): BucketRow[] {
 
 export function getBucket(id: number): BucketRow {
   const row = getDb().prepare("select * from buckets where id = ?").get(id) as BucketRow | undefined;
-  if (!row) throw notFound("That bucket isn't connected.");
+  if (!row) throw notFound("That storage isn't connected.");
   return row;
 }
 
 export function getBucketByName(name: string): BucketRow {
   const row = getDb().prepare("select * from buckets where name = ?").get(name) as BucketRow | undefined;
-  if (!row) throw notFound("That bucket isn't connected.");
+  if (!row) throw notFound("That storage isn't connected.");
   return row;
 }
 
 export function addBucket(conn: BucketConnection): BucketRow {
   const existing = getDb().prepare("select id from buckets where name = ?").get(conn.name);
-  if (existing) throw conflict("This bucket is already connected.", "exists");
+  if (existing) throw conflict("This storage is already connected.", "exists");
   const r = getDb()
     .prepare("insert into buckets (name, region, auth, access_key_id, secret_enc, created_at) values (?, ?, ?, ?, ?, ?)")
     .run(conn.name, conn.region, conn.auth, conn.access_key_id, conn.secret ? encrypt(conn.secret) : null, now());
@@ -169,7 +169,7 @@ export async function runChecks(bucket: BucketRow, origin: string): Promise<Chec
     await client.send(new ListObjectsV2Command({ Bucket: B, MaxKeys: 1 }));
     perms.push("ListBucket");
   } catch (err) {
-    missing.push(`list (${s3ErrorMessage(err)})`);
+    missing.push(`list files (${s3ErrorMessage(err)})`);
   }
   let putVersion: string | undefined;
   let wrote = false;
@@ -179,7 +179,7 @@ export async function runChecks(bucket: BucketRow, origin: string): Promise<Chec
     wrote = true;
     perms.push("Put");
   } catch (err) {
-    missing.push(`write (${s3ErrorMessage(err)})`);
+    missing.push(`write files (${s3ErrorMessage(err)})`);
   }
   if (wrote) {
     try {
@@ -187,32 +187,32 @@ export async function runChecks(bucket: BucketRow, origin: string): Promise<Chec
       await got.Body?.transformToString?.();
       perms.push("Get");
     } catch (err) {
-      missing.push(`read (${s3ErrorMessage(err)})`);
+      missing.push(`read files (${s3ErrorMessage(err)})`);
     }
     try {
       await client.send(new DeleteObjectCommand({ Bucket: B, Key: testKey, VersionId: putVersion }));
       perms.push("Delete");
     } catch (err) {
-      missing.push(`delete (${s3ErrorMessage(err)})`);
+      missing.push(`delete files (${s3ErrorMessage(err)})`);
     }
   }
   checks.push({
     id: "permissions",
     label: "List, read, write and delete files",
     status: missing.length ? "fail" : "pass",
-    detail: missing.length ? `The key can't ${missing.join(", ")}.` : "s3:ListBucket · Get · Put · Delete",
+    detail: missing.length ? `Drey's sign-in can't ${missing.join(", ")}.` : "Listing, reading, writing and deleting all work.",
   });
 
   try {
     const mp = await client.send(new CreateMultipartUploadCommand({ Bucket: B, Key: testKey + "-mp" }));
     await client.send(new AbortMultipartUploadCommand({ Bucket: B, Key: testKey + "-mp", UploadId: mp.UploadId }));
-    checks.push({ id: "multipart", label: "Large uploads in parts", status: "pass", detail: "multipart allowed" });
+    checks.push({ id: "multipart", label: "Large uploads in parts", status: "pass", detail: "Large files can upload in pieces." });
   } catch (err) {
     checks.push({
       id: "multipart",
       label: "Large uploads in parts",
       status: "fail",
-      detail: `Multipart uploads were refused: ${s3ErrorMessage(err)} Allow s3:AbortMultipartUpload and s3:ListMultipartUploadParts.`,
+      detail: `Large uploads in pieces were refused: ${s3ErrorMessage(err)} The permissions Drey needs are listed in docs/iam-policy.md.`,
     });
   }
 
@@ -229,7 +229,7 @@ export async function runChecks(bucket: BucketRow, origin: string): Promise<Chec
       id: "encryption",
       label: "Encryption at rest",
       status: "warn",
-      detail: notSet ? "No default encryption is set on the bucket." : "Drey couldn't read the encryption setting (s3:GetEncryptionConfiguration).",
+      detail: notSet ? "No default encryption is set on this storage." : "Drey couldn't read the encryption setting.",
     });
   }
 
@@ -242,19 +242,19 @@ export async function runChecks(bucket: BucketRow, origin: string): Promise<Chec
     if (errName(err) !== "NoSuchCORSConfiguration") {
       checks.push({
         id: "cors-read",
-        label: "Reading browser access rules",
+        label: "Reading browser upload rules",
         status: "warn",
-        detail: `Drey couldn't read the CORS rules: ${s3ErrorMessage(err)}`,
+        detail: `Drey couldn't read the browser upload rules: ${s3ErrorMessage(err)}`,
       });
     }
   }
   checks.push({
     id: "cors",
-    label: corsOk ? "Browser access (CORS)" : "Browser access (CORS) is not set",
+    label: corsOk ? "Browsers can upload straight to your storage" : "Browsers can't upload straight to your storage yet",
     status: corsOk ? "pass" : "fail",
     detail: corsOk
       ? `Allows ${origin}`
-      : "Without it, uploads and previews fail in the browser. Drey can add this rule if the key allows s3:PutBucketCORS, or paste it in the S3 console under Permissions.",
+      : "Without it, uploads and previews fail in the browser. Drey can add this rule if its sign-in is allowed to, or you can paste it into the Amazon S3 console under Permissions.",
     fix: corsOk ? undefined : "cors",
   });
 
@@ -288,13 +288,13 @@ export async function applyCors(bucket: BucketRow, origin: string) {
     const cors = await client.send(new GetBucketCorsCommand({ Bucket: bucket.name }));
     rules = cors.CORSRules ?? [];
   } catch (err) {
-    if (errName(err) !== "NoSuchCORSConfiguration") throw badRequest(`Couldn't read the CORS rules: ${s3ErrorMessage(err)}`);
+    if (errName(err) !== "NoSuchCORSConfiguration") throw badRequest(`Couldn't read the browser upload rules: ${s3ErrorMessage(err)}`);
   }
   if (corsAllows(rules, origin)) return;
   try {
     await client.send(new PutBucketCorsCommand({ Bucket: bucket.name, CORSConfiguration: { CORSRules: [...rules, corsRule(origin)] } }));
   } catch (err) {
-    throw badRequest(`AWS refused to set CORS: ${s3ErrorMessage(err)} Paste the rule in the S3 console instead.`, "cors_denied");
+    throw badRequest(`Amazon refused to add the browser upload rule: ${s3ErrorMessage(err)} Paste the rule into the Amazon S3 console instead.`, "cors_denied");
   }
   getDb().prepare("update buckets set cors_ok = 1 where id = ?").run(bucket.id);
 }
@@ -303,7 +303,7 @@ export async function enableVersioning(bucket: BucketRow) {
   try {
     await s3(bucket).send(new PutBucketVersioningCommand({ Bucket: bucket.name, VersioningConfiguration: { Status: "Enabled" } }));
   } catch (err) {
-    throw badRequest(`AWS refused to turn on versioning: ${s3ErrorMessage(err)}`, "versioning_denied");
+    throw badRequest(`Amazon refused to turn on versions: ${s3ErrorMessage(err)}`, "versioning_denied");
   }
   getDb().prepare("update buckets set versioning = 'Enabled' where id = ?").run(bucket.id);
 }

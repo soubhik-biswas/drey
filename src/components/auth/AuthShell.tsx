@@ -6,7 +6,7 @@ export function AuthShell({ width = "default", children }: { width?: "default" |
       <header className="flex h-[72px] items-center px-8 pt-safe max-sm:hidden">
         <Lockup height={28} />
       </header>
-      <main className={cn("mx-auto w-full flex-1 px-6 py-12 max-sm:px-4 max-sm:pt-[calc(20px+var(--safe-top))] max-sm:pb-6", width === "wide" ? "max-w-[568px]" : "max-w-[528px]")}>
+      <main className={cn("mx-auto w-full flex-1 px-6 py-12 max-sm:px-4 max-sm:pt-[calc(20px+var(--safe-top))] max-sm:pb-6", width === "wide" ? "max-w-[520px]" : "max-w-[480px]")}>
         {children}
       </main>
     </div>

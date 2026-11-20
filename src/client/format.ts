@@ -162,8 +162,11 @@ export function fromDateInput(value: string): number {
   return new Date(y, m - 1, d, 23, 59, 59).getTime();
 }
 
+let monthFormat: Intl.DateTimeFormat | null = null;
+
 export function monthLabel(ms: number): string {
-  return new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric" }).format(new Date(ms));
+  monthFormat ??= new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric" });
+  return monthFormat.format(new Date(ms));
 }
 
 export const ROLE_LABEL: Record<string, string> = { viewer: "Viewer", uploader: "Uploader", editor: "Editor", owner: "Owner" };

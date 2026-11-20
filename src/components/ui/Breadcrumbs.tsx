@@ -19,7 +19,7 @@ export function Breadcrumbs({ items, max = 4, className }: { items: Crumb[]; max
         {c.label}
       </span>
     ) : (
-      <Link href={c.href} title={c.label} className="min-w-0 max-w-[20ch] rounded-xs text-muted no-underline ellipsis hover:text-ink hover:underline">
+      <Link href={c.href} title={c.label} className="block min-w-0 max-w-[20ch] rounded-xs text-muted no-underline ellipsis hover:text-ink hover:underline pointer-coarse:-my-3 pointer-coarse:py-3">
         {c.label}
       </Link>
     );

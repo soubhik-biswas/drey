@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { folderHref, formatBytes } from "@/client/format";
 import { errorText } from "@/client/api";
-import { Avatar, Badge, Icon, Kbd, Meter, SectionTitle, StatusDot, cn, toast, type IconName } from "@/components/ui";
+import { Avatar, Badge, Icon, Kbd, Meter, SectionTitle, cn, toast, type IconName } from "@/components/ui";
 import { ACCOUNT_HREF, CONNECT_HREF, isActive, navItems, roleLabel, signOut, type Me, type StorageItem } from "./nav";
 import { useShortcutLabel } from "./palette-store";
 
@@ -59,7 +59,7 @@ export function NavList({ me, storage, endingSoon }: { me: Me; storage: StorageI
             <Link key={s.id} href={folderHref(s.name, "")} className={sideItemClass(false)} title={s.name}>
               <Icon name="drive" size={18} />
               <span className="min-w-0 flex-1 ellipsis">{s.name}</span>
-              <StatusDot tone={s.reachable ? "ok" : "bad"} srLabel={s.reachable ? "Reachable" : "Can’t reach"} />
+              {!s.reachable && <Icon name="error" size={16} className="text-bad" label="Can’t reach" />}
             </Link>
           ))}
           <SideLink href={CONNECT_HREF} icon="plus" active={path === CONNECT_HREF || path.startsWith(CONNECT_HREF + "/")}>

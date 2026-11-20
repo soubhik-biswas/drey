@@ -2,20 +2,16 @@ import { gsap } from "gsap";
 import { CustomEase } from "gsap/CustomEase";
 import { Flip } from "gsap/Flip";
 import { Draggable } from "gsap/Draggable";
-import { InertiaPlugin } from "gsap/InertiaPlugin";
 import { DrawSVGPlugin } from "gsap/DrawSVGPlugin";
 import { MorphSVGPlugin } from "gsap/MorphSVGPlugin";
-import { MotionPathPlugin } from "gsap/MotionPathPlugin";
 
 export const duration = { instant: 0.12, quick: 0.16, base: 0.2, sheet: 0.25, brand: 0.9 } as const;
 
-export const ease = { drey: "drey", move: "move", exit: "exit", mascot: "mascot" } as const;
-
 let ready = false;
 
-export function initMotion() {
+function initMotion() {
   if (ready || typeof window === "undefined") return;
-  gsap.registerPlugin(CustomEase, Flip, Draggable, InertiaPlugin, DrawSVGPlugin, MorphSVGPlugin, MotionPathPlugin);
+  gsap.registerPlugin(CustomEase, Flip, Draggable, DrawSVGPlugin, MorphSVGPlugin);
   CustomEase.create("drey", "0.2,0.8,0.2,1");
   CustomEase.create("move", "0.65,0,0.35,1");
   CustomEase.create("exit", "0.4,0,1,1");
@@ -26,7 +22,7 @@ export function initMotion() {
 
 initMotion();
 
-export { gsap, Flip, Draggable };
+export { gsap };
 
 export const reducedMotion = (): boolean =>
   typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -35,11 +31,6 @@ type Targets = gsap.TweenTarget;
 
 function list(t: Targets): Element[] {
   return gsap.utils.toArray<Element>(t);
-}
-
-export function respectMotion<T extends gsap.core.Timeline | gsap.core.Tween>(t: T): T {
-  if (reducedMotion()) t.duration(Math.min(t.duration(), duration.instant));
-  return t;
 }
 
 function fadeOnly(targets: Targets, vars: gsap.TweenVars = {}) {
@@ -78,16 +69,6 @@ export function removeRows(gone: Targets, rest: Targets, remove: () => void) {
       Flip.from(state, { duration: reduce ? 0 : duration.base, ease: "move" });
     },
   });
-}
-
-// Motion spec moment 5.
-export function freeze(wash: Element | null, crystal: Element | null, mark: Element) {
-  if (reducedMotion()) return fadeOnly(mark);
-  const tl = gsap.timeline();
-  if (wash) tl.fromTo(wash, { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.6, ease: "move" });
-  if (crystal) tl.from(crystal.children, { drawSVG: 0, stagger: 0.06, duration: 0.3 }, "<0.1");
-  tl.from(mark, { scale: 0.6, autoAlpha: 0, ease: "mascot", duration: duration.sheet });
-  return tl;
 }
 
 // Motion spec moment 6, without inertia so release always lands on a stop.
@@ -133,38 +114,11 @@ export function sheetDrag(
   return drag;
 }
 
-export function sheet(el: HTMLElement, scrim: HTMLElement, stops: { full: number; half: number; closed: number }) {
-  const snap = (v: number) => [stops.full, stops.half, stops.closed].reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a));
-  const sync = () => {
-    scrim.style.opacity = String((stops.closed - Number(gsap.getProperty(el, "y"))) / (stops.closed - stops.full));
-  };
-  return Draggable.create(el, {
-    type: "y",
-    bounds: { minY: stops.full, maxY: stops.closed },
-    inertia: !reducedMotion(),
-    snap: { y: snap },
-    onDrag: sync,
-    onThrowUpdate: sync,
-  })[0];
-}
-
-// Motion spec moment 7.
-export function flipOpen(el: Element, change: () => void, controls?: Targets) {
-  if (reducedMotion()) {
-    change();
-    fadeOnly(el);
-    return;
-  }
-  const state = Flip.getState(el);
-  change();
-  Flip.from(state, { duration: duration.sheet, ease: "move", absolute: true });
-  if (controls) gsap.from(controls, { autoAlpha: 0, delay: duration.instant, duration: duration.quick });
-}
-
 // Motion spec moment 8.
 export function paletteIn(palette: Element, rows?: Targets) {
-  if (reducedMotion()) return fadeOnly(palette);
-  const tl = gsap.timeline().fromTo(palette, { scale: 0.98, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, duration: duration.quick });
+  // opacity, not autoAlpha: visibility:hidden would drop focus already inside the palette
+  if (reducedMotion()) return gsap.fromTo(palette, { opacity: 0 }, { opacity: 1, duration: duration.instant, ease: "none" });
+  const tl = gsap.timeline().fromTo(palette, { scale: 0.98, opacity: 0 }, { scale: 1, opacity: 1, duration: duration.quick });
   if (rows) tl.from(list(rows).slice(0, 8), { y: 4, autoAlpha: 0, stagger: 0.02, duration: duration.quick }, "<");
   return tl;
 }
@@ -190,17 +144,6 @@ export function meterFill(segments: Targets, numbers?: Targets) {
       }, 0);
     }
   }
-  return tl;
-}
-
-// Motion spec moment 10.
-export function lockShut(shackle: Element, body: Element, stamp?: Element | null) {
-  if (reducedMotion()) return null;
-  const tl = gsap
-    .timeline()
-    .fromTo(shackle, { y: -3 }, { y: 0, duration: duration.instant, ease: "exit" })
-    .to(body, { scaleY: 0.94, transformOrigin: "50% 100%", yoyo: true, repeat: 1, duration: 0.06 });
-  if (stamp) tl.from(stamp, { rotate: -12, scale: 1.2, autoAlpha: 0, ease: "mascot", duration: duration.base });
   return tl;
 }
 
@@ -269,15 +212,6 @@ export function fadeSwap(el: Element, change: () => void) {
     .to(el, { autoAlpha: 1, duration: reduce ? 0.06 : duration.quick, ease: "drey" });
 }
 
-export function toastIn(el: Element) {
-  if (reducedMotion()) return fadeOnly(el);
-  return gsap.fromTo(el, { y: 12, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: duration.sheet, ease: "drey" });
-}
-
-export function toastOut(el: Element, onComplete?: () => void) {
-  return gsap.to(el, { autoAlpha: 0, y: reducedMotion() ? 0 : 8, duration: duration.instant, ease: "exit", onComplete });
-}
-
 export function oncePerSession(key: string): boolean {
   try {
     const k = `drey-once:${key}`;
@@ -300,20 +234,3 @@ export function oncePerDay(key: string): boolean {
     return true;
   }
 }
-
-export const moments = [
-  { id: 1, name: "Upload lands", trigger: "Files dropped or picked", duration: "250 ms flight · ring follows real progress · 200 ms tick", ease: "drey", stagger: "40 ms per file, first 8 only", reduced: "No flight. Ring and tick swap in with a 120 ms fade." },
-  { id: 2, name: "Move by drag", trigger: "Pointer down and move 6 px on a row", duration: "160 ms lift · 200 ms reflow", ease: "drey / move", stagger: "None", reduced: "No lift or morph. Rows jump, then a 120 ms fade on the moved row." },
-  { id: 3, name: "Share link copied", trigger: "Copy link pressed", duration: "160 ms", ease: "drey", stagger: "None", reduced: "Label swap only." },
-  { id: 4, name: "Delete and undo", trigger: "Delete button, or ⌫ on a keyboard", duration: "200 ms out · 250 ms toast", ease: "exit / drey", stagger: "20 ms per row, first 10 only", reduced: "Fade only, no travel. Toast appears without rising." },
-  { id: 5, name: "Freeze and thaw", trigger: "Item moved to Deep freeze or brought back", duration: "900 ms", ease: "move, mascot for the mark", stagger: "6 lines of the crystal, 60 ms", reduced: "Mark appears with a 120 ms fade, no wash." },
-  { id: 6, name: "Phone sheet", trigger: "More pressed, or a drag on the handle", duration: "250 ms snap · flick uses inertia", ease: "drey", stagger: "None", reduced: "Snaps without travel; scrim fades 120 ms." },
-  { id: 7, name: "Photo opens", trigger: "Tile opened", duration: "250 ms", ease: "move", stagger: "Controls after 120 ms", reduced: "Crossfade 120 ms." },
-  { id: 8, name: "Command palette", trigger: "⌘K or the search bar", duration: "160 ms", ease: "drey", stagger: "20 ms per row", reduced: "Fade only." },
-  { id: 9, name: "Storage meter fills", trigger: "First visit of the day to Home or Storage", duration: "900 ms", ease: "move", stagger: "80 ms per segment", reduced: "Static final state." },
-  { id: 10, name: "Lock clicks shut", trigger: "Lock until a date confirmed", duration: "200 ms", ease: "mascot", stagger: "None", reduced: "Static locked state." },
-  { id: 11, name: "Acorn moods", trigger: "Empty, waiting, success and offline moments", duration: "250 ms pose · 120 ms blink", ease: "mascot", stagger: "Blink every 6 s on empty states only", reduced: "Pose swaps with no morph; no blink or hop." },
-  { id: 12, name: "Empty state draws", trigger: "An empty place opens, once per session", duration: "900 ms", ease: "move", stagger: "Lines 40 ms apart", reduced: "Shown complete." },
-  { id: 13, name: "Logo draws", trigger: "App start, sign-in and the marketing hero", duration: "900 ms", ease: "move, mascot for the leaf", stagger: "Hatching 30 ms per line", reduced: "Logo shown complete." },
-  { id: 14, name: "Marketing hero", trigger: "Landing page opens and scrolls", duration: "600 ms words · scroll-linked sketches", ease: "drey", stagger: "40 ms per word", reduced: "Everything shown; no scroll-linked motion." },
-] as const;

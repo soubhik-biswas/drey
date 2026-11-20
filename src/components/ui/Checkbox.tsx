@@ -28,8 +28,8 @@ export function Checkbox({ label, description, className, invalid, onCheckedChan
       onCheckedChange={(checked) => onCheckedChange?.(checked)}
       aria-invalid={invalid || undefined}
       className={cn(
-        "hit-area inline-flex size-[18px] shrink-0 items-center justify-center rounded-[5px] border-[1.6px] border-line-strong bg-surface text-on-action transition-[background-color,border-color] duration-(--duration-instant) ease-drey hover:border-muted focus-visible:focus-ring data-[checked]:border-action data-[checked]:bg-action data-[disabled]:opacity-45 data-[indeterminate]:border-action data-[indeterminate]:bg-action",
-        invalid && "border-bad",
+        "hit-area inline-flex size-[18px] shrink-0 items-center justify-center rounded-[5px] border-[1.6px] bg-surface text-on-action transition-[background-color,border-color] duration-(--duration-instant) ease-drey focus-visible:focus-ring data-[checked]:border-action data-[checked]:bg-action data-[disabled]:opacity-45 data-[indeterminate]:border-action data-[indeterminate]:bg-action",
+        invalid ? "border-bad" : "border-control hover:border-muted",
         label ? "mt-px" : className,
       )}
     >

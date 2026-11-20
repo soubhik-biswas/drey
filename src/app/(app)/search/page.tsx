@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { api, errorText } from "@/client/api";
 import { Banner, Button, EmptyState, Icon, IconButton, Kbd, PageHeader, SkeletonRows, Spinner } from "@/components/ui";
 import { useShortcutLabel } from "@/components/shell/palette-store";
-import { ContentResults, FilterMenu, NameResults, SectionLabel, type FilterOption, type Hit } from "@/components/search/SearchParts";
+import { ContentResults, FilterMenu, NameResults, PhotoResults, SectionLabel, hasPhotoTile, type FilterOption, type Hit } from "@/components/search/SearchParts";
 
 const TYPE_OPTIONS: FilterOption[] = [
   { value: "image", label: "Photos", icon: "image" },
@@ -36,7 +37,8 @@ export default function SearchPage() {
   const [bucket, setBucket] = useState("");
   const [buckets, setBuckets] = useState<{ id: number; name: string }[]>([]);
   const [isOwner, setIsOwner] = useState(false);
-  const [result, setResult] = useState<{ hits: Hit[]; stats: { names: number; docs: number; ms: number } } | null>(null);
+  const [contentSearch, setContentSearch] = useState<boolean | null>(null);
+  const [result, setResult] = useState<{ hits: Hit[]; stats?: { names?: number; docs?: number; ms?: number } } | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -46,7 +48,10 @@ export default function SearchPage() {
     const initial = new URLSearchParams(location.search).get("q");
     if (initial) setQ(initial);
     input.current?.focus();
-    api("/state").then((s) => setIsOwner(s.me?.role === "owner"));
+    api("/state").then(
+      (s) => setIsOwner(s.me?.role === "owner"),
+      () => setIsOwner(false),
+    );
     api<{ buckets: { id: number; name: string }[] }>("/buckets").then((r) => setBuckets(r.buckets), () => {});
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
@@ -59,26 +64,58 @@ export default function SearchPage() {
   }, []);
 
   useEffect(() => {
+    if (!isOwner) return;
+    let live = true;
+    api<{ settings: { addons: { search: boolean } } }>("/settings").then(
+      (r) => {
+        if (live) setContentSearch(!!r.settings.addons.search);
+      },
+      () => {
+        if (live) setContentSearch(null);
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [isOwner]);
+
+  useEffect(() => {
     if (!q.trim()) return (setResult(null), setLoading(false), setError(""));
+    let live = true;
     const t = setTimeout(() => {
       const params = new URLSearchParams({ q, ...(kind ? { kind } : {}), ...(since ? { since } : {}), ...(shared ? { shared } : {}), ...(bucket ? { bucket } : {}) });
       setLoading(true);
       api(`/search?${params}`)
         .then(
-          (r) => (setResult(r), setError("")),
-          (e) => setError(errorText(e)),
+          (r) => {
+            if (!live) return;
+            setResult(r);
+            setError("");
+          },
+          (e) => {
+            if (live) setError(errorText(e));
+          },
         )
-        .finally(() => setLoading(false));
+        .finally(() => {
+          if (live) setLoading(false);
+        });
       history.replaceState(null, "", `/search?q=${encodeURIComponent(q)}`);
     }, 250);
-    return () => clearTimeout(t);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
   }, [q, kind, since, shared, bucket, attempt]);
 
-  const names = result?.hits.filter((h) => h.match === "name") ?? [];
+  const nameHits = result?.hits.filter((h) => h.match === "name") ?? [];
+  const photos = nameHits.filter(hasPhotoTile);
+  const names = nameHits.filter((h) => !hasPhotoTile(h));
   const inside = result?.hits.filter((h) => h.match === "content") ?? [];
   const filtered = !!(kind || since || shared || bucket);
   const clearFilters = () => (setKind(""), setSince(""), setShared(""), setBucket(""));
   const hasQuery = !!q.trim();
+  const count = result?.hits.length ?? 0;
+  const status = !hasQuery || error ? "" : loading || !result ? "Searching" : count ? `${count.toLocaleString()} ${count === 1 ? "result" : "results"}` : `Nothing matches “${q.trim()}”`;
 
   return (
     <div className="flex w-full min-w-0 flex-col">
@@ -99,7 +136,7 @@ export default function SearchPage() {
           aria-label="Search"
           className="h-full min-h-0 w-full min-w-0 flex-1 rounded-none border-0 bg-transparent p-0 text-body-lg text-ink outline-none placeholder:text-muted focus-visible:shadow-none [&::-webkit-search-cancel-button]:appearance-none"
         />
-        {loading && <Spinner size={16} label="Searching" />}
+        {loading && <Spinner size={16} />}
         {q ? (
           <IconButton
             icon="close"
@@ -182,13 +219,23 @@ export default function SearchPage() {
       {hasQuery && result && result.hits.length > 0 && (
         <div className={loading ? "opacity-60 transition-opacity duration-(--duration-quick) ease-drey" : "transition-opacity duration-(--duration-quick) ease-drey"}>
           <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <b className="flex-1 text-body-lg font-semibold text-ink tnum" aria-live="polite">
+            <b className="flex-1 text-body-lg font-semibold text-ink tnum">
               {result.hits.length.toLocaleString()} {result.hits.length === 1 ? "result" : "results"}
             </b>
-            <span className="text-small text-muted tnum">
-              Searched {result.stats.names.toLocaleString()} names and {result.stats.docs.toLocaleString()} indexed documents in {result.stats.ms} ms
-            </span>
+            {typeof result.stats?.names === "number" && typeof result.stats.docs === "number" && (
+              <span className="text-small text-muted tnum">
+                Searched {result.stats.names.toLocaleString("en-GB")} names and {result.stats.docs.toLocaleString("en-GB")} indexed documents
+                {typeof result.stats.ms === "number" ? ` in ${result.stats.ms} ms` : ""}
+              </span>
+            )}
           </div>
+
+          {photos.length > 0 && (
+            <section className="mb-6 motion-safe:animate-rise-in">
+              <SectionLabel count={photos.length}>Photos and videos</SectionLabel>
+              <PhotoResults hits={photos} />
+            </section>
+          )}
 
           {names.length > 0 && (
             <section className="mb-6 motion-safe:animate-rise-in">
@@ -206,12 +253,18 @@ export default function SearchPage() {
         </div>
       )}
 
-      {result && (
+      {result && isOwner && contentSearch === false && (
         <p className="mt-2 flex items-start gap-2 text-small text-muted">
           <Icon name="info" size={16} className="mt-px shrink-0" />
-          <span>Guests only ever see results from what’s shared with them. To search inside files, turn on the Search add-on in Settings.</span>
+          <span>
+            To search inside files, <Link href="/settings/addons">turn on Search in Settings</Link>.
+          </span>
         </p>
       )}
+
+      <p role="status" className="sr-only">
+        {status}
+      </p>
     </div>
   );
 }

@@ -4,15 +4,19 @@ import { useState } from "react";
 import { apiUrl } from "@/client/api";
 import { ROLE_LABEL, formatBytes, formatDateTime, formatWhen } from "@/client/format";
 import { Badge, Button, StatusMark, Tabs } from "@/components/ui";
-import { type Detail, lengthWords, storageLabel, storageMark, whereLabel } from "./detail";
+import { storageName, storageState } from "@/components/library/util";
+import { type Detail, kindLabel, lengthWords, whereLabel } from "./detail";
+import { PathText } from "@/components/admin/PathText";
+import { AccessList } from "./AccessList";
 
 const TAB_KEY = "drey:viewer-tab";
 
-type InfoTab = "details" | "versions";
+type InfoTab = "details" | "versions" | "access";
 
 function readTab(): InfoTab {
   try {
-    return localStorage.getItem(TAB_KEY) === "versions" ? "versions" : "details";
+    const t = localStorage.getItem(TAB_KEY);
+    return t === "versions" || t === "access" ? t : "details";
   } catch {
     return "details";
   }
@@ -30,7 +34,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 function Details({ d }: { d: Detail }) {
   const m = d.media;
   const dims = m?.width && m?.height ? ` · ${m.width} × ${m.height}` : "";
-  const mark = storageMark(d.storageClass);
+  const mark = storageState(d.storageClass);
   return (
     <dl className="m-0">
       {m?.takenAt && <Row label={d.kind === "video" ? "Recorded" : "Taken"}>{formatDateTime(m.takenAt)}</Row>}
@@ -42,7 +46,7 @@ function Details({ d }: { d: Detail }) {
         {dims}
       </Row>
       <Row label="Modified">{formatWhen(d.lastModified)}</Row>
-      <Row label="Type">{d.contentType ?? "—"}</Row>
+      <Row label="Type">{kindLabel(d.name, d.contentType)}</Row>
       {d.uploadedBy && (
         <Row label="Uploaded by">
           {d.uploadedBy}
@@ -51,10 +55,10 @@ function Details({ d }: { d: Detail }) {
       )}
       <Row label="Where">{whereLabel(d)}</Row>
       <Row label="Real name in storage">
-        <span className="font-mono text-caption break-all">{d.key}</span>
+        <PathText path={d.key} className="text-caption" />
       </Row>
-      <Row label="Storage">
-        {mark ? <StatusMark state={mark} /> : storageLabel(d.storageClass)}
+      <Row label="Kept as">
+        {mark ? <StatusMark state={mark} label={storageName(d.storageClass)} /> : storageName(d.storageClass)}
         {d.restore === "restored" && <span className="mt-1 block text-small text-muted">A restored copy is ready to open.</span>}
       </Row>
       <Row label="Your access">{ROLE_LABEL[d.role] ?? d.role}</Row>
@@ -91,9 +95,11 @@ function Versions({ d }: { d: Detail }) {
   );
 }
 
-export function InfoPanel({ d }: { d: Detail }) {
+export function InfoPanel({ d, onShare }: { d: Detail; onShare?: () => void }) {
   const [tab, setTab] = useState<InfoTab>(readTab);
   const hasVersions = d.versions.length > 1;
+  const shares = d.can.share ? d.shares : undefined;
+  const shown = (tab === "versions" && hasVersions) || (tab === "access" && shares) ? tab : "details";
   const choose = (t: InfoTab) => {
     setTab(t);
     try {
@@ -105,12 +111,15 @@ export function InfoPanel({ d }: { d: Detail }) {
   return (
     <Tabs<InfoTab>
       aria-label="File information"
-      value={hasVersions ? tab : "details"}
+      value={shown}
       onValueChange={choose}
       panelClassName="pt-3"
       items={[
         { value: "details", label: "Details", icon: "info", content: <Details d={d} /> },
         ...(hasVersions ? [{ value: "versions" as const, label: "Versions", icon: "versions" as const, count: d.versions.length, content: <Versions d={d} /> }] : []),
+        ...(shares
+          ? [{ value: "access" as const, label: "Access", icon: "group" as const, count: shares.length || undefined, content: <AccessList shares={shares} onShare={onShare} /> }]
+          : []),
       ]}
     />
   );

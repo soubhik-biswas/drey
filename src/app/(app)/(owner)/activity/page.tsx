@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { formatDateTime, formatTime, ROLE_LABEL } from "@/client/format";
 import { Badge, Banner, Button, EmptyState, PageHeader, Select, SkeletonRows, Table, TableCell, TableRow } from "@/components/ui";
+import { PathText } from "@/components/admin/PathText";
 import { dayHeading } from "@/components/admin/rows";
 
 type Row = { id: number; at: number; actor: string; action: string; bucket_name: string | null; key: string | null; detail: string | null; source: string | null };
@@ -118,22 +119,32 @@ export default function ActivityPage() {
         description="Every change made through Drey, by people, links, API tokens and the worker, kept for 365 days. Changes made straight in your storage show up as found by a scan, without a name."
       />
 
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <Select size="sm" value={actor} onChange={(e) => setActor(e.target.value)} aria-label="Who">
-          <option value="">Anyone</option>
-          {actors.map((a) => (
-            <option key={a} value={a}>
-              {a}
-            </option>
-          ))}
-        </Select>
-        <Select size="sm" value={action} onChange={(e) => setAction(e.target.value)} aria-label="Actions">
-          {ACTIONS.map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </Select>
+      <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
+        <span className="flex min-w-0 items-center gap-2">
+          <label htmlFor="activity-who" className="text-small font-semibold text-ink">
+            Who
+          </label>
+          <Select id="activity-who" size="sm" value={actor} onChange={(e) => setActor(e.target.value)}>
+            <option value="">Anyone</option>
+            {actors.map((a) => (
+              <option key={a} value={a}>
+                {a}
+              </option>
+            ))}
+          </Select>
+        </span>
+        <span className="flex min-w-0 items-center gap-2">
+          <label htmlFor="activity-action" className="text-small font-semibold text-ink">
+            Action
+          </label>
+          <Select id="activity-action" size="sm" value={action} onChange={(e) => setAction(e.target.value)}>
+            {ACTIONS.map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </Select>
+        </span>
         {filtered && (
           <Button size="sm" variant="ghost" icon="close" onClick={() => (setActor(""), setAction(""))}>
             Clear filters
@@ -189,7 +200,7 @@ export default function ActivityPage() {
                     </TableCell>
                     <TableCell>
                       <p className="text-body text-ink">
-                        <b className="font-semibold">{r.actor}</b> {LABELS[r.action] ?? r.action} {where && <span className="font-mono text-small break-all">{where}</span>}
+                        <b className="font-semibold">{r.actor}</b> {LABELS[r.action] ?? r.action} {where && <PathText path={where} className="text-small" />}
                       </p>
                       <p className={detail ? "mt-0.5 text-small text-muted" : "mt-0.5 text-small text-muted md:hidden"}>
                         {detail}

@@ -1,4 +1,5 @@
 import { invitePublicInfo } from "@/lib/shares";
+import { getSettings } from "@/lib/settings";
 import { InviteForm } from "./InviteForm";
 import { formatDay, formatTime, ROLE_LABEL } from "@/client/format";
 import { Button, FileIcon, Mascot } from "@/components/ui";
@@ -6,12 +7,21 @@ import { AuthCard, AuthProblem, AuthShell } from "@/components/auth/AuthShell";
 
 export const metadata = { title: "Invite" };
 
+function zoneLabel(timeZone: string, ms: number): string {
+  const city = timeZone.split("/").pop();
+  if (timeZone.includes("/") && !timeZone.startsWith("Etc/") && city) return `${city.replace(/_/g, " ")} time`;
+  const named = new Intl.DateTimeFormat("en-GB", { timeZone, timeZoneName: "short" }).formatToParts(new Date(ms)).find((p) => p.type === "timeZoneName");
+  return named?.value ?? timeZone;
+}
+
 export default async function InvitePage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const info = invitePublicInfo(token);
+  const { timeZone } = getSettings();
+  const tz = { timeZone };
   if (info.state !== "ok" || !("targetName" in info)) {
     const what = "targetName" in info ? `“${info.targetName}”` : "a folder";
-    const endedOn = "endsAt" in info && info.endsAt ? ` on ${formatDay(info.endsAt)}` : "";
+    const endedOn = "endsAt" in info && info.endsAt ? ` on ${formatDay(info.endsAt, tz)}` : "";
     const title =
       info.state === "used"
         ? "This invitation was already used"
@@ -22,12 +32,12 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
             : "This invitation has ended";
     const reason =
       info.state === "used"
-        ? "This invite link was already used. If that was you, sign in with the account you made."
+        ? "If that was you, just sign in with the account you made."
         : info.state === "stopped"
-          ? `${info.ownerName} stopped sharing ${what}.`
+          ? `${info.ownerName} stopped sharing ${what}. Ask them to share it again.`
           : info.state === "unknown"
             ? "The link may be incomplete. Check that you copied all of it."
-            : `${info.ownerName}’s invitation to ${what} ended${endedOn}.`;
+            : `${info.ownerName}’s invitation to ${what} ended${endedOn}. Ask them to extend it and you’ll get a new invite.`;
     const mail = info.ownerEmail ? `mailto:${info.ownerEmail}?subject=${encodeURIComponent(`Drey access to ${"targetName" in info ? info.targetName : "a share"}`)}` : null;
     const signInFirst = info.state === "used" || !mail;
     return (
@@ -66,15 +76,9 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
             )
           }
         >
-          <p>
-            {reason}
-            {info.state === "ended" || info.state === "stopped" ? " Ask them to extend it and you’ll get a new invite." : ""}
-          </p>
+          <p>{reason}</p>
         </AuthProblem>
-        <p className="mx-auto mt-6 max-w-[400px] text-center text-small text-muted">
-          Other reasons you might see this page: the owner stopped the share, or the invite link was already used on another device.
-        </p>
-        <p className="mt-2 text-center text-caption text-muted">{info.dreyName}</p>
+        <p className="mt-6 text-center text-caption text-muted">{info.dreyName}</p>
       </AuthShell>
     );
   }
@@ -112,9 +116,9 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
             </div>
             <div>
               <dt className="text-label tracking-[0.06em] text-muted uppercase">Until</dt>
-              <dd className="mt-0.5 font-semibold text-ink">{formatDay(info.endsAt)}</dd>
+              <dd className="mt-0.5 font-semibold text-ink">{formatDay(info.endsAt, tz)}</dd>
               <dd className="text-small text-muted">
-                Access ends at {formatTime(info.endsAt)}. {info.ownerName} can extend it.
+                Access ends at {formatTime(info.endsAt, tz)} {zoneLabel(timeZone, info.endsAt)}. {info.ownerName} can extend it.
               </dd>
             </div>
           </dl>

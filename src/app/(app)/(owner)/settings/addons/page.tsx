@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { Badge, Banner, Button, Card, CardHeader, Checkbox, PageHeader, Progress, SkeletonRows, Switch } from "@/components/ui";
+import { PathText } from "@/components/admin/PathText";
 import { Stat, TileIcon } from "@/components/settings/parts";
 import { SettingsFrame } from "../SettingsNav";
 
@@ -17,15 +18,23 @@ const TYPES: [string, string][] = [
 
 export default function AddonsPage() {
   const [data, setData] = useState<any>(null);
-  const [buckets, setBuckets] = useState<{ id: number; name: string }[]>([]);
+  const [buckets, setBuckets] = useState<{ id: number; name: string }[] | null>(null);
+  const [bucketsError, setBucketsError] = useState("");
   const [error, setError] = useState("");
   const [retry, setRetry] = useState<(() => void) | null>(null);
   const [showFailed, setShowFailed] = useState(false);
   const [rereading, setRereading] = useState(false);
   const load = () => api("/settings").then(setData, (e) => (setError(errorText(e)), setRetry(() => () => void load())));
+  const loadBuckets = () => {
+    setBucketsError("");
+    api<{ buckets: { id: number; name: string }[] }>("/buckets").then(
+      (r) => setBuckets(r.buckets),
+      (e) => setBucketsError(errorText(e)),
+    );
+  };
   useEffect(() => {
     void load();
-    api<{ buckets: { id: number; name: string }[] }>("/buckets").then((r) => setBuckets(r.buckets));
+    loadBuckets();
   }, []);
 
   async function patch(addons: Record<string, unknown>) {
@@ -84,7 +93,7 @@ export default function AddonsPage() {
   const a = data.settings.addons;
   const c = data.content;
   const env = data.environment;
-  const chosenBuckets: number[] = a.searchBuckets ?? buckets.map((b) => b.id);
+  const chosenBuckets: number[] = a.searchBuckets ?? (buckets ?? []).map((b) => b.id);
   const total = c.indexed + c.pending + c.failed;
 
   return (
@@ -154,8 +163,8 @@ export default function AddonsPage() {
               {showFailed && (
                 <ul className="mt-2 flex flex-col gap-1 rounded-md bg-sunken p-3 font-mono text-small text-muted motion-safe:animate-rise-in">
                   {c.failedExamples.map((k: string) => (
-                    <li key={k} className="break-all">
-                      {k}
+                    <li key={k}>
+                      <PathText path={k} />
                     </li>
                   ))}
                 </ul>
@@ -184,7 +193,21 @@ export default function AddonsPage() {
             </fieldset>
             <fieldset className="m-0 min-w-0 border-0 p-0">
               <legend className="mb-3 text-small font-semibold text-ink">Storage to search</legend>
-              {buckets.length ? (
+              {bucketsError ? (
+                <Banner
+                  tone="bad"
+                  title="Couldn't load your storage"
+                  action={
+                    <Button size="sm" type="button" icon="refresh" onClick={loadBuckets}>
+                      Try again
+                    </Button>
+                  }
+                >
+                  {bucketsError}
+                </Banner>
+              ) : buckets === null ? (
+                <SkeletonRows rows={2} label="Loading storage" />
+              ) : buckets.length ? (
                 <div className="flex flex-col gap-3">
                   {buckets.map((b) => (
                     <Checkbox

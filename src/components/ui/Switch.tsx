@@ -29,7 +29,7 @@ export function Switch({ label, description, labelPosition = "start", className,
       aria-describedby={descId}
       onCheckedChange={(checked) => onCheckedChange?.(checked)}
       className={cn(
-        "hit-area relative inline-flex h-[22px] w-9 shrink-0 items-center rounded-full bg-line-strong p-[3px] transition-colors duration-(--duration-quick) ease-drey focus-visible:focus-ring data-[checked]:bg-action data-[disabled]:opacity-45",
+        "hit-area relative inline-flex h-[22px] w-9 shrink-0 items-center rounded-full bg-control p-[3px] transition-colors duration-(--duration-quick) ease-drey focus-visible:focus-ring data-[checked]:bg-action data-[disabled]:opacity-45",
         !label && className,
       )}
     >

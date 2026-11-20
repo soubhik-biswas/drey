@@ -227,7 +227,10 @@ describe("sharing", () => {
     expect(conflict.data.error.canReplace).toBe(false);
     expect((await guest.post("/files/delete", { bucket: bucketId, keys: ["Wedding 2026/haldi-01.jpg"] })).status).toBe(403);
     expect((await guest.get(`/search?q=tax`)).data.hits).toEqual([]);
-    expect((await guest.get(`/search?q=haldi`)).data.hits).toHaveLength(2);
+    const guestSearch = await guest.get(`/search?q=haldi`);
+    expect(guestSearch.data.hits).toHaveLength(2);
+    expect(guestSearch.data.stats).toMatchObject({ names: 2, docs: 0 });
+    expect((await owner.get(`/search?q=haldi`)).data.stats).toMatchObject({ names: 3 });
     expect((await guest.get("/people")).status).toBe(403);
   });
 
@@ -266,6 +269,31 @@ describe("sharing", () => {
     expect(ext.data.share.status).toBe("active");
     const shares = await owner.get("/shares");
     expect(shares.data.shares).toHaveLength(1);
+  });
+
+  it("keeps storage diagnostics from link visitors when storage can't be reached", async () => {
+    const { owner, bucketId } = await withWedding();
+    const s = await owner.post("/shares", { bucket: bucketId, target: "Wedding 2026/", kind: "link", role: "viewer", endsAt: Date.now() + DAY });
+    const visitor = new Client({ "x-drey-link": s.data.url.split("/l/")[1] });
+    fake.buckets.delete("family-drive");
+    const seen = await visitor.get(`/list?bucket=${bucketId}&prefix=Wedding%202026/&refresh=1`);
+    expect(seen.status).toBe(200);
+    expect(seen.data.bucket).toMatchObject({ reachable: false, region: null, lastError: null, lastErrorCode: null, lastErrorAt: null });
+    expect(seen.data.error).toBe("These files can't be opened right now. Try again in a little while.");
+    const own = await owner.get(`/list?bucket=${bucketId}&prefix=Wedding%202026/&refresh=1`);
+    expect(own.data.bucket).toMatchObject({ reachable: false, region: "ap-south-1", lastErrorCode: "NoSuchBucket" });
+    expect(own.data.bucket.lastError).toBeTruthy();
+    expect(own.data.error).toBe(own.data.bucket.lastError);
+  });
+
+  it("counts a pending invite that ends this week as ending soon", async () => {
+    const { owner, bucketId } = await withWedding();
+    await owner.post("/shares", { bucket: bucketId, target: "Wedding 2026/", kind: "user", email: "mira@example.com", role: "viewer", endsAt: Date.now() + DAY });
+    await owner.post("/shares", { bucket: bucketId, target: "Wedding 2026/", kind: "link", role: "viewer", endsAt: Date.now() + 30 * DAY });
+    const shares = (await owner.get("/shares")).data.shares as { kind: string; status: string; endingSoon: boolean }[];
+    expect(shares.find((x) => x.kind === "user")).toMatchObject({ status: "pending", endingSoon: true });
+    expect(shares.find((x) => x.kind === "link")).toMatchObject({ status: "active", endingSoon: false });
+    expect((await owner.get("/state")).data.nav.endingSoon).toBe(shares.filter((x) => x.endingSoon).length);
   });
 
   it("lets the owner send a reset link and remove a guest", async () => {

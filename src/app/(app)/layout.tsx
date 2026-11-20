@@ -3,12 +3,12 @@ import { dreyName } from "@/lib/auth";
 import { listBuckets, bucketStats } from "@/lib/buckets";
 import { endingSoonCount } from "@/lib/shares";
 import { Sidebar } from "@/components/Sidebar";
-import { UploadPanel } from "@/components/UploadPanel";
 import { TopBar } from "@/components/shell/TopBar";
 import { PhoneAppBar } from "@/components/shell/PhoneAppBar";
 import { PhoneBottomBar } from "@/components/shell/PhoneBottomBar";
 import { CommandPalette } from "@/components/shell/CommandPalette";
 import { OfflineBanner } from "@/components/shell/OfflineBanner";
+import { ShellUploadPanel } from "@/components/shell/ShellUploadPanel";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const me = await requirePageUser();
@@ -40,7 +40,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       </div>
       <PhoneBottomBar me={who} storage={buckets} endingSoon={endingSoon} dreyName={name} />
       <CommandPalette role={me.role} storage={buckets.map((b) => ({ id: b.id, name: b.name }))} />
-      <UploadPanel />
+      <ShellUploadPanel />
     </div>
   );
 }

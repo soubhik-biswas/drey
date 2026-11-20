@@ -6,6 +6,7 @@
   --sunken: #EFECE5;
   --line: #E2DED5;
   --line-strong: #CFC9BE;
+  --control: #8A8478;
   --ink: #141B2B;
   --muted: #545A66;
   --action: #193F74;
@@ -104,6 +105,7 @@
     --sunken: #1F2530;
     --line: #2A3241;
     --line-strong: #3A4356;
+    --control: #6E7891;
     --ink: #F1EEE7;
     --muted: #A3A9B5;
     --action: #99C0F8;
@@ -144,6 +146,7 @@
   --sunken: #1F2530;
   --line: #2A3241;
   --line-strong: #3A4356;
+  --control: #6E7891;
   --ink: #F1EEE7;
   --muted: #A3A9B5;
   --action: #99C0F8;

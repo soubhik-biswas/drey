@@ -1,3 +1,4 @@
+import { PublishTitle } from "@/components/shell/title-store";
 import { cn } from "./cn";
 
 export type PageHeaderProps = {
@@ -13,7 +14,8 @@ export function PageHeader({ title, description, actions, breadcrumbs, className
     <header className={cn("mb-6 flex flex-wrap items-end gap-x-4 gap-y-3 max-sm:mb-4", className)}>
       {breadcrumbs && <div className="w-full min-w-0">{breadcrumbs}</div>}
       <div className="min-w-0 flex-1 basis-64">
-        <h1 className="text-h1 tracking-[-0.02em] text-ink max-sm:text-[22px] max-sm:leading-7">{title}</h1>
+        <PublishTitle title={title} />
+        <h1 className="text-h1 tracking-[-0.02em] text-ink max-md:sr-only">{title}</h1>
         {description && <p className="mt-1 text-[15px] leading-[22px] text-muted">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}

@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import Link from "next/link";
 import { formatBytes } from "@/client/format";
 import {
@@ -51,7 +52,7 @@ function SharingCell({ shared }: { shared: number }) {
   );
 }
 
-export function ListView({ bucketName, links, folders, files, selected, onToggle, rowMenu }: ItemsViewProps) {
+export const ListView = memo(function ListView({ bucketName, links, folders, files, selected, onToggle, rowMenu }: ItemsViewProps) {
   const any = selected.size > 0;
   const rowClass = "group max-md:min-h-16";
   return (
@@ -152,4 +153,4 @@ export function ListView({ bucketName, links, folders, files, selected, onToggle
       })}
     </Table>
   );
-}
+});

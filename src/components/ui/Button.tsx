@@ -75,9 +75,23 @@ export function Button(props: ButtonProps) {
       </Link>
     );
   }
-  const { disabled, ...button } = rest as Omit<AsButton, keyof Common>;
+  const { disabled, onClick, ...button } = rest as Omit<AsButton, keyof Common>;
+  // A loading button stays enabled, even if the caller disables it, so it keeps focus; preventDefault blocks a second submit.
   return (
-    <button className={cls} disabled={disabled || loading} aria-busy={loading || undefined} {...button}>
+    <button
+      className={cls}
+      disabled={disabled && !loading}
+      aria-disabled={loading || undefined}
+      aria-busy={loading || undefined}
+      {...button}
+      onClick={(e) => {
+        if (loading) {
+          e.preventDefault();
+          return;
+        }
+        onClick?.(e);
+      }}
+    >
       {inner}
     </button>
   );

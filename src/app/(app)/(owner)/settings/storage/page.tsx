@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { formatBytes, formatWhen, folderHref } from "@/client/format";
 import { BucketChecks, IndexProgress } from "@/components/BucketSetup";
-import { Badge, Banner, Button, Card, CardHeader, EmptyState, Fab, Field, InlinePanel, Input, PageHeader, RadioGroup, Select, SkeletonRows, Spinner, toast } from "@/components/ui";
+import { Badge, Banner, Button, Card, CardHeader, EmptyState, Fab, Field, InlinePanel, Input, PageHeader, RadioGroup, Select, SkeletonRows, Spinner, toast, type DotTone } from "@/components/ui";
 import { CheckRow, Stat, TileIcon } from "@/components/settings/parts";
 import { SettingsFrame } from "../SettingsNav";
 
@@ -34,10 +34,27 @@ type Bucket = {
 };
 
 type Panel = null | "checks" | "scan" | "rebuild" | "keys" | "remove";
+type Check = { tone: DotTone; state: string; title: string; note?: string; hover?: string };
 
-function BucketCard({ b, reload, timeZone }: { b: Bucket; reload: () => void; timeZone?: string }) {
+function versionsCheck(v: string | null): Check {
+  if (v === "Enabled") return { tone: "ok", state: "On", title: "Old versions are kept", note: "Deleted and replaced files can be brought back." };
+  if (v == null) return { tone: "idle", state: "Not checked", title: "Versions not checked" };
+  if (v === "unknown") return { tone: "idle", state: "Unknown", title: "Couldn't read versions", note: "Run Check storage to try again." };
+  const paused = v === "Suspended";
+  return { tone: "warn", state: paused ? "Paused" : "Off", title: paused ? "Versions are paused" : "Versions are off", note: "Deleted and replaced files can't be brought back." };
+}
+
+function encryptionCheck(e: string | null): Check {
+  if (e == null) return { tone: "idle", state: "Not checked", title: "Encryption not checked" };
+  if (e === "unknown") return { tone: "idle", state: "Unknown", title: "Couldn't read encryption", note: "Run Check storage to try again." };
+  if (e === "none") return { tone: "warn", state: "Off", title: "Not encrypted by default", note: "Turn on default encryption for this storage in the AWS console." };
+  return { tone: "ok", state: "On", title: "Files are encrypted at rest", note: "Amazon encrypts everything on disk.", hover: e };
+}
+
+function BucketCard({ b, reload, onNavChange, timeZone }: { b: Bucket; reload: () => void; onNavChange: () => void; timeZone?: string }) {
   const [panel, setPanel] = useState<Panel>(null);
   const [rebuild, setRebuild] = useState(false);
+  const [scanRun, setScanRun] = useState(0);
   const [form, setForm] = useState({ region: b.region, auth: b.auth, accessKeyId: "", secretAccessKey: "" });
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
@@ -62,7 +79,10 @@ function BucketCard({ b, reload, timeZone }: { b: Bucket; reload: () => void; ti
   };
   const lastScanAt = b.reachable ? b.scan.finishedAt : b.lastGoodScanAt;
   const running = b.scan.state === "running";
-  const versionsOn = b.versioning === "Enabled";
+  const versions = versionsCheck(b.versioning);
+  const encryption = encryptionCheck(b.encryption);
+  const canTurnOnVersions = versions.tone === "warn";
+  const startScan = (full: boolean) => (setError(""), setRebuild(full), setScanRun((n) => n + 1), setPanel("scan"));
   const tz = { timeZone };
 
   return (
@@ -71,7 +91,7 @@ function BucketCard({ b, reload, timeZone }: { b: Bucket; reload: () => void; ti
         <TileIcon icon="drive" tone="link" />
         <div className="min-w-0 flex-1">
           <h2 id={`bucket-${b.id}`} className="text-body-lg font-semibold">
-            <Link href={folderHref(b.name, "")} className="font-mono break-all text-ink no-underline hover:underline">
+            <Link href={folderHref(b.name, "")} className="font-mono [overflow-wrap:anywhere] text-ink no-underline hover:underline">
               {b.name}
             </Link>
           </h2>
@@ -86,7 +106,7 @@ function BucketCard({ b, reload, timeZone }: { b: Bucket; reload: () => void; ti
         <Banner
           tone="bad"
           className="mt-4"
-          title={`${b.lastErrorCode ?? "Unreachable"} since ${b.lastErrorAt ? formatWhen(b.lastErrorAt, { ...tz, style: "sentence" }) : "—"}`}
+          title={b.lastErrorAt ? `Can't reach this storage since ${formatWhen(b.lastErrorAt, { ...tz, style: "sentence" })}` : "Can't reach this storage"}
           action={
             panel !== "keys" && (
               <Button size="sm" type="button" icon="key-lock" onClick={() => toggle("keys")}>
@@ -96,6 +116,7 @@ function BucketCard({ b, reload, timeZone }: { b: Bucket; reload: () => void; ti
           }
         >
           {b.lastError}
+          {b.lastErrorCode && <span className="mt-1 block font-mono text-caption text-muted">{b.lastErrorCode}</span>}
         </Banner>
       )}
 
@@ -106,12 +127,13 @@ function BucketCard({ b, reload, timeZone }: { b: Bucket; reload: () => void; ti
           title={b.auth === "key" ? "Signs in with an access ID" : "Signs in with the server's instance role"}
           note={b.auth === "key" && b.accessKeyHint ? <span className="font-mono">{b.accessKeyHint}</span> : undefined}
         />
-        <CheckRow
-          tone={b.versioning == null ? "idle" : versionsOn ? "ok" : "warn"}
-          state={b.versioning ?? "Not checked"}
-          title={b.versioning == null ? "Versions not checked" : versionsOn ? "Old versions are kept" : "Versions are off"}
-          note={b.versioning && !versionsOn ? `Versioning is ${b.versioning.toLowerCase()}.` : undefined}
-        />
+        <CheckRow tone={versions.tone} state={versions.state} title={versions.title} note={versions.note}>
+          {canTurnOnVersions && (
+            <Button size="sm" type="button" icon="versions" loading={busy} onClick={() => void run(() => api(`/buckets/${b.id}/versioning`, { body: {} }).then(() => toast.ok("Versions are on.")))}>
+              Turn on versions
+            </Button>
+          )}
+        </CheckRow>
         <CheckRow
           tone={b.corsOk === null ? "idle" : b.corsOk ? "ok" : "warn"}
           state={b.corsOk === null ? "Not checked" : b.corsOk ? "Set" : "Missing"}
@@ -124,7 +146,7 @@ function BucketCard({ b, reload, timeZone }: { b: Bucket; reload: () => void; ti
             </Button>
           )}
         </CheckRow>
-        <CheckRow tone={b.encryption ? "ok" : "idle"} state={b.encryption ?? "Not checked"} title={b.encryption ? "Encrypted at rest" : "Encryption not checked"} note={b.encryption ?? undefined} />
+        <CheckRow tone={encryption.tone} state={encryption.state} title={<span title={encryption.hover}>{encryption.title}</span>} note={encryption.note} />
         <CheckRow
           tone={b.scan.error ? "bad" : running ? "busy" : lastScanAt ? "ok" : "idle"}
           state={b.scan.error ? "Scan failed" : running ? "Scanning" : lastScanAt ? "Scanned" : "Never scanned"}
@@ -141,13 +163,13 @@ function BucketCard({ b, reload, timeZone }: { b: Bucket; reload: () => void; ti
       </ul>
 
       <div className="mt-4 flex flex-wrap items-end gap-x-4 gap-y-3 border-t border-line pt-4">
-        <Field label="Scan for changes" className="min-w-0 basis-64">
+        <Field label="Scan for changes" hint="The server default is set with DREY_SCAN_EVERY_HOURS." className="min-w-0 basis-80 max-sm:basis-full">
           <Select
             block
             value={b.scanEveryMin ?? ""}
             onChange={(e) => void run(() => api(`/buckets/${b.id}/scan-interval`, { method: "PATCH", body: { minutes: e.target.value ? Number(e.target.value) : null } }))}
           >
-            <option value="">Server default (DREY_SCAN_EVERY_HOURS)</option>
+            <option value="">Server default</option>
             <option value="15">Every 15 min</option>
             <option value="60">Every hour</option>
             <option value="360">Every 6 hours</option>
@@ -161,15 +183,17 @@ function BucketCard({ b, reload, timeZone }: { b: Bucket; reload: () => void; ti
         <Button type="button" size="sm" icon="shield-check" aria-expanded={panel === "checks"} onClick={() => toggle("checks")}>
           Check storage
         </Button>
-        <Button type="button" size="sm" icon="refresh" onClick={() => (setError(""), setRebuild(false), setPanel("scan"))}>
+        <Button type="button" size="sm" icon="refresh" onClick={() => startScan(false)}>
           Scan now
         </Button>
         <Button type="button" size="sm" icon="redo" aria-expanded={panel === "rebuild"} onClick={() => toggle("rebuild")}>
           Rebuild index
         </Button>
-        <Button type="button" size="sm" icon="key-lock" aria-expanded={panel === "keys"} onClick={() => toggle("keys")}>
-          {b.reachable ? "Edit access" : "Update sign-in details"}
-        </Button>
+        {b.reachable && (
+          <Button type="button" size="sm" icon="key-lock" aria-expanded={panel === "keys"} onClick={() => toggle("keys")}>
+            Edit access
+          </Button>
+        )}
         <Button type="button" size="sm" variant="ghost" icon="link-off" aria-expanded={panel === "remove"} onClick={() => toggle("remove")}>
           Disconnect…
         </Button>
@@ -188,7 +212,7 @@ function BucketCard({ b, reload, timeZone }: { b: Bucket; reload: () => void; ti
       )}
       {panel === "scan" && (
         <div className="mt-4 motion-safe:animate-rise-in">
-          <ScanPanel bucketId={b.id} rebuild={rebuild} />
+          <ScanPanel key={scanRun} bucketId={b.id} rebuild={rebuild} onDone={reload} />
         </div>
       )}
       {panel === "rebuild" && (
@@ -204,7 +228,7 @@ function BucketCard({ b, reload, timeZone }: { b: Bucket; reload: () => void; ti
               <Button type="button" variant="ghost" onClick={() => setPanel(null)}>
                 Not now
               </Button>
-              <Button type="button" onClick={() => (setRebuild(true), setPanel("scan"))}>
+              <Button type="button" onClick={() => startScan(true)}>
                 Rebuild index
               </Button>
             </>
@@ -216,7 +240,7 @@ function BucketCard({ b, reload, timeZone }: { b: Bucket; reload: () => void; ti
           className="mt-4"
           onSubmit={(e) => {
             e.preventDefault();
-            void run(() => api(`/buckets/${b.id}`, { method: "PATCH", body: form }).then(() => (setPanel(null), toast.ok("Access saved."))));
+            void run(() => api(`/buckets/${b.id}`, { method: "PATCH", body: form }).then(() => (setPanel(null), toast.ok("Access saved."), onNavChange())));
           }}
         >
           <InlinePanel
@@ -267,7 +291,7 @@ function BucketCard({ b, reload, timeZone }: { b: Bucket; reload: () => void; ti
           className="mt-4"
           onSubmit={(e) => {
             e.preventDefault();
-            void run(() => api(`/buckets/${b.id}`, { method: "DELETE", body: { confirm } }));
+            void run(() => api(`/buckets/${b.id}`, { method: "DELETE", body: { confirm } }).then(onNavChange));
           }}
         >
           <InlinePanel
@@ -296,7 +320,7 @@ function BucketCard({ b, reload, timeZone }: { b: Bucket; reload: () => void; ti
   );
 }
 
-function ScanPanel({ bucketId, rebuild }: { bucketId: number; rebuild: boolean }) {
+function ScanPanel({ bucketId, rebuild, onDone }: { bucketId: number; rebuild: boolean; onDone: () => void }) {
   const [started, setStarted] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -304,7 +328,7 @@ function ScanPanel({ bucketId, rebuild }: { bucketId: number; rebuild: boolean }
   }, [bucketId, rebuild]);
   if (error) return <Banner tone="bad">{error}</Banner>;
   return started ? (
-    <IndexProgress bucketId={bucketId} start={false} />
+    <IndexProgress bucketId={bucketId} start={false} onDone={onDone} />
   ) : (
     <p className="flex items-center gap-2 text-small text-muted">
       <Spinner size={16} /> Starting…
@@ -394,7 +418,7 @@ export default function StoragePage() {
       {buckets && buckets.length > 0 && (
         <div className="flex flex-col gap-4">
           {buckets.map((b) => (
-            <BucketCard key={b.id} b={b} reload={load} timeZone={info?.settings?.timeZone} />
+            <BucketCard key={b.id} b={b} reload={load} onNavChange={() => router.refresh()} timeZone={info?.settings?.timeZone} />
           ))}
         </div>
       )}

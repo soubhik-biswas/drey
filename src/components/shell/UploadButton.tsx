@@ -6,14 +6,17 @@ import { destinations, type Dest } from "@/client/destinations";
 import { uploads } from "@/client/uploader";
 import { Button, Dialog, DialogClose, Fab, Field, Input, Select } from "@/components/ui";
 import { useOnline } from "./OfflineBanner";
+import { usePrimaryClaimed } from "./primary-store";
 
 let shared: Promise<Dest[]> | null = null;
 function loadDestinations(fresh = false) {
-  if (fresh || !shared)
-    shared = destinations().catch(() => {
-      shared = null;
-      return [];
+  if (fresh || !shared) {
+    const p = destinations();
+    shared = p;
+    p.catch(() => {
+      if (shared === p) shared = null;
     });
+  }
   return shared;
 }
 
@@ -49,17 +52,44 @@ export function UploadButton({ variant }: { variant: "bar" | "bar-sm" | "fab" })
   const [folder, setFolder] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const target = useRef<Target | null>(null);
+  const claimed = usePrimaryClaimed();
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [seenPath, setSeenPath] = useState(path);
+
+  if (seenPath !== path) {
+    setSeenPath(path);
+    if (failed) setAttempt((n) => n + 1);
+  }
 
   useEffect(() => {
+    if (!online) return;
     let live = true;
-    if (online) loadDestinations().then((d) => live && setDests(d));
+    loadDestinations().then(
+      (d) => {
+        if (!live) return;
+        setDests(d);
+        setFailed(false);
+      },
+      () => {
+        if (live) setFailed(true);
+      },
+    );
     return () => {
       live = false;
     };
-  }, [online]);
+  }, [online, attempt]);
 
+  useEffect(() => {
+    if (!failed) return;
+    const retry = () => setAttempt((n) => n + 1);
+    window.addEventListener("focus", retry);
+    return () => window.removeEventListener("focus", retry);
+  }, [failed]);
+
+  const primary = PRIMARY_HERE.includes(path) && !claimed;
   if (!dests.length) return null;
-  if (variant === "fab" ? !PRIMARY_HERE.includes(path) : OWN_UPLOAD(path)) return null;
+  if (variant === "fab" ? !primary : OWN_UPLOAD(path)) return null;
 
   const start = () => {
     const here = folderTarget(path, dests);
@@ -71,7 +101,7 @@ export function UploadButton({ variant }: { variant: "bar" | "bar-sm" | "fab" })
     setDest(0);
     setFolder("");
     setPicking(true);
-    loadDestinations(true).then(setDests);
+    loadDestinations(true).then(setDests, () => {});
   };
 
   const choose = () => {
@@ -100,7 +130,7 @@ export function UploadButton({ variant }: { variant: "bar" | "bar-sm" | "fab" })
       {variant === "fab" ? (
         <Fab icon="upload" label="Upload" onClick={start} disabled={!online} />
       ) : (
-        <Button type="button" variant={PRIMARY_HERE.includes(path) ? "primary" : "default"} size={variant === "bar-sm" ? "sm" : "default"} icon="upload" onClick={start} disabled={!online} title={online ? undefined : "You’re offline"}>
+        <Button type="button" variant={primary ? "primary" : "default"} size={variant === "bar-sm" ? "sm" : "default"} icon="upload" onClick={start} disabled={!online} title={online ? undefined : "You’re offline"}>
           Upload
         </Button>
       )}

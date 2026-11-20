@@ -43,6 +43,7 @@ export function CommandPalette({ role, storage }: { role: Role; storage: { id: n
   const [active, setActive] = useState(0);
   const popup = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
   const listId = useId();
   const mac = useShortcutLabel().startsWith("⌘");
 
@@ -193,13 +194,14 @@ export function CommandPalette({ role, storage }: { role: Role; storage: { id: n
         <BaseDialog.Backdrop className="fixed inset-0 z-40 bg-scrim transition-opacity duration-(--duration-quick) ease-drey data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
         <BaseDialog.Popup
           ref={popup}
+          initialFocus={input}
           className="fixed top-[90px] left-1/2 z-40 flex max-h-[calc(100dvh-120px)] w-[620px] max-w-[calc(100vw-32px)] -translate-x-1/2 flex-col overflow-hidden rounded-xl border border-line bg-surface text-ink shadow-xl outline-none max-sm:top-[calc(8px+var(--safe-top))] max-sm:max-h-[calc(100dvh-16px-var(--safe-top))] max-sm:max-w-[calc(100vw-16px)]"
         >
           <BaseDialog.Title className="sr-only">Search and go to</BaseDialog.Title>
           <div className="flex items-center gap-3 border-b border-line px-[18px] py-4 max-sm:px-4 max-sm:py-3">
             <Icon name="search" size={18} className="text-muted" />
             <input
-              autoFocus
+              ref={input}
               value={q}
               onChange={(e) => setQ(e.target.value)}
               onKeyDown={onKeyDown}

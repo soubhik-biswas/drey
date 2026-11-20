@@ -17,6 +17,7 @@ function Thumb({ bucketId, fileKey, label }: { bucketId: number; fileKey: string
 }
 
 const tile = "block size-14 overflow-hidden rounded-[8px] bg-sunken max-md:size-9";
+const gap = "block size-14 shrink-0 max-md:size-9";
 const link = "hit-area relative block shrink-0 rounded-[8px] opacity-70 transition-opacity duration-(--duration-quick) ease-drey hover:opacity-100";
 
 export function Filmstrip({
@@ -35,22 +36,26 @@ export function Filmstrip({
   const nameOf = (k: string) => k.slice(k.lastIndexOf("/") + 1);
   return (
     <nav aria-label="Nearby files" className="flex shrink-0 items-center justify-center gap-2 py-4 max-md:py-6">
-      {prev && (
+      {prev ? (
         <Link href={href(prev)} aria-label={`Previous: ${nameOf(prev)}`} className={link}>
           <span className={tile}>
             <Thumb key={prev} bucketId={bucketId} fileKey={prev} label="" />
           </span>
         </Link>
+      ) : (
+        <span aria-hidden="true" className={gap} />
       )}
       <span aria-current="true" className={cn(tile, "shrink-0 ring-2 ring-link ring-offset-2 ring-offset-paper")}>
         <Thumb key={current} bucketId={bucketId} fileKey={current} label={`Showing ${nameOf(current)}`} />
       </span>
-      {next && (
+      {next ? (
         <Link href={href(next)} aria-label={`Next: ${nameOf(next)}`} className={link}>
           <span className={tile}>
             <Thumb key={next} bucketId={bucketId} fileKey={next} label="" />
           </span>
         </Link>
+      ) : (
+        <span aria-hidden="true" className={gap} />
       )}
     </nav>
   );

@@ -42,6 +42,7 @@ export function navItems(role: Role): NavItem[] {
 }
 
 export const CONNECT_HREF = "/settings/storage/connect";
+export const isViewerPath = (path: string) => path.startsWith("/v/");
 export const ACCOUNT_HREF = "/account";
 
 export function isActive(item: { href: string; match?: (path: string) => boolean }, path: string) {

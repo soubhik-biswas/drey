@@ -27,8 +27,9 @@ export type TabsProps<T extends string = string> = {
   panelClassName?: string;
 };
 
+// The tab row scrolls sideways and clips, so the focus ring is drawn inside the tab.
 const tabClass =
-  "relative flex h-10 shrink-0 items-center gap-1.5 rounded-t-[8px] px-3 font-medium whitespace-nowrap text-muted no-underline transition-colors duration-(--duration-quick) ease-drey hover:text-ink focus-visible:focus-ring";
+  "relative flex h-10 shrink-0 items-center gap-1.5 rounded-t-[8px] px-3 whitespace-nowrap no-underline transition-colors duration-(--duration-quick) ease-drey hover:text-ink focus-visible:shadow-[inset_0_0_0_2px_var(--focus)] pointer-coarse:h-11";
 
 function Count({ children }: { children: React.ReactNode }) {
   return <span className="rounded-full bg-sunken px-1.5 text-caption text-muted tnum">{children}</span>;
@@ -48,7 +49,7 @@ export function Tabs<T extends string = string>({ items, value, defaultValue, on
             key={t.value}
             value={t.value}
             disabled={t.disabled}
-            className={cn(tabClass, "data-[active]:font-semibold data-[active]:text-ink data-[disabled]:opacity-45")}
+            className={cn(tabClass, "font-medium text-muted data-[active]:font-semibold data-[active]:text-ink data-[disabled]:opacity-45")}
           >
             {t.icon && <Icon name={t.icon} size={16} />}
             {t.label}
@@ -96,7 +97,7 @@ export function TabLinks({ items, className, ...aria }: { items: TabLinkItem[]; 
             key={t.href}
             href={t.href}
             aria-current={i === activeIndex ? "page" : undefined}
-            className={cn(tabClass, i === activeIndex && "font-semibold text-ink")}
+            className={cn(tabClass, i === activeIndex ? "font-semibold text-ink" : "font-medium text-muted")}
           >
             {t.icon && <Icon name={t.icon} size={16} />}
             {t.label}

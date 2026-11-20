@@ -25,6 +25,8 @@ export function LibraryHeader({
   onNewFolder,
   onShare,
   onDownloadAll,
+  showRole,
+  headingRef,
 }: {
   data: Listing;
   links: BrowserLinks;
@@ -46,6 +48,8 @@ export function LibraryHeader({
   onNewFolder: () => void;
   onShare: () => void;
   onDownloadAll: () => void;
+  showRole: boolean;
+  headingRef: React.Ref<HTMLHeadingElement>;
 }) {
   const bucketName = data.bucket.name;
   const crumbs = data.crumbs.map((c, i) => {
@@ -73,7 +77,7 @@ export function LibraryHeader({
       <div className="flex flex-wrap items-end gap-3">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           {crumbs.length > 1 && <Breadcrumbs items={crumbs} />}
-          <h1 className="text-h2 tracking-[-0.01em] ellipsis text-ink max-md:text-[22px] max-md:leading-7" title={title}>
+          <h1 ref={headingRef} tabIndex={-1} className="text-h2 tracking-[-0.01em] ellipsis text-ink max-md:text-[22px] max-md:leading-7" title={title}>
             {title}
           </h1>
         </div>
@@ -84,7 +88,14 @@ export function LibraryHeader({
             </Button>
           )}
           {showDownloadAll && (
-            <Button type="button" icon="download" loading={busy} onClick={onDownloadAll} className="max-md:hidden">
+            <Button
+              type="button"
+              variant={data.can.upload && showUpload ? "default" : "primary"}
+              icon="download"
+              loading={busy}
+              onClick={onDownloadAll}
+              className="max-md:hidden"
+            >
               Download all
             </Button>
           )}
@@ -117,7 +128,7 @@ export function LibraryHeader({
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-small text-muted">Your role: {ROLE_LABEL[data.role] ?? data.role}</span>
+        {showRole && <span className="text-small text-muted max-sm:basis-full">Your role: {ROLE_LABEL[data.role] ?? data.role}</span>}
         {data.role !== "owner" && mineCount > 0 && (
           <Chip icon="user" selected={mine} onClick={() => onMine(!mine)}>
             Added by you · {mineCount.toLocaleString()}

@@ -65,7 +65,12 @@ function useControlProps(id: string | undefined, invalid: boolean | undefined, d
 }
 
 const control =
-  "border-line-strong bg-surface text-body text-ink transition-[border-color,box-shadow] duration-(--duration-quick) ease-drey hover:border-muted disabled:cursor-not-allowed disabled:bg-sunken disabled:opacity-50";
+  "text-ink transition-[border-color,box-shadow] duration-(--duration-quick) ease-drey disabled:cursor-not-allowed disabled:bg-sunken disabled:opacity-50";
+
+// Utilities of one property don't override by class order, so swap the colour instead of stacking it.
+function edge(bad: boolean) {
+  return bad ? "border-bad" : "border-control hover:border-muted";
+}
 
 export type InputProps = Omit<React.ComponentPropsWithRef<"input">, "size"> & {
   icon?: IconName;
@@ -81,12 +86,14 @@ export function Input({ icon, end, invalid, variant = "default", className, inpu
   return (
     <div
       className={cn(
-        "flex h-10 w-full min-w-0 items-center gap-2 border px-3 focus-within:focus-ring",
+        "flex h-10 w-full min-w-0 items-center gap-2 border px-3 text-body focus-within:focus-ring pointer-coarse:h-11",
         variant === "search"
-          ? "rounded-[12px] border-transparent bg-sunken text-muted transition-[border-color,background-color] duration-(--duration-quick) ease-drey hover:border-line-strong focus-within:bg-surface focus-within:text-ink"
-          : cn("rounded-md", control),
-        bad && "border-bad hover:border-bad",
-        props.disabled && "cursor-not-allowed bg-sunken opacity-50",
+          ? cn(
+              "rounded-[12px] bg-sunken text-muted transition-[border-color,background-color] duration-(--duration-quick) ease-drey focus-within:bg-surface focus-within:text-ink",
+              bad ? "border-bad" : "border-transparent hover:border-line-strong",
+            )
+          : cn("rounded-md", control, edge(bad), props.disabled ? "bg-sunken" : "bg-surface"),
+        props.disabled && "cursor-not-allowed opacity-50",
         className,
       )}
     >
@@ -113,9 +120,9 @@ export function Textarea({ invalid, className, id, "aria-describedby": described
       {...props}
       {...a11y}
       className={cn(
-        "min-h-24 w-full rounded-md border px-3 py-2.5 focus-visible:focus-ring",
+        "min-h-24 w-full rounded-md border bg-surface px-3 py-2.5 text-body focus-visible:focus-ring",
         control,
-        a11y["aria-invalid"] && "border-bad hover:border-bad",
+        edge(!!a11y["aria-invalid"]),
         className,
       )}
     />
@@ -137,10 +144,10 @@ export function Select({ invalid, block, size = "default", className, selectClas
         {...props}
         {...a11y}
         className={cn(
-          "w-full min-w-0 appearance-none border pl-3 pr-9 focus-visible:focus-ring",
-          size === "sm" ? "h-8 min-h-0 rounded-[8px] text-small" : "h-10 rounded-md",
+          "w-full min-w-0 appearance-none border bg-surface pl-3 pr-9 focus-visible:focus-ring pointer-coarse:h-11",
+          size === "sm" ? "h-8 min-h-0 rounded-[8px] text-small pointer-coarse:rounded-md pointer-coarse:text-body" : "h-10 rounded-md text-body",
           control,
-          a11y["aria-invalid"] && "border-bad hover:border-bad",
+          edge(!!a11y["aria-invalid"]),
           selectClassName,
         )}
       >

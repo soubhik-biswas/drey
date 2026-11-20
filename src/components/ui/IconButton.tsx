@@ -14,7 +14,7 @@ const variants: Record<IconButtonVariant, string> = {
 
 export function iconButtonClass(opts: { variant?: IconButtonVariant; dense?: boolean; className?: string } = {}) {
   return cn(
-    "hit-area inline-flex shrink-0 items-center justify-center border transition-[background-color,color,scale] duration-(--duration-quick) ease-drey active:scale-[.96] disabled:pointer-events-none disabled:opacity-45",
+    "hit-area inline-flex shrink-0 items-center justify-center border transition-[background-color,color,scale] duration-(--duration-quick) ease-drey active:scale-[.96] disabled:pointer-events-none disabled:opacity-45 aria-disabled:pointer-events-none aria-disabled:opacity-45",
     opts.dense ? "size-8 rounded-[8px]" : "size-10 rounded-md",
     variants[opts.variant ?? "ghost"],
     opts.className,
@@ -59,9 +59,25 @@ export function IconButton(props: IconButtonProps) {
       </Link>
     );
   } else {
-    const { disabled, type, ...button } = rest as Omit<AsButton, keyof Common>;
+    const { disabled, type, onClick, ...button } = rest as Omit<AsButton, keyof Common>;
+    // A loading button stays enabled, even if the caller disables it, so it keeps focus; the click is swallowed instead.
     el = (
-      <button type={type ?? "button"} aria-label={label} className={cls} disabled={disabled || loading} aria-busy={loading || undefined} {...button}>
+      <button
+        type={type ?? "button"}
+        aria-label={label}
+        className={cls}
+        disabled={disabled && !loading}
+        aria-disabled={loading || undefined}
+        aria-busy={loading || undefined}
+        {...button}
+        onClick={(e) => {
+          if (loading) {
+            e.preventDefault();
+            return;
+          }
+          onClick?.(e);
+        }}
+      >
         {glyph}
       </button>
     );

@@ -164,7 +164,7 @@ export async function moveItems(bucket: BucketRow, items: Item[], destPrefix: st
     for (const plan of plans) {
       if (!plan.folder) {
         const h = await headObject(bucket, plan.src);
-        if (!h) throw notFound(`“${nameOf(plan.src)}” isn't in the bucket any more.`);
+        if (!h) throw notFound(`“${nameOf(plan.src)}” isn't there any more.`);
         await copyObject(bucket, plan.src, plan.dest, h.size);
         await deleteBatch(bucket, [plan.src]);
         unindexKeys(bucket.id, [plan.src]);

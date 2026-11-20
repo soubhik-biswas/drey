@@ -5,6 +5,11 @@ import { api } from "./api";
 
 type Entry = { key: string; path: string; size: number; url: string };
 
+// Paths written by other tools can hold dot or empty segments; keep every entry inside the target.
+export function safeEntryPath(path: string, index: number): string {
+  return path.split(/[\\/]+/).filter((s) => s && s !== "." && s !== "..").join("/") || `file ${index + 1}`;
+}
+
 export async function downloadItems(bucketId: number, keys: string[], zipName: string, onStatus?: (s: string) => void) {
   const { files } = await api<{ files: Entry[] }>("/files/download-list", { body: { bucket: bucketId, keys } });
   if (!files.length) throw new Error("There's nothing to download here.");
@@ -17,12 +22,12 @@ export async function downloadItems(bucketId: number, keys: string[], zipName: s
   }
   const total = files.reduce((a, f) => a + f.size, 0);
   async function* inputs() {
-    let i = 0;
-    for (const f of files) {
-      onStatus?.(`Adding ${++i} of ${files.length}: ${f.path}`);
+    for (const [i, f] of files.entries()) {
+      const name = safeEntryPath(f.path, i);
+      onStatus?.(`Adding ${i + 1} of ${files.length}: ${name}`);
       const res = await fetch(f.url);
-      if (!res.ok) throw new Error(`Your storage refused ${f.path} (${res.status}).`);
-      yield { name: f.path, input: res, size: f.size };
+      if (!res.ok) throw new Error(`Your storage refused ${name} (${res.status}).`);
+      yield { name, input: res, size: f.size };
     }
   }
   const zip = downloadZip(inputs());
@@ -49,15 +54,15 @@ export async function saveToFolder(bucketId: number, keys: string[], onStatus?: 
   if (!picker) return false;
   const dir = await picker({ mode: "readwrite" });
   const { files } = await api<{ files: Entry[] }>("/files/download-list", { body: { bucket: bucketId, keys } });
-  let i = 0;
-  for (const f of files) {
-    onStatus?.(`Saving ${++i} of ${files.length}: ${f.path}`);
-    const parts = f.path.split("/");
+  for (const [i, f] of files.entries()) {
+    const name = safeEntryPath(f.path, i);
+    onStatus?.(`Saving ${i + 1} of ${files.length}: ${name}`);
+    const parts = name.split("/");
     let d = dir;
     for (const p of parts.slice(0, -1)) d = await d.getDirectoryHandle(p, { create: true });
     const handle = await d.getFileHandle(parts[parts.length - 1], { create: true });
     const res = await fetch(f.url);
-    if (!res.ok || !res.body) throw new Error(`Your storage refused ${f.path} (${res.status}).`);
+    if (!res.ok || !res.body) throw new Error(`Your storage refused ${name} (${res.status}).`);
     const writable = await (handle as unknown as { createWritable: () => Promise<WritableStream> }).createWritable();
     await res.body.pipeTo(writable);
   }

@@ -98,7 +98,7 @@ async function retry<T>(fn: () => Promise<T>, tries = 4): Promise<T> {
       return await fn();
     } catch (err) {
       last = err;
-      if (err instanceof ApiError || (err as Error).message === "cancelled") throw err;
+      if ((err instanceof ApiError && err.status >= 400 && err.status < 500) || (err as Error).message === "cancelled") throw err;
       await new Promise((r) => setTimeout(r, 1000 * 2 ** i));
     }
   }
@@ -122,9 +122,25 @@ export class UploadManager {
     return () => this.onFinished.delete(fn);
   }
 
+  private cancelProgress: (() => void) | null = null;
+
   private emit() {
+    this.cancelProgress?.();
+    this.cancelProgress = null;
     this.jobs = [...this.jobs];
     this.listeners.forEach((l) => l());
+  }
+
+  // Progress fires every few ms per request, so it repaints once a frame; the timer covers hidden tabs.
+  private emitProgress() {
+    if (this.cancelProgress) return;
+    const fire = () => this.emit();
+    const timer = setTimeout(fire, 250);
+    const frame = typeof requestAnimationFrame === "function" ? requestAnimationFrame(fire) : 0;
+    this.cancelProgress = () => {
+      clearTimeout(timer);
+      if (frame) cancelAnimationFrame(frame);
+    };
   }
 
   add(files: { file: File; path?: string }[], bucketId: number, prefix: string, choice?: ConflictChoice) {
@@ -255,7 +271,7 @@ export class UploadManager {
       j.status = "uploading";
       this.emit();
       if (s.mode === "single") {
-        await retry(() => put(j, s.url, j.file, s.headers, (n) => ((j.loaded = n), this.emit())));
+        await retry(() => put(j, s.url, j.file, s.headers, (n) => ((j.loaded = n), this.emitProgress())));
         await api(`/uploads/${s.id}/complete`, { body: {} });
       } else {
         const st: Saved = { id: s.id, key: s.key, partSize: s.partSize, partCount: s.partCount, parts: {} };
@@ -290,10 +306,11 @@ export class UploadManager {
     j.status = "uploading";
     const progress: Record<number, number> = {};
     for (const n of Object.keys(st.parts)) progress[Number(n)] = Math.min(st.partSize, j.file.size - (Number(n) - 1) * st.partSize);
-    const update = () => {
+    const update = (live = false) => {
       j.loaded = Object.values(progress).reduce((a, b) => a + b, 0);
       j.partInfo = `part ${Object.keys(st.parts).length} of ${st.partCount}`;
-      this.emit();
+      if (live) this.emitProgress();
+      else this.emit();
     };
     update();
     const todo = Array.from({ length: st.partCount }, (_, i) => i + 1).filter((n) => !st.parts[n]);
@@ -311,7 +328,7 @@ export class UploadManager {
         const blob = j.file.slice(start, Math.min(j.file.size, start + st.partSize));
         const etag = await retry(async () => {
           try {
-            return await put(j, urls[n], blob, {}, (b) => ((progress[n] = b), update()));
+            return await put(j, urls[n], blob, {}, (b) => ((progress[n] = b), update(true)));
           } catch (err) {
             delete urls[n];
             await sign([n]);

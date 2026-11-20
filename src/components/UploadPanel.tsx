@@ -32,7 +32,7 @@ function folderName(jobs: UploadJob[]) {
   return p ? p.split("/").pop()! : null;
 }
 
-export function UploadPanel({ bottomBar = true }: { bottomBar?: boolean } = {}) {
+export function UploadPanel({ bottomBar = true, viewerBar = false }: { bottomBar?: boolean; viewerBar?: boolean } = {}) {
   const jobs = useUploads();
   const m = uploads();
   const active = jobs.filter((j) => ["queued", "starting", "uploading"].includes(j.status));
@@ -46,7 +46,7 @@ export function UploadPanel({ bottomBar = true }: { bottomBar?: boolean } = {}) 
 
   useLayoutEffect(() => {
     const el = trayRef.current;
-    if (!bottomBar || !hasJobs || !el) return;
+    if (!hasJobs || !el) return;
     const root = document.documentElement;
     const ro = new ResizeObserver(() => root.style.setProperty("--tray-height", `${el.offsetHeight}px`));
     ro.observe(el);
@@ -54,7 +54,7 @@ export function UploadPanel({ bottomBar = true }: { bottomBar?: boolean } = {}) 
       ro.disconnect();
       root.style.removeProperty("--tray-height");
     };
-  }, [bottomBar, hasJobs]);
+  }, [hasJobs]);
 
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => {
@@ -71,8 +71,9 @@ export function UploadPanel({ bottomBar = true }: { bottomBar?: boolean } = {}) 
     lastConflicts.current = conflictCount;
   }, [conflictCount]);
 
+  const idKey = jobs.map((j) => j.id).join("|");
   useLayoutEffect(() => {
-    const ids = new Set(jobs.map((j) => j.id));
+    const ids = new Set(idKey.split("|"));
     for (const id of seen.current) if (!ids.has(id)) seen.current.delete(id);
     const list = listRef.current;
     if (!list) return;
@@ -82,7 +83,7 @@ export function UploadPanel({ bottomBar = true }: { bottomBar?: boolean } = {}) 
       const t = riseIn(fresh, { stagger: 0.04, max: 8 });
       if (t) tweens.current = [...tweens.current.slice(-7), t];
     }
-  }, [jobs, collapsed]);
+  }, [idKey, collapsed]);
 
   useEffect(() => () => tweens.current.forEach((t) => t.kill()), []);
 
@@ -130,7 +131,11 @@ export function UploadPanel({ bottomBar = true }: { bottomBar?: boolean } = {}) 
       className={cn(
         "fixed z-40 flex flex-col overflow-hidden border border-line bg-surface text-body text-ink motion-safe:animate-rise-in",
         "max-md:inset-x-0 max-md:rounded-t-[24px] max-md:border-x-0 max-md:border-b-0 max-md:shadow-[0_-12px_40px_rgba(20,27,43,.18)]",
-        bottomBar ? "max-md:bottom-[calc(var(--bottombar-height)+var(--safe-bottom))]" : "max-md:bottom-0 max-md:pb-safe",
+        bottomBar
+          ? "max-md:bottom-[calc(var(--bottombar-height)+var(--safe-bottom))]"
+          : viewerBar
+            ? "max-md:bottom-[calc(65px+var(--safe-bottom))]"
+            : "max-md:bottom-0 max-md:pb-safe",
         "md:right-5 md:bottom-[calc(20px+var(--safe-bottom))] md:w-[420px] md:max-w-[calc(100vw-40px)] md:rounded-[16px] md:shadow-xl",
         "lg:right-6 lg:bottom-[calc(24px+var(--safe-bottom))]",
       )}
@@ -194,7 +199,7 @@ export function UploadPanel({ bottomBar = true }: { bottomBar?: boolean } = {}) 
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-line px-4 py-2.5 text-caption font-normal text-muted">
             <span className="flex min-w-0 flex-1 items-center gap-2 max-sm:basis-full">
               <Icon name="shield-check" size={16} />
-              Straight to your storage · 2 files at a time, 4 parts each
+              Straight to your storage · keep this tab open until it finishes
             </span>
             {active.length > 0 && (
               <Button type="button" size="sm" variant="ghost" icon="pause" onClick={() => m.pauseAll()}>

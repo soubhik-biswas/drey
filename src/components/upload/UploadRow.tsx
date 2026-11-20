@@ -146,14 +146,14 @@ export function UploadRow({ j, m }: { j: UploadJob; m: UploadManager }) {
             )}
             <div className="mt-2 flex flex-wrap gap-2">
               {j.conflict?.canReplace && (
-                <Button type="button" size="sm" onClick={() => m.resolve(j.id, "replace")}>
+                <Button type="button" size="sm" aria-label={`Replace ${name}`} onClick={() => m.resolve(j.id, "replace")}>
                   Replace
                 </Button>
               )}
-              <Button type="button" size="sm" onClick={() => m.resolve(j.id, "keepBoth")}>
+              <Button type="button" size="sm" aria-label={`Keep both, ${name}`} onClick={() => m.resolve(j.id, "keepBoth")}>
                 Keep both
               </Button>
-              <Button type="button" size="sm" variant="ghost" onClick={() => m.resolve(j.id, "skip")}>
+              <Button type="button" size="sm" variant="ghost" aria-label={`Skip ${name}`} onClick={() => m.resolve(j.id, "skip")}>
                 Skip
               </Button>
             </div>
@@ -162,7 +162,13 @@ export function UploadRow({ j, m }: { j: UploadJob; m: UploadManager }) {
       </div>
       {j.status === "done" && <DoneTick />}
       {resumable && (
-        <Button type="button" size="sm" icon={j.status === "error" ? "refresh" : "play"} onClick={() => m.retryJob(j.id)}>
+        <Button
+          type="button"
+          size="sm"
+          icon={j.status === "error" ? "refresh" : "play"}
+          aria-label={`${j.status === "error" ? "Retry" : "Resume"} ${name}`}
+          onClick={() => m.retryJob(j.id)}
+        >
           {j.status === "error" ? "Retry" : "Resume"}
         </Button>
       )}

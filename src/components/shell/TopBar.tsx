@@ -1,13 +1,16 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { Icon, Kbd } from "@/components/ui";
 import { AccountMenu } from "./AccountMenu";
 import { UploadButton } from "./UploadButton";
 import { openPalette, useShortcutLabel } from "./palette-store";
-import type { Me } from "./nav";
+import { isViewerPath, type Me } from "./nav";
 
 export function TopBar({ me }: { me: Me }) {
+  const path = usePathname();
   const shortcut = useShortcutLabel();
+  if (isViewerPath(path)) return null;
   return (
     <header className="sticky top-0 z-20 flex h-(--topbar-height) shrink-0 items-center gap-3 border-b border-line bg-paper px-5 max-md:hidden lg:px-6">
       <button

@@ -6,10 +6,10 @@ import { usePathname } from "next/navigation";
 import { Icon, cn, useMediaQuery } from "@/components/ui";
 import { MoreSheet } from "./MoreSheet";
 import { UploadButton } from "./UploadButton";
-import { isActive, navItems, type Me, type StorageItem } from "./nav";
+import { isActive, isViewerPath, navItems, type Me, type StorageItem } from "./nav";
 
 // These pages place their own floating button in the same spot.
-const OWN_FAB = (p: string) => p.startsWith("/b/") || p.startsWith("/v/") || p === "/people" || p === "/settings/storage";
+const OWN_FAB = (p: string) => p.startsWith("/b/") || p === "/people" || p === "/settings/storage";
 
 const BAR_HREFS = { owner: ["/library", "/photos", "/shares"], guest: ["/shared", "/photos", "/backup"] };
 
@@ -20,14 +20,22 @@ export function PhoneBottomBar({ me, storage, endingSoon, dreyName }: { me: Me; 
   const hrefs = BAR_HREFS[me.role];
   const items = navItems(me.role).filter((i) => hrefs.includes(i.href));
   const onBar = items.some((i) => isActive(i, path));
+  const viewer = isViewerPath(path);
 
   useEffect(() => {
+    if (!phone || viewer) return;
     const root = document.documentElement;
-    if (phone) root.style.setProperty("--toast-offset", "96px");
+    root.style.setProperty("--toast-offset", "96px");
     return () => {
       root.style.removeProperty("--toast-offset");
     };
-  }, [phone]);
+  }, [phone, viewer]);
+
+  // The file viewer covers the screen and brings its own action bar.
+  if (viewer) {
+    if (more) setMore(false);
+    return null;
+  }
 
   const cls = (active: boolean) =>
     cn(

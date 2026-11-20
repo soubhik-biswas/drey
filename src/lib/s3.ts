@@ -92,20 +92,20 @@ export function s3ErrorMessage(err: unknown): string {
   const e = err as { name?: string; message?: string; $metadata?: { httpStatusCode?: number } };
   switch (e?.name) {
     case "NoSuchBucket":
-      return "That bucket doesn't exist in this region.";
+      return "Amazon can't find storage with that name in this region.";
     case "InvalidAccessKeyId":
-      return "AWS doesn't recognise this access key ID.";
+      return "Amazon doesn't recognise this sign-in ID.";
     case "SignatureDoesNotMatch":
-      return "The secret access key is wrong.";
+      return "The sign-in secret is wrong.";
     case "AccessDenied":
-      return "AWS refused the request. Check the IAM policy for this key.";
+      return "Amazon refused the request. Check what Drey's sign-in is allowed to do.";
     case "PermanentRedirect":
     case "AuthorizationHeaderMalformed":
-      return "The bucket is in a different region.";
+      return "This storage is in a different region.";
     case "CredentialsProviderError":
       return "No instance role was found on this machine.";
   }
-  if (e?.$metadata?.httpStatusCode === 403) return "AWS refused the request. Check the IAM policy for this key.";
-  if (e?.$metadata?.httpStatusCode === 301) return "The bucket is in a different region.";
-  return e?.message || "S3 couldn't be reached.";
+  if (e?.$metadata?.httpStatusCode === 403) return "Amazon refused the request. Check what Drey's sign-in is allowed to do.";
+  if (e?.$metadata?.httpStatusCode === 301) return "This storage is in a different region.";
+  return e?.message || "Amazon S3 couldn't be reached.";
 }

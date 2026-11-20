@@ -32,7 +32,10 @@ type Bucket = { id: number; name: string; versioning: string | null };
 type Row = { id: string; items: Item[]; label: string; group: boolean };
 
 const COLUMNS = "28px minmax(0,1fr) 170px 150px 150px 132px";
+const TABLET_COLUMNS = "28px minmax(0,1fr) 150px 132px";
 const PHONE_COLUMNS = "28px minmax(0,1fr) auto";
+const TABLET_GRID = "md:max-xl:grid-cols-(--cols-md)";
+const TABLET_HIDE = "md:max-xl:hidden";
 const WEEK = 7 * 86400_000;
 
 const parentOf = (k: string) => k.slice(0, k.lastIndexOf("/") + 1);
@@ -269,9 +272,9 @@ export default function DeletedPage() {
       {loading && !items.length && <SkeletonRows rows={5} label="Reading versions" />}
 
       {rows.length > 0 && (
-        <div ref={tableRef}>
+        <div ref={tableRef} style={{ "--cols-md": TABLET_COLUMNS } as React.CSSProperties}>
           <Table label="Recently deleted">
-            <TableHeader columns={COLUMNS} phoneColumns={PHONE_COLUMNS} className="tracking-[0.06em] uppercase">
+            <TableHeader columns={COLUMNS} phoneColumns={PHONE_COLUMNS} className={`tracking-[0.06em] uppercase ${TABLET_GRID}`}>
               <TableHead>
                 <Checkbox
                   aria-label="Select everything shown"
@@ -281,8 +284,12 @@ export default function DeletedPage() {
                 />
               </TableHead>
               <TableHead>Name</TableHead>
-              <TableHead hideOnPhone>Was in</TableHead>
-              <TableHead hideOnPhone>Deleted by</TableHead>
+              <TableHead hideOnPhone className={TABLET_HIDE}>
+                Was in
+              </TableHead>
+              <TableHead hideOnPhone className={TABLET_HIDE}>
+                Deleted by
+              </TableHead>
               <TableHead hideOnPhone>Gone for good</TableHead>
               <TableHead align="end">
                 <span className="sr-only">Actions</span>
@@ -295,7 +302,7 @@ export default function DeletedPage() {
               const isOn = selected.has(r.id);
               const sub = [r.group ? plural(r.items.length, "file", "files") : formatBytes(first.size), `Deleted ${formatWhen(first.deletedAt, { style: "sentence" })}`].join(" · ");
               return (
-                <TableRow key={r.id} data-exit-row={r.id} columns={COLUMNS} phoneColumns={PHONE_COLUMNS} selected={isOn} className="py-2">
+                <TableRow key={r.id} data-exit-row={r.id} columns={COLUMNS} phoneColumns={PHONE_COLUMNS} selected={isOn} className={`py-2 ${TABLET_GRID}`}>
                   <TableCell>
                     <Checkbox aria-label={`Select ${r.label}`} checked={isOn} onCheckedChange={(on) => toggle(r.id, on)} />
                   </TableCell>
@@ -304,17 +311,22 @@ export default function DeletedPage() {
                       <FileName name={r.group ? r.label + "/" : r.label} sub={sub} className="min-w-0" />
                       {first.type === "version" && <Badge className="max-sm:hidden">Older version</Badge>}
                     </span>
-                    <span className="mt-1 block pl-12 text-caption text-muted md:hidden">
+                    <span className="mt-1 block pl-12 text-caption text-muted xl:hidden">
                       {first.type === "version" && <span className="sm:hidden">Older version · </span>}
-                      <span className="font-mono">{was}</span> · <GoneFor at={first.goneAt} />
+                      <span className="font-mono">{was}</span>
+                      <span className="md:hidden">
+                        {" · "}
+                        <GoneFor at={first.goneAt} />
+                      </span>
+                      {by && <span className="max-md:hidden"> · Deleted by {by}</span>}
                     </span>
                   </TableCell>
-                  <TableCell hideOnPhone muted>
+                  <TableCell hideOnPhone muted className={TABLET_HIDE}>
                     <span className="block font-mono text-small ellipsis" title={was}>
                       {was}
                     </span>
                   </TableCell>
-                  <TableCell hideOnPhone>
+                  <TableCell hideOnPhone className={TABLET_HIDE}>
                     {first.type === "version" ? (
                       <span className="text-small text-muted">Replaced by a newer upload</span>
                     ) : by ? (
@@ -346,10 +358,10 @@ export default function DeletedPage() {
         </div>
       )}
 
-      {next && !loading && (
+      {next && items.length > 0 && (
         <div className="mt-6 flex justify-center">
-          <Button type="button" onClick={() => load(next)}>
-            Load more
+          <Button type="button" loading={loading} onClick={() => load(next)}>
+            {loading ? "Loading more" : "Load more"}
           </Button>
         </div>
       )}
@@ -360,7 +372,7 @@ export default function DeletedPage() {
       )}
 
       {showSelection && (
-        <div className="sticky bottom-[calc(var(--bottombar-height)+12px+var(--safe-bottom))] z-10 mt-4 flex items-center gap-2 rounded-lg border border-line bg-surface p-3 shadow-lg md:hidden">
+        <div className="sticky bottom-[calc(var(--bottombar-height)+12px+var(--safe-bottom)+var(--tray-height,0px))] z-10 mt-4 flex items-center gap-2 rounded-lg border border-line bg-surface p-3 shadow-lg md:hidden">
           <span className="flex-1 text-small font-semibold text-ink">{plural(chosen.length, "file", "files")} chosen</span>
           {selectionActions(true)}
         </div>

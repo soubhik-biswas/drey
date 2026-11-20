@@ -1,7 +1,9 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { Badge, Card, FileIcon, Icon, Menu, Table, TableCell, TableHead, TableHeader, TableRow, cn, fileKind, type IconName } from "@/components/ui";
+import { apiUrl } from "@/client/api";
+import { Badge, Card, FileIcon, Icon, Menu, MiddleEllipsis, Table, TableCell, TableHead, TableHeader, TableRow, cn, fileKind, type IconName } from "@/components/ui";
 import { fileHref, folderHref, formatBytes, formatDate, formatDateTime } from "@/client/format";
 
 export type Hit = {
@@ -17,6 +19,7 @@ export type Hit = {
   page?: number | null;
   match: "name" | "content";
   shared?: boolean;
+  thumb?: boolean;
 };
 
 const markClass = "rounded-xs bg-marker px-0.5 text-ink";
@@ -88,7 +91,7 @@ export function FilterMenu({
     </button>
   );
   return (
-    <span className={cn(pill, "focus-within:focus-ring", active && "motion-safe:animate-rise-in")}>
+    <span className={cn(pill, "has-[[aria-haspopup]:focus-visible]:focus-ring", active && "motion-safe:animate-rise-in")}>
       <Menu
         align="start"
         trigger={trigger}
@@ -103,9 +106,11 @@ export function FilterMenu({
           type="button"
           onClick={() => onChange("")}
           aria-label={`Clear ${name.toLowerCase()} filter`}
-          className="hit-area mr-1 inline-flex size-6 items-center justify-center rounded-full text-link outline-none hover:bg-paper focus-visible:shadow-none"
+          className="group/clear inline-flex h-full items-center justify-center rounded-full pr-1 pl-0.5 text-link pointer-coarse:min-h-11 pointer-coarse:px-2.5"
         >
-          <Icon name="close" size={12} />
+          <span className="inline-flex size-6 items-center justify-center rounded-full group-hover/clear:bg-paper">
+            <Icon name="close" size={12} />
+          </span>
         </button>
       )}
     </span>
@@ -181,6 +186,49 @@ export function NameResults({ hits, q }: { hits: Hit[]; q: string }) {
         </TableRow>
       ))}
     </Table>
+  );
+}
+
+export const hasPhotoTile = (h: Hit) => !h.folder && h.thumb === true && ["image", "video"].includes(h.kind ?? fileKind(h.name));
+
+function PhotoTile({ h }: { h: Hit }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <li className="min-w-0">
+      <Link href={href(h)} className="block rounded-md text-ink no-underline">
+        <span className="relative block aspect-[4/3] overflow-hidden rounded-md bg-sunken">
+          {failed ? (
+            <span className="flex size-full items-center justify-center">
+              <FileIcon kind={kindOf(h)} className="bg-surface" />
+            </span>
+          ) : (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={apiUrl("/thumb", { bucket: h.bucketId, key: h.key })} alt="" loading="lazy" onError={() => setFailed(true)} className="size-full object-cover" />
+          )}
+          {h.shared && (
+            <span className="absolute top-2 right-2">
+              <Badge tone="link" icon="shared">
+                Shared
+              </Badge>
+            </span>
+          )}
+        </span>
+        <span className="mt-2 block px-0.5">
+          <MiddleEllipsis text={h.name} className="text-small font-medium text-ink" />
+          <span className="block font-mono text-caption text-muted ellipsis">{pathOf(h)}</span>
+        </span>
+      </Link>
+    </li>
+  );
+}
+
+export function PhotoResults({ hits }: { hits: Hit[] }) {
+  return (
+    <ul aria-label="Photos and videos" className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
+      {hits.map((h) => (
+        <PhotoTile key={h.bucketId + h.key} h={h} />
+      ))}
+    </ul>
   );
 }
 

@@ -69,7 +69,7 @@ route("PATCH", "/buckets/:id", async (ctx) => {
 route("DELETE", "/buckets/:id", (ctx) => {
   requireOwner(ctx.principal);
   const b = getBucket(bucketId(ctx));
-  if (str(ctx.body.confirm) !== b.name) throw badRequest("Type the bucket name to disconnect it.");
+  if (str(ctx.body.confirm) !== b.name) throw badRequest("Type the storage name to disconnect it.");
   removeBucket(b.id);
   logActivity(ctx.principal, "bucket.disconnect", null, b.name);
   return { ok: true };

@@ -101,11 +101,23 @@ export default function BackupPage() {
   const left = active.reduce((a, j) => a + j.file.size - j.loaded, 0);
   const finished = jobs.length > 0 && active.length === 0;
   const pct = jobs.length ? Math.round(((done + skipped) / jobs.length) * 100) : 0;
+  const running = active.some((j) => j.status !== "paused");
+  const paused = !running && active.some((j) => j.status === "paused");
+  const step = Math.max(1, Math.min(25, Math.ceil(jobs.length / 10)));
+  const reached = Math.floor((done + skipped) / step) * step;
+  const needLook = failed ? `, ${failed.toLocaleString()} need a look in the upload panel` : "";
+  const milestone = !jobs.length
+    ? ""
+    : finished
+      ? `Backup finished: ${done.toLocaleString()} uploaded, ${skipped.toLocaleString()} already backed up${needLook}.`
+      : paused
+        ? `Backup paused at ${(done + skipped).toLocaleString()} of ${jobs.length.toLocaleString()}${needLook}.`
+        : `Backing up: ${reached.toLocaleString()} of ${jobs.length.toLocaleString()} done${needLook}.`;
   const now = new Date();
   const path = [dests[dest]?.label, folder, device].map((p) => (p ?? "").trim().replace(/^\/+|\/+$/g, "")).filter(Boolean);
 
   const choose = (
-    <label className={buttonClass({ variant: "primary", size: "lg", block: true, className: "cursor-pointer has-[:focus-visible]:focus-ring" })}>
+    <label className={buttonClass({ variant: active.length ? "default" : "primary", size: "lg", block: true, className: "cursor-pointer has-[:focus-visible]:focus-ring" })}>
       <Icon name="photos" size={18} />
       Choose photos and videos
       <input
@@ -180,7 +192,7 @@ export default function BackupPage() {
           </div>
 
           {jobs.length > 0 && (
-            <Card padding="md" className="mt-2" aria-live="polite">
+            <Card padding="md" className="mt-2">
               <div className="flex items-baseline gap-2">
                 <p className="flex-1 font-semibold text-ink">
                   {finished ? `Backed up ${done + skipped} of ${jobs.length}` : `Backing up ${done + skipped} of ${jobs.length}`}
@@ -197,8 +209,21 @@ export default function BackupPage() {
                   Keep Drey open until it finishes. Phones pause web apps in the background; big videos pick up from the last finished part next time.
                 </p>
               )}
+              {running && (
+                <Button type="button" variant="primary" block icon="pause" className="mt-4" onClick={() => uploads().pauseAll()}>
+                  Pause backup
+                </Button>
+              )}
+              {paused && (
+                <Button type="button" variant="primary" block icon="play" className="mt-4" onClick={() => uploads().resumeAll()}>
+                  Resume backup
+                </Button>
+              )}
             </Card>
           )}
+          <p role="status" className="sr-only">
+            {milestone}
+          </p>
 
           <Card padding="none" className="mt-4 px-4">
             <Switch

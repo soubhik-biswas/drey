@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { startRegistration } from "@simplewebauthn/browser";
 import { api, errorText } from "@/client/api";
 import { formatDay, formatRelative, ROLE_LABEL } from "@/client/format";
@@ -18,12 +19,18 @@ import {
   Skeleton,
   ThemeControl,
   toast,
+  cn,
   type IconName,
 } from "@/components/ui";
 import { InstallApp } from "@/components/auth/InstallApp";
 
+type Me = { name: string; email: string; role: string };
 type Passkey = { id: string; name: string | null; createdAt: number; lastUsedAt: number | null };
 type Section = "profile" | "password" | "passkeys";
+type Editing = "" | "profile" | "password" | "passkey-add" | "passkey-manage";
+
+const panel = "mt-3 flex flex-col gap-3 rounded-md border border-line bg-paper p-4 motion-safe:animate-rise-in";
+const formActions = "flex flex-wrap justify-end gap-2 max-sm:flex-col";
 
 function MethodIcon({ name }: { name: IconName }) {
   return (
@@ -34,24 +41,75 @@ function MethodIcon({ name }: { name: IconName }) {
 }
 
 export default function AccountPage() {
-  const [me, setMe] = useState<{ name: string; email: string; role: string } | null>(null);
+  const [me, setMe] = useState<Me | null>(null);
+  const [loadError, setLoadError] = useState("");
+  const [signedOut, setSignedOut] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [pw, setPw] = useState({ current: "", next: "" });
-  const [passkeys, setPasskeys] = useState<Passkey[]>([]);
+  const [passkeys, setPasskeys] = useState<Passkey[] | null>(null);
+  const [passkeysError, setPasskeysError] = useState("");
   const [keyName, setKeyName] = useState("");
   const [error, setError] = useState<{ where: Section; tag: string; text: string } | null>(null);
   const [busy, setBusy] = useState<string>("");
-  const [editing, setEditing] = useState<"" | "profile" | "password">("");
+  const [editing, setEditing] = useState<Editing>("");
+  const router = useRouter();
+  const editBtn = useRef<HTMLButtonElement>(null);
+  const changeBtn = useRef<HTMLButtonElement>(null);
+  const manageBtn = useRef<HTMLButtonElement>(null);
+  const addKeyBtn = useRef<HTMLButtonElement>(null);
+  const returnTo = useRef<Editing>("");
+
+  // The Edit, Change and passkey buttons unmount while their form is open, so focus goes back once it closes.
+  useEffect(() => {
+    const from = returnTo.current;
+    if (editing || !from) return;
+    returnTo.current = "";
+    const target = from === "profile" ? editBtn : from === "password" ? changeBtn : from === "passkey-manage" ? manageBtn : addKeyBtn;
+    (target.current ?? addKeyBtn.current)?.focus();
+  }, [editing]);
+
+  const closeEdit = (from: Editing) => {
+    returnTo.current = from;
+    setEditing("");
+  };
+
+  const loadPasskeys = useCallback(async () => {
+    setPasskeysError("");
+    try {
+      const r = await api<{ passkeys: Passkey[] }>("/me/passkeys");
+      setPasskeys(r.passkeys);
+    } catch (e) {
+      setPasskeys(null);
+      setPasskeysError(errorText(e));
+    }
+  }, []);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setLoadError("");
+    setSignedOut(false);
+    loadPasskeys();
+    try {
+      const s = await api<{ me: Me | null }>("/state");
+      if (!s.me) {
+        setSignedOut(true);
+        setLoadError("You’re signed out. Sign in again to see your account.");
+      } else {
+        setMe(s.me);
+        setName(s.me.name);
+        setEmail(s.me.email);
+      }
+    } catch (e) {
+      setLoadError(errorText(e));
+    }
+    setLoading(false);
+  }, [loadPasskeys]);
 
   useEffect(() => {
-    api("/state").then((s) => {
-      setMe(s.me);
-      setName(s.me?.name ?? "");
-      setEmail(s.me?.email ?? "");
-    });
-    api<{ passkeys: Passkey[] }>("/me/passkeys").then((r) => setPasskeys(r.passkeys));
-  }, []);
+    load();
+  }, [load]);
 
   async function run(where: Section, tag: string, fn: () => Promise<unknown>, ok: string) {
     setError(null);
@@ -69,23 +127,60 @@ export default function AccountPage() {
   }
 
   async function addPasskey() {
-    await run(
+    const done = await run(
       "passkeys",
       "add",
       async () => {
         const { challengeId, options } = await api("/auth/passkey/register-options", { body: {} });
         const response = await startRegistration({ optionsJSON: options });
-        const r = await api<{ passkeys: Passkey[] }>("/auth/passkey/register", { body: { challengeId, response, name: keyName || "Passkey" } });
+        const r = await api<{ passkeys: Passkey[] }>("/auth/passkey/register", { body: { challengeId, response, name: keyName.trim() || "Passkey" } });
         setPasskeys(r.passkeys);
         setKeyName("");
       },
       "Passkey added.",
     );
+    if (done) closeEdit("passkey-add");
+  }
+
+  async function removePasskey(p: Passkey) {
+    await run(
+      "passkeys",
+      `remove:${p.id}`,
+      async () => {
+        const r = await api<{ passkeys: Passkey[] }>(`/me/passkeys/${encodeURIComponent(p.id)}`, { method: "DELETE", body: {} });
+        setPasskeys(r.passkeys);
+        if (r.passkeys.length === 0) closeEdit("passkey-manage");
+      },
+      "Passkey removed.",
+    );
   }
 
   const errorFor = (where: Section) => (error?.where === where ? error.text : "");
 
-  if (!me)
+  if (!me) {
+    if (loadError && !loading)
+      return (
+        <>
+          <PageHeader title="My account" description="Your profile, how you sign in, and how Drey looks for you." />
+          <Banner
+            tone="bad"
+            title="Couldn't load your account"
+            action={
+              signedOut ? (
+                <Button size="sm" href="/signin?next=/account">
+                  Sign in
+                </Button>
+              ) : (
+                <Button size="sm" type="button" onClick={load}>
+                  Try again
+                </Button>
+              )
+            }
+          >
+            {loadError}
+          </Banner>
+        </>
+      );
     return (
       <div aria-busy="true">
         <span className="sr-only" role="status">
@@ -98,86 +193,119 @@ export default function AccountPage() {
         </div>
       </div>
     );
+  }
 
   const isOwner = me.role === "owner";
+  const open = (next: Editing) => {
+    setError(null);
+    setEditing(next);
+  };
   const cancelEdit = () => {
     setName(me.name);
     setEmail(me.email);
     setPw({ current: "", next: "" });
-    setEditing("");
+    setKeyName("");
+    closeEdit(editing);
     setError(null);
   };
+  const passkeyNote =
+    passkeys === null
+      ? passkeysError
+        ? "Couldn't check your passkeys."
+        : "Checking your passkeys…"
+      : passkeys.length === 0
+        ? "None yet. Use your fingerprint, face or device PIN instead of a password."
+        : passkeys.map((p) => p.name || "Passkey").join(", ");
 
   return (
     <>
       <PageHeader title="My account" description="Your profile, how you sign in, and how Drey looks for you." />
-      <div className="grid items-start gap-5 lg:grid-cols-2">
-        <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-5">
+        <div className="grid items-start gap-5 lg:grid-cols-2">
           <Card as="section" aria-labelledby="signin-title">
             <CardHeader title={<span id="signin-title">Sign-in methods</span>} />
 
             <div className="flex items-center gap-3 border-t border-line py-3">
               <MethodIcon name="passkey" />
               <div className="min-w-0 flex-1">
-                <p className="ellipsis font-semibold text-ink">Passkeys · {passkeys.length}</p>
-                <p className="text-small text-muted">Fingerprint, face or device PIN instead of a password.</p>
+                <p className="ellipsis font-semibold text-ink">{passkeys ? `Passkeys · ${passkeys.length}` : "Passkeys"}</p>
+                <p className="ellipsis text-small text-muted" title={passkeys?.length ? passkeyNote : undefined}>
+                  {passkeyNote}
+                </p>
               </div>
-            </div>
-            {passkeys.length > 0 && (
-              <ul className="mb-3 rounded-md border border-line">
-                {passkeys.map((p) => (
-                  <li key={p.id} className="flex items-center gap-3 border-t border-line px-3 py-2.5 first:border-t-0">
-                    <div className="min-w-0 flex-1">
-                      <p className="ellipsis text-body font-medium text-ink">{p.name || "Passkey"}</p>
-                      <p className="text-small text-muted">
-                        Added {formatDay(p.createdAt)} · {p.lastUsedAt ? `last used ${formatRelative(p.lastUsedAt)}` : "never used yet"}
-                      </p>
-                    </div>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      type="button"
-                      loading={busy === `remove:${p.id}`}
-                      disabled={!!busy}
-                      onClick={() =>
-                        run(
-                          "passkeys",
-                          `remove:${p.id}`,
-                          () => api<{ passkeys: Passkey[] }>(`/me/passkeys/${encodeURIComponent(p.id)}`, { method: "DELETE", body: {} }).then((r) => setPasskeys(r.passkeys)),
-                          "Passkey removed.",
-                        )
-                      }
-                    >
-                      Remove<span className="sr-only"> {p.name || "Passkey"}</span>
+              {passkeys && editing !== "passkey-add" && editing !== "passkey-manage" && (
+                <div className="flex shrink-0 gap-2">
+                  {passkeys.length > 0 && (
+                    <Button ref={manageBtn} size="sm" variant="ghost" type="button" onClick={() => open("passkey-manage")}>
+                      Manage
                     </Button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <div className="flex flex-wrap items-end gap-2 pb-3">
-              <Field label="Name for a new passkey" optional className="min-w-[180px] flex-1">
-                <Input placeholder="Like “MacBook”" value={keyName} onChange={(e) => setKeyName(e.target.value)} />
-              </Field>
-              <Button variant="primary" icon="plus" type="button" onClick={addPasskey} loading={busy === "add"} disabled={!!busy} className="max-sm:w-full">
-                Add passkey
-              </Button>
+                  )}
+                  <Button ref={addKeyBtn} size="sm" type="button" onClick={() => open("passkey-add")}>
+                    Add passkey
+                  </Button>
+                </div>
+              )}
             </div>
-            {errorFor("passkeys") && (
+            {passkeysError && (
               <Banner
                 tone="bad"
                 className="mb-3"
                 action={
-                  error?.tag === "add" && (
-                    <Button size="sm" type="button" onClick={addPasskey}>
-                      Try again
-                    </Button>
-                  )
+                  <Button size="sm" type="button" onClick={loadPasskeys}>
+                    Try again
+                  </Button>
                 }
               >
-                {errorFor("passkeys")}
+                {passkeysError}
               </Banner>
             )}
-            <p className="pb-3 text-small text-muted">Passkeys need the address Drey runs at (HTTPS, or localhost).</p>
+            {editing === "passkey-add" && (
+              <form
+                className={cn(panel, "mb-3")}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  addPasskey();
+                }}
+              >
+                <Field label="Name for this passkey" optional hint="Passkeys need the address Drey runs at (HTTPS, or localhost).">
+                  <Input autoFocus placeholder="Like “MacBook”" value={keyName} onChange={(e) => setKeyName(e.target.value)} />
+                </Field>
+                {errorFor("passkeys") && <Banner tone="bad">{errorFor("passkeys")}</Banner>}
+                <div className={formActions}>
+                  <Button type="button" variant="ghost" onClick={cancelEdit} className="max-sm:w-full">
+                    Cancel
+                  </Button>
+                  <Button type="submit" icon="plus" loading={busy === "add"} disabled={!!busy} className="max-sm:w-full">
+                    {errorFor("passkeys") ? "Try again" : "Add passkey"}
+                  </Button>
+                </div>
+              </form>
+            )}
+            {editing === "passkey-manage" && passkeys && (
+              <div className={cn(panel, "mb-3")}>
+                <ul className="rounded-md border border-line bg-surface">
+                  {passkeys.map((p) => (
+                    <li key={p.id} className="flex items-center gap-3 border-t border-line px-3 py-2.5 first:border-t-0">
+                      <div className="min-w-0 flex-1">
+                        <p className="ellipsis text-body font-medium text-ink">{p.name || "Passkey"}</p>
+                        <p className="text-small text-muted">
+                          Added {formatDay(p.createdAt)} · {p.lastUsedAt ? `last used ${formatRelative(p.lastUsedAt)}` : "never used yet"}
+                        </p>
+                      </div>
+                      <Button size="sm" variant="ghost" type="button" loading={busy === `remove:${p.id}`} disabled={!!busy} onClick={() => removePasskey(p)}>
+                        Remove<span className="sr-only"> {p.name || "Passkey"}</span>
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+                {errorFor("passkeys") && <Banner tone="bad">{errorFor("passkeys")}</Banner>}
+                <div className={formActions}>
+                  <Button type="button" onClick={cancelEdit} className="max-sm:w-full">
+                    Done
+                  </Button>
+                </div>
+              </div>
+            )}
 
             <div className="flex items-center gap-3 border-t border-line pt-3">
               <MethodIcon name="key-lock" />
@@ -186,7 +314,7 @@ export default function AccountPage() {
                 <p className="text-small text-muted">At least 12 characters.</p>
               </div>
               {editing !== "password" && (
-                <Button size="sm" type="button" onClick={() => setEditing("password")}>
+                <Button ref={changeBtn} size="sm" type="button" onClick={() => open("password")}>
                   Change
                 </Button>
               )}
@@ -194,7 +322,7 @@ export default function AccountPage() {
             {editing === "password" && (
               <form
                 id="password-form"
-                className="mt-3 flex flex-col gap-3 rounded-md border border-line bg-paper p-4 motion-safe:animate-rise-in"
+                className={panel}
                 onSubmit={async (e) => {
                   e.preventDefault();
                   const done = await run(
@@ -203,7 +331,7 @@ export default function AccountPage() {
                     () => api("/me", { method: "PATCH", body: { currentPassword: pw.current, newPassword: pw.next } }).then(() => setPw({ current: "", next: "" })),
                     "Password changed. Other devices were signed out.",
                   );
-                  if (done) setEditing("");
+                  if (done) closeEdit("password");
                 }}
               >
                 <Field label="Current password">
@@ -213,7 +341,7 @@ export default function AccountPage() {
                   <Input type="password" minLength={12} value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} required autoComplete="new-password" />
                 </Field>
                 {errorFor("password") && <Banner tone="bad">{errorFor("password")}</Banner>}
-                <div className="flex flex-wrap justify-end gap-2 max-sm:flex-col-reverse">
+                <div className={formActions}>
                   <Button type="button" variant="ghost" onClick={cancelEdit} className="max-sm:w-full">
                     Cancel
                   </Button>
@@ -225,68 +353,69 @@ export default function AccountPage() {
             )}
           </Card>
 
-          <Card as="section" aria-labelledby="theme-title">
-            <CardHeader title={<span id="theme-title">Theme</span>} description="Just for you, on this device." />
-            <ThemeControl />
-          </Card>
-
-          <Card as="section" aria-labelledby="density-title">
-            <CardHeader title={<span id="density-title">Density</span>} description="How tightly lists are packed." />
-            <DensityControl />
-          </Card>
-        </div>
-
-        <div className="flex flex-col gap-5">
-          <Card as="section" aria-labelledby="profile-title">
-            <CardHeader title={<span id="profile-title">Profile</span>} />
-            <div className="flex items-center gap-4">
-              <Avatar name={me.name || me.email} seed={me.email} size="xl" decorative />
-              <div className="min-w-0 flex-1">
-                <p className="ellipsis text-body-lg font-semibold text-ink">{me.name}</p>
-                <p className="ellipsis text-small text-muted">
-                  {me.email} · {isOwner ? ROLE_LABEL.owner : "Guest"}
-                </p>
-              </div>
-              {editing !== "profile" && (
-                <Button size="sm" type="button" onClick={() => setEditing("profile")}>
-                  Edit
-                </Button>
-              )}
-            </div>
-            {editing === "profile" && (
-              <form
-                id="profile-form"
-                className="mt-4 flex flex-col gap-3 border-t border-line pt-4 motion-safe:animate-rise-in"
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  const done = await run("profile", "profile", () => api("/me", { method: "PATCH", body: isOwner ? { name, email } : { name } }), "Saved.");
-                  if (done) {
-                    setMe({ ...me, name, email: isOwner ? email : me.email });
-                    setEditing("");
-                  }
-                }}
-              >
-                <Field label="Name">
-                  <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} required autoComplete="name" />
-                </Field>
-                <Field label="Email" hint={isOwner ? undefined : "Your invite set this email. Ask the owner to change it."}>
-                  <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} readOnly={!isOwner} autoComplete="email" />
-                </Field>
-                {errorFor("profile") && <Banner tone="bad">{errorFor("profile")}</Banner>}
-                <div className="flex flex-wrap justify-end gap-2 max-sm:flex-col-reverse">
-                  <Button type="button" variant="ghost" onClick={cancelEdit} className="max-sm:w-full">
-                    Cancel
-                  </Button>
-                  <Button type="submit" loading={busy === "profile"} className="max-sm:w-full">
-                    Save profile
-                  </Button>
+          <div className="flex flex-col gap-5">
+            <Card as="section" aria-labelledby="profile-title">
+              <CardHeader title={<span id="profile-title">Profile</span>} />
+              <div className="flex items-center gap-4">
+                <Avatar name={me.name || me.email} seed={me.email} size="xl" decorative />
+                <div className="min-w-0 flex-1">
+                  <p className="ellipsis text-body-lg font-semibold text-ink">{me.name}</p>
+                  <p className="ellipsis text-small text-muted">
+                    {me.email} · {isOwner ? ROLE_LABEL.owner : "Guest"}
+                  </p>
                 </div>
-              </form>
-            )}
-          </Card>
+                {editing !== "profile" && (
+                  <Button ref={editBtn} size="sm" type="button" onClick={() => open("profile")}>
+                    Edit
+                  </Button>
+                )}
+              </div>
+              {editing === "profile" && (
+                <form
+                  id="profile-form"
+                  className="mt-4 flex flex-col gap-3 border-t border-line pt-4 motion-safe:animate-rise-in"
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const done = await run("profile", "profile", () => api("/me", { method: "PATCH", body: isOwner ? { name, email } : { name } }), "Saved.");
+                    if (done) {
+                      setMe({ ...me, name, email: isOwner ? email : me.email });
+                      closeEdit("profile");
+                      router.refresh();
+                    }
+                  }}
+                >
+                  <Field label="Name">
+                    <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} required autoComplete="name" />
+                  </Field>
+                  <Field label="Email" hint={isOwner ? undefined : "Your invite set this email. Ask the owner to change it."}>
+                    <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} readOnly={!isOwner} autoComplete="email" />
+                  </Field>
+                  {errorFor("profile") && <Banner tone="bad">{errorFor("profile")}</Banner>}
+                  <div className={formActions}>
+                    <Button type="button" variant="ghost" onClick={cancelEdit} className="max-sm:w-full">
+                      Cancel
+                    </Button>
+                    <Button type="submit" loading={busy === "profile"} className="max-sm:w-full">
+                      Save profile
+                    </Button>
+                  </div>
+                </form>
+              )}
+            </Card>
 
-          <InstallApp />
+            <InstallApp />
+          </div>
         </div>
+
+        <Card as="section" aria-labelledby="theme-title">
+          <CardHeader title={<span id="theme-title">Theme</span>} description="Just for you, on this device." />
+          <ThemeControl className="max-w-[720px] [&>[role=radiogroup]]:grid [&>[role=radiogroup]]:gap-3 sm:[&>[role=radiogroup]]:grid-cols-3" />
+        </Card>
+
+        <Card as="section" aria-labelledby="density-title">
+          <CardHeader title={<span id="density-title">Density</span>} description="How tightly lists are packed." />
+          <DensityControl className="max-w-[480px]" />
+        </Card>
       </div>
     </>
   );

@@ -4,9 +4,9 @@ import Link from "next/link";
 import { useState } from "react";
 import { usePathname } from "next/navigation";
 import { Icon, Logo, cn } from "@/components/ui";
-import { AccountBlock, NavList, StorageMeter } from "@/components/shell/NavList";
+import { NavList, StorageMeter } from "@/components/shell/NavList";
 import { MoreSheet } from "@/components/shell/MoreSheet";
-import { isActive, navItems, type Me, type StorageItem } from "@/components/shell/nav";
+import { isActive, isViewerPath, navItems, type Me, type StorageItem } from "@/components/shell/nav";
 
 type Props = {
   dreyName: string;
@@ -18,7 +18,9 @@ type Props = {
 const homeHref = (me: Me) => (me.role === "owner" ? "/library" : "/shared");
 
 export function Sidebar({ dreyName, me, buckets, endingSoon }: Props) {
+  const path = usePathname();
   const owner = me.role === "owner";
+  if (isViewerPath(path)) return null;
   return (
     <>
       <aside className="sticky top-0 flex h-dvh w-(--sidebar-width) shrink-0 flex-col border-r border-line bg-paper max-lg:hidden">
@@ -34,10 +36,11 @@ export function Sidebar({ dreyName, me, buckets, endingSoon }: Props) {
         </div>
         <nav aria-label="Drive" className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overscroll-contain px-3 pb-4">
           <NavList me={me} storage={buckets} endingSoon={endingSoon} />
-          <div className="mt-auto pt-4">
-            {owner && <StorageMeter storage={buckets} />}
-            <AccountBlock me={me} />
-          </div>
+          {owner && (
+            <div className="mt-auto pt-4">
+              <StorageMeter storage={buckets} />
+            </div>
+          )}
         </nav>
       </aside>
       <Rail dreyName={dreyName} me={me} buckets={buckets} endingSoon={endingSoon} />

@@ -1,11 +1,12 @@
 import Link from "next/link";
+import { memo } from "react";
 import { Icon, FileIcon, fileKind } from "@/components/ui";
 import { apiUrl } from "@/client/api";
 import { fileHref, formatDateTime } from "@/client/format";
 
 export type PhotoItem = { key: string; name: string; kind: string; at: number; thumb: boolean; bucketId: number; bucketName: string };
 
-export function PhotoTile({ item }: { item: PhotoItem }) {
+export const PhotoTile = memo(function PhotoTile({ item }: { item: PhotoItem }) {
   const ext = item.name.includes(".") ? item.name.split(".").pop()?.toUpperCase() : undefined;
   const video = item.kind === "video";
   return (
@@ -40,4 +41,4 @@ export function PhotoTile({ item }: { item: PhotoItem }) {
       )}
     </Link>
   );
-}
+});

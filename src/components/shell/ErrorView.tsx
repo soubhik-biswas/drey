@@ -3,9 +3,11 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui";
 import { StatePage } from "./StatePage";
+import { useClaimPrimary } from "./primary-store";
 
 export function ErrorView({ error, reset, chrome }: { error: Error & { digest?: string }; reset: () => void; chrome?: boolean }) {
   const [copied, setCopied] = useState(false);
+  useClaimPrimary(!chrome);
   useEffect(() => {
     console.error(error);
   }, [error]);

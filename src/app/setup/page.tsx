@@ -15,5 +15,5 @@ export default async function SetupPage() {
   const buckets = listBuckets();
   if (owner && getMeta("setup_done") === "1" && buckets.length) redirect("/library");
   const first = buckets[0];
-  return <SetupWizard hasOwner={!!owner} bucket={first ? { id: first.id, name: first.name } : null} />;
+  return <SetupWizard hasOwner={!!owner} bucket={first ? { id: first.id, name: first.name, region: first.region, auth: first.auth } : null} />;
 }

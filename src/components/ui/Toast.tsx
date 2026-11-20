@@ -69,12 +69,12 @@ function ToastItem({ t }: { t: ReturnType<typeof BaseToast.useToastManager>["toa
             data.action?.onClick();
             toastManager.close(t.id);
           }}
-          className="h-9 shrink-0 rounded-[8px] px-3 font-bold text-paper underline underline-offset-3 hover:bg-paper/10"
+          className="h-9 shrink-0 rounded-[8px] px-3 font-bold text-paper underline underline-offset-3 hover:bg-paper/10 pointer-coarse:h-11"
         >
           {data.action.label}
         </BaseToast.Action>
       )}
-      <BaseToast.Close aria-label="Dismiss" className="inline-flex size-9 shrink-0 items-center justify-center rounded-[8px] text-paper/70 hover:bg-paper/10 hover:text-paper">
+      <BaseToast.Close aria-label="Dismiss" className="inline-flex size-9 shrink-0 items-center justify-center rounded-[8px] text-paper/70 hover:bg-paper/10 hover:text-paper pointer-coarse:size-11">
         <Icon name="close" size={16} />
       </BaseToast.Close>
       {data.action && data.timeout > 0 && (
