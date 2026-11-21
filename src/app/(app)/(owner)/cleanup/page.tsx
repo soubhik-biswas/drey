@@ -12,8 +12,8 @@ import { LookAlikeCard, PhotoPickGrid, fileWhen, idOf, type CleanFile, type Look
 type DupGroup = { id: string; size: number; count: number; wasted: number; files: CleanFile[] };
 type DupResp = { groups: DupGroup[]; totalGroups: number; wasted: number; extraCopies: number; recoverable: Record<number, boolean> };
 type LargeResp = { min: number; files: CleanFile[]; total: number; bytes: number; recoverable: Record<number, boolean> };
-type AlikeResp = { groups: LookAlikeGroup[]; totalGroups: number; extra: number; bytes: number; unread: number; recoverable: Record<number, boolean> };
-type BlurryResp = { files: PhotoFile[]; total: number; bytes: number; unread: number; recoverable: Record<number, boolean> };
+type AlikeResp = { groups: LookAlikeGroup[]; totalGroups: number; extra: number; bytes: number; unread: number; readingOff?: boolean; recoverable: Record<number, boolean> };
+type BlurryResp = { files: PhotoFile[]; total: number; bytes: number; unread: number; readingOff?: boolean; recoverable: Record<number, boolean> };
 type ShotsResp = { files: PhotoFile[]; total: number; bytes: number; recoverable: Record<number, boolean> };
 type Tab = "dupes" | "alike" | "blurry" | "screens" | "large";
 
@@ -59,7 +59,17 @@ function FileLine({ f, children }: { f: CleanFile; children?: React.ReactNode })
   );
 }
 
-function StillReading({ count }: { count: number }) {
+const READING_OFF = "Thumbnails are turned off on this server with DREY_THUMBNAILS=off, so Drey doesn’t read new photos to compare them. Photos it read before still show up here.";
+
+function StillReading({ count, off }: { count: number; off?: boolean }) {
+  if (off) {
+    return (
+      <p className="mt-3 flex items-center gap-2 text-small text-muted" role="status">
+        <StatusDot tone="idle" srLabel="Off" />
+        {READING_OFF}
+      </p>
+    );
+  }
   if (!count) return null;
   return (
     <p className="mt-3 flex items-center gap-2 text-small text-muted" role="status">
@@ -366,7 +376,7 @@ function Cleanup() {
               <p className="mt-4 text-small text-muted" aria-live="polite">
                 {plural(alike.totalGroups, "group of photos looks", "groups of photos look")} almost the same, like bursts and retakes. The sharpest, then the largest, is kept in each group unless you pick another. Ticked photos stay.
               </p>
-              <StillReading count={alike.unread} />
+              <StillReading count={alike.unread} off={alike.readingOff} />
               <ul className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                 {alike.groups.map((g) => (
                   <li key={g.id}>
@@ -388,14 +398,20 @@ function Cleanup() {
             </>
           ) : (
             <>
-              <StillReading count={alike.unread} />
-              <EmptyState
-                pose={alike.unread ? "searching" : "celebrating"}
-                drawKey="cleanup-alike"
-                className="mt-5"
-                title={alike.unread ? "Still looking" : "No look-alikes"}
-                description={alike.unread ? "Drey compares photos once it has read them. Check back in a little while." : "None of your photos look almost the same as another one."}
-              />
+              {alike.readingOff ? (
+                <EmptyState pose="sleeping" drawKey="cleanup-alike" className="mt-5" title="Not reading photos" description={READING_OFF} />
+              ) : (
+                <>
+                  <StillReading count={alike.unread} />
+                  <EmptyState
+                    pose={alike.unread ? "searching" : "celebrating"}
+                    drawKey="cleanup-alike"
+                    className="mt-5"
+                    title={alike.unread ? "Still looking" : "No look-alikes"}
+                    description={alike.unread ? "Drey compares photos once it has read them. Check back in a little while." : "None of your photos look almost the same as another one."}
+                  />
+                </>
+              )}
             </>
           )}
         </>
@@ -408,20 +424,26 @@ function Cleanup() {
               <p className="mt-4 text-small text-muted" aria-live="polite">
                 {plural(blurry.total, "photo looks", "photos look")} out of focus or shaken, {formatBytes(blurry.bytes)} in all. Plain walls, sky and dark shots can show up too, so pick only the ones you don&apos;t need.
               </p>
-              <StillReading count={blurry.unread} />
+              <StillReading count={blurry.unread} off={blurry.readingOff} />
               <PhotoPickGrid files={blurry.files} picked={blurPicked} setPicked={setBlurPicked} label="Blurry photos" caption={(f) => <>{formatBytes(f.size)} · {fileWhen(f)}</>} />
               {blurry.total > blurry.files.length && <p className="mt-4 text-small text-muted">Showing the {n(blurry.files.length)} blurriest. Clean these up to see the rest.</p>}
             </>
           ) : (
             <>
-              <StillReading count={blurry.unread} />
-              <EmptyState
-                pose={blurry.unread ? "searching" : "celebrating"}
-                drawKey="cleanup-blurry"
-                className="mt-5"
-                title={blurry.unread ? "Still looking" : "Nothing blurry"}
-                description={blurry.unread ? "Drey checks each photo for blur once it has read it. Check back in a little while." : "Every photo Drey has read looks sharp enough."}
-              />
+              {blurry.readingOff ? (
+                <EmptyState pose="sleeping" drawKey="cleanup-blurry" className="mt-5" title="Not reading photos" description={READING_OFF} />
+              ) : (
+                <>
+                  <StillReading count={blurry.unread} />
+                  <EmptyState
+                    pose={blurry.unread ? "searching" : "celebrating"}
+                    drawKey="cleanup-blurry"
+                    className="mt-5"
+                    title={blurry.unread ? "Still looking" : "Nothing blurry"}
+                    description={blurry.unread ? "Drey checks each photo for blur once it has read it. Check back in a little while." : "Every photo Drey has read looks sharp enough."}
+                  />
+                </>
+              )}
             </>
           )}
         </>

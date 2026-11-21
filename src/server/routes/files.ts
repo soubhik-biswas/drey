@@ -185,6 +185,14 @@ route("GET", "/object", async (ctx) => {
       : [];
   const index = siblings.findIndex((s) => s.key === key);
   const downloads = allowsDownload(ctx.principal, bucket.id, key);
+  const fullSize = Math.max(row?.size ?? 0, head.size);
+  const viewPaused = readable ? linkDownloadPaused(ctx.principal, fullSize) : null;
+  const previewable = kind === "image" && readable && !!row && row.size <= 60 * 1024 ** 2;
+  const viewUrl = readable && !viewPaused ? await presignGet(bucket, key, { expiresIn: kind === "video" ? 6 * 3600 : 3600 }) : null;
+  // The viewer loads these in full straight away, so a link visitor's view is sent data like a download.
+  if (viewUrl && ctx.principal.type === "link" && !ctx.principal.byOwner && (["video", "audio", "pdf"].includes(kind) || (kind === "image" && !previewable))) {
+    recordSent(bucket.region, 1, fullSize);
+  }
   const versions = isOwner && bucket.versioning && bucket.versioning !== "Off" ? await versionsOf(bucket, key).catch(() => []) : [];
   return {
     type: "file",
@@ -200,9 +208,10 @@ route("GET", "/object", async (ctx) => {
     contentType: head.contentType,
     storageClass: head.storageClass,
     restore,
-    viewUrl: readable ? await presignGet(bucket, key, { expiresIn: kind === "video" ? 6 * 3600 : 3600 }) : null,
+    viewUrl,
+    viewPaused,
     downloadUrl: readable && downloads ? await downloadUrlFor(ctx, bucket, key) : null,
-    previewable: kind === "image" && readable && !!row && row.size <= 60 * 1024 ** 2,
+    previewable,
     uploadedBy: row?.uploaded_by ?? null,
     uploadedVia: row?.uploaded_via ?? null,
     media: row
@@ -259,11 +268,13 @@ route("GET", "/download", async (ctx) => {
   }
   const inline = ctx.query.get("inline") === "1";
   const size = row?.size ?? 0;
-  if (!inline) assertLinkDownload(ctx.principal, [size]);
+  assertLinkDownload(ctx.principal, [size]);
   const location = await presignGet(bucket, key, { download: !inline });
-  if (!inline && ctx.principal.type === "link") {
-    countLinkDownload(ctx.principal);
-    logActivity(ctx.principal, "link.download", bucket.id, key, { count: 1 });
+  if (ctx.principal.type === "link") {
+    if (!inline) {
+      countLinkDownload(ctx.principal);
+      logActivity(ctx.principal, "link.download", bucket.id, key, { count: 1 });
+    }
     if (!ctx.principal.byOwner) recordSent(bucket.region, 1, size);
   }
   return new Response(null, { status: 302, headers: { Location: location } });

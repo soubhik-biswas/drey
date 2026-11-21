@@ -19,7 +19,7 @@ export function ImagePreview({ d, onFail }: { d: Detail; onFail: () => void }) {
         className="min-h-0 max-w-full flex-initial rounded-sm object-contain max-md:rounded-none"
         src={src}
         alt={d.name}
-        onError={() => (usingPreview ? setSrc(d.viewUrl!) : onFail())}
+        onError={() => (usingPreview && d.viewUrl ? setSrc(d.viewUrl) : onFail())}
       />
       {usingPreview && (
         <figcaption className="px-4 text-center text-caption text-muted">You’re seeing a resized copy. Download gets the full-size original.</figcaption>

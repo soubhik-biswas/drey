@@ -233,7 +233,7 @@ describe("clean up photo views", () => {
     expect((await new Client().get("/cleanup/blurry")).status).toBe(401);
   });
 
-  it("reads photos straight from storage when thumbnails are off", async () => {
+  it("reads only the start of each photo when thumbnails are off", async () => {
     process.env.DREY_THUMBNAILS = "off";
     const { owner, bucketId } = await setupOwner(fake);
     fake.put("family-drive", "a.jpg", await jpeg(2, { gps: KOLKATA }));
@@ -241,9 +241,10 @@ describe("clean up photo views", () => {
     expect(pendingMeta(10).map((o) => o.key)).toEqual(["a.jpg"]);
     await metaOnly(getBucket(bucketId), rows()[0]);
     expect(rows()[0]).toMatchObject({ lat: expect.closeTo(KOLKATA.lat, 3), camera: "Apple iPhone 15 · f/1.8" });
-    expect(await analysePending(getBucket)).toBe(1);
-    expect((getDb().prepare("select state, hash from photo_traits").get() as { state: string; hash: string }).state).toBe("ok");
     expect(await analysePending(getBucket)).toBe(0);
+    expect(getDb().prepare("select count(*) as n from photo_traits").get()).toEqual({ n: 0 });
+    const blurry = (await owner.get("/cleanup/blurry")).data;
+    expect(blurry).toMatchObject({ unread: 0, readingOff: true });
   });
 });
 

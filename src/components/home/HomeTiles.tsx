@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { api, apiUrl, errorText } from "@/client/api";
+import { useCurrency } from "@/client/currency";
 import { fileHref, folderHref, formatBytes, formatDateTime, formatRelative, formatWhen } from "@/client/format";
 import { Banner, Button, Card, FileIcon, Icon, Meter, Skeleton, cn, fileKind, toast, type MeterSegment } from "@/components/ui";
-import { formatUsd } from "@/components/cost/money";
 import { plural } from "@/components/library/util";
 import { MemoryCover, dayAndMonth, memoryNote, memoryTitle, type MemoriesResp, type MemoryGroup } from "@/components/photos/Memories";
 import { itemHref, placeLabel, type StarredItem } from "@/components/starred/StarredItems";
@@ -349,6 +349,7 @@ export function SuggestionTile({ suggestion, onChange }: { suggestion: Suggestio
 }
 
 export function StorageTile({ storage }: { storage: StorageGlance | null }) {
+  const { perMonth } = useCurrency();
   const segments: MeterSegment[] = [];
   if (storage) {
     const add = (value: number, tone: MeterSegment["tone"], label: string) => value > 0 && segments.push({ value, tone, label, display: formatBytes(value) });
@@ -373,7 +374,7 @@ export function StorageTile({ storage }: { storage: StorageGlance | null }) {
         <>
           <p className="flex flex-wrap items-baseline gap-x-2">
             <b className="text-[28px] leading-9 font-semibold tracking-[-0.02em] text-ink tnum">{formatBytes(storage.bytes)}</b>
-            <span className="text-small text-muted">≈ {formatUsd(storage.usd)} a month</span>
+            <span className="text-small text-muted">{perMonth(storage.usd)}</span>
           </p>
           <Meter className="mt-3" label="Storage" segments={segments} legend={false} animateKey="home" />
           <ul className="mt-3 grid gap-2 text-small">

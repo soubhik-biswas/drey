@@ -15,6 +15,7 @@ export type Detail = {
   storageClass: string;
   restore: "none" | "archived" | "restoring" | "restored";
   viewUrl: string | null;
+  viewPaused?: string | null;
   downloadUrl: string | null;
   prev: string | null;
   next: string | null;
@@ -37,6 +38,7 @@ const SAFARI_IMAGES = /\.(heic|heif|tiff?)$/i;
 export function previewMode(d: Detail, failed: boolean): PreviewMode {
   if (d.restore === "archived" || d.restore === "restoring") return "archived";
   if (failed) return "none";
+  if (!d.viewUrl && !(d.kind === "image" && d.previewable)) return "none";
   if (d.kind === "image" && (BROWSER_IMAGES.test(d.name) || SAFARI_IMAGES.test(d.name) || d.previewable)) return "image";
   if (d.kind === "video" || d.kind === "audio" || d.kind === "pdf" || d.kind === "text") return d.kind;
   if (/\.zip$/i.test(d.name)) return "zip";
@@ -46,7 +48,7 @@ export function previewMode(d: Detail, failed: boolean): PreviewMode {
 const EDITABLE_IMAGES = /\.(jpe?g|png|webp|avif|tiff?)$/i;
 
 export function canEditImage(d: Detail) {
-  return d.can.modify && d.kind === "image" && (d.restore === "none" || d.restore === "restored") && EDITABLE_IMAGES.test(d.name) && d.size <= 60 * 1024 ** 2;
+  return d.can.modify && !!d.viewUrl && d.kind === "image" && (d.restore === "none" || d.restore === "restored") && EDITABLE_IMAGES.test(d.name) && d.size <= 60 * 1024 ** 2;
 }
 
 export function parentOf(key: string) {

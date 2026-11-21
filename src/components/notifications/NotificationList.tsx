@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, errorText } from "@/client/api";
+import { useCurrency } from "@/client/currency";
 import { calendarDayOffset, fileHref, folderHref, formatBytes, formatDateTime, formatEnds, formatTime, formatWhen, ROLE_LABEL } from "@/client/format";
 import { riseIn } from "@/client/motion";
 import { Avatar, Badge, Banner, Button, EmptyState, Icon, SectionTitle, SkeletonRows, cn, type IconName } from "@/components/ui";
@@ -53,8 +54,6 @@ type Described = { body: React.ReactNode; sub?: string; href: string; avatar?: s
 const DAY = 86400_000;
 const LIVE_MS = 15_000;
 
-const money = (usd: number) => `$${usd.toFixed(2)}`;
-
 function targetHref(n: NotificationItem): string {
   const bucket = n.bucketName ?? "";
   const target = n.target ?? "";
@@ -66,7 +65,7 @@ function endsPhrase(endsAt: number): string {
   return s.charAt(0).toLowerCase() + s.slice(1);
 }
 
-function describe(n: NotificationItem): Described {
+function describe(n: NotificationItem, money: (usd: number) => string): Described {
   const target = <b className="font-semibold">{n.targetName}</b>;
   switch (n.type) {
     case "upload": {
@@ -291,7 +290,8 @@ function Row({
   onExtended: (endsAt: number) => void;
   onAnswered: (outcome: RequestOutcome) => void;
 }) {
-  const d = describe(n);
+  const { money } = useCurrency();
+  const d = describe(n, money);
   const unread = !n.readAt;
   const canExtend = n.type === "share_ending" && n.audience === "owner" && !!n.shareId && (n.endsAt ?? 0) > Date.now();
   const asking = n.type === "access_request" && n.status === "open" && !!n.requestId;

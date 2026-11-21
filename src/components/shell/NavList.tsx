@@ -85,9 +85,6 @@ function NavLinks({ me, storage, endingSoon, search }: NavListProps & { search: 
           <SideLink href={CONNECT_HREF} icon="plus" active={path === CONNECT_HREF || path.startsWith(CONNECT_HREF + "/")}>
             Connect storage
           </SideLink>
-          <SideLink href="/settings/safety#pending-moves" icon="hourglass" active={false}>
-            Pending moves
-          </SideLink>
           <SectionTitle className="mx-3 mt-4 mb-1.5">Owner</SectionTitle>
           {items
             .filter((i) => i.group === "owner")

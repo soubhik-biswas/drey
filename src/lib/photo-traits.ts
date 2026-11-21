@@ -57,14 +57,16 @@ export function laplacianVariance(px: Uint8Array, w: number, h: number, step = 1
 
 const THUMB_READY = (t: string | null) => !!t && t !== "fail" && t !== "none";
 
+// With thumbnails off, reading every photo in full would cost the download and decoding that setting avoids.
 export function pendingTraits(limit: number): ObjectRow[] {
+  if (!thumbnailsEnabled()) return [];
   return getDb()
     .prepare(
       `select o.* from objects o left join photo_traits t on t.bucket_id = o.bucket_id and t.key = o.key
        where o.kind = 'image' and (t.key is null or t.etag is not o.etag) and o.storage_class not in ('GLACIER', 'DEEP_ARCHIVE')
-       and (o.thumb is not null or ? = 1) limit ?`,
+       and o.thumb is not null limit ?`,
     )
-    .all(thumbnailsEnabled() ? 0 : 1, limit) as ObjectRow[];
+    .all(limit) as ObjectRow[];
 }
 
 function saveTraits(o: ObjectRow, state: "ok" | "fail" | "skip", t: Traits | null) {
@@ -195,6 +197,7 @@ function bucketFilter(bucketId?: number) {
 }
 
 export function unreadPhotos(bucketId?: number): number {
+  if (!thumbnailsEnabled()) return 0;
   const b = bucketFilter(bucketId);
   return (
     getDb()
@@ -242,6 +245,7 @@ export function lookAlikes(opts: { bucketId?: number; limit?: number } = {}) {
     extra: raw.reduce((s, g) => s + g.members.length - 1, 0),
     bytes: raw.reduce((s, g) => s + g.bytes, 0),
     unread: unreadPhotos(opts.bucketId),
+    readingOff: !thumbnailsEnabled(),
     recoverable: recoverableBuckets(),
   };
 }
@@ -260,6 +264,7 @@ export function blurryPhotos(opts: { bucketId?: number; limit?: number } = {}) {
     total: sum.n,
     bytes: sum.bytes,
     unread: unreadPhotos(opts.bucketId),
+    readingOff: !thumbnailsEnabled(),
     recoverable: recoverableBuckets(),
   };
 }

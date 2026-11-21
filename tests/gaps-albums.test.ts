@@ -131,6 +131,20 @@ describe("album contributors through a link", () => {
     expect((await mita.post(`/album-links/${token}/uploads/start`, { path: "m4.jpg", size: 1 })).status).toBe(200);
   });
 
+  it("counts what link visitors add towards the monthly guest upload cap", async () => {
+    const { owner, albumId } = await withAlbum();
+    const { token } = await linkFor(owner, albumId, { allowAdd: true });
+    await owner.patch("/protection", { guestUploads: true, guestUploadsGb: 0.1 });
+    const visitor = new Client();
+    await visitor.post(`/album-links/${token}/join`, { name: "Mita" });
+    const small = await upload(visitor, `/album-links/${token}`, "m1.jpg", 5);
+    expect(small.done?.status).toBe(200);
+    expect(getDb().prepare("select principal, bytes from upload_usage").get()).toEqual({ principal: `album:${albumId}`, bytes: 5 });
+    const big = await visitor.post(`/album-links/${token}/uploads/start`, { path: "m2.mov", size: 0.2 * 1024 ** 3 });
+    expect(big.status).toBe(403);
+    expect(big.data.error.code).toBe("guest_upload_limit");
+  });
+
   it("puts new photos in the folder the owner picks and follows it when moved", async () => {
     const { owner, albumId, bucketId } = await withAlbum();
     const { link, token } = await linkFor(owner, albumId);

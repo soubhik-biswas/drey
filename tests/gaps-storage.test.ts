@@ -364,10 +364,18 @@ describe("guards", () => {
     const object = await visitor.get(`/object?bucket=${bucketId}&key=Wedding/big.mov`);
     expect(object.status).toBe(200);
     expect(object.data.downloadUrl).toBeNull();
+    expect(object.data.viewUrl).toBeNull();
+    expect(object.data.viewPaused).toMatch(/paused/);
+    expect((await visitor.get(`/download?bucket=${bucketId}&key=Wedding/big.mov&inline=1`)).status).toBe(403);
     expect((await owner.get(`/download?bucket=${bucketId}&key=Wedding/big.mov`)).status).toBe(302);
 
     await owner.patch("/protection", { budgetUsd: 1000 });
     expect((await visitor.get(`/download?bucket=${bucketId}&key=Wedding/big.mov`)).status).toBe(302);
+    const sentBefore = (await owner.get("/cost")).data.usage.rows.find((x: { kind: string }) => x.kind === "sent").bytes;
+    const opened = await visitor.get(`/object?bucket=${bucketId}&key=Wedding/big.mov`);
+    expect(opened.data.viewUrl).toBeTruthy();
+    expect((await visitor.get(`/download?bucket=${bucketId}&key=Wedding/big.mov&inline=1`)).status).toBe(302);
+    expect((await owner.get("/cost")).data.usage.rows.find((x: { kind: string }) => x.kind === "sent").bytes).toBe(sentBefore + 4 * GB);
   });
 
   it("limits what guests upload in a month and tells the owner", async () => {

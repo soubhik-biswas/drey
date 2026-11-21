@@ -10,6 +10,7 @@ import { isHidden, kindOf, validateKey, validateName } from "./paths";
 import { s3 } from "./s3";
 import { mailEnabled, sendMail } from "./mail";
 import { checkUploadBudget } from "./cost";
+import { checkUploadCap, recordUploadCap } from "./usage";
 import { abortUpload, completeUpload, getUpload, listUploadedParts, signParts, startUpload, type UploadRow } from "./uploads";
 import { searchPhotos, type PhotoSearch } from "./photo-tools";
 import {
@@ -386,6 +387,7 @@ export async function startAdderUpload(adder: Adder, input: { path: unknown; siz
   if (total >= ALBUM_ITEMS_MAX) throw badRequest(`This album is full. It holds up to ${ALBUM_ITEMS_MAX.toLocaleString("en-GB")} photos and videos.`);
   const folder = folderOf(album)!;
   checkUploadBudget({ type: "anon" }, size);
+  checkUploadCap(`album:${album.id}`, `Album “${album.name}”`, size, `album:${album.id}:%`);
   const bucket = getBucket(folder.bucketId);
   const type = typeof input.type === "string" ? input.type : undefined;
   const result = await startUpload(bucket, "uploader", uploadPrincipal(contributor), { prefix: folder.prefix, path: name, size, type, onConflict: "keepBoth", exactLength: true });
@@ -463,6 +465,7 @@ export async function completeAdderUpload(adder: Adder, id: string, parts?: { Pa
     recordEvent(album.id, contributor.id);
     return true;
   });
+  recordUploadCap(`album:${album.id}`, head.size);
   return { added };
 }
 

@@ -398,7 +398,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
     ) : mode === "zip" ? (
       <ZipPreview d={d} folderLink={l.folder} />
     ) : (
-      <NoPreview d={d} primary={panel !== "rename" && panel !== "move"} />
+      <NoPreview d={d} reason={d.viewPaused ?? undefined} primary={panel !== "rename" && panel !== "move"} />
     );
 
   const sideArrow = (dir: "prev" | "next") => {
