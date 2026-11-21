@@ -6,9 +6,11 @@ import { formatBytes } from "@/client/format";
 import { Banner, Button, Field, IconButton, InlinePanel, Input, Menu, Select, Spinner, toast, type MenuEntry } from "@/components/ui";
 import { MatchList, type MatchItem } from "./MatchList";
 import { TagChip, type TagInfo } from "./TagParts";
+import { WherePicker, placeText, type Place } from "./WherePicker";
 
-export type Rules = { tags?: number[]; kind?: string; nameContains?: string; modifiedWithinDays?: number; sizeOver?: number };
-export type SmartFolder = { id: number; name: string; rules: Rules; count: number; bytes: number; createdAt: number; updatedAt: number };
+export type Where = { bucket: number; prefix: string };
+export type Rules = { tags?: number[]; kind?: string; nameContains?: string; modifiedWithinDays?: number; sizeOver?: number; where?: Where };
+export type SmartFolder = { id: number; name: string; rules: Rules; place?: Place | null; count: number; bytes: number; createdAt: number; updatedAt: number };
 type RuleKey = keyof Rules;
 
 export const KIND_OPTIONS: { value: string; label: string; noun: [string, string] }[] = [
@@ -45,11 +47,12 @@ const RULE_LABEL: Record<RuleKey, string> = {
   nameContains: "Name",
   modifiedWithinDays: "Changed",
   sizeOver: "Size",
+  where: "Where",
 };
 
-const RULE_ORDER: RuleKey[] = ["tags", "kind", "nameContains", "modifiedWithinDays", "sizeOver"];
+const RULE_ORDER: RuleKey[] = ["tags", "kind", "nameContains", "modifiedWithinDays", "sizeOver", "where"];
 
-const DEFAULTS: Required<Rules> = { tags: [], kind: "video", nameContains: "", modifiedWithinDays: 30, sizeOver: 1024 * MB };
+const DEFAULTS: Rules = { tags: [], kind: "video", nameContains: "", modifiedWithinDays: 30, sizeOver: 1024 * MB };
 
 export function countLabel(total: number, bytes: number, kind?: string) {
   const noun = KIND_OPTIONS.find((k) => k.value === kind)?.noun ?? ["file", "files"];
@@ -64,6 +67,7 @@ function cleanRules(rules: Rules, active: RuleKey[]): Rules | null {
     if (k === "nameContains" && rules.nameContains?.trim()) out.nameContains = rules.nameContains.trim();
     if (k === "modifiedWithinDays" && rules.modifiedWithinDays) out.modifiedWithinDays = rules.modifiedWithinDays;
     if (k === "sizeOver" && rules.sizeOver !== undefined) out.sizeOver = rules.sizeOver;
+    if (k === "where" && rules.where) out.where = rules.where;
   }
   return Object.keys(out).length ? out : null;
 }
@@ -95,7 +99,9 @@ export function SmartFolderEditor({
   const startRules = folder?.rules ?? {};
   const [name, setName] = useState(folder?.name ?? "");
   const [rules, setRules] = useState<Rules>({ ...DEFAULTS, ...startRules });
-  const [active, setActive] = useState<RuleKey[]>(folder ? RULE_ORDER.filter((k) => startRules[k] !== undefined) : ["kind"]);
+  const [active, setActive] = useState<RuleKey[]>(folder ? RULE_ORDER.filter((k) => startRules[k] !== undefined) : ["kind", "where"]);
+  const [place, setPlace] = useState<Place | null>(folder?.place ?? null);
+  const [picking, setPicking] = useState(false);
   const [preview, setPreview] = useState<{ items: MatchItem[]; total: number; bytes: number } | null>(null);
   const [previewError, setPreviewError] = useState("");
   const [previewing, setPreviewing] = useState(false);
@@ -149,7 +155,16 @@ export function SmartFolderEditor({
   }, [payloadKey, attempt]);
 
   const set = <K extends RuleKey>(k: K, v: Rules[K]) => setRules((r) => ({ ...r, [k]: v }));
-  const remove = (k: RuleKey) => setActive((a) => a.filter((x) => x !== k));
+  const remove = (k: RuleKey) => {
+    setActive((a) => a.filter((x) => x !== k));
+    if (k === "where") setPicking(false);
+  };
+  const whereLabel = place ? placeText(place) : rules.where ? "A storage that isn’t connected any more" : "Anywhere";
+  const pickPlace = (p: Place | null) => {
+    setPlace(p);
+    set("where", p ? { bucket: p.bucketId, prefix: p.prefix } : undefined);
+    setPicking(false);
+  };
   const add = (k: RuleKey) => setActive((a) => [...a, k]);
   const unused = RULE_ORDER.filter((k) => !active.includes(k));
   const addItems: MenuEntry[] = unused.map((k) => ({ label: RULE_LABEL[k], onSelect: () => add(k) }));
@@ -292,6 +307,24 @@ export function SmartFolderEditor({
             return (
               <RuleRow key={k} label="Name" verb="contains" onRemove={() => remove(k)}>
                 <Input className="h-8 max-w-60" aria-label="Name contains" maxLength={100} placeholder="receipt" value={rules.nameContains} onChange={(e) => set("nameContains", e.target.value)} />
+              </RuleRow>
+            );
+          if (k === "where")
+            return (
+              <RuleRow key={k} label="Where" verb="in" onRemove={() => remove(k)}>
+                <Button
+                  type="button"
+                  size="sm"
+                  icon={place ? "folder" : "globe"}
+                  iconEnd="chev-d"
+                  aria-expanded={picking}
+                  aria-label={`Where: ${whereLabel}. Change`}
+                  onClick={() => setPicking((v) => !v)}
+                  className="max-w-full min-w-0"
+                >
+                  <span className={place ? "min-w-0 font-mono text-small ellipsis" : "min-w-0 ellipsis"}>{whereLabel}</span>
+                </Button>
+                {picking && <WherePicker value={place} onPick={pickPlace} onClose={() => setPicking(false)} />}
               </RuleRow>
             );
           if (k === "modifiedWithinDays")

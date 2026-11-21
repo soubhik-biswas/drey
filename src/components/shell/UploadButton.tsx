@@ -41,7 +41,7 @@ function folderTarget(path: string, dests: Dest[]): Target | null {
 // The library folder header has its own Upload menu, and the vault encrypts its own uploads, so the top bar steps aside there.
 const OWN_UPLOAD = (p: string) => p.startsWith("/b/") || p === "/vault" || p.startsWith("/vault/");
 // Pages with no navy button of their own, where the top bar Upload can be the one primary.
-const PRIMARY_HERE = ["/library", "/photos", "/search", "/shares", "/shared", "/activity", "/settings", "/settings/addons"];
+const PRIMARY_HERE = ["/home", "/library", "/photos", "/search", "/shares", "/shared", "/activity", "/settings", "/settings/addons"];
 
 export function UploadButton({ variant }: { variant: "bar" | "bar-sm" | "fab" }) {
   const path = usePathname();

@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { reducedMotion } from "@/client/motion";
-import { Banner, Button, Card, EmptyState, Icon, PageHeader, Skeleton, cn } from "@/components/ui";
+import { Banner, Button, Card, EmptyState, Icon, PageHeader, Skeleton, cn, toast } from "@/components/ui";
+import { NewTagForm, type Storage } from "@/components/tags/NewTagForm";
 import { SmartFolderEditor, type SmartFolder } from "@/components/tags/SmartFolderEditor";
 import { TagView } from "@/components/tags/TagView";
 import { TagDot, type TagInfo } from "@/components/tags/TagParts";
@@ -35,6 +36,8 @@ export default function TagsPage() {
   const [folders, setFolders] = useState<SmartFolder[] | null>(null);
   const [tags, setTags] = useState<TagInfo[] | null>(null);
   const [canManage, setCanManage] = useState(false);
+  const [creatable, setCreatable] = useState<Storage[]>([]);
+  const [creating, setCreating] = useState(false);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [pick, setPickState] = useState<Pick>(null);
@@ -43,10 +46,11 @@ export default function TagsPage() {
   const load = useCallback(async () => {
     setError("");
     try {
-      const [f, t] = await Promise.all([api<{ folders: SmartFolder[] }>("/smart-folders"), api<{ tags: TagInfo[]; canManage: boolean }>("/tags")]);
+      const [f, t] = await Promise.all([api<{ folders: SmartFolder[] }>("/smart-folders"), api<{ tags: TagInfo[]; canManage: boolean; creatable?: Storage[] }>("/tags")]);
       setFolders(f.folders);
       setTags(t.tags);
       setCanManage(t.canManage);
+      setCreatable(t.creatable ?? []);
       return { folders: f.folders, tags: t.tags };
     } catch (err) {
       setError(errorText(err));
@@ -109,7 +113,7 @@ export default function TagsPage() {
     );
   }
 
-  const nothing = !folders.length && !tags.length && pick?.type !== "new";
+  const nothing = !folders.length && !tags.length && pick?.type !== "new" && !creating;
   const showStorage = new Set(tags.map((t) => t.bucketId)).size > 1;
   const folder = pick?.type === "folder" ? folders.find((f) => f.id === pick.id) ?? null : null;
   const tag = pick?.type === "tag" ? tags.find((t) => t.id === pick.id) ?? null : null;
@@ -124,9 +128,16 @@ export default function TagsPage() {
           description="Tag files from their details, or make a smart folder that gathers files by type, size, name or date wherever they live."
           drawKey="tags-empty"
           actions={
-            <Button type="button" variant="primary" icon="smart-folder" onClick={() => choose({ type: "new" }, false)}>
-              New smart folder
-            </Button>
+            <>
+              <Button type="button" variant="primary" icon="smart-folder" onClick={() => choose({ type: "new" }, false)}>
+                New smart folder
+              </Button>
+              {creatable.length > 0 && (
+                <Button type="button" icon="tag" onClick={() => setCreating(true)}>
+                  New tag
+                </Button>
+              )}
+            </>
           }
         />
       </div>
@@ -196,7 +207,30 @@ export default function TagsPage() {
                 })}
               </ul>
             ) : (
-              <p className="mt-2 text-body text-muted">No tags yet. Open a file’s details and choose Add tags.</p>
+              !creating && <p className="mt-2 text-body text-muted">No tags yet. Make one here, or open a file’s details and choose Add tags.</p>
+            )}
+            {creating ? (
+              <NewTagForm
+                storages={creatable}
+                tags={tags}
+                onCancel={() => setCreating(false)}
+                onOpenExisting={(t) => {
+                  setCreating(false);
+                  choose({ type: "tag", id: t.id });
+                }}
+                onCreated={(t) => {
+                  setCreating(false);
+                  setTags((all) => [...(all ?? []).filter((x) => x.id !== t.id), t].sort((a, b) => a.name.localeCompare(b.name)));
+                  choose({ type: "tag", id: t.id });
+                  toast.ok(`Added the tag “${t.name}”`);
+                }}
+              />
+            ) : (
+              creatable.length > 0 && (
+                <Button type="button" size="sm" variant="ghost" icon="plus" className="mt-2" onClick={() => setCreating(true)}>
+                  New tag
+                </Button>
+              )
             )}
           </Card>
         </div>

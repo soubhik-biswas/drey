@@ -1,0 +1,277 @@
+"use client";
+
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { api, errorText } from "@/client/api";
+import { riseIn } from "@/client/motion";
+import { Banner, Button, EmptyState, IconButton, InlinePanel, Mascot, Menu, Skeleton, Switch, cn } from "@/components/ui";
+import { ContinueTile, MemoryTile, PinnedTile, StorageTile, SuggestionTile, TileIcon } from "./HomeTiles";
+import { TILE_INFO, type HomeData, type Layout, type Suggestion, type TileId } from "./types";
+
+export type PartOfDay = "morning" | "afternoon" | "evening";
+
+const GRID = "grid grid-flow-row-dense grid-cols-1 items-start gap-4 md:grid-cols-2 lg:grid-cols-[1.2fr_1fr_1fr]";
+
+function Customise({
+  tiles,
+  layout,
+  saving,
+  error,
+  onChange,
+  onReset,
+  onRetry,
+  onClose,
+}: {
+  tiles: TileId[];
+  layout: Layout;
+  saving: boolean;
+  error: string;
+  onChange: (next: Layout) => void;
+  onReset: () => void;
+  onRetry: () => void;
+  onClose: () => void;
+}) {
+  const order = layout.order.filter((t) => tiles.includes(t));
+  const list = useRef<HTMLOListElement>(null);
+  const move = (id: TileId, by: -1 | 1) => {
+    const at = order.indexOf(id);
+    const to = at + by;
+    if (to < 0 || to >= order.length) return;
+    const next = [...order];
+    [next[at], next[to]] = [next[to], next[at]];
+    onChange({ ...layout, order: next });
+    // At the top or bottom the pressed button turns off, so keep focus on the row's other arrow.
+    if (to === 0 || to === order.length - 1)
+      requestAnimationFrame(() => list.current?.querySelector<HTMLButtonElement>(`[data-move="${id}:${by === -1 ? "down" : "up"}"]`)?.focus());
+  };
+  const toggle = (id: TileId, on: boolean) => onChange({ ...layout, hidden: on ? layout.hidden.filter((t) => t !== id) : [...layout.hidden, id] });
+
+  return (
+    <InlinePanel
+      className="mb-5"
+      title="Customise Home"
+      description="Choose which tiles show and in what order. It’s saved to your account, so Home looks the same on every device."
+      onClose={onClose}
+      footer={
+        <>
+          <span className="mr-auto self-center text-small text-muted" aria-live="polite">
+            {saving ? "Saving…" : error ? "" : layout.custom ? "Saved" : "Showing the standard layout"}
+          </span>
+          <Button type="button" variant="ghost" icon="undo" onClick={onReset} disabled={!layout.custom || saving}>
+            Reset
+          </Button>
+          <Button type="button" onClick={onClose}>
+            Done
+          </Button>
+        </>
+      }
+    >
+      <ol ref={list} aria-label="Home tiles" className="grid">
+        {order.map((id, n) => {
+          const shown = !layout.hidden.includes(id);
+          const info = TILE_INFO[id];
+          return (
+            <li key={id} className="flex items-center gap-3 border-t border-line py-2.5 first:border-t-0">
+              <TileIcon id={id} />
+              <span className="min-w-0 flex-1">
+                <span className={cn("block font-semibold ellipsis", shown ? "text-ink" : "text-muted")}>{info.label}</span>
+                <span className="block text-small text-muted max-sm:hidden">{info.description}</span>
+              </span>
+              <Switch checked={shown} onCheckedChange={(on) => toggle(id, on)} aria-label={`Show ${info.label}`} />
+              <span className="flex shrink-0 items-center">
+                <IconButton
+                  icon="chev-d"
+                  className="rotate-180"
+                  label={`Move ${info.label} up`}
+                  variant="ghost"
+                  dense
+                  data-move={`${id}:up`}
+                  disabled={n === 0}
+                  onClick={() => move(id, -1)}
+                />
+                <IconButton
+                  icon="chev-d"
+                  data-move={`${id}:down`}
+                  label={`Move ${info.label} down`}
+                  variant="ghost"
+                  dense
+                  disabled={n === order.length - 1}
+                  onClick={() => move(id, 1)}
+                />
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+      {error && (
+        <Banner
+          tone="bad"
+          className="mt-3"
+          action={
+            <Button type="button" size="sm" icon="refresh" onClick={onRetry}>
+              Try again
+            </Button>
+          }
+        >
+          Couldn’t save your Home layout. {error}
+        </Banner>
+      )}
+    </InlinePanel>
+  );
+}
+
+export function HomePage({ firstName, partOfDay }: { firstName: string; partOfDay: PartOfDay }) {
+  const [data, setData] = useState<HomeData | null>(null);
+  const [error, setError] = useState("");
+  const [customising, setCustomising] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const [pending, setPending] = useState<Layout | null>(null);
+  const grid = useRef<HTMLDivElement>(null);
+  const arrived = useRef(false);
+  const saveSeq = useRef(0);
+
+  const load = useCallback(() => {
+    setError("");
+    api<HomeData>("/home").then(setData, (e) => setError(errorText(e)));
+  }, []);
+  useEffect(load, [load]);
+
+  useLayoutEffect(() => {
+    if (!data || arrived.current || !grid.current) return;
+    arrived.current = true;
+    const t = riseIn(grid.current.children, { stagger: 0.04 });
+    return () => void t?.progress(1).kill();
+  }, [data]);
+
+  const save = useCallback(async (next: Layout, previous: Layout) => {
+    const seq = ++saveSeq.current;
+    setSaving(true);
+    setSaveError("");
+    setPending(next);
+    try {
+      const r = await api<{ layout: Layout }>("/home/layout", { method: "PUT", body: { order: next.order, hidden: next.hidden } });
+      if (seq !== saveSeq.current) return;
+      setData((d) => (d ? { ...d, layout: r.layout } : d));
+      setPending(null);
+    } catch (err) {
+      if (seq !== saveSeq.current) return;
+      setSaveError(errorText(err));
+      setData((d) => (d ? { ...d, layout: previous } : d));
+    } finally {
+      if (seq === saveSeq.current) setSaving(false);
+    }
+  }, []);
+
+  const change = (next: Layout) => {
+    if (!data) return;
+    const previous = data.layout;
+    setData({ ...data, layout: { ...next, custom: true } });
+    void save({ ...next, custom: true }, previous);
+  };
+
+  const reset = async () => {
+    if (!data) return;
+    const seq = ++saveSeq.current;
+    setSaving(true);
+    setSaveError("");
+    setPending(null);
+    try {
+      const r = await api<{ layout: Layout }>("/home/layout", { method: "DELETE" });
+      if (seq === saveSeq.current) setData((d) => (d ? { ...d, layout: r.layout } : d));
+    } catch (err) {
+      if (seq === saveSeq.current) setSaveError(errorText(err));
+    } finally {
+      if (seq === saveSeq.current) setSaving(false);
+    }
+  };
+
+  const retrySave = () => {
+    if (data && pending) change(pending);
+  };
+
+  const setSuggestion = (s: Suggestion | null) => setData((d) => (d ? { ...d, suggestion: s } : d));
+
+  const tile = (id: TileId) => {
+    if (!data) return null;
+    if (id === "continue") return <ContinueTile key={id} />;
+    if (id === "pinned") return <PinnedTile key={id} />;
+    if (id === "memory") return <MemoryTile key={id} />;
+    if (id === "suggestion") return <SuggestionTile key={id} suggestion={data.suggestion} onChange={setSuggestion} />;
+    return <StorageTile key={id} storage={data.storage} />;
+  };
+
+  const visible = data ? data.layout.order.filter((t) => data.tiles.includes(t) && !data.layout.hidden.includes(t)) : [];
+
+  return (
+    <div className="mx-auto w-full max-w-[1280px]">
+      <div className="mb-5 flex items-center gap-4 md:mb-6">
+        <h1 className="min-w-0 flex-1 text-[28px] leading-9 font-semibold tracking-[-0.02em] text-ink md:text-[40px] md:leading-[48px]">
+          Good {partOfDay}, <span className="marker">{firstName}</span>
+        </h1>
+        <Mascot pose="hello" size={72} className="max-md:hidden" />
+        <Menu
+          align="end"
+          trigger={<IconButton icon="more" label="More options for Home" variant="ghost" />}
+          items={[{ label: "Customise Home", icon: "settings", onSelect: () => setCustomising(true), disabled: !data }]}
+        />
+      </div>
+
+      {customising && data && (
+        <Customise
+          tiles={data.tiles}
+          layout={data.layout}
+          saving={saving}
+          error={saveError}
+          onChange={change}
+          onReset={reset}
+          onRetry={retrySave}
+          onClose={() => setCustomising(false)}
+        />
+      )}
+
+      {error && !data && (
+        <Banner
+          tone="bad"
+          title="Couldn’t load Home"
+          action={
+            <Button type="button" size="sm" icon="refresh" onClick={load}>
+              Try again
+            </Button>
+          }
+        >
+          {error}
+        </Banner>
+      )}
+
+      {!data && !error && (
+        <div role="status" aria-label="Loading Home" className={GRID}>
+          <Skeleton className="h-56 w-full rounded-lg" />
+          <Skeleton className="h-56 w-full rounded-lg" />
+          <Skeleton className="h-56 w-full rounded-lg lg:row-span-2 lg:h-[29rem]" />
+          <Skeleton className="h-52 w-full rounded-lg" />
+          <Skeleton className="h-52 w-full rounded-lg" />
+        </div>
+      )}
+
+      {data && !visible.length && (
+        <EmptyState
+          pose="sleeping"
+          drawKey="home-empty"
+          title="Your Home is empty"
+          description="Every tile is hidden. Turn some back on to see your recent files, pinned items and memories here."
+          actions={
+            <Button type="button" icon="settings" onClick={() => setCustomising(true)}>
+              Customise Home
+            </Button>
+          }
+        />
+      )}
+
+      {data && visible.length > 0 && (
+        <div ref={grid} className={GRID}>
+          {visible.map(tile)}
+        </div>
+      )}
+    </div>
+  );
+}

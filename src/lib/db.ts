@@ -575,6 +575,15 @@ export const MIGRATIONS: string[] = [
     sent_at integer not null
   );
   `,
+  `
+  create table home_layouts (
+    user_id integer primary key references users(id) on delete cascade,
+    tiles text not null,
+    hidden text not null,
+    dismissed text not null default '{}',
+    updated_at integer not null
+  );
+  `,
 ];
 
 let db: DatabaseSync | null = null;

@@ -200,14 +200,14 @@ export default function SharesPage() {
     void load();
     void loadRequests();
   }, []);
-  const wantsRequests = params.get("tab") === "requests";
+  const wantedTab = params.get("tab");
   useEffect(() => {
-    if (wantsRequests) setTab("requests");
-  }, [wantsRequests]);
+    if (wantedTab === "requests" || wantedTab === "ending") setTab(wantedTab);
+  }, [wantedTab]);
   const changeTab = (t: Tab) => {
     setTab(t);
     const url = new URL(location.href);
-    if (t === "requests") url.searchParams.set("tab", "requests");
+    if (t === "requests" || t === "ending") url.searchParams.set("tab", t);
     else url.searchParams.delete("tab");
     history.replaceState(history.state, "", url);
   };

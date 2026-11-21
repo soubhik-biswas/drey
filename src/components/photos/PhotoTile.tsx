@@ -3,10 +3,11 @@ import { memo } from "react";
 import { Icon, FileIcon, fileKind } from "@/components/ui";
 import { apiUrl } from "@/client/api";
 import { fileHref, formatDateTime } from "@/client/format";
+import { TagDots, type TagInfo } from "@/components/tags/TagParts";
 
-export type PhotoItem = { key: string; name: string; kind: string; at: number; thumb: boolean; bucketId: number; bucketName: string };
+export type PhotoItem = { key: string; name: string; kind: string; at: number; thumb: boolean; bucketId: number; bucketName: string; tags?: number[] };
 
-export const PhotoTile = memo(function PhotoTile({ item }: { item: PhotoItem }) {
+export const PhotoTile = memo(function PhotoTile({ item, tags }: { item: PhotoItem; tags?: Map<number, TagInfo> }) {
   const ext = item.name.includes(".") ? item.name.split(".").pop()?.toUpperCase() : undefined;
   const video = item.kind === "video";
   return (
@@ -33,6 +34,13 @@ export const PhotoTile = memo(function PhotoTile({ item }: { item: PhotoItem }) 
           <span className="sr-only">{item.name}</span>
         </span>
       )}
+      {tags && item.tags?.length ? (
+        <TagDots
+          ids={item.tags}
+          tags={tags}
+          className="pointer-events-none absolute bottom-1.5 left-1.5 h-4 rounded-full bg-surface/90 px-1.5 sm:bottom-2 sm:left-2"
+        />
+      ) : null}
       {video && (
         <span className="pointer-events-none absolute top-1.5 right-1.5 inline-flex size-6 items-center justify-center rounded-full bg-ink/70 text-paper sm:top-2 sm:right-2">
           <Icon name="play" size={12} />

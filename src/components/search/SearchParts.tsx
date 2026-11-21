@@ -5,6 +5,7 @@ import Link from "next/link";
 import { apiUrl } from "@/client/api";
 import { Badge, Card, FileIcon, Icon, Menu, MiddleEllipsis, Table, TableCell, TableHead, TableHeader, TableRow, cn, fileKind, type IconName } from "@/components/ui";
 import { fileHref, folderHref, formatBytes, formatDate, formatDateTime } from "@/client/format";
+import { TagChips, TagDots, type TagInfo } from "@/components/tags/TagParts";
 
 export type Hit = {
   bucketId: number;
@@ -20,7 +21,11 @@ export type Hit = {
   match: "name" | "content";
   shared?: boolean;
   thumb?: boolean;
+  tags?: number[];
 };
+
+type TagMap = Map<number, TagInfo>;
+const NO_TAGS: TagMap = new Map();
 
 const markClass = "rounded-xs bg-marker px-0.5 text-ink";
 
@@ -134,7 +139,7 @@ export function SectionLabel({ children, count }: { children: React.ReactNode; c
   );
 }
 
-export function NameResults({ hits, q }: { hits: Hit[]; q: string }) {
+export function NameResults({ hits, q, tags = NO_TAGS }: { hits: Hit[]; q: string; tags?: TagMap }) {
   return (
     <Table label="Names and paths">
       <TableHeader columns={NAME_COLUMNS} phoneColumns={NAME_COLUMNS_PHONE}>
@@ -164,6 +169,8 @@ export function NameResults({ hits, q }: { hits: Hit[]; q: string }) {
                       Shared
                     </Badge>
                   )}
+                  <TagChips ids={h.tags} tags={tags} className="max-lg:hidden" />
+                  <TagDots ids={h.tags} tags={tags} className="lg:hidden" />
                 </span>
                 <span className="font-mono text-small text-muted ellipsis md:hidden">
                   {pathOf(h)}
@@ -191,7 +198,7 @@ export function NameResults({ hits, q }: { hits: Hit[]; q: string }) {
 
 export const hasPhotoTile = (h: Hit) => !h.folder && h.thumb === true && ["image", "video"].includes(h.kind ?? fileKind(h.name));
 
-function PhotoTile({ h }: { h: Hit }) {
+function PhotoTile({ h, tags }: { h: Hit; tags: TagMap }) {
   const [failed, setFailed] = useState(false);
   return (
     <li className="min-w-0">
@@ -216,23 +223,24 @@ function PhotoTile({ h }: { h: Hit }) {
         <span className="mt-2 block px-0.5">
           <MiddleEllipsis text={h.name} className="text-small font-medium text-ink" />
           <span className="block font-mono text-caption text-muted ellipsis">{pathOf(h)}</span>
+          <TagChips ids={h.tags} tags={tags} className="mt-1" />
         </span>
       </Link>
     </li>
   );
 }
 
-export function PhotoResults({ hits }: { hits: Hit[] }) {
+export function PhotoResults({ hits, tags = NO_TAGS }: { hits: Hit[]; tags?: TagMap }) {
   return (
     <ul aria-label="Photos and videos" className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
       {hits.map((h) => (
-        <PhotoTile key={h.bucketId + h.key} h={h} />
+        <PhotoTile key={h.bucketId + h.key} h={h} tags={tags} />
       ))}
     </ul>
   );
 }
 
-export function ContentResults({ hits }: { hits: Hit[] }) {
+export function ContentResults({ hits, tags = NO_TAGS }: { hits: Hit[]; tags?: TagMap }) {
   return (
     <Card as="div" padding="none" className="overflow-hidden">
       <ul aria-label="Inside files">
@@ -248,6 +256,7 @@ export function ContentResults({ hits }: { hits: Hit[] }) {
                   {h.name}
                 </Link>
                 {h.page ? <Badge icon="doc">Page {h.page}</Badge> : null}
+                <TagChips ids={h.tags} tags={tags} max={3} />
                 <span className="text-small text-muted" title={formatDateTime(h.lastModified)}>
                   {formatDate(h.lastModified)}
                 </span>

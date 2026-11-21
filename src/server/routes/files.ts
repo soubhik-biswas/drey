@@ -25,6 +25,7 @@ import { logActivity } from "@/lib/activity";
 import { thumbFile } from "@/lib/thumbs";
 import { getDb } from "@/lib/db";
 import { search, searchCounts } from "@/lib/search";
+import { photoTagCounts, withTags } from "@/lib/tags";
 import { listDeleted, purgeDeleted, rememberDeletes, restoreDeleted, UNDO_MAX_KEYS, undoDeletes, versionsOf } from "@/lib/deleted";
 import { previewFor } from "@/lib/thumbs";
 import { checkUploadBudget, requireDeleteConfirm } from "@/lib/cost";
@@ -423,6 +424,10 @@ route("GET", "/photos", (ctx) => {
   const before = Number(ctx.query.get("before")) || Number.MAX_SAFE_INTEGER;
   const bucketParam = Number(ctx.query.get("bucket")) || null;
   const kind = ctx.query.get("kind");
+  const tagParam = ctx.query.get("tag");
+  const tagId = tagParam ? Number(tagParam) : null;
+  if (tagId !== null && (!Number.isInteger(tagId) || tagId < 1)) throw badRequest("Pick a tag from the list.");
+  if (tagId !== null && ctx.principal.type !== "owner" && ctx.principal.type !== "guest") throw badRequest("Tags are only for people signed in to Drey.");
   const when = "coalesce(taken_at, last_modified)";
   const scopeWhere: string[] = [];
   const scopeArgs: (string | number)[] = [];
@@ -437,6 +442,7 @@ route("GET", "/photos", (ctx) => {
     }
     scopeWhere.push("(" + parts.join(" or ") + ")");
   }
+  if (tagId) (scopeWhere.push("exists (select 1 from file_tags ft where ft.bucket_id = objects.bucket_id and ft.key = objects.key and ft.tag_id = ?)"), scopeArgs.push(tagId));
   const base = ["kind in ('image', 'video')", ...scopeWhere].join(" and ");
   const kinds = kind === "image" || kind === "video" ? `kind = '${kind}'` : "1";
   const rows = getDb()
@@ -450,7 +456,11 @@ route("GET", "/photos", (ctx) => {
     .all(...scopeArgs) as { y: number }[];
   const names = new Map((getDb().prepare("select id, name from buckets").all() as { id: number; name: string }[]).map((b) => [b.id, b.name]));
   return {
-    items: rows.map((o) => ({ ...fileJson(o, new Map()), takenAt: o.taken_at, at: o.taken_at ?? o.last_modified, bucketId: o.bucket_id, bucketName: names.get(o.bucket_id) })),
+    items: withTags(
+      ctx.principal,
+      rows.map((o) => ({ ...fileJson(o, new Map()), takenAt: o.taken_at, at: o.taken_at ?? o.last_modified, bucketId: o.bucket_id, bucketName: names.get(o.bucket_id) })),
+    ),
+    tagCounts: photoTagCounts(ctx.principal, bucketParam),
     next: rows.length === 300 ? (rows[rows.length - 1].taken_at ?? rows[rows.length - 1].last_modified) : null,
     counts: { all: counts.all_count, image: counts.image ?? 0, video: counts.video ?? 0 },
     years: years.map((y) => y.y),
@@ -478,6 +488,7 @@ route("GET", "/search", (ctx) => {
     if (shared === "yes") hits = hits.filter((h) => (h as { shared?: boolean }).shared);
     if (shared === "no") hits = hits.filter((h) => !(h as { shared?: boolean }).shared);
   }
+  hits = withTags(ctx.principal, hits);
   return { q, hits, stats: { ...searchCounts(ctx.principal), ms: Math.round(performance.now() - started) } };
 });
 

@@ -18,5 +18,6 @@ import "./routes/cost-guards";
 import "./routes/admin";
 import "./routes/editors";
 import "./routes/vault";
+import "./routes/home";
 
 export { handle } from "./http";

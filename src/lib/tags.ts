@@ -1,8 +1,8 @@
 import { getDb, now, tx } from "./db";
-import { ROLE_RANK, scopesOf, sharesOf, type Principal } from "./access";
+import { ROLE_RANK, can, roleAt, scopesOf, sharesOf, type Principal } from "./access";
 import { badRequest, conflict, forbidden, notFound, unauthorized } from "./errors";
-import { rangeEnd } from "./indexer";
-import type { Kind } from "./paths";
+import { folderExists, rangeEnd } from "./indexer";
+import { normalizePrefix, type Kind } from "./paths";
 
 export const TAG_COLOURS = ["action", "ok", "brass", "vault", "archive", "freeze", "warn", "bad"] as const;
 export type TagColour = (typeof TAG_COLOURS)[number];
@@ -16,8 +16,10 @@ const DAY = 86400_000;
 export type Tag = { id: number; bucketId: number; bucketName: string; name: string; colour: TagColour; count: number };
 type TagRow = { id: number; bucket_id: number; name: string; colour: string; created_at: number };
 
-export type Rules = { tags?: number[]; kind?: Kind; nameContains?: string; modifiedWithinDays?: number; sizeOver?: number };
-export type SmartFolder = { id: number; name: string; rules: Rules; count: number; bytes: number; createdAt: number; updatedAt: number };
+export type Where = { bucket: number; prefix: string };
+export type Rules = { tags?: number[]; kind?: Kind; nameContains?: string; modifiedWithinDays?: number; sizeOver?: number; where?: Where };
+export type Place = { bucketId: number; bucketName: string; prefix: string };
+export type SmartFolder = { id: number; name: string; rules: Rules; place: Place | null; count: number; bytes: number; createdAt: number; updatedAt: number };
 type SmartRow = { id: number; user_id: number; name: string; rules: string; created_at: number; updated_at: number };
 
 type Scope = { sql: string; args: (string | number)[] };
@@ -189,12 +191,22 @@ export function moveFileTags(bucketId: number, from: string, to: string) {
 }
 
 export function moveFolderTags(bucketId: number, from: string, to: string) {
+  moveSmartFolderPlaces(bucketId, from, to);
   tx(() => {
     getDb().prepare("delete from file_tags where bucket_id = ? and key >= ? and key < ?").run(bucketId, to, rangeEnd(to));
     getDb()
       .prepare("update file_tags set key = ? || substr(key, ?) where bucket_id = ? and key >= ? and key < ?")
       .run(to, from.length + 1, bucketId, from, rangeEnd(from));
   });
+}
+
+function moveSmartFolderPlaces(bucketId: number, from: string, to: string) {
+  for (const f of getDb().prepare("select id, rules from smart_folders").all() as { id: number; rules: string }[]) {
+    const rules = parseRules(f.rules);
+    if (rules.where?.bucket !== bucketId || !rules.where.prefix.startsWith(from)) continue;
+    rules.where = { bucket: bucketId, prefix: to + rules.where.prefix.slice(from.length) };
+    getDb().prepare("update smart_folders set rules = ?, updated_at = ? where id = ?").run(JSON.stringify(rules), now(), f.id);
+  }
 }
 
 export function dropFileTags(bucketId: number, keys: string[]) {
@@ -248,8 +260,32 @@ export function validateRules(p: Principal, raw: unknown): Rules {
     if (!Number.isFinite(size) || size < 0 || size > 5 * 1024 ** 4) throw badRequest("Pick a size for the size rule.", "rules");
     out.sizeOver = Math.floor(size);
   }
+  if (r.where !== undefined && r.where !== null) {
+    const where = cleanWhere(p, r.where);
+    if (where) out.where = where;
+  }
   if (!Object.keys(out).length) throw badRequest("Add at least one rule.", "rules");
   return out;
+}
+
+function cleanWhere(p: Principal, raw: unknown): Where | null {
+  if (typeof raw !== "object" || Array.isArray(raw)) throw badRequest("Pick a folder for the where rule.", "rules");
+  const w = raw as Record<string, unknown>;
+  const bucket = Number(w.bucket);
+  if (!Number.isInteger(bucket) || bucket < 1) throw badRequest("Pick a folder for the where rule.", "rules");
+  if (w.prefix !== undefined && typeof w.prefix !== "string") throw badRequest("Pick a folder for the where rule.", "rules");
+  const prefix = normalizePrefix(w.prefix as string | undefined);
+  if (prefix.length > 1024 || /[\u0000-\u001f\u007f]/.test(prefix)) throw badRequest("That folder path isn't valid.", "rules");
+  if (!getDb().prepare("select 1 from buckets where id = ?").get(bucket)) throw badRequest("That storage isn't connected any more.", "rules");
+  if (!can(roleAt(p, bucket, prefix), "read")) throw badRequest("Pick a folder you can open.", "rules");
+  if (!folderExists(bucket, prefix)) throw badRequest("That folder isn't in your storage any more.", "rules");
+  return { bucket, prefix };
+}
+
+export function placeOf(where: Where | undefined): Place | null {
+  if (!where) return null;
+  const b = getDb().prepare("select name from buckets where id = ?").get(where.bucket) as { name: string } | undefined;
+  return b ? { bucketId: where.bucket, bucketName: b.name, prefix: where.prefix } : null;
 }
 
 export type Match = {
@@ -276,6 +312,11 @@ function rulesWhere(rules: Rules, at: number): Scope {
   if (rules.nameContains) (parts.push("instr(lower(o.name), lower(?)) > 0"), args.push(rules.nameContains));
   if (rules.modifiedWithinDays) (parts.push("o.last_modified >= ?"), args.push(at - rules.modifiedWithinDays * DAY));
   if (rules.sizeOver !== undefined) (parts.push("o.size > ?"), args.push(rules.sizeOver));
+  if (rules.where) {
+    parts.push("o.bucket_id = ?");
+    args.push(rules.where.bucket);
+    if (rules.where.prefix) (parts.push("o.key >= ? and o.key < ?"), args.push(rules.where.prefix, rangeEnd(rules.where.prefix)));
+  }
   return { sql: parts.join(" and "), args };
 }
 
@@ -304,15 +345,7 @@ export function matchRules(p: Principal, rules: Rules, opts: { limit?: number; c
     storage_class: string | null;
     thumb: string | null;
   }[];
-  const tagMap = new Map<string, number[]>();
-  const byBucket = new Map<number, string[]>();
-  for (const row of rows) byBucket.set(row.bucket_id, [...(byBucket.get(row.bucket_id) ?? []), row.key]);
-  for (const [bucketId, keys] of byBucket) {
-    const tagged = getDb()
-      .prepare("select key, tag_id from file_tags where bucket_id = ? and key in (select value from json_each(?)) order by created_at")
-      .all(bucketId, JSON.stringify(keys)) as { key: string; tag_id: number }[];
-    for (const t of tagged) tagMap.set(`${bucketId}:${t.key}`, [...(tagMap.get(`${bucketId}:${t.key}`) ?? []), t.tag_id]);
-  }
+  const tagMap = tagsForFiles(rows.map((r) => ({ bucketId: r.bucket_id, key: r.key })));
   return {
     total: totals.n,
     bytes: totals.bytes,
@@ -331,6 +364,76 @@ export function matchRules(p: Principal, rules: Rules, opts: { limit?: number; c
   };
 }
 
+export function tagsForFiles(files: { bucketId: number; key: string }[]): Map<string, number[]> {
+  const out = new Map<string, number[]>();
+  const byBucket = new Map<number, string[]>();
+  for (const f of files) byBucket.set(f.bucketId, [...(byBucket.get(f.bucketId) ?? []), f.key]);
+  for (const [bucketId, keys] of byBucket) {
+    const tagged = getDb()
+      .prepare("select key, tag_id from file_tags where bucket_id = ? and key in (select value from json_each(?)) order by created_at")
+      .all(bucketId, JSON.stringify(keys)) as { key: string; tag_id: number }[];
+    for (const t of tagged) out.set(`${bucketId}:${t.key}`, [...(out.get(`${bucketId}:${t.key}`) ?? []), t.tag_id]);
+  }
+  return out;
+}
+
+// Tag ids go only to signed-in people; links and tokens never see tags.
+export function withTags<T extends { bucketId: number; key: string; folder?: boolean }>(p: Principal, items: T[]): (T & { tags?: number[] })[] {
+  if (p.type !== "owner" && p.type !== "guest") return items;
+  const map = tagsForFiles(items.filter((i) => !i.folder && !i.key.endsWith("/")));
+  return items.map((i) => (i.folder || i.key.endsWith("/") ? i : { ...i, tags: map.get(`${i.bucketId}:${i.key}`) ?? [] }));
+}
+
+export function photoTagCounts(p: Principal, bucketId?: number | null): { id: number; count: number }[] {
+  if (p.type !== "owner" && p.type !== "guest") return [];
+  const scope = scopeSql(p);
+  if (!scope) return [];
+  const rows = getDb()
+    .prepare(
+      `select ft.tag_id as id, count(*) as count from file_tags ft join objects o on o.bucket_id = ft.bucket_id and o.key = ft.key
+       where o.kind in ('image', 'video') and ${scope.sql}${bucketId ? " and o.bucket_id = ?" : ""} group by ft.tag_id order by count desc`,
+    )
+    .all(...scope.args, ...(bucketId ? [bucketId] : [])) as { id: number; count: number }[];
+  return rows;
+}
+
+export function tagNames(ids: number[]): string[] {
+  if (!ids.length) return [];
+  const rows = getDb().prepare("select id, name from tags where id in (select value from json_each(?))").all(JSON.stringify(ids)) as { id: number; name: string }[];
+  const byId = new Map(rows.map((r) => [r.id, r.name]));
+  return ids.map((id) => byId.get(id)).filter((n): n is string => !!n);
+}
+
+export function creatableStorages(p: Principal): { id: number; name: string }[] {
+  const all = getDb().prepare("select id, name from buckets order by name collate nocase").all() as { id: number; name: string }[];
+  if (p.type === "owner") return all;
+  if (p.type !== "guest") return [];
+  return all.filter((b) => canCreateTags(p, b.id));
+}
+
+export function wherePlaces(p: Principal): Place[] {
+  const names = new Map((getDb().prepare("select id, name from buckets order by name collate nocase").all() as { id: number; name: string }[]).map((b) => [b.id, b.name]));
+  if (p.type === "owner") return [...names].map(([bucketId, bucketName]) => ({ bucketId, bucketName, prefix: "" }));
+  const seen = new Set<string>();
+  const out: Place[] = [];
+  for (const s of sharesOf(p)) {
+    if (s.target_type === "file" || !names.has(s.bucket_id)) continue;
+    const prefix = s.target_type === "bucket" ? "" : s.target;
+    const id = `${s.bucket_id}:${prefix}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push({ bucketId: s.bucket_id, bucketName: names.get(s.bucket_id)!, prefix });
+  }
+  return out.sort((a, b) => a.bucketName.localeCompare(b.bucketName) || a.prefix.localeCompare(b.prefix));
+}
+
+export function whereFolders(p: Principal, bucketId: number, prefix: string): { prefix: string; name: string }[] {
+  if (!can(roleAt(p, bucketId, prefix), "read")) throw notFound("This folder isn't shared with you.");
+  return getDb()
+    .prepare("select prefix, name from folders where bucket_id = ? and parent = ? and substr(prefix, 1, 6) != '.drey/' order by name collate nocase limit 500")
+    .all(bucketId, prefix) as { prefix: string; name: string }[];
+}
+
 function smartRow(userId: number, id: number): SmartRow {
   const row = getDb().prepare("select * from smart_folders where id = ? and user_id = ?").get(id, userId) as SmartRow | undefined;
   if (!row) throw notFound("This smart folder doesn't exist any more.");
@@ -347,7 +450,7 @@ function cleanFolderName(raw: unknown): string {
 function smartJson(p: Principal, row: SmartRow): SmartFolder {
   const rules = parseRules(row.rules);
   const counts = Object.keys(rules).length ? matchRules(p, rules, { countOnly: true }) : { total: 0, bytes: 0 };
-  return { id: row.id, name: row.name, rules, count: counts.total, bytes: counts.bytes, createdAt: row.created_at, updatedAt: row.updated_at };
+  return { id: row.id, name: row.name, rules, place: placeOf(rules.where), count: counts.total, bytes: counts.bytes, createdAt: row.created_at, updatedAt: row.updated_at };
 }
 
 export function listSmartFolders(p: Principal, userId: number): SmartFolder[] {

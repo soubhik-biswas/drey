@@ -1,11 +1,13 @@
 import { route, str, type Ctx } from "../http";
 import { requireRole, requireUser, roleAt } from "@/lib/access";
+import { logActivity } from "@/lib/activity";
 import { getBucket } from "@/lib/buckets";
 import { badRequest, unauthorized } from "@/lib/errors";
 import { normalizePrefix } from "@/lib/paths";
 import {
   TAG_COLOURS,
   canCreateTags,
+  creatableStorages,
   createSmartFolder,
   createTag,
   deleteSmartFolder,
@@ -17,11 +19,14 @@ import {
   matchRules,
   setFileTags,
   smartFolderRules,
+  tagNames,
   tagsInFolder,
   tagsOfFile,
   updateSmartFolder,
   updateTag,
   validateRules,
+  whereFolders,
+  wherePlaces,
 } from "@/lib/tags";
 
 function idParam(ctx: Ctx): number {
@@ -40,18 +45,35 @@ route("GET", "/tags", (ctx) => {
   if (ctx.principal.type === "anon") throw unauthorized();
   const b = ctx.query.get("bucket") ? bucketId(ctx.query.get("bucket")) : undefined;
   const tags = listTags(ctx.principal, b);
-  return { tags, colours: TAG_COLOURS, canManage: ctx.principal.type === "owner", canCreate: b ? canCreateTags(ctx.principal, b) : ctx.principal.type === "owner" };
+  return {
+    tags,
+    colours: TAG_COLOURS,
+    canManage: ctx.principal.type === "owner",
+    canCreate: b ? canCreateTags(ctx.principal, b) : ctx.principal.type === "owner",
+    creatable: creatableStorages(ctx.principal),
+  };
 });
 
 route("POST", "/tags", (ctx) => {
   const tag = createTag(ctx.principal, bucketId(ctx.body.bucket), { name: ctx.body.name, colour: ctx.body.colour });
+  logActivity(ctx.principal, "tag.create", tag.bucketId, null, { tag: tag.name, colour: tag.colour });
   return { tag };
 });
 
-route("PATCH", "/tags/:id", (ctx) => ({ tag: updateTag(ctx.principal, idParam(ctx), { name: ctx.body.name, colour: ctx.body.colour }) }));
+route("PATCH", "/tags/:id", (ctx) => {
+  const id = idParam(ctx);
+  const before = ctx.principal.type === "owner" ? getTag(ctx.principal, id) : null;
+  const tag = updateTag(ctx.principal, id, { name: ctx.body.name, colour: ctx.body.colour });
+  if (before && before.name !== tag.name) logActivity(ctx.principal, "tag.rename", tag.bucketId, null, { tag: tag.name, from: before.name });
+  if (before && before.colour !== tag.colour) logActivity(ctx.principal, "tag.colour", tag.bucketId, null, { tag: tag.name, colour: tag.colour });
+  return { tag };
+});
 
 route("DELETE", "/tags/:id", (ctx) => {
-  deleteTag(ctx.principal, idParam(ctx));
+  const id = idParam(ctx);
+  const before = ctx.principal.type === "owner" ? getTag(ctx.principal, id) : null;
+  deleteTag(ctx.principal, id);
+  if (before) logActivity(ctx.principal, "tag.delete", before.bucketId, null, { tag: before.name, count: before.count });
   return { ok: true };
 });
 
@@ -84,7 +106,12 @@ route("POST", "/tags/file", (ctx) => {
   const key = str(ctx.body.key);
   if (!key) throw badRequest("Missing key.");
   requireRole(ctx.principal, b, key, "modify");
-  return { tags: setFileTags(b, key, { add: ctx.body.add, remove: ctx.body.remove }) };
+  const before = tagsOfFile(b, key);
+  const after = setFileTags(b, key, { add: ctx.body.add, remove: ctx.body.remove });
+  const tagged = after.filter((id) => !before.includes(id));
+  const untagged = before.filter((id) => !after.includes(id));
+  if (tagged.length || untagged.length) logActivity(ctx.principal, "tag.file", b, key, { tagged: tagNames(tagged), untagged: tagNames(untagged) });
+  return { tags: after };
 });
 
 route("GET", "/smart-folders", (ctx) => {
@@ -100,6 +127,15 @@ route("POST", "/smart-folders", (ctx) => {
 route("POST", "/smart-folders/preview", (ctx) => {
   requireUser(ctx.principal);
   return matchRules(ctx.principal, validateRules(ctx.principal, ctx.body.rules));
+});
+
+route("GET", "/smart-folders/places", (ctx) => {
+  requireUser(ctx.principal);
+  const raw = ctx.query.get("bucket");
+  if (!raw) return { places: wherePlaces(ctx.principal) };
+  const b = bucketId(raw);
+  const prefix = normalizePrefix(ctx.query.get("prefix"));
+  return { bucket: b, prefix, folders: whereFolders(ctx.principal, b, prefix) };
 });
 
 route("GET", "/smart-folders/:id", (ctx) => {

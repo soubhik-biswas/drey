@@ -28,6 +28,22 @@ export const TAG_COLOUR_NAME: Record<string, string> = {
   bad: "Red",
 };
 
+// Tag chips are extra detail on a result, so a failed load just leaves them out.
+export function useTagMap(): Map<number, TagInfo> {
+  const [tags, setTags] = useState<TagInfo[]>([]);
+  useEffect(() => {
+    let live = true;
+    api<{ tags: TagInfo[] }>("/tags").then(
+      (r) => live && setTags(r.tags),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  return useMemo(() => new Map(tags.map((t) => [t.id, t])), [tags]);
+}
+
 export function TagDot({ colour, className }: { colour: string; className?: string }) {
   return <span aria-hidden="true" className={cn("inline-block size-2.5 shrink-0 rounded-[3px]", TAG_SWATCH[colour] ?? "bg-muted", className)} />;
 }

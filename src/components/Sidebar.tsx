@@ -15,7 +15,7 @@ type Props = {
   endingSoon: number;
 };
 
-const homeHref = (me: Me) => (me.role === "owner" ? "/library" : "/shared");
+const HOME_HREF = "/home";
 
 export function Sidebar({ dreyName, me, buckets, endingSoon }: Props) {
   const path = usePathname();
@@ -25,10 +25,10 @@ export function Sidebar({ dreyName, me, buckets, endingSoon }: Props) {
     <>
       <aside className="sticky top-0 flex h-dvh w-(--sidebar-width) shrink-0 flex-col border-r border-line bg-paper max-lg:hidden">
         <div className="flex shrink-0 flex-col px-6 pt-5 pb-4">
-          <Link href={homeHref(me)} className="inline-flex items-center gap-1.5 self-start rounded-sm text-ink no-underline">
+          <Link href={HOME_HREF} className="inline-flex items-center gap-1.5 self-start rounded-sm text-ink no-underline">
             <Logo size={29} decorative />
             <span className="pt-[3px] font-hand text-[26px] leading-none font-bold tracking-[-0.01em]">drey</span>
-            <span className="sr-only">, go to {owner ? "Library" : "Shared with you"}</span>
+            <span className="sr-only">, go to Home</span>
           </Link>
           <span className="mt-1 ellipsis text-caption font-normal text-muted" title={dreyName}>
             {dreyName}
@@ -60,7 +60,7 @@ function Rail({ dreyName, me, buckets, endingSoon }: Props) {
     );
   return (
     <aside className="sticky top-0 flex h-dvh w-(--rail-width) shrink-0 flex-col items-center border-r border-line bg-paper py-4 max-md:hidden lg:hidden">
-      <Link href={homeHref(me)} className="rounded-sm text-ink no-underline" aria-label={`Drey, go to ${me.role === "owner" ? "Library" : "Shared with you"}`}>
+      <Link href={HOME_HREF} className="rounded-sm text-ink no-underline" aria-label="Drey, go to Home">
         <Logo size={34} decorative />
       </Link>
       <nav aria-label="Drive" className="mt-4 flex min-h-0 w-full flex-1 flex-col gap-0.5 overflow-y-auto overscroll-contain px-2">

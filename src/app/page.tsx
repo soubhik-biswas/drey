@@ -10,5 +10,5 @@ export default async function Home() {
   if (!user) redirect("/signin");
   if (user.role === "guest") redirect("/shared");
   if (getMeta("setup_done") !== "1" || listBuckets().length === 0) redirect("/setup");
-  redirect("/library");
+  redirect("/home");
 }

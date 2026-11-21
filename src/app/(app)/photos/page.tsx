@@ -5,9 +5,10 @@ import { api, errorText } from "@/client/api";
 import { monthLabel } from "@/client/format";
 import { Banner, Button, Chip, EmptyState, Icon, PageHeader, Select, Skeleton } from "@/components/ui";
 import { PhotoTile, type PhotoItem } from "@/components/photos/PhotoTile";
+import { TagDot, useTagMap } from "@/components/tags/TagParts";
 
 type Item = PhotoItem;
-type Resp = { items: Item[]; next: number | null; counts: { all: number; image: number; video: number }; years: number[] };
+type Resp = { items: Item[]; next: number | null; counts: { all: number; image: number; video: number }; years: number[]; tagCounts?: { id: number; count: number }[] };
 
 const GRID = "grid grid-cols-4 gap-0.5 sm:grid-cols-6 sm:gap-1 md:grid-cols-8 xl:grid-cols-10";
 
@@ -17,6 +18,9 @@ export default function PhotosPage() {
   const [next, setNext] = useState<number | null>(null);
   const [kind, setKind] = useState("");
   const [bucket, setBucket] = useState("");
+  const [tag, setTag] = useState("");
+  const [tagCounts, setTagCounts] = useState<{ id: number; count: number }[]>([]);
+  const tagMap = useTagMap();
   const [buckets, setBuckets] = useState<{ id: number; name: string }[]>([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -39,7 +43,7 @@ export default function PhotosPage() {
     setMore(!replace);
     if (!replace) setStatus("Loading older photos");
     try {
-      const q = new URLSearchParams({ ...(before ? { before: String(before) } : {}), ...(kind ? { kind } : {}), ...(bucket ? { bucket } : {}) });
+      const q = new URLSearchParams({ ...(before ? { before: String(before) } : {}), ...(kind ? { kind } : {}), ...(bucket ? { bucket } : {}), ...(tag ? { tag } : {}) });
       const r = await api<Resp>(`/photos?${q}`);
       if (id !== req.current) return;
       const keepFocus = !replace && !r.next && document.activeElement === moreRef.current;
@@ -47,6 +51,7 @@ export default function PhotosPage() {
       setItems((prev) => (replace ? r.items : [...prev, ...r.items]));
       setNext(r.next);
       setMeta({ counts: r.counts, years: r.years });
+      setTagCounts(r.tagCounts ?? []);
       setStatus(replace ? "" : r.next ? `Showing ${(items.length + r.items.length).toLocaleString()} photos and videos` : "All photos and videos loaded");
     } catch (err) {
       if (id !== req.current) return;
@@ -68,7 +73,7 @@ export default function PhotosPage() {
     setYear(null);
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kind, bucket]);
+  }, [kind, bucket, tag]);
 
   function jump(y: number) {
     setYear(y);
@@ -96,7 +101,8 @@ export default function PhotosPage() {
   ];
   const years = meta && meta.years.length > 1 ? meta.years : [];
   const currentYear = year ?? years[0];
-  const filtered = Boolean(kind || bucket);
+  const filtered = Boolean(kind || bucket || tag);
+  const tagChips = tagCounts.map((c) => ({ ...c, tag: tagMap.get(c.id) })).filter((c) => c.tag);
 
   return (
     <div className="relative">
@@ -128,7 +134,18 @@ export default function PhotosPage() {
         </div>
         <span className="flex-1" />
         {buckets.length > 1 && (
-          <Select size="sm" aria-label="From" value={bucket} onChange={(e) => setBucket(e.target.value)}>
+          <Select
+            size="sm"
+            aria-label="From"
+            value={bucket}
+            onChange={(e) => {
+              const next = e.target.value;
+              const picked = tag ? tagMap.get(Number(tag)) : undefined;
+              // A tag lives in one storage, so it can't stay picked when another storage is chosen.
+              if (next && picked && String(picked.bucketId) !== next) setTag("");
+              setBucket(next);
+            }}
+          >
             <option value="">All storage</option>
             {buckets.map((b) => (
               <option key={b.id} value={b.id}>
@@ -153,6 +170,22 @@ export default function PhotosPage() {
           </Select>
         )}
       </div>
+
+      {tagChips.length > 0 && (
+        <div role="group" aria-label="Tags" className="-mx-1 mb-3 flex items-center gap-2 overflow-x-auto px-1 py-1 md:flex-wrap md:overflow-visible">
+          <span className="shrink-0 text-label tracking-[0.06em] text-muted uppercase">Tags</span>
+          {tagChips.map((c) => {
+            const on = tag === String(c.id);
+            return (
+              <Chip key={c.id} selected={on} onClick={() => setTag(on ? "" : String(c.id))} className="shrink-0">
+                <TagDot colour={c.tag!.colour} />
+                <span className="max-w-40 ellipsis">{c.tag!.name}</span>
+                <span className="text-muted tnum">{c.count.toLocaleString()}</span>
+              </Chip>
+            );
+          })}
+        </div>
+      )}
 
       {missingThumbs && !error && <p className="mb-4 text-small text-muted">Tiles with an icon don’t have a thumbnail. Open one to see the file.</p>}
 
@@ -210,6 +243,7 @@ export default function PhotosPage() {
                   onClick={() => {
                     setKind("");
                     setBucket("");
+                    setTag("");
                   }}
                 >
                   Show everything
@@ -234,7 +268,7 @@ export default function PhotosPage() {
                 </h2>
                 <div className={GRID}>
                   {g.list.map((i) => (
-                    <PhotoTile key={i.bucketId + i.key} item={i} />
+                    <PhotoTile key={i.bucketId + i.key} item={i} tags={tagMap} />
                   ))}
                 </div>
               </section>

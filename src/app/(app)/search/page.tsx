@@ -6,6 +6,7 @@ import { api, errorText } from "@/client/api";
 import { Banner, Button, EmptyState, Icon, IconButton, Kbd, PageHeader, SkeletonRows, Spinner } from "@/components/ui";
 import { useShortcutLabel } from "@/components/shell/palette-store";
 import { ContentResults, FilterMenu, NameResults, PhotoResults, SectionLabel, hasPhotoTile, type FilterOption, type Hit } from "@/components/search/SearchParts";
+import { useTagMap } from "@/components/tags/TagParts";
 
 const TYPE_OPTIONS: FilterOption[] = [
   { value: "image", label: "Photos", icon: "image" },
@@ -43,6 +44,7 @@ export default function SearchPage() {
   const [loading, setLoading] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const input = useRef<HTMLInputElement>(null);
+  const tagMap = useTagMap();
 
   useEffect(() => {
     const initial = new URLSearchParams(location.search).get("q");
@@ -233,21 +235,21 @@ export default function SearchPage() {
           {photos.length > 0 && (
             <section className="mb-6 motion-safe:animate-rise-in">
               <SectionLabel count={photos.length}>Photos and videos</SectionLabel>
-              <PhotoResults hits={photos} />
+              <PhotoResults hits={photos} tags={tagMap} />
             </section>
           )}
 
           {names.length > 0 && (
             <section className="mb-6 motion-safe:animate-rise-in">
               <SectionLabel count={names.length}>Names and paths</SectionLabel>
-              <NameResults hits={names} q={q} />
+              <NameResults hits={names} q={q} tags={tagMap} />
             </section>
           )}
 
           {inside.length > 0 && (
             <section className="mb-6 motion-safe:animate-rise-in">
               <SectionLabel count={inside.length}>Inside files</SectionLabel>
-              <ContentResults hits={inside} />
+              <ContentResults hits={inside} tags={tagMap} />
             </section>
           )}
         </div>

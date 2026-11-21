@@ -19,6 +19,7 @@ const under = (href: string) => (path: string) => path === href || path.startsWi
 export function navItems(role: Role): NavItem[] {
   const owner = role === "owner";
   const items: (NavItem | false)[] = [
+    { href: "/home", label: "Home", short: "Home", icon: "home", group: "main" },
     owner
       ? { href: "/library", label: "Library", short: "Library", icon: "files", group: "main", match: (p) => p === "/library" || p.startsWith("/b/") }
       : { href: "/shared", label: "Shared with you", short: "Shared", icon: "shared", group: "main" },

@@ -11,7 +11,7 @@ import { isActive, isViewerPath, navItems, type Me, type StorageItem } from "./n
 // These pages place their own floating button in the same spot.
 const OWN_FAB = (p: string) => p.startsWith("/b/") || p === "/people" || p === "/settings/storage" || p === "/albums" || p.startsWith("/albums/");
 
-const BAR_HREFS = { owner: ["/library", "/photos", "/shares"], guest: ["/shared", "/photos", "/backup"] };
+const BAR_HREFS = { owner: ["/home", "/library", "/photos", "/shares"], guest: ["/home", "/shared", "/photos", "/backup"] };
 
 export function PhoneBottomBar({ me, storage, endingSoon, dreyName }: { me: Me; storage: StorageItem[]; endingSoon: number; dreyName: string }) {
   const path = usePathname();

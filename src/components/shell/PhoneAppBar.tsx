@@ -13,7 +13,6 @@ export function PhoneAppBar({ me }: { me: Me }) {
   const path = usePathname();
   const title = usePageTitle();
   if (isViewerPath(path)) return null;
-  const home = me.role === "owner" ? "/library" : "/shared";
   return (
     <header className="sticky top-0 z-20 shrink-0 bg-paper pt-safe md:hidden">
       <div className="flex h-14 items-center gap-2 pr-2 pl-4">
@@ -24,7 +23,7 @@ export function PhoneAppBar({ me }: { me: Me }) {
           </p>
         ) : (
           <>
-            <Link href={home} className="inline-flex items-center gap-1.5 rounded-sm text-ink no-underline" aria-label={`Drey, go to ${me.role === "owner" ? "Library" : "Shared with you"}`}>
+            <Link href="/home" className="inline-flex items-center gap-1.5 rounded-sm text-ink no-underline" aria-label="Drey, go to Home">
               <Logo size={26} decorative />
               <span aria-hidden="true" className="pt-[3px] font-hand text-[22px] leading-none font-bold tracking-[-0.01em]">
                 drey

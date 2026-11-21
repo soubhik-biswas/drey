@@ -93,6 +93,11 @@ const LABELS: Record<string, string> = {
   "vault.remove": "removed a file from the vault",
   "vault.passphrase": "changed the passphrase of the vault",
   "vault.recovery": "made a new recovery kit for the vault",
+  "tag.create": "made a tag in",
+  "tag.rename": "renamed a tag in",
+  "tag.colour": "changed a tag colour in",
+  "tag.delete": "deleted a tag in",
+  "tag.file": "changed the tags on",
 };
 
 const ACTIONS: [string, string][] = [
@@ -108,6 +113,7 @@ const ACTIONS: [string, string][] = [
   ["people.", "People"],
   ["access.", "Access"],
   ["vault.", "Vault"],
+  ["tag.", "Tags"],
 ];
 
 type Range = "today" | "7d" | "30d" | "all";
@@ -164,6 +170,10 @@ function describe(r: Row): string {
   if (typeof d.device === "string") bits.push(d.device);
   if (typeof d.devices === "number") bits.push(`${d.devices} device${d.devices === 1 ? "" : "s"}`);
   if (d.dest !== undefined) bits.push(`to ${d.dest || "/"}`);
+  if (typeof d.tag === "string") bits.push(typeof d.from === "string" ? `“${d.from}” to “${d.tag}”` : `“${d.tag}”`);
+  const names = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").map((x) => `“${x}”`) : []);
+  if (names(d.tagged).length) bits.push(`added ${names(d.tagged).join(", ")}`);
+  if (names(d.untagged).length) bits.push(`removed ${names(d.untagged).join(", ")}`);
   return bits.join(" · ");
 }
 
