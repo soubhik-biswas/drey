@@ -22,7 +22,8 @@ export function navItems(role: Role): NavItem[] {
     owner
       ? { href: "/library", label: "Library", short: "Library", icon: "files", group: "main", match: (p) => p === "/library" || p.startsWith("/b/") }
       : { href: "/shared", label: "Shared with you", short: "Shared", icon: "shared", group: "main" },
-    { href: "/photos", label: "Photos", short: "Photos", icon: "photos", group: "main" },
+    { href: "/photos", label: "Photos", short: "Photos", icon: "photos", group: "main", match: (p) => p === "/photos" || (p.startsWith("/photos/") && !p.startsWith("/photos/search")) },
+    { href: "/memories", label: "Memories", short: "Memories", icon: "sparkle", group: "main" },
     { href: "/starred", label: "Starred", short: "Starred", icon: "star", group: "main" },
     { href: "/albums", label: "Albums", short: "Albums", icon: "album", group: "main" },
     owner && { href: "/shares", label: "Sharing", short: "Sharing", icon: "share", group: "main" },
@@ -31,6 +32,7 @@ export function navItems(role: Role): NavItem[] {
     owner && { href: "/deleted", label: "Recently deleted", short: "Deleted", icon: "trash", group: "main" },
     { href: "/backup", label: "Phone backup", short: "Backup", icon: "backup", group: "main" },
     { href: "/notifications", label: "Notifications", short: "Alerts", icon: "bell", group: "main" },
+    owner && { href: "/cleanup", label: "Clean up", short: "Clean up", icon: "broom", group: "owner" },
     owner && { href: "/people", label: "People", short: "People", icon: "group", group: "owner" },
     owner && { href: "/activity", label: "Activity", short: "Activity", icon: "activity", group: "owner" },
     owner && {

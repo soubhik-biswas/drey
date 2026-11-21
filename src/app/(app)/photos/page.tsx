@@ -103,6 +103,16 @@ export default function PhotosPage() {
       <PageHeader
         title="Photos"
         description="Photos and videos from all your storage, by date taken (or last change when the file has no date). It's a view: each file stays in its own folder."
+        actions={
+          <>
+            <Button icon="sparkle" href="/memories">
+              Memories
+            </Button>
+            <Button icon="search" href="/photos/search">
+              Search photos
+            </Button>
+          </>
+        }
       />
 
       <div className="mt-5 mb-3 flex flex-wrap items-center gap-2">

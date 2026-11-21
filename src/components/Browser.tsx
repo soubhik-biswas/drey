@@ -20,6 +20,7 @@ import { ListView } from "./library/ListView";
 import { GridView } from "./library/GridView";
 import { RecentCard } from "./library/RecentCard";
 import { ContinueRow } from "./notifications/ContinueRow";
+import { MemoriesCard } from "./photos/Memories";
 import { SelectionBar } from "./library/SelectionBar";
 import { DeletePanel, MoveDialog, NewFolderPanel, RenamePanel } from "./library/ActionPanels";
 import { DetailsPanel } from "./library/DetailsPanel";
@@ -740,6 +741,8 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
             <ContinueRow />
           </div>
         )}
+
+        {!prefix && links === appLinks && !isEmpty && <MemoriesCard className="mt-5" />}
 
         {!prefix && recent.length > 0 && !isEmpty && (
           <div className="mt-5">

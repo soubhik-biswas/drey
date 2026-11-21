@@ -8,5 +8,6 @@ import "./routes/email-link";
 import "./routes/tags";
 import "./routes/notifications";
 import "./routes/albums";
+import "./routes/photo-tools";
 
 export { handle } from "./http";
