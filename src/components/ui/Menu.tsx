@@ -14,6 +14,7 @@ export type MenuAction = {
   shortcut?: string;
   danger?: boolean;
   disabled?: boolean;
+  checked?: boolean;
 };
 
 export type MenuEntry = MenuAction | "separator" | { heading: string };
@@ -37,6 +38,9 @@ export const menuPopupClass =
 function Body({ item }: { item: MenuAction }) {
   return (
     <>
+      {item.checked !== undefined && (
+        <span className="inline-flex size-[18px] shrink-0 items-center justify-center text-link">{item.checked && <Icon name="check" size={16} />}</span>
+      )}
       {item.icon && <Icon name={item.icon} size={18} className={item.danger ? "" : "text-muted"} />}
       <span className="min-w-0 flex-1 ellipsis">{item.label}</span>
       {item.shortcut && <span className="ml-auto pl-3 text-caption text-muted">{item.shortcut}</span>}
@@ -68,6 +72,12 @@ export function Menu({ trigger, items, side = "bottom", align = "end", open, onO
                   </BaseMenu.LinkItem>
                 );
               }
+              if (item.checked !== undefined)
+                return (
+                  <BaseMenu.CheckboxItem key={item.label} checked={item.checked} onCheckedChange={() => item.onSelect?.()} closeOnClick disabled={item.disabled} className={cls} label={item.label}>
+                    <Body item={item} />
+                  </BaseMenu.CheckboxItem>
+                );
               return (
                 <BaseMenu.Item key={item.label} onClick={item.onSelect} disabled={item.disabled} className={cls} label={item.label}>
                   <Body item={item} />

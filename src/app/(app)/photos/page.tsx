@@ -6,6 +6,7 @@ import { monthLabel } from "@/client/format";
 import { Banner, Button, Chip, EmptyState, Icon, PageHeader, Select, Skeleton } from "@/components/ui";
 import { PhotoTile, type PhotoItem } from "@/components/photos/PhotoTile";
 import { TagDot, useTagMap } from "@/components/tags/TagParts";
+import { PhotoSelectBar, usePhotoSelection } from "@/components/photos/PhotoSelection";
 
 type Item = PhotoItem;
 type Resp = { items: Item[]; next: number | null; counts: { all: number; image: number; video: number }; years: number[]; tagCounts?: { id: number; count: number }[] };
@@ -31,6 +32,7 @@ export default function PhotosPage() {
   const gridRef = useRef<HTMLDivElement>(null);
   const moreRef = useRef<HTMLButtonElement>(null);
   const focusFrom = useRef<number | null>(null);
+  const sel = usePhotoSelection();
 
   useEffect(() => {
     api<{ buckets: { id: number; name: string }[] }>("/buckets").then((r) => setBuckets(r.buckets), () => {});
@@ -111,6 +113,11 @@ export default function PhotosPage() {
         description="Photos and videos from all your storage, by date taken (or last change when the file has no date). It's a view: each file stays in its own folder."
         actions={
           <>
+            {items.length > 0 && (
+              <Button icon={sel.selecting ? "close" : "check"} aria-pressed={sel.selecting} onClick={sel.selecting ? sel.stop : sel.start}>
+                {sel.selecting ? "Done selecting" : "Select"}
+              </Button>
+            )}
             <Button icon="sparkle" href="/memories">
               Memories
             </Button>
@@ -262,13 +269,21 @@ export default function PhotosPage() {
             const partial = n === groups.length - 1 && next !== null;
             return (
               <section key={g.id} aria-label={g.label} className={n ? "mt-5" : "mt-1.5"}>
-                <h2 className="mb-2 text-h3 text-ink">
-                  {g.label}
-                  {!partial && <span className="text-body font-normal text-muted"> · {g.list.length.toLocaleString()}</span>}
-                </h2>
+                <div className="mb-2 flex items-center gap-3">
+                  <h2 className="text-h3 text-ink">
+                    {g.label}
+                    {!partial && <span className="text-body font-normal text-muted"> · {g.list.length.toLocaleString()}</span>}
+                  </h2>
+                  {sel.selecting && (
+                    <Button size="sm" variant="ghost" onClick={() => sel.pickAll(g.list, !g.list.every(sel.isPicked))}>
+                      {g.list.every(sel.isPicked) ? "Clear" : "Select all"}
+                      <span className="sr-only"> in {g.label}</span>
+                    </Button>
+                  )}
+                </div>
                 <div className={GRID}>
                   {g.list.map((i) => (
-                    <PhotoTile key={i.bucketId + i.key} item={i} tags={tagMap} />
+                    <PhotoTile key={i.bucketId + i.key} item={i} tags={tagMap} selecting={sel.selecting} selected={sel.selecting && sel.isPicked(i)} onToggle={sel.toggle} />
                   ))}
                 </div>
               </section>
@@ -295,6 +310,8 @@ export default function PhotosPage() {
           </div>
         )}
       </div>
+
+      {sel.selecting && <PhotoSelectBar picked={sel.picked} onStop={sel.stop} />}
 
       {years.length > 0 && (
         <nav aria-label="Jump to year" className="absolute top-0 right-0 bottom-0 hidden lg:block">

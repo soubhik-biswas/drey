@@ -606,6 +606,50 @@ export const MIGRATIONS: string[] = [
     primary key (user_id, type)
   ) without rowid;
   `,
+  `
+  alter table albums add column hidden_at integer;
+  alter table albums add column add_bucket_id integer references buckets(id) on delete set null;
+  alter table albums add column add_prefix text;
+  alter table albums add column adding_off_at integer;
+  alter table album_links add column allow_add integer not null default 0;
+  create table album_people (
+    id integer primary key,
+    album_id integer not null references albums(id) on delete cascade,
+    user_id integer references users(id) on delete cascade,
+    email text not null,
+    invite_token_hash text,
+    can_add integer not null default 0,
+    created_by integer not null references users(id) on delete cascade,
+    created_at integer not null,
+    unique (album_id, email)
+  );
+  create index album_people_user on album_people(user_id);
+  create index album_people_email on album_people(email);
+  create index album_people_invite on album_people(invite_token_hash);
+  create table album_contributors (
+    id integer primary key,
+    album_id integer not null references albums(id) on delete cascade,
+    link_id integer references album_links(id) on delete set null,
+    user_id integer references users(id) on delete set null,
+    name text not null,
+    created_at integer not null,
+    last_added_at integer,
+    blocked_at integer
+  );
+  create index album_contributors_album on album_contributors(album_id);
+  alter table album_items add column contributor_id integer references album_contributors(id) on delete set null;
+  create index album_items_contributor on album_items(contributor_id);
+  create table album_events (
+    id integer primary key,
+    album_id integer not null references albums(id) on delete cascade,
+    contributor_id integer not null references album_contributors(id) on delete cascade,
+    count integer not null,
+    note text,
+    closed integer not null default 0,
+    at integer not null
+  );
+  create index album_events_album on album_events(album_id, at);
+  `,
 ];
 
 let db: DatabaseSync | null = null;

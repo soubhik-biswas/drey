@@ -9,6 +9,7 @@ import "./routes/email-link";
 import "./routes/tags";
 import "./routes/notifications";
 import "./routes/albums";
+import "./routes/album-sharing";
 import "./routes/photo-tools";
 import "./routes/places";
 import "./routes/file-requests";

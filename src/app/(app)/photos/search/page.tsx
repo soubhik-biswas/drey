@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { api, errorText } from "@/client/api";
-import { formatDay } from "@/client/format";
-import { Banner, Button, Chip, EmptyState, Field, Input, PageHeader, Select, Skeleton, Spinner } from "@/components/ui";
+import { formatDay, formatShortDate } from "@/client/format";
+import { Banner, Button, Chip, EmptyState, Field, InlinePanel, Input, PageHeader, Select, Skeleton, Spinner, toast } from "@/components/ui";
 import { PhotoTile, type PhotoItem } from "@/components/photos/PhotoTile";
+import { PhotoSelectBar, usePhotoSelection } from "@/components/photos/PhotoSelection";
 
 type Resp = { items: PhotoItem[]; total: number; next: number | null; cameras: string[] };
 type Filters = { q: string; kind: string; from: string; to: string; camera: string; bucket: string; folder: string };
@@ -29,6 +31,16 @@ const dayOf = (v: string) => {
   return new Date(y, m - 1, d, 12).getTime();
 };
 
+const ALBUM_FROM_SEARCH_MAX = 2000;
+
+function albumNameFor(f: Filters): string {
+  const words = f.q ? f.q.charAt(0).toUpperCase() + f.q.slice(1) : "";
+  const range = f.from && f.to ? (f.from === f.to ? formatShortDate(dayOf(f.from)) : `${formatShortDate(dayOf(f.from))} to ${formatShortDate(dayOf(f.to))}`) : f.from ? `From ${formatShortDate(dayOf(f.from))}` : f.to ? `Until ${formatShortDate(dayOf(f.to))}` : "";
+  const folder = f.folder ? f.folder.replace(/\/+$/, "").split("/").pop() ?? "" : "";
+  const name = [words, f.camera, folder, range].filter(Boolean).join(" · ");
+  return (name || (f.kind === "video" ? "Videos" : "Photos")).slice(0, 120);
+}
+
 export default function PhotoSearchPage() {
   const [f, setF] = useState<Filters | null>(null);
   const [typed, setTyped] = useState("");
@@ -38,6 +50,29 @@ export default function PhotoSearchPage() {
   const [loading, setLoading] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const req = useRef(0);
+  const router = useRouter();
+  const sel = usePhotoSelection();
+  const [making, setMaking] = useState(false);
+  const [albumName, setAlbumName] = useState("");
+  const [makeBusy, setMakeBusy] = useState(false);
+  const [makeError, setMakeError] = useState("");
+
+  async function makeAlbum(e: React.FormEvent) {
+    e.preventDefault();
+    if (!f) return;
+    setMakeBusy(true);
+    setMakeError("");
+    try {
+      const r = await api<{ album: { id: number; name: string }; added: number; capped: boolean }>("/albums/from-search", { body: { ...f, bucket, name: albumName } });
+      toast.ok(`Made ${r.album.name} with ${r.added.toLocaleString("en-GB")} ${r.added === 1 ? "photo" : "photos and videos"}`, {
+        description: r.capped ? `An album made from a search takes the first ${ALBUM_FROM_SEARCH_MAX.toLocaleString("en-GB")}.` : undefined,
+      });
+      router.push(`/albums/${r.album.id}`);
+    } catch (err) {
+      setMakeError(errorText(err));
+      setMakeBusy(false);
+    }
+  }
 
   useEffect(() => {
     const initial = readUrl();
@@ -198,7 +233,50 @@ export default function PhotoSearchPage() {
             Clear filters
           </Button>
         )}
+        {result && result.total > 0 && (
+          <>
+            <Button size="sm" icon={sel.selecting ? "close" : "check"} aria-pressed={sel.selecting} onClick={sel.selecting ? sel.stop : sel.start}>
+              {sel.selecting ? "Done selecting" : "Select"}
+            </Button>
+            <Button
+              size="sm"
+              icon="album"
+              aria-expanded={making}
+              onClick={() => {
+                if (!making && f) setAlbumName(albumNameFor(f));
+                setMakeError("");
+                setMaking(!making);
+              }}
+            >
+              Make it an album
+            </Button>
+          </>
+        )}
       </div>
+
+      {making && result && result.total > 0 && (
+        <InlinePanel
+          title="Make it an album"
+          description={`Puts ${result.total > ALBUM_FROM_SEARCH_MAX ? `the first ${ALBUM_FROM_SEARCH_MAX.toLocaleString("en-GB")} of these ${result.total.toLocaleString("en-GB")}` : `these ${result.total.toLocaleString("en-GB")}`} in a new album. Nothing is copied or moved.`}
+          icon="album"
+          onClose={() => setMaking(false)}
+          className="mb-4 max-w-[560px]"
+        >
+          <form onSubmit={makeAlbum} className="flex flex-col gap-4">
+            <Field label="Album name" error={makeError || undefined}>
+              <Input value={albumName} onChange={(e) => setAlbumName(e.target.value)} maxLength={120} required autoFocus />
+            </Field>
+            <div className="flex justify-end gap-2 max-sm:flex-col-reverse max-sm:items-stretch">
+              <Button type="button" onClick={() => setMaking(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" variant="primary" icon="album" loading={makeBusy}>
+                {makeBusy ? "Making album" : "Make album"}
+              </Button>
+            </div>
+          </form>
+        </InlinePanel>
+      )}
 
       {error && (
         <Banner
@@ -246,7 +324,7 @@ export default function PhotoSearchPage() {
       {result && result.items.length > 0 && (
         <div className={GRID + (loading ? " opacity-60" : "")}>
           {result.items.map((i) => (
-            <PhotoTile key={i.bucketId + i.key} item={i} />
+            <PhotoTile key={i.bucketId + i.key} item={i} selecting={sel.selecting} selected={sel.selecting && sel.isPicked(i)} onToggle={sel.toggle} />
           ))}
         </div>
       )}
@@ -264,6 +342,7 @@ export default function PhotoSearchPage() {
           </Button>
         </div>
       )}
+      {sel.selecting && <PhotoSelectBar picked={sel.picked} onStop={sel.stop} />}
     </div>
   );
 }

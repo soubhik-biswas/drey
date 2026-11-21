@@ -1,21 +1,31 @@
 import Link from "next/link";
 import { memo } from "react";
-import { Icon, FileIcon, fileKind } from "@/components/ui";
+import { Icon, FileIcon, cn, fileKind } from "@/components/ui";
 import { apiUrl } from "@/client/api";
 import { fileHref, formatDateTime } from "@/client/format";
 import { TagDots, type TagInfo } from "@/components/tags/TagParts";
 
 export type PhotoItem = { key: string; name: string; kind: string; at: number; thumb: boolean; bucketId: number; bucketName: string; tags?: number[] };
 
-export const PhotoTile = memo(function PhotoTile({ item, tags }: { item: PhotoItem; tags?: Map<number, TagInfo> }) {
+export const photoId = (i: { bucketId: number; key: string }) => `${i.bucketId}\0${i.key}`;
+
+export const PhotoTile = memo(function PhotoTile({
+  item,
+  tags,
+  selecting,
+  selected,
+  onToggle,
+}: {
+  item: PhotoItem;
+  tags?: Map<number, TagInfo>;
+  selecting?: boolean;
+  selected?: boolean;
+  onToggle?: (item: PhotoItem) => void;
+}) {
   const ext = item.name.includes(".") ? item.name.split(".").pop()?.toUpperCase() : undefined;
   const video = item.kind === "video";
-  return (
-    <Link
-      href={fileHref(item.bucketName, item.key)}
-      title={`${item.key} · ${formatDateTime(item.at)}`}
-      className="group relative block aspect-square overflow-hidden rounded-xs bg-sunken"
-    >
+  const body = (
+    <>
       {item.thumb ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
@@ -47,6 +57,33 @@ export const PhotoTile = memo(function PhotoTile({ item, tags }: { item: PhotoIt
           <span className="sr-only">Video</span>
         </span>
       )}
+    </>
+  );
+  if (selecting) {
+    return (
+      <button
+        type="button"
+        aria-pressed={!!selected}
+        title={`${item.key} · ${formatDateTime(item.at)}`}
+        onClick={() => onToggle?.(item)}
+        className={cn("group relative block aspect-square w-full overflow-hidden rounded-xs bg-sunken", selected && "outline-3 -outline-offset-3 outline-link")}
+      >
+        {body}
+        <span
+          aria-hidden="true"
+          className={cn(
+            "pointer-events-none absolute top-1.5 left-1.5 inline-flex size-6 items-center justify-center rounded-full border-2 border-paper shadow-sm",
+            selected ? "bg-link text-paper" : "bg-ink/30",
+          )}
+        >
+          {selected && <Icon name="check" size={14} />}
+        </span>
+      </button>
+    );
+  }
+  return (
+    <Link href={fileHref(item.bucketName, item.key)} title={`${item.key} · ${formatDateTime(item.at)}`} className="group relative block aspect-square overflow-hidden rounded-xs bg-sunken">
+      {body}
     </Link>
   );
 });

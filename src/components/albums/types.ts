@@ -13,6 +13,7 @@ export type AlbumItem = {
   size: number;
   addedAt: number;
   addedBy: string | null;
+  contributorId: number | null;
 };
 
 export type AlbumSummary = {
@@ -28,6 +29,9 @@ export type AlbumSummary = {
   createdAt: number;
   updatedAt: number;
   sharedLinks: number;
+  sharedPeople?: number;
+  hidden?: boolean;
+  sharedBy?: string | null;
   contains?: boolean;
 };
 
@@ -39,14 +43,35 @@ export type AlbumLink = {
   hasPassword: boolean;
   allowDownload: boolean;
   paused: boolean;
+  allowAdd: boolean;
   opens: number;
   lastUsedAt: number | null;
   createdAt: number;
 };
 
-export type AlbumDetail = { album: AlbumSummary; items: AlbumItem[]; links: AlbumLink[]; canShare: boolean };
+export type Contributor = { id: number; name: string; via: "link" | "person"; count: number; lastAddedAt: number | null; stopped: boolean };
 
-export type ViewerItem = { id: number; name: string; kind: "image" | "video"; at: number; thumb: boolean; archived: boolean; size: number };
+export type LatestAdd = { id: number; contributorId: number; name: string; count: number; note: string | null; at: number };
+
+export type AlbumPerson = { id: number; name: string | null; email: string | null; pending: boolean; canAdd: boolean; addedAt: number };
+
+export type Adding = { open: boolean; live?: boolean; off: boolean; folder: { bucketId: number; bucketName: string; prefix: string } | null; linkUntil: number | null; people: number };
+
+export type AlbumDetail = {
+  album: AlbumSummary;
+  items: AlbumItem[];
+  links: AlbumLink[];
+  canShare: boolean;
+  role: "owner" | "member";
+  canAdd: boolean;
+  sharedBy?: string | null;
+  adding: Adding;
+  contributors: Contributor[];
+  latest: LatestAdd[];
+  people: AlbumPerson[];
+};
+
+export type ViewerItem = { id: number; name: string; kind: "image" | "video"; at: number; thumb: boolean; archived: boolean; size: number; addedBy?: string | null; contributorId?: number | null };
 
 const plural = (n: number, one: string, many = one + "s") => `${n.toLocaleString("en-GB")} ${n === 1 ? one : many}`;
 

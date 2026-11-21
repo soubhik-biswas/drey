@@ -1,22 +1,38 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, apiUrl, ApiError, errorText } from "@/client/api";
-import { fileHref, formatEnds } from "@/client/format";
-import { Banner, Button, EmptyState, Fab, Field, Icon, IconButton, InlinePanel, Input, Menu, Skeleton, toast, type MenuEntry } from "@/components/ui";
+import { fileHref, formatDay, formatEnds } from "@/client/format";
+import { AvatarStack, Banner, Button, Checkbox, EmptyState, Fab, Field, Icon, IconButton, InlinePanel, Input, Menu, Skeleton, cn, toast, type MenuEntry } from "@/components/ui";
 import { AlbumViewer } from "./AlbumViewer";
 import { AlbumSharePanel } from "./AlbumSharePanel";
 import { AddPhotosDialog } from "./AddPhotosDialog";
+import { ArrangeGrid } from "./ArrangeGrid";
+import { ContributeUploader } from "./ContributeUploader";
+import { LatestAdds, PeopleAdding } from "./AlbumActivity";
 import { MEDIA_GRID, MediaTile, Thumb } from "./MediaTile";
-import { countLabel, rangeLabel, type AlbumDetail, type AlbumItem, type ViewerItem } from "./types";
+import { countLabel, rangeLabel, type AlbumDetail, type AlbumItem, type Contributor, type ViewerItem } from "./types";
 
-type Panel = null | "share" | "rename" | "delete";
+type Panel = null | "share" | "rename" | "delete" | "contribute";
 
-const thumbOf = (i: AlbumItem) => apiUrl("/thumb", { bucket: i.bucketId, key: i.key });
-const fileOf = (i: AlbumItem) => apiUrl("/download", { bucket: i.bucketId, key: i.key, inline: 1 });
-const previewOf = (i: AlbumItem) => apiUrl("/preview", { bucket: i.bucketId, key: i.key });
-const downloadOf = (i: AlbumItem) => apiUrl("/download", { bucket: i.bucketId, key: i.key });
+const POLL_MS = 12_000;
+const SIDE_GRID = "grid grid-cols-3 gap-1 sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-6";
+const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-GB")} ${n === 1 ? one : many}`;
+
+const ownerUrls = {
+  thumb: (i: AlbumItem) => apiUrl("/thumb", { bucket: i.bucketId, key: i.key }),
+  file: (i: AlbumItem) => apiUrl("/download", { bucket: i.bucketId, key: i.key, inline: 1 }),
+  preview: (i: AlbumItem) => apiUrl("/preview", { bucket: i.bucketId, key: i.key }),
+  download: (i: AlbumItem) => apiUrl("/download", { bucket: i.bucketId, key: i.key }),
+};
+
+const memberUrls = (albumId: number) => ({
+  thumb: (i: AlbumItem) => `/api/v1/albums/${albumId}/items/${i.id}/thumb`,
+  file: (i: AlbumItem) => `/api/v1/albums/${albumId}/items/${i.id}/file`,
+  preview: (i: AlbumItem) => `/api/v1/albums/${albumId}/items/${i.id}/preview`,
+  download: (i: AlbumItem) => `/api/v1/albums/${albumId}/items/${i.id}/file?download=1`,
+});
 
 export function AlbumPage({ id }: { id: number }) {
   const router = useRouter();
@@ -31,25 +47,59 @@ export function AlbumPage({ id }: { id: number }) {
   const [playing, setPlaying] = useState(false);
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [arranging, setArranging] = useState(false);
+  const [removing, setRemoving] = useState<Contributor | null>(null);
+  const [stopToo, setStopToo] = useState(false);
+  const [fresh, setFresh] = useState<Set<number>>(new Set());
+  const [arrived, setArrived] = useState("");
+  const known = useRef<Set<number> | null>(null);
 
-  const load = useCallback(async () => {
-    try {
-      const r = await api<AlbumDetail>(`/albums/${id}`);
-      setData(r);
-      setLoadError(null);
-    } catch (e) {
-      setLoadError({ status: e instanceof ApiError ? e.status : 0, message: errorText(e) });
-    }
-  }, [id]);
+  const load = useCallback(
+    async (silent = false) => {
+      try {
+        const r = await api<AlbumDetail>(`/albums/${id}`);
+        const before = known.current;
+        known.current = new Set(r.items.map((i) => i.id));
+        if (before && silent) {
+          const added = r.items.filter((i) => !before.has(i.id));
+          if (added.length) {
+            setFresh(new Set(added.map((i) => i.id)));
+            const names = [...new Set(added.map((i) => i.addedBy).filter(Boolean))];
+            setArrived(`${plural(added.length, "new photo")}${names.length ? ` from ${names.join(", ")}` : ""}.`);
+          }
+        }
+        setData(r);
+        setLoadError(null);
+      } catch (e) {
+        if (!silent) setLoadError({ status: e instanceof ApiError ? e.status : 0, message: errorText(e) });
+      }
+    },
+    [id],
+  );
 
   useEffect(() => {
     void load();
   }, [load]);
 
+  const live = !!data && (data.adding.live ?? data.adding.open);
+  useEffect(() => {
+    if (!live || arranging) return;
+    const tick = () => document.visibilityState === "visible" && void load(true);
+    const timer = setInterval(tick, POLL_MS);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, [live, arranging, load]);
+
+  const reload = useCallback(() => load(true), [load]);
   const items = useMemo(() => data?.items ?? [], [data]);
   const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
   const existing = useMemo(() => new Set(items.map((i) => `${i.bucketId}\0${i.key}`)), [items]);
   const closeViewer = useCallback(() => (setView(null), setPlaying(false)), []);
+  const owner = data?.role !== "member";
+  const urls = useMemo(() => (owner ? ownerUrls : memberUrls(id)), [owner, id]);
 
   async function run(fn: () => Promise<void>) {
     setError("");
@@ -82,6 +132,27 @@ export function AlbumPage({ id }: { id: number }) {
       toast.ok("Cover changed");
     });
 
+  const setHidden = (hidden: boolean) =>
+    run(async () => {
+      await api(`/albums/${id}`, { method: "PATCH", body: { hidden } });
+      await load();
+      toast.ok(hidden ? "Hidden from Albums" : "Back in Albums", { description: hidden ? "Its photos still show everywhere else. Find it under More options on Albums." : undefined });
+    });
+
+  const setAddingOff = (off: boolean) =>
+    run(async () => {
+      await api(`/albums/${id}/adding`, { method: "PATCH", body: { off } });
+      await load();
+      toast.ok(off ? "Adding turned off" : "Adding turned on", { description: off ? "No one can add photos until you turn it back on." : undefined });
+    });
+
+  const restore = (c: Contributor) =>
+    run(async () => {
+      await api(`/albums/${id}/contributors/${c.id}`, { method: "PATCH", body: { stopped: false } });
+      await load();
+      toast.ok(`${c.name} can add photos again`);
+    });
+
   const remove = (gone: AlbumItem[]) =>
     run(async () => {
       const before = items.map((i) => i.id);
@@ -97,8 +168,8 @@ export function AlbumPage({ id }: { id: number }) {
       toast.undo(gone.length === 1 ? "Removed from the album" : `Removed ${gone.length.toLocaleString("en-GB")} from the album`, async () => {
         try {
           await api(`/albums/${id}/items`, { body: { items: gone.map((g) => ({ bucket: g.bucketId, key: g.key })) } });
-          const fresh = await api<AlbumDetail>(`/albums/${id}`);
-          const newId = new Map(fresh.items.map((i) => [`${i.bucketId}\0${i.key}`, i.id]));
+          const r = await api<AlbumDetail>(`/albums/${id}`);
+          const newId = new Map(r.items.map((i) => [`${i.bucketId}\0${i.key}`, i.id]));
           const oldKey = new Map(gone.map((g) => [g.id, `${g.bucketId}\0${g.key}`]));
           const order = before.map((x) => (oldKey.has(x) ? newId.get(oldKey.get(x)!) : x)).filter((x): x is number => x !== undefined);
           await api(`/albums/${id}/order`, { body: { ids: order } });
@@ -109,8 +180,17 @@ export function AlbumPage({ id }: { id: number }) {
       });
     });
 
+  const askRemove = (c: Contributor) => {
+    setPanel(null);
+    setStopToo(false);
+    setError("");
+    setRemoving(c);
+  };
+
   const tileMenu = (item: AlbumItem): MenuEntry[] => {
+    if (!owner) return [];
     const at = items.findIndex((i) => i.id === item.id);
+    const by = item.contributorId ? data?.contributors.find((c) => c.id === item.contributorId) : undefined;
     return [
       { label: "Set as cover", icon: "image", onSelect: () => setCover(item), disabled: data?.album.cover?.id === item.id },
       { label: "Open in its folder", icon: "folder-open", href: fileHref(item.bucketName, item.key) },
@@ -120,6 +200,7 @@ export function AlbumPage({ id }: { id: number }) {
       { label: "Move later", icon: "chev-r", onSelect: () => move(item, "later"), disabled: at === items.length - 1 },
       "separator",
       { label: "Remove from album", icon: "close", danger: true, onSelect: () => remove([item]) },
+      ...(by ? [{ label: `Remove all of ${by.name}’s photos`, icon: "group" as const, danger: true, onSelect: () => askRemove(by) }] : []),
     ];
   };
 
@@ -130,7 +211,7 @@ export function AlbumPage({ id }: { id: number }) {
         pose="confused"
         drawKey="album-missing"
         title={missing ? "This album isn’t here" : "Couldn’t open this album"}
-        description={missing ? "It may have been deleted. Your photos are still in their folders." : loadError.message}
+        description={missing ? "It may have been deleted, or it isn’t shared with you any more." : loadError.message}
         actions={
           missing ? (
             <Button size="sm" icon="album" href="/albums">
@@ -166,32 +247,89 @@ export function AlbumPage({ id }: { id: number }) {
     );
   }
 
-  const { album, links, canShare } = data;
+  const { album, links, canShare, adding, contributors, latest, people } = data;
   const active = links.filter((l) => l.state === "active");
   const range = rangeLabel(album.from, album.to);
-  const facts = [countLabel(album), range, "files stay in their folders"].filter(Boolean).join(" · ");
-  const primaryShare = canShare && panel !== "share";
+  const facts = [countLabel(album), range, owner ? "files stay in their folders" : null].filter(Boolean).join(" · ");
   const viewing = view !== null ? items.findIndex((i) => i.id === view) : -1;
+  const side = adding.open || contributors.length > 0 || latest.length > 0;
+  const panelHasPrimary = panel !== null || removing !== null || picker || arranging;
+  const addingConfigured = links.some((l) => l.allowAdd) || people.some((p) => p.canAdd);
+  const primary: "share" | "add" | "contribute" | null = owner ? (canShare ? (adding.open ? "add" : "share") : "add") : data.canAdd ? "contribute" : null;
+  const sharedWith = people.map((p) => ({ name: p.name ?? p.email ?? "Someone", seed: p.email ?? undefined }));
+  const top = contributors.filter((c) => c.count > 0).slice(0, 5);
 
-  const moreItems: MenuEntry[] = [
-    { label: "Add photos", icon: "plus", onSelect: () => setPicker(true) },
-    { label: "Rename", icon: "rename", onSelect: () => (setPanel("rename"), setName(album.name), setError("")) },
-    ...(items.length ? [{ label: "Select photos", icon: "check" as const, onSelect: () => setSelecting(true) }] : []),
-    "separator",
-    { label: "Delete album", icon: "trash", danger: true, onSelect: () => (setPanel("delete"), setError("")) },
-  ];
+  const moreItems: MenuEntry[] = owner
+    ? [
+        ...(canShare && primary !== "share" ? [{ label: "Share", icon: "share" as const, onSelect: () => setPanel("share") }] : []),
+        ...(primary !== "add" ? [{ label: "Add photos", icon: "plus" as const, onSelect: () => setPicker(true) }] : []),
+        { label: "Rename", icon: "rename", onSelect: () => (setPanel("rename"), setName(album.name), setError("")) },
+        ...(items.length ? [{ label: "Select photos", icon: "check" as const, onSelect: () => (setArranging(false), setSelecting(true)) }] : []),
+        ...(items.length > 1 ? [{ label: "Arrange photos", icon: "move" as const, onSelect: () => (setSelecting(false), setPanel(null), setArranging(true)) }] : []),
+        { label: album.hidden ? "Show in Albums" : "Hide from Albums", icon: album.hidden ? ("eye" as const) : ("eye-off" as const), onSelect: () => setHidden(!album.hidden) },
+        ...(canShare && (addingConfigured || adding.off)
+          ? [
+              "separator" as const,
+              adding.off
+                ? { label: "Turn adding on", icon: "upload" as const, onSelect: () => setAddingOff(false) }
+                : { label: "Turn off adding", icon: "close" as const, onSelect: () => setAddingOff(true) },
+            ]
+          : []),
+        ...(canShare && top.length
+          ? [
+              { heading: "People adding" },
+              ...top.map((c) => ({ label: `Remove ${c.name}’s photos`, icon: "group" as const, danger: true, onSelect: () => askRemove(c) })),
+            ]
+          : []),
+        "separator",
+        { label: "Delete album", icon: "trash", danger: true, onSelect: () => (setPanel("delete"), setError("")) },
+      ]
+    : [];
 
   const viewerMenu = (v: ViewerItem): MenuEntry[] => {
     const item = byId.get(v.id);
     return item ? tileMenu(item) : [];
   };
 
+  const openPrimary = () => {
+    if (primary === "share") setPanel(panel === "share" ? null : "share");
+    else if (primary === "add") setPicker(true);
+    else if (primary === "contribute") setPanel(panel === "contribute" ? null : "contribute");
+  };
+  const primaryLabel = primary === "share" ? "Share" : "Add photos";
+  const primaryIcon = primary === "share" ? "share" : "plus";
+
+  const grid = (
+    <ul className={side ? SIDE_GRID : MEDIA_GRID} aria-label={`${album.name}, ${countLabel(album)}`}>
+      {items.map((i) => (
+        <li key={i.id}>
+          <MediaTile
+            item={i}
+            thumbSrc={urls.thumb(i)}
+            onOpen={() => (setView(i.id), setPlaying(false))}
+            selecting={selecting}
+            selected={selected.has(i.id)}
+            by={i.contributorId ? i.addedBy : null}
+            fresh={fresh.has(i.id)}
+            onToggle={() => {
+              const s = new Set(selected);
+              if (s.has(i.id)) s.delete(i.id);
+              else s.add(i.id);
+              setSelected(s);
+            }}
+            corner={owner ? <Menu trigger={<IconButton icon="more" label={`Options for ${i.name}`} dense variant="outline" />} items={tileMenu(i)} align="end" /> : undefined}
+          />
+        </li>
+      ))}
+    </ul>
+  );
+
   return (
     <div>
       <header className="mb-6 flex items-end gap-6 max-sm:mb-4 max-sm:flex-col max-sm:items-stretch max-sm:gap-4">
         <span className="h-[180px] w-[280px] shrink-0 overflow-hidden rounded-lg bg-sunken max-sm:h-[160px] max-sm:w-full">
           {album.cover ? (
-            <Thumb item={album.cover} src={thumbOf(album.cover)} />
+            <Thumb item={album.cover} src={urls.thumb(album.cover)} />
           ) : (
             <span className="flex size-full items-center justify-center text-muted">
               <Icon name="album" size={32} />
@@ -199,36 +337,71 @@ export function AlbumPage({ id }: { id: number }) {
           )}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-label tracking-[0.06em] text-muted uppercase">Album</p>
+          <p className="text-label tracking-[0.06em] text-muted uppercase">{owner ? "Album" : `Album shared by ${data.sharedBy ?? "the owner"}`}</p>
           <h1 className="mt-1 text-h1 tracking-[-0.02em] break-words text-ink max-sm:text-[22px] max-sm:leading-7">{album.name}</h1>
           <p className="mt-1 text-body text-muted">{facts}</p>
-          {active.length > 0 && (
+          {sharedWith.length > 0 &&
+            (owner && canShare ? (
+              <button
+                type="button"
+                onClick={() => setPanel("share")}
+                className="hit-area mt-3 -ml-1 inline-flex items-center gap-2 rounded-md px-1 py-0.5 text-small text-muted hover:text-ink"
+              >
+                <AvatarStack people={sharedWith} max={3} />
+                Shared with {sharedWith.length.toLocaleString("en-GB")}
+              </button>
+            ) : (
+              <p className="mt-3 inline-flex items-center gap-2 text-small text-muted">
+                <AvatarStack people={sharedWith} max={3} />
+                Shared with {sharedWith.length.toLocaleString("en-GB")}
+              </p>
+            ))}
+          {owner && active.length > 0 && (
             <p className="mt-2 flex items-center gap-2 text-small text-muted">
               <Icon name="link" size={16} />
               Shared by link · {formatEnds(Math.max(...active.map((l) => l.endsAt)))}
             </p>
           )}
         </div>
-        <div className="flex shrink-0 items-center gap-2 max-sm:flex-wrap">
-          {items.length > 1 && (
-            <Button icon="play" onClick={() => (setView(items[0].id), setPlaying(true))}>
-              Slideshow
-            </Button>
-          )}
-          {canShare ? (
-            <Button variant={primaryShare ? "primary" : "default"} icon="share" aria-expanded={panel === "share"} onClick={() => setPanel(panel === "share" ? null : "share")} className="max-md:hidden">
-              Share
-            </Button>
-          ) : (
-            <Button variant="primary" icon="plus" onClick={() => setPicker(true)} className="max-md:hidden">
-              Add photos
-            </Button>
-          )}
-          <Menu trigger={<IconButton icon="more" label="More options" variant="outline" />} items={moreItems} align="end" />
-        </div>
+        {!arranging && (
+          <div className="flex shrink-0 items-center gap-2 max-sm:flex-wrap">
+            {items.length > 1 && (
+              <Button icon="play" onClick={() => (setView(items[0].id), setPlaying(true))}>
+                Slideshow
+              </Button>
+            )}
+            {owner && canShare && primary !== "share" && (
+              <Button icon="share" aria-expanded={panel === "share"} onClick={() => setPanel(panel === "share" ? null : "share")} className="max-md:hidden">
+                Share
+              </Button>
+            )}
+            {primary && (
+              <Button
+                variant={panelHasPrimary ? "default" : "primary"}
+                icon={primaryIcon}
+                aria-expanded={primary === "share" ? panel === "share" : primary === "contribute" ? panel === "contribute" : undefined}
+                onClick={openPrimary}
+                className="max-md:hidden"
+              >
+                {primaryLabel}
+              </Button>
+            )}
+            {moreItems.length > 0 && <Menu trigger={<IconButton icon="more" label="More options" variant="outline" />} items={moreItems} align="end" />}
+          </div>
+        )}
       </header>
 
-      {panel === "share" && canShare && <AlbumSharePanel albumId={album.id} albumName={album.name} links={links} onChange={load} onClose={() => setPanel(null)} />}
+      <p className="sr-only" aria-live="polite">
+        {arrived}
+      </p>
+
+      {panel === "share" && canShare && (
+        <AlbumSharePanel albumId={album.id} albumName={album.name} links={links} people={people} adding={adding} onChange={() => load()} onClose={() => setPanel(null)} />
+      )}
+
+      {panel === "contribute" && !owner && (
+        <ContributeUploader base={`/albums/${album.id}/contribute`} albumName={album.name} onAdded={reload} onClose={() => setPanel(null)} />
+      )}
 
       {panel === "rename" && (
         <InlinePanel title="Rename album" onClose={() => setPanel(null)} className="mb-5 max-w-[560px]">
@@ -265,7 +438,7 @@ export function AlbumPage({ id }: { id: number }) {
           tone="bad"
           icon="trash"
           title={`Delete ${album.name}?`}
-          description={`The album goes away${active.length ? " and its links stop working" : ""}. The ${countLabel(album).toLowerCase()} stay in their folders.`}
+          description={`The album goes away${active.length || people.length ? " and the people and links you shared it with lose it" : ""}. The ${countLabel(album).toLowerCase()} stay in their folders.`}
           onClose={() => setPanel(null)}
           className="mb-5 max-w-[560px]"
           footer={
@@ -294,45 +467,122 @@ export function AlbumPage({ id }: { id: number }) {
         />
       )}
 
+      {removing && (
+        <InlinePanel
+          tone="bad"
+          icon="group"
+          title={`Remove ${removing.name}’s ${plural(removing.count, "photo")}?`}
+          description={`They leave the album.${adding.folder ? ` The files stay in ${adding.folder.bucketName} › ${adding.folder.prefix.replace(/\/$/, "")}.` : " The files stay in your storage."}`}
+          onClose={() => setRemoving(null)}
+          className="mb-5 max-w-[560px]"
+          footer={
+            <>
+              <Button type="button" onClick={() => setRemoving(null)}>
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="danger"
+                icon="close"
+                loading={busy}
+                onClick={() => {
+                  const c = removing;
+                  setBusy(true);
+                  void run(async () => {
+                    const r = await api<{ removed: number }>(`/albums/${id}/contributors/${c.id}/remove`, { body: { stop: stopToo } });
+                    setRemoving(null);
+                    await load();
+                    toast.ok(`Removed ${plural(r.removed, "photo")} from ${c.name}`, { description: stopToo ? `${c.name} can’t add more until you let them.` : undefined });
+                  }).finally(() => setBusy(false));
+                }}
+              >
+                Remove photos
+              </Button>
+            </>
+          }
+        >
+          <Checkbox checked={stopToo} onCheckedChange={setStopToo} label={`Also stop ${removing.name.split(" ")[0]} adding more`} description="You can let them add again from People adding." />
+        </InlinePanel>
+      )}
+
       {error && panel !== "rename" && (
         <Banner tone="bad" title="That didn’t work" className="mb-4" onDismiss={() => setError("")}>
           {error}
         </Banner>
       )}
 
-      {!items.length ? (
-        <EmptyState
-          pose="carrying"
-          drawKey="album-empty"
-          title="Nothing in this album yet"
-          description="Add photos and videos from any folder. They stay where they are; the album just points at them."
-          actions={
-            <Button size="sm" icon="plus" onClick={() => setPicker(true)}>
-              Add photos
+      {adding.open && !arranging && (
+        <Banner tone="info" className="mb-4">
+          {owner
+            ? `People can add photos here${adding.linkUntil ? ` until ${formatDay(adding.linkUntil)}` : ""}. Each photo shows who added it.`
+            : "You can add photos here. Each photo shows who added it."}
+        </Banner>
+      )}
+      {owner && canShare && adding.off && addingConfigured && !arranging && (
+        <Banner
+          tone="warn"
+          title="Adding is turned off"
+          className="mb-4"
+          action={
+            <Button size="sm" icon="upload" onClick={() => setAddingOff(false)}>
+              Turn adding on
             </Button>
           }
+        >
+          People you shared with can look, but can’t add photos until you turn it back on.
+        </Banner>
+      )}
+
+      {arranging ? (
+        <ArrangeGrid
+          items={items}
+          thumbSrc={urls.thumb}
+          onSave={async (ids) => {
+            await api(`/albums/${id}/order`, { body: { ids } });
+          }}
+          onDone={() => {
+            setArranging(false);
+            void load();
+          }}
         />
       ) : (
-        <ul className={MEDIA_GRID} aria-label={`${album.name}, ${countLabel(album)}`}>
-          {items.map((i) => (
-            <li key={i.id}>
-              <MediaTile
-                item={i}
-                thumbSrc={thumbOf(i)}
-                onOpen={() => (setView(i.id), setPlaying(false))}
-                selecting={selecting}
-                selected={selected.has(i.id)}
-                onToggle={() => {
-                  const s = new Set(selected);
-                  if (s.has(i.id)) s.delete(i.id);
-                  else s.add(i.id);
-                  setSelected(s);
-                }}
-                corner={<Menu trigger={<IconButton icon="more" label={`Options for ${i.name}`} dense variant="outline" />} items={tileMenu(i)} align="end" />}
+        <div className={cn(side && "grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]")}>
+          <div className="min-w-0">
+            {!items.length ? (
+              <EmptyState
+                pose="carrying"
+                drawKey="album-empty"
+                title="Nothing in this album yet"
+                description={
+                  owner
+                    ? "Add photos and videos from any folder. They stay where they are; the album just points at them."
+                    : data.canAdd
+                      ? "Be the first to add photos. Everyone with the album sees them straight away."
+                      : `${data.sharedBy ?? "The owner"} hasn’t added photos yet. Check back later.`
+                }
+                actions={
+                  owner ? (
+                    <Button size="sm" icon="plus" onClick={() => setPicker(true)}>
+                      Add photos
+                    </Button>
+                  ) : data.canAdd ? (
+                    <Button size="sm" icon="plus" onClick={() => setPanel("contribute")}>
+                      Add photos
+                    </Button>
+                  ) : undefined
+                }
               />
-            </li>
-          ))}
-        </ul>
+            ) : (
+              grid
+            )}
+          </div>
+          {side && (
+            <aside className="flex flex-col gap-4" aria-label="Who is adding">
+              <PeopleAdding contributors={contributors} open={adding.open} onRemove={owner && canShare ? askRemove : undefined} onRestore={owner && canShare ? restore : undefined} />
+              <LatestAdds latest={latest} />
+            </aside>
+          )}
+        </div>
       )}
 
       {selecting && (
@@ -375,19 +625,21 @@ export function AlbumPage({ id }: { id: number }) {
         </div>
       )}
 
-      {!selecting && (canShare ? <Fab icon="share" label="Share album" onClick={() => setPanel(panel === "share" ? null : "share")} /> : <Fab icon="plus" label="Add photos" onClick={() => setPicker(true)} />)}
+      {!selecting && !arranging && !panelHasPrimary && primary && <Fab icon={primaryIcon} label={primary === "share" ? "Share album" : "Add photos"} onClick={openPrimary} />}
 
-      <AddPhotosDialog
-        open={picker}
-        onOpenChange={setPicker}
-        albumId={album.id}
-        albumName={album.name}
-        existing={existing}
-        onAdded={(n) => {
-          void load();
-          toast.ok(n ? `Added ${n.toLocaleString("en-GB")} to ${album.name}` : "They were already in the album");
-        }}
-      />
+      {owner && (
+        <AddPhotosDialog
+          open={picker}
+          onOpenChange={setPicker}
+          albumId={album.id}
+          albumName={album.name}
+          existing={existing}
+          onAdded={(n) => {
+            void load();
+            toast.ok(n ? `Added ${n.toLocaleString("en-GB")} to ${album.name}` : "They were already in the album");
+          }}
+        />
+      )}
 
       {viewing >= 0 && (
         <AlbumViewer
@@ -398,11 +650,11 @@ export function AlbumPage({ id }: { id: number }) {
           onPlayingChange={setPlaying}
           onIndex={(n) => setView(items[n]?.id ?? null)}
           onClose={closeViewer}
-          fileUrl={(v) => fileOf(byId.get(v.id)!)}
-          previewUrl={(v) => previewOf(byId.get(v.id)!)}
-          downloadUrl={(v) => downloadOf(byId.get(v.id)!)}
-          menu={viewerMenu}
-          archivedHint="Open it in its folder to bring it back from Archive. That takes minutes to hours."
+          fileUrl={(v) => urls.file(byId.get(v.id)!)}
+          previewUrl={(v) => urls.preview(byId.get(v.id)!)}
+          downloadUrl={(v) => urls.download(byId.get(v.id)!)}
+          menu={owner ? viewerMenu : undefined}
+          archivedHint={owner ? "Open it in its folder to bring it back from Archive. That takes minutes to hours." : `${data.sharedBy ?? "The owner"} needs to bring it back from Archive before it opens.`}
         />
       )}
     </div>

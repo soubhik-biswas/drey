@@ -111,6 +111,7 @@ export function CommandPalette({ role, storage }: { role: Role; storage: { id: n
       { id: "go:two-step", section: "Go to", label: "Two-step sign-in", icon: "shield-check" as IconName, href: `${ACCOUNT_HREF}#two-step` },
       { id: "go:notification-settings", section: "Go to", label: "Notification settings", icon: "bell" as IconName, href: `${ACCOUNT_HREF}#notifications` },
       { id: "go:photo-search", section: "Go to", label: "Search photos", icon: "image" as IconName, href: "/photos/search" },
+      { id: "go:new-album", section: "Go to", label: "New album", hint: "Albums", icon: "plus" as IconName, href: "/albums?new=1" },
       ...(role === "owner"
         ? [
             ...storage.map((s) => ({ id: `storage:${s.id}`, section: "Go to", label: s.name, hint: "Storage", icon: "drive" as IconName, href: folderHref(s.name, "") })),

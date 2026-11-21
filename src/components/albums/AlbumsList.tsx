@@ -1,13 +1,43 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api, apiUrl, errorText } from "@/client/api";
-import { Banner, Button, EmptyState, Fab, Field, Icon, InlinePanel, Input, PageHeader, Skeleton, cn, toast } from "@/components/ui";
+import { Banner, Button, EmptyState, Fab, Field, Icon, IconButton, InlinePanel, Input, Menu, PageHeader, SectionTitle, Skeleton, cn, toast, type MenuEntry } from "@/components/ui";
 import { Thumb } from "./MediaTile";
 import { albumHref, countLabel, type AlbumItem, type AlbumSummary } from "./types";
 
 const GRID = "grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 md:gap-x-4 lg:grid-cols-4 xl:grid-cols-5 xl:gap-x-5";
+const SORT_KEY = "drey-albums-sort";
+
+type Sort = "updated" | "name" | "newest" | "oldest" | "count";
+const SORTS: { value: Sort; label: string }[] = [
+  { value: "updated", label: "Recently changed" },
+  { value: "name", label: "Name" },
+  { value: "newest", label: "Newest photos first" },
+  { value: "oldest", label: "Oldest photos first" },
+  { value: "count", label: "Most photos" },
+];
+
+function sorted(list: AlbumSummary[], sort: Sort) {
+  const byName = (a: AlbumSummary, b: AlbumSummary) => a.name.localeCompare(b.name, "en-GB", { sensitivity: "base", numeric: true });
+  const out = [...list];
+  if (sort === "name") out.sort(byName);
+  else if (sort === "newest") out.sort((a, b) => (b.to ?? -Infinity) - (a.to ?? -Infinity) || byName(a, b));
+  else if (sort === "oldest") out.sort((a, b) => (a.from ?? Infinity) - (b.from ?? Infinity) || byName(a, b));
+  else if (sort === "count") out.sort((a, b) => b.count - a.count || byName(a, b));
+  else out.sort((a, b) => b.updatedAt - a.updatedAt);
+  return out;
+}
+
+function readSort(): Sort {
+  try {
+    const v = localStorage.getItem(SORT_KEY);
+    return SORTS.some((s) => s.value === v) ? (v as Sort) : "updated";
+  } catch {
+    return "updated";
+  }
+}
 
 function Cell({ item, className }: { item: AlbumItem | undefined; className?: string }) {
   return (
@@ -17,12 +47,23 @@ function Cell({ item, className }: { item: AlbumItem | undefined; className?: st
   );
 }
 
-export function Mosaic({ album, className }: { album: AlbumSummary; className?: string }) {
+export function Mosaic({ album, className, thumb }: { album: AlbumSummary; className?: string; thumb?: (i: AlbumItem) => string }) {
   const [a, b, c] = album.previews;
   if (!a) {
     return (
       <span className={cn("flex items-center justify-center rounded-md bg-sunken text-muted", className)}>
         <Icon name="album" size={28} />
+      </span>
+    );
+  }
+  if (thumb) {
+    return (
+      <span className={cn("grid grid-cols-[2fr_1fr] grid-rows-2 gap-[3px] overflow-hidden rounded-md", className)}>
+        {[a, b, c].map((i, n) => (
+          <span key={n} className={cn("block min-h-0 overflow-hidden bg-sunken", n === 0 && "row-span-2")}>
+            {i && <Thumb item={i} src={thumb(i)} />}
+          </span>
+        ))}
       </span>
     );
   }
@@ -35,44 +76,77 @@ export function Mosaic({ album, className }: { album: AlbumSummary; className?: 
   );
 }
 
-function AlbumCard({ album, fresh }: { album: AlbumSummary; fresh: boolean }) {
-  const meta = [countLabel(album), album.sharedLinks ? "shared" : null].filter(Boolean).join(" · ");
+const memberThumb = (albumId: number) => (i: AlbumItem) => `/api/v1/albums/${albumId}/items/${i.id}/thumb`;
+
+function AlbumCard({ album, fresh, menu, shared }: { album: AlbumSummary; fresh: boolean; menu?: MenuEntry[]; shared?: boolean }) {
+  const meta = shared
+    ? [countLabel(album), album.sharedBy ? `shared by ${album.sharedBy}` : null].filter(Boolean).join(" · ")
+    : [countLabel(album), album.sharedLinks || album.sharedPeople ? "shared" : null].filter(Boolean).join(" · ");
   return (
-    <li className={fresh ? "motion-safe:animate-rise-in" : undefined}>
-      <Link href={albumHref(album.id)} className="group flex flex-col gap-2 rounded-md no-underline">
-        <Mosaic album={album} className="aspect-[4/3] w-full transition-opacity duration-(--duration-quick) ease-drey group-hover:opacity-90" />
+    <li className={cn("group relative", fresh && "motion-safe:animate-rise-in")}>
+      <Link href={albumHref(album.id)} className="flex flex-col gap-2 rounded-md no-underline">
+        <Mosaic album={album} thumb={shared ? memberThumb(album.id) : undefined} className="aspect-[4/3] w-full transition-opacity duration-(--duration-quick) ease-drey group-hover:opacity-90" />
         <span className="min-w-0">
           <span className="block ellipsis text-body font-medium text-ink">{album.name}</span>
           <span className="block ellipsis text-small text-muted">{meta}</span>
         </span>
       </Link>
+      {menu && (
+        <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100 pointer-coarse:opacity-100">
+          <Menu trigger={<IconButton icon="more" label={`Options for ${album.name}`} dense variant="outline" />} items={menu} align="end" />
+        </div>
+      )}
     </li>
   );
 }
 
 export function AlbumsList() {
   const [albums, setAlbums] = useState<AlbumSummary[] | null>(null);
+  const [shared, setShared] = useState<AlbumSummary[]>([]);
   const [error, setError] = useState("");
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState("");
   const [fresh, setFresh] = useState<number | null>(null);
+  const [sort, setSortState] = useState<Sort>("updated");
+  const [showHidden, setShowHidden] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
 
   const load = () => {
     setError("");
-    api<{ albums: AlbumSummary[] }>("/albums").then(
-      (r) => setAlbums(r.albums),
+    api<{ albums: AlbumSummary[]; shared?: AlbumSummary[] }>("/albums").then(
+      (r) => {
+        setAlbums(r.albums);
+        setShared(r.shared ?? []);
+      },
       (e) => setError(errorText(e)),
     );
   };
 
-  useEffect(load, []);
+  useEffect(() => {
+    setSortState(readSort());
+    if (new URLSearchParams(location.search).get("new") === "1") {
+      setCreating(true);
+      history.replaceState(null, "", location.pathname);
+    }
+    load();
+  }, []);
 
   useEffect(() => {
     if (creating) nameRef.current?.focus();
   }, [creating]);
+
+  const setSort = (s: Sort) => {
+    setSortState(s);
+    try {
+      localStorage.setItem(SORT_KEY, s);
+    } catch {}
+  };
+
+  const visible = useMemo(() => sorted((albums ?? []).filter((a) => !a.hidden), sort), [albums, sort]);
+  const hidden = useMemo(() => sorted((albums ?? []).filter((a) => a.hidden), sort), [albums, sort]);
+  const sharedSorted = useMemo(() => sorted(shared, sort), [shared, sort]);
 
   const open = () => {
     setCreating(true);
@@ -97,15 +171,43 @@ export function AlbumsList() {
     }
   }
 
+  async function setHidden(a: AlbumSummary, hide: boolean, undo = true) {
+    setAlbums((list) => list?.map((x) => (x.id === a.id ? { ...x, hidden: hide } : x)) ?? list);
+    try {
+      await api(`/albums/${a.id}`, { method: "PATCH", body: { hidden: hide } });
+      if (!undo) return;
+      if (hide) toast.undo(`Hid ${a.name}`, () => void setHidden(a, false, false));
+      else toast.ok(`${a.name} is back in Albums`);
+    } catch (e) {
+      setAlbums((list) => list?.map((x) => (x.id === a.id ? { ...x, hidden: !hide } : x)) ?? list);
+      toast.error(hide ? "Couldn’t hide the album" : "Couldn’t show the album", { description: errorText(e), action: { label: "Try again", onClick: () => void setHidden(a, hide, undo) } });
+    }
+  }
+
+  const pageMenu: MenuEntry[] = [
+    { heading: "Sort by" },
+    ...SORTS.map((s) => ({ label: s.label, checked: sort === s.value, onSelect: () => setSort(s.value) })),
+    "separator",
+    { label: hidden.length ? `Show hidden albums (${hidden.length.toLocaleString("en-GB")})` : "Show hidden albums", checked: showHidden, onSelect: () => setShowHidden(!showHidden), disabled: !hidden.length && !showHidden },
+  ];
+
+  const cardMenu = (a: AlbumSummary): MenuEntry[] =>
+    a.hidden ? [{ label: "Show in Albums", icon: "eye", onSelect: () => void setHidden(a, false) }] : [{ label: "Hide album", icon: "eye-off", onSelect: () => void setHidden(a, true) }];
+
+  const nothing = albums && !visible.length && !shared.length && !creating;
+
   return (
     <div>
       <PageHeader
         title="Albums"
         description="Photos and videos from any folder, gathered in one place. Adding to an album never copies or moves a file."
         actions={
-          <Button variant={creating ? "default" : "primary"} icon="plus" onClick={open} className="max-md:hidden">
-            New album
-          </Button>
+          <>
+            <Button variant={creating ? "default" : "primary"} icon="plus" onClick={open} className="max-md:hidden">
+              New album
+            </Button>
+            <Menu trigger={<IconButton icon="more" label="More options" variant="outline" />} items={pageMenu} align="end" />
+          </>
         }
       />
 
@@ -154,26 +256,65 @@ export function AlbumsList() {
         </ul>
       )}
 
-      {albums && !albums.length && !creating && (
+      {nothing && (
         <EmptyState
           pose="carrying"
           drawKey="albums"
-          title="No albums yet"
-          description="Make one for a trip, a wedding or anything else. Then add photos from any folder or from the photo viewer."
+          title={hidden.length ? "All your albums are hidden" : "No albums yet"}
+          description={
+            hidden.length
+              ? "Hidden albums stay safe. Show them again from More options, or make a new one."
+              : "Make one for a trip, a wedding or anything else. Then add photos from any folder or from the photo viewer."
+          }
           actions={
-            <Button size="sm" icon="plus" onClick={open}>
-              New album
-            </Button>
+            hidden.length && !showHidden ? (
+              <Button size="sm" icon="eye" onClick={() => setShowHidden(true)}>
+                Show hidden albums
+              </Button>
+            ) : (
+              <Button size="sm" icon="plus" onClick={open}>
+                New album
+              </Button>
+            )
           }
         />
       )}
 
-      {albums && albums.length > 0 && (
-        <ul className={GRID}>
-          {albums.map((a) => (
-            <AlbumCard key={a.id} album={a} fresh={a.id === fresh} />
+      {visible.length > 0 && (
+        <ul className={GRID} aria-label="Your albums">
+          {visible.map((a) => (
+            <AlbumCard key={a.id} album={a} fresh={a.id === fresh} menu={cardMenu(a)} />
           ))}
         </ul>
+      )}
+
+      {sharedSorted.length > 0 && (
+        <section aria-labelledby="albums-shared" className="mt-10">
+          <SectionTitle>
+            <span id="albums-shared">Shared with you</span>
+          </SectionTitle>
+          <ul className={cn(GRID, "mt-3")}>
+            {sharedSorted.map((a) => (
+              <AlbumCard key={a.id} album={a} fresh={false} shared />
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {showHidden && hidden.length > 0 && (
+        <section aria-labelledby="albums-hidden" className="mt-10">
+          <div className="flex items-center gap-3">
+            <SectionTitle>
+              <span id="albums-hidden">Hidden</span>
+            </SectionTitle>
+            <span className="text-small text-muted">Only here. Their photos still show everywhere else.</span>
+          </div>
+          <ul className={cn(GRID, "mt-3")}>
+            {hidden.map((a) => (
+              <AlbumCard key={a.id} album={a} fresh={false} menu={cardMenu(a)} />
+            ))}
+          </ul>
+        </section>
       )}
 
       {!creating && <Fab icon="plus" label="New album" onClick={open} />}

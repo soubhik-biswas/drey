@@ -1,12 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { formatDay, formatEnds } from "@/client/format";
-import { Banner, Button, EmptyState, Field, IconButton, Input, Lockup, Mascot, Skeleton, type MascotPose } from "@/components/ui";
+import { Banner, Button, EmptyState, Fab, Field, IconButton, Input, Lockup, Mascot, Skeleton, cn, type MascotPose } from "@/components/ui";
 import { AlbumViewer } from "./AlbumViewer";
 import { MEDIA_GRID, MediaTile } from "./MediaTile";
-import { countLabel, rangeLabel, type ViewerItem } from "./types";
+import { ContributeUploader } from "./ContributeUploader";
+import { LatestAdds, PeopleAdding } from "./AlbumActivity";
+import { countLabel, rangeLabel, type Contributor, type LatestAdd, type ViewerItem } from "./types";
+
+const POLL_MS = 12_000;
+const SIDE_GRID = "grid grid-cols-3 gap-1 sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-6";
 
 type Info = {
   state: "active" | "paused" | "ended" | "stopped" | "unknown";
@@ -19,6 +24,10 @@ type Info = {
   from?: number | null;
   to?: number | null;
   items?: ViewerItem[];
+  canAdd?: boolean;
+  me?: { id: number; name: string; stopped: boolean } | null;
+  contributors?: Contributor[];
+  latest?: LatestAdd[];
 };
 
 function Note({ pose, title, children }: { pose: MascotPose; title: React.ReactNode; children: React.ReactNode }) {
@@ -49,16 +58,50 @@ export function SharedAlbumView({ token }: { token: string }) {
   const [pwError, setPwError] = useState("");
   const [view, setView] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [fresh, setFresh] = useState<Set<number>>(new Set());
+  const [arrived, setArrived] = useState("");
+  const known = useRef<Set<number> | null>(null);
 
   const base = `/album-links/${encodeURIComponent(token)}`;
-  const load = useCallback(() => {
-    setError("");
-    return api<Info>(base).then(setInfo, (e) => setError(errorText(e)));
-  }, [base]);
+  const load = useCallback(
+    (silent = false) => {
+      if (!silent) setError("");
+      return api<Info>(base).then(
+        (r) => {
+          const before = known.current;
+          if (r.items) known.current = new Set(r.items.map((i) => i.id));
+          const added = before && silent ? (r.items ?? []).filter((i) => !before.has(i.id)) : [];
+          if (added.length) {
+            setFresh(new Set(added.map((i) => i.id)));
+            const names = [...new Set(added.map((i) => i.addedBy).filter(Boolean))];
+            setArrived(`${added.length.toLocaleString("en-GB")} new${names.length ? ` from ${names.join(", ")}` : ""}.`);
+          }
+          setInfo(r);
+        },
+        (e) => !silent && setError(errorText(e)),
+      );
+    },
+    [base],
+  );
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  const live = !!info?.unlocked && (!!info.canAdd || !!info.contributors?.length);
+  useEffect(() => {
+    if (!live) return;
+    const tick = () => document.visibilityState === "visible" && void load(true);
+    const timer = setInterval(tick, POLL_MS);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, [live, load]);
+
+  const reload = useCallback(() => void load(true), [load]);
 
   const items = useMemo(() => info?.items ?? [], [info]);
   const url = useCallback((i: ViewerItem, what: "thumb" | "preview" | "file", download = false) => `/api/v1${base}/items/${i.id}/${what}${download ? "?download=1" : ""}`, [base]);
@@ -168,6 +211,10 @@ export function SharedAlbumView({ token }: { token: string }) {
   const range = rangeLabel(info.from ?? null, info.to ?? null);
   const facts = [countLabel({ photos, videos: items.length - photos }), range].filter(Boolean).join(" · ");
   const viewing = view !== null ? items.findIndex((i) => i.id === view) : -1;
+  const contributors = info.contributors ?? [];
+  const latest = info.latest ?? [];
+  const side = !!info.canAdd || contributors.length > 0;
+  const canAdd = !!info.canAdd;
 
   return (
     <div className="min-h-dvh bg-paper">
@@ -185,28 +232,79 @@ export function SharedAlbumView({ token }: { token: string }) {
             <p className="mt-1 text-body text-muted">{facts}</p>
           </div>
           {items.length > 1 && (
-            <Button variant="primary" icon="play" onClick={() => (setView(items[0].id), setPlaying(true))}>
+            <Button variant={canAdd ? "default" : "primary"} icon="play" onClick={() => (setView(items[0].id), setPlaying(true))}>
               Slideshow
             </Button>
           )}
+          {canAdd && (
+            <Button variant={adding ? "default" : "primary"} icon="plus" aria-expanded={adding} onClick={() => setAdding(!adding)} className="max-md:hidden">
+              Add photos
+            </Button>
+          )}
         </div>
+        <p className="sr-only" aria-live="polite">
+          {arrived}
+        </p>
+        {adding && canAdd && (
+          <ContributeUploader
+            base={base}
+            albumName={info.albumName ?? "the album"}
+            me={info.me && !info.me.stopped ? { name: info.me.name } : null}
+            onJoined={() => void load(true)}
+            onAdded={reload}
+            onClose={() => setAdding(false)}
+          />
+        )}
+        {canAdd && !adding && (
+          <Banner tone="info" className="mb-4">
+            {owner} lets people add photos here until {formatDay(info.endsAt!)}. Each photo shows who added it.
+          </Banner>
+        )}
+        {info.me?.stopped && (
+          <Banner tone="warn" className="mb-4">
+            {owner} stopped new photos from you in this album. What you can see stays the same.
+          </Banner>
+        )}
         {!info.allowDownload && (
           <Banner tone="info" title="View only" className="mb-4">
             {owner} turned off downloads for this album, so you can look but not save the originals.
           </Banner>
         )}
-        {!items.length ? (
-          <EmptyState pose="sleeping" drawKey="album-link-empty" title="Nothing here yet" description={`${owner} hasn’t added photos to this album yet. Check back later.`} />
-        ) : (
-          <ul className={MEDIA_GRID} aria-label={`${info.albumName}, ${facts}`}>
-            {items.map((i) => (
-              <li key={i.id}>
-                <MediaTile item={i} thumbSrc={url(i, "thumb")} onOpen={() => (setView(i.id), setPlaying(false))} />
-              </li>
-            ))}
-          </ul>
-        )}
+        <div className={cn(side && "grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]")}>
+          <div className="min-w-0">
+            {!items.length ? (
+              <EmptyState
+                pose="sleeping"
+                drawKey="album-link-empty"
+                title="Nothing here yet"
+                description={canAdd ? "Be the first to add photos. Everyone with the link sees them straight away." : `${owner} hasn’t added photos to this album yet. Check back later.`}
+                actions={
+                  canAdd && !adding ? (
+                    <Button size="sm" icon="plus" onClick={() => setAdding(true)}>
+                      Add photos
+                    </Button>
+                  ) : undefined
+                }
+              />
+            ) : (
+              <ul className={side ? SIDE_GRID : MEDIA_GRID} aria-label={`${info.albumName}, ${facts}`}>
+                {items.map((i) => (
+                  <li key={i.id}>
+                    <MediaTile item={i} thumbSrc={url(i, "thumb")} by={i.contributorId ? i.addedBy : null} fresh={fresh.has(i.id)} onOpen={() => (setView(i.id), setPlaying(false))} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          {side && (
+            <aside className="flex flex-col gap-4" aria-label="Who is adding">
+              <PeopleAdding contributors={contributors} open={canAdd} />
+              <LatestAdds latest={latest} />
+            </aside>
+          )}
+        </div>
       </main>
+      {canAdd && !adding && <Fab icon="plus" label="Add photos" onClick={() => setAdding(true)} />}
       {viewing >= 0 && (
         <AlbumViewer
           title={info.albumName ?? "Album"}

@@ -19,6 +19,10 @@ export type AlbumRow = {
   cover_key: string | null;
   created_at: number;
   updated_at: number;
+  hidden_at: number | null;
+  add_bucket_id: number | null;
+  add_prefix: string | null;
+  adding_off_at: number | null;
 };
 
 export type AlbumLinkRow = {
@@ -34,6 +38,7 @@ export type AlbumLinkRow = {
   last_used_at: number | null;
   created_by: number;
   created_at: number;
+  allow_add: number;
 };
 
 type ItemJoin = {
@@ -44,6 +49,8 @@ type ItemJoin = {
   added_at: number;
   added_by: number | null;
   added_by_name: string | null;
+  contributor_id: number | null;
+  contributor_name: string | null;
   bucket_name: string;
   scan_state: string;
   name: string | null;
@@ -68,6 +75,7 @@ export type AlbumItem = {
   size: number;
   addedAt: number;
   addedBy: string | null;
+  contributorId: number | null;
 };
 
 export function validateAlbumName(raw: unknown): string {
@@ -77,7 +85,7 @@ export function validateAlbumName(raw: unknown): string {
   return name;
 }
 
-function albumRow(id: number): AlbumRow | null {
+export function albumRow(id: number): AlbumRow | null {
   return (getDb().prepare("select * from albums where id = ?").get(id) as AlbumRow | undefined) ?? null;
 }
 
@@ -100,11 +108,12 @@ export function visibleItems(albumId: number, viewer: Principal): AlbumItem[] {
   const d = getDb();
   const rows = d
     .prepare(
-      `select ai.id, ai.bucket_id, ai.key, ai.position, ai.added_at, ai.added_by, u.name as added_by_name, b.name as bucket_name, b.scan_state,
+      `select ai.id, ai.bucket_id, ai.key, ai.position, ai.added_at, ai.added_by, u.name as added_by_name, ai.contributor_id, c.name as contributor_name, b.name as bucket_name, b.scan_state,
               o.name, o.kind, o.thumb, o.storage_class, o.size, o.taken_at, o.last_modified
        from album_items ai join buckets b on b.id = ai.bucket_id
        left join objects o on o.bucket_id = ai.bucket_id and o.key = ai.key
        left join users u on u.id = ai.added_by
+       left join album_contributors c on c.id = ai.contributor_id
        where ai.album_id = ? order by ai.position, ai.id`,
     )
     .all(albumId) as ItemJoin[];
@@ -129,7 +138,8 @@ export function visibleItems(albumId: number, viewer: Principal): AlbumItem[] {
       archived: ARCHIVED.has(r.storage_class ?? ""),
       size: r.size ?? 0,
       addedAt: r.added_at,
-      addedBy: r.added_by_name,
+      addedBy: r.contributor_name ?? r.added_by_name,
+      contributorId: r.contributor_id,
     });
   }
   if (gone.length) {
@@ -159,6 +169,7 @@ export function publicLink(l: AlbumLinkRow, origin: string) {
     hasPassword: !!l.password_hash,
     allowDownload: !!l.allow_download,
     paused: !!l.paused_at,
+    allowAdd: !!l.allow_add,
     opens: l.opens,
     lastUsedAt: l.last_used_at,
     createdAt: l.created_at,
@@ -187,6 +198,8 @@ export function albumSummary(a: AlbumRow, items: AlbumItem[], origin: string) {
     createdAt: a.created_at,
     updatedAt: a.updated_at,
     sharedLinks: links.filter((l) => l.state === "active").length,
+    sharedPeople: (getDb().prepare("select count(*) as n from album_people where album_id = ?").get(a.id) as { n: number }).n,
+    hidden: !!a.hidden_at,
   };
 }
 
@@ -221,6 +234,12 @@ export function renameAlbum(user: User, id: number, rawName: unknown): AlbumRow 
   const a = albumFor(user, id);
   getDb().prepare("update albums set name = ?, updated_at = ? where id = ?").run(validateAlbumName(rawName), now(), a.id);
   return albumRow(a.id)!;
+}
+
+export function setHidden(user: User, id: number, hidden: unknown) {
+  const a = albumFor(user, id);
+  if (typeof hidden !== "boolean") throw badRequest("Say whether to hide the album.");
+  getDb().prepare("update albums set hidden_at = ? where id = ?").run(hidden ? now() : null, a.id);
 }
 
 export function deleteAlbum(user: User, id: number) {
@@ -347,6 +366,11 @@ export function albumsFollowMove(bucketId: number, from: string, to: string) {
       : d.prepare("select id, cover_key as key from albums where cover_bucket_id = ? and cover_key = ?").all(bucketId, from)) as { id: number; key: string }[];
     const cover = d.prepare("update albums set cover_key = ? where id = ?");
     for (const c of covers) cover.run(swap(c.key), c.id);
+    const targets = (folder
+      ? d.prepare("select id, add_prefix as key from albums where add_bucket_id = ? and add_prefix >= ? and add_prefix < ?").all(bucketId, from, rangeEnd(from))
+      : []) as { id: number; key: string }[];
+    const target = d.prepare("update albums set add_prefix = ? where id = ?");
+    for (const t of targets) target.run(swap(t.key), t.id);
   });
 }
 
@@ -397,22 +421,22 @@ export function stopAlbumLink(owner: User, albumId: number, linkId: number) {
 export const albumCookieName = (linkId: number) => `drey_album_${linkId}`;
 const unlockValue = (l: AlbumLinkRow) => `album:${l.id}:${sha256(l.password_hash ?? "")}`;
 
-function linkByToken(token: string): AlbumLinkRow | null {
+export function linkByToken(token: string): AlbumLinkRow | null {
   if (!token || token.length > 100) return null;
   return (getDb().prepare("select * from album_links where token = ?").get(token) as AlbumLinkRow | undefined) ?? null;
 }
 
-function isUnlocked(l: AlbumLinkRow, cookie: string | undefined) {
+export function isUnlocked(l: AlbumLinkRow, cookie: string | undefined) {
   return !l.password_hash || (!!cookie && unsign(cookie) === unlockValue(l));
 }
 
-function creatorPrincipal(a: AlbumRow): Principal {
+export function creatorPrincipal(a: AlbumRow): Principal {
   const u = getUser(a.user_id);
   return u ? principalForUser(u) : { type: "anon" };
 }
 
 export function publicItem(i: AlbumItem) {
-  return { id: i.id, name: i.name, kind: i.kind, at: i.at, thumb: i.thumb, archived: i.archived, size: i.size };
+  return { id: i.id, name: i.name, kind: i.kind, at: i.at, thumb: i.thumb, archived: i.archived, size: i.size, addedBy: i.contributorId ? i.addedBy : null, contributorId: i.contributorId };
 }
 
 export function albumLinkInfo(token: string, cookie: (name: string) => string | undefined) {

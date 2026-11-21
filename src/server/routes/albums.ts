@@ -6,8 +6,9 @@ import { getBucket } from "@/lib/buckets";
 import { getObjectRow } from "@/lib/indexer";
 import { ARCHIVED, presignGet } from "@/lib/files";
 import { previewFor, thumbFile } from "@/lib/thumbs";
-import { now } from "@/lib/db";
+import { getDb, now } from "@/lib/db";
 import { logActivity } from "@/lib/activity";
+import { albumsSharedWith, albumView, linkAddingInfo, setLinkAdding } from "@/lib/album-sharing";
 import {
   addItems,
   albumDetail,
@@ -24,12 +25,15 @@ import {
   renameAlbum,
   reorderItems,
   setCover,
+  setHidden,
   stopAlbumLink,
+  type AlbumLinkRow,
   unlockAlbumLink,
   updateAlbumLink,
 } from "@/lib/albums";
 
 const albumId = (ctx: Ctx) => Number(ctx.params.id);
+const getLink = (id: number) => getDb().prepare("select * from album_links where id = ?").get(id) as AlbumLinkRow;
 const visitor = (token: string): Principal => ({ type: "link", share: { id: -1, link_token: token } as ShareRow, unlocked: true });
 const cookieReader = (ctx: Ctx) => {
   const jar = parseCookies(ctx.req.headers.get("cookie"));
@@ -41,7 +45,7 @@ route("GET", "/albums", (ctx) => {
   const bucket = Number(ctx.query.get("bucket"));
   const key = str(ctx.query.get("key"));
   const contains = Number.isInteger(bucket) && bucket > 0 && key ? { bucketId: bucket, key } : undefined;
-  return { albums: listAlbums(user, ctx.principal, ctx.origin, contains) };
+  return { albums: listAlbums(user, ctx.principal, ctx.origin, contains), shared: albumsSharedWith(user, ctx.origin) };
 });
 
 route("POST", "/albums", (ctx) => {
@@ -60,7 +64,7 @@ route("POST", "/albums", (ctx) => {
 
 route("GET", "/albums/:id", (ctx) => {
   const user = requireUser(ctx.principal);
-  return albumDetail(user, ctx.principal, albumId(ctx), ctx.origin);
+  return albumView(user, ctx.principal, albumId(ctx), ctx.origin);
 });
 
 route("PATCH", "/albums/:id", (ctx) => {
@@ -69,7 +73,8 @@ route("PATCH", "/albums/:id", (ctx) => {
   albumFor(user, id);
   if (ctx.body.name !== undefined) renameAlbum(user, id, ctx.body.name);
   if (ctx.body.cover !== undefined) setCover(user, id, ctx.body.cover);
-  return albumDetail(user, ctx.principal, id, ctx.origin);
+  if (ctx.body.hidden !== undefined) setHidden(user, id, ctx.body.hidden);
+  return albumView(user, ctx.principal, id, ctx.origin);
 });
 
 route("DELETE", "/albums/:id", (ctx) => {
@@ -103,13 +108,16 @@ route("POST", "/albums/:id/links", (ctx) => {
     password: str(ctx.body.password),
     allowDownload: ctx.body.allowDownload !== false,
   });
-  logActivity(ctx.principal, "album.link", null, null, { album: album.name, endsAt: link.ends_at });
-  return { link: publicLink(link, ctx.origin) };
+  if (ctx.body.allowAdd === true) setLinkAdding(owner, album.id, link.id, true);
+  logActivity(ctx.principal, "album.link", null, null, { album: album.name, endsAt: link.ends_at, allowAdd: ctx.body.allowAdd === true });
+  return { link: publicLink(getLink(link.id), ctx.origin) };
 });
 
 route("PATCH", "/albums/:id/links/:link", (ctx) => {
   const owner = requireOwner(ctx.principal);
   const b = ctx.body;
+  if (b.allowAdd !== undefined && typeof b.allowAdd !== "boolean") throw badRequest("Say whether people can add photos.");
+  if (b.allowAdd !== undefined) setLinkAdding(owner, albumId(ctx), Number(ctx.params.link), b.allowAdd);
   const { album, link } = updateAlbumLink(owner, albumId(ctx), Number(ctx.params.link), {
     endsAt: b.endsAt,
     password: b.password === undefined ? undefined : b.password === null ? null : str(b.password),
@@ -127,7 +135,10 @@ route("DELETE", "/albums/:id/links/:link", (ctx) => {
   return { ok: true };
 });
 
-route("GET", "/album-links/:token", (ctx) => albumLinkInfo(ctx.params.token, cookieReader(ctx)));
+route("GET", "/album-links/:token", (ctx) => {
+  const info = albumLinkInfo(ctx.params.token, cookieReader(ctx));
+  return "unlocked" in info && info.unlocked ? { ...info, ...linkAddingInfo(ctx.params.token, cookieReader(ctx)) } : info;
+});
 
 route("POST", "/album-links/:token/unlock", (ctx) => {
   const { cookieName, value, link, album } = unlockAlbumLink(ctx.params.token, str(ctx.body.password), ctx.ip);

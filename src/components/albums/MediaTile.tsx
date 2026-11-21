@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { formatDateTime } from "@/client/format";
-import { FileIcon, Icon, StatusMark, cn } from "@/components/ui";
+import { Avatar, FileIcon, Icon, StatusMark, cn } from "@/components/ui";
 import type { ViewerItem } from "./types";
 
 export const MEDIA_GRID = "grid grid-cols-3 gap-1 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-9";
@@ -37,6 +37,8 @@ export function MediaTile({
   selected,
   onToggle,
   corner,
+  by,
+  fresh,
 }: {
   item: ViewerItem;
   thumbSrc: string | null;
@@ -45,10 +47,12 @@ export function MediaTile({
   selected?: boolean;
   onToggle?: () => void;
   corner?: React.ReactNode;
+  by?: string | null;
+  fresh?: boolean;
 }) {
-  const label = `${item.name}, ${item.kind === "video" ? "video" : "photo"}, ${formatDateTime(item.at)}`;
+  const label = `${item.name}, ${item.kind === "video" ? "video" : "photo"}, ${formatDateTime(item.at)}${by ? `, added by ${by}` : ""}`;
   return (
-    <div className="group relative aspect-square overflow-hidden rounded-xs bg-sunken sm:rounded-sm">
+    <div className={cn("group relative aspect-square overflow-hidden rounded-xs bg-sunken sm:rounded-sm", fresh && "motion-safe:animate-rise-in")}>
       <button
         type="button"
         onClick={selecting ? onToggle : onOpen}
@@ -78,9 +82,10 @@ export function MediaTile({
           <Icon name="play" size={12} />
         </span>
       )}
-      {item.archived && (
-        <span className="pointer-events-none absolute bottom-1.5 left-1.5">
-          <StatusMark state="archive" />
+      {(item.archived || (by && !selecting)) && (
+        <span className="pointer-events-none absolute bottom-1.5 left-1.5 flex items-center gap-1">
+          {by && !selecting && <Avatar name={by} size="sm" decorative className="border-2 border-paper shadow-sm" />}
+          {item.archived && <StatusMark state="archive" />}
         </span>
       )}
       {corner && !selecting && <div className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100 pointer-coarse:hidden">{corner}</div>}
