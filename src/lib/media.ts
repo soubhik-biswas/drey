@@ -3,8 +3,10 @@ import type { ObjectRow } from "./indexer";
 import type { BucketRow } from "./s3";
 import { presignGet } from "./files";
 import { hasTool, run } from "./tools";
+import { readExif } from "./exif";
+import { setLocation } from "./places";
 
-export type MediaMeta = { takenAt?: number | null; width?: number | null; height?: number | null; camera?: string | null; duration?: number | null; info?: string | null };
+export type MediaMeta = { takenAt?: number | null; width?: number | null; height?: number | null; camera?: string | null; duration?: number | null; info?: string | null; lat?: number | null; lon?: number | null };
 
 export function saveMeta(bucketId: number, key: string, m: MediaMeta) {
   getDb()
@@ -13,6 +15,7 @@ export function saveMeta(bucketId: number, key: string, m: MediaMeta) {
        duration = coalesce(?, duration), media_info = coalesce(?, media_info), meta_state = 'ok' where bucket_id = ? and key = ?`,
     )
     .run(m.takenAt ?? null, m.width ?? null, m.height ?? null, m.camera ?? null, m.duration ?? null, m.info ?? null, bucketId, key);
+  if (m.lat != null && m.lon != null) setLocation(bucketId, key, m.lat, m.lon);
 }
 
 function exifDate(v: unknown): number | null {
@@ -44,6 +47,9 @@ export async function imageMeta(bytes: Buffer): Promise<MediaMeta> {
       }
     }
   } catch {}
+  const exif = await readExif(bytes);
+  out.lat = exif.lat;
+  out.lon = exif.lon;
   try {
     const sharp = (await import("sharp")).default;
     const m = await sharp(bytes, { failOn: "none" }).metadata();

@@ -8,6 +8,7 @@ import { contentCandidates, extractContent } from "./content";
 import { getSettings } from "./settings";
 import { abortStaleUploads } from "./uploads";
 import { notifyEndingShares } from "./notifications";
+import { assignPlaces } from "./places";
 
 type WorkerState = { timer: NodeJS.Timeout | null; busy: boolean; lastCleanup: number };
 
@@ -51,6 +52,7 @@ export async function tick() {
       }
     }
     for (const o of pendingMeta(4)) await metaOnly(getBucket(o.bucket_id), o);
+    assignPlaces();
     if (getSettings().addons.search) {
       for (const o of contentCandidates(4)) await extractContent(getBucket(o.bucket_id), o);
     }

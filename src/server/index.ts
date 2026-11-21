@@ -9,5 +9,6 @@ import "./routes/tags";
 import "./routes/notifications";
 import "./routes/albums";
 import "./routes/photo-tools";
+import "./routes/places";
 
 export { handle } from "./http";

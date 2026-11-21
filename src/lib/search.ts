@@ -21,7 +21,7 @@ function likeEscape(s: string) {
   return s.replace(/[\\%_]/g, (c) => "\\" + c);
 }
 
-function scopeSql(p: Principal, keyCol: string): { sql: string; args: (string | number)[] } | null {
+export function scopeSql(p: Principal, keyCol: string): { sql: string; args: (string | number)[] } | null {
   const scopes = scopesOf(p);
   if (scopes === "all") return { sql: "1", args: [] };
   if (!scopes.length) return null;

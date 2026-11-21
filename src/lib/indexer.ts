@@ -47,6 +47,10 @@ function upsertObjectRow(bucketId: number, o: S3Item, generation: number) {
          generation = excluded.generation,
          thumb = case when objects.etag is excluded.etag then objects.thumb else null end,
          content_state = case when objects.etag is excluded.etag then objects.content_state else null end,
+         meta_state = case when objects.etag is excluded.etag then objects.meta_state else null end,
+         lat = case when objects.etag is excluded.etag then objects.lat else null end,
+         lon = case when objects.etag is excluded.etag then objects.lon else null end,
+         place_id = case when objects.etag is excluded.etag then objects.place_id else null end,
          etag = excluded.etag`,
     )
     .run(bucketId, key, parentOf(key), name, o.Size ?? 0, etag, o.LastModified ? new Date(o.LastModified).getTime() : now(), o.StorageClass ?? "STANDARD", kindOf(name), generation);

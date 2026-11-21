@@ -340,6 +340,24 @@ export const MIGRATIONS: string[] = [
   );
   create index album_links_album on album_links(album_id);
   `,
+  `
+  alter table objects add column lat real;
+  alter table objects add column lon real;
+  alter table objects add column place_id integer;
+  create index objects_place on objects(place_id, coalesce(taken_at, last_modified));
+  create index objects_located on objects(place_id) where lat is not null;
+  create table places (
+    id integer primary key,
+    lat real not null,
+    lon real not null,
+    members integer not null default 0,
+    name text,
+    hidden integer not null default 0,
+    created_at integer not null,
+    updated_at integer
+  );
+  update objects set meta_state = null where kind = 'image';
+  `,
 ];
 
 let db: DatabaseSync | null = null;

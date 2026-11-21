@@ -1,0 +1,48 @@
+import { route } from "../http";
+import { requireOwner, requireUser } from "@/lib/access";
+import { badRequest } from "@/lib/errors";
+import { getDb } from "@/lib/db";
+import { cleanPlaceName, getPlace, listPlaces, placePhotos, updatePlace } from "@/lib/places";
+import { fileJson } from "./files";
+
+function placeId(raw: string): number {
+  const id = Number(raw);
+  if (!Number.isInteger(id) || id < 1) throw badRequest("That isn't a place.");
+  return id;
+}
+
+route("GET", "/places", (ctx) => {
+  requireUser(ctx.principal);
+  const owner = ctx.principal.type === "owner";
+  return { ...listPlaces(ctx.principal, { hidden: owner && ctx.query.get("hidden") === "1" }), canEdit: owner };
+});
+
+route("GET", "/places/:id", (ctx) => {
+  requireUser(ctx.principal);
+  const id = placeId(ctx.params.id);
+  const place = getPlace(ctx.principal, id);
+  const before = Number(ctx.query.get("before"));
+  const cursor = Number.isFinite(before) && ctx.query.has("before") ? { before, bucket: Number(ctx.query.get("bucket")) || 0, key: ctx.query.get("after") ?? "" } : null;
+  const { rows, next } = placePhotos(ctx.principal, id, cursor);
+  const names = new Map((getDb().prepare("select id, name from buckets").all() as { id: number; name: string }[]).map((b) => [b.id, b.name]));
+  return {
+    place,
+    canEdit: ctx.principal.type === "owner",
+    items: rows.map((o) => ({ ...fileJson(o, new Map()), takenAt: o.taken_at ?? null, at: o.taken_at ?? o.last_modified, bucketId: o.bucket_id, bucketName: names.get(o.bucket_id) })),
+    next,
+  };
+});
+
+route("PATCH", "/places/:id", (ctx) => {
+  requireOwner(ctx.principal);
+  const id = placeId(ctx.params.id);
+  const change: { name?: string | null; hidden?: boolean } = {};
+  if ("name" in ctx.body) change.name = cleanPlaceName(ctx.body.name);
+  if ("hidden" in ctx.body) {
+    if (typeof ctx.body.hidden !== "boolean") throw badRequest("Say whether the place is hidden with true or false.");
+    change.hidden = ctx.body.hidden;
+  }
+  if (change.name === undefined && change.hidden === undefined) throw badRequest("Nothing to change.");
+  updatePlace(id, change);
+  return { place: getPlace(ctx.principal, id) };
+});

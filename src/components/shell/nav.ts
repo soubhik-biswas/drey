@@ -24,6 +24,7 @@ export function navItems(role: Role): NavItem[] {
       : { href: "/shared", label: "Shared with you", short: "Shared", icon: "shared", group: "main" },
     { href: "/photos", label: "Photos", short: "Photos", icon: "photos", group: "main", match: (p) => p === "/photos" || (p.startsWith("/photos/") && !p.startsWith("/photos/search")) },
     { href: "/memories", label: "Memories", short: "Memories", icon: "sparkle", group: "main" },
+    { href: "/places", label: "Places", short: "Places", icon: "pin-map", group: "main" },
     { href: "/starred", label: "Starred", short: "Starred", icon: "star", group: "main" },
     { href: "/albums", label: "Albums", short: "Albums", icon: "album", group: "main" },
     owner && { href: "/shares", label: "Sharing", short: "Sharing", icon: "share", group: "main" },
