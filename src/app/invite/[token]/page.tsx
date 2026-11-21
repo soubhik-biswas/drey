@@ -132,7 +132,7 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
         <InviteForm token={token} email={info.email ?? ""} />
       </AuthCard>
       <p className="mx-auto mt-6 max-w-[440px] text-center text-small text-muted">
-        This Drey belongs to {info.ownerName}. Files you add are kept in their own Amazon S3 storage.
+        This Drey belongs to {info.ownerName}. Files you add are kept in their own storage.
       </p>
     </AuthShell>
   );

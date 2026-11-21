@@ -156,7 +156,7 @@ export function LockDialog({ bucketId, fileKey, name, onClose, onDone }: { bucke
           </Field>
           {!dateError && (
             <Banner tone="warn" title={`Can’t be deleted or changed until ${formatDay(until)}.`}>
-              Nobody can change, move or delete {folder ? `the ${what}` : "it"} until then, not even you. Amazon enforces this, so it can’t be undone early.
+              Nobody can change, move or delete {folder ? `the ${what}` : "it"} until then, not even you. Your storage enforces this, so it can’t be undone early.
             </Banner>
           )}
           <Checkbox checked={understood} onCheckedChange={setUnderstood} label="I understand this can’t be undone" />

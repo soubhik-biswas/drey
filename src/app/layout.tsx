@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
   return {
     title: { default: dreyName(), template: `%s · ${dreyName()}` },
-    description: "A drive for files, photos and videos kept in Amazon S3 storage you own.",
+    description: "A drive for files, photos and videos kept in storage you own.",
     manifest: "/manifest.webmanifest",
     icons: {
       icon: [

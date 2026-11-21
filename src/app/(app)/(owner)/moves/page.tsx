@@ -6,7 +6,7 @@ export default function MovesPage() {
     <div className="max-w-[880px]">
       <PageHeader
         title="Pending moves"
-        description="What’s waiting for your OK, what Amazon is moving to Archive or Deep freeze, and what’s on its way back."
+        description="What’s waiting for your OK, what your storage is moving to Archive or Deep freeze, and what’s on its way back."
         actions={
           <Button href="/settings/protection#guards" icon="pause-shield">
             Cost guards

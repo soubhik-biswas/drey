@@ -86,7 +86,7 @@ export function FolderBringBackDialog({ bucketId, folderKey, onClose, onDone }: 
           </Button>
           {canSubmit && (
             <Button type="button" variant="primary" icon="restore" loading={busy} onClick={() => void submit(!!costCheck)}>
-              {busy ? "Asking Amazon" : costCheck ? `Bring back for about ${money(costCheck.usd)}` : `Bring back ${plural(waiting, "file")}`}
+              {busy ? "Asking your storage" : costCheck ? `Bring back for about ${money(costCheck.usd)}` : `Bring back ${plural(waiting, "file")}`}
             </Button>
           )}
         </>
@@ -160,7 +160,7 @@ export function FolderBringBackDialog({ bucketId, folderKey, onClose, onDone }: 
                   icon: <Icon name={o.hours < 1 ? "sparkle" : o.tier === "Bulk" ? "hourglass" : "clock"} size={22} className="text-muted" />,
                 }))}
               />
-              <Field label="Keep the copies out for" hint={`After ${days} ${days === 1 ? "day" : "days"} the copies go away and the files stay where they are. Amazon charges normal storage for each copy while it’s out.`}>
+              <Field label="Keep the copies out for" hint={`After ${days} ${days === 1 ? "day" : "days"} the copies go away and the files stay where they are. Your storage provider charges normal storage for each copy while it’s out.`}>
                 <Select value={String(days)} onChange={(e) => setDays(Number(e.target.value))} block>
                   {DAYS.map((d) => (
                     <option key={d} value={d}>
@@ -173,7 +173,7 @@ export function FolderBringBackDialog({ bucketId, folderKey, onClose, onDone }: 
               {chosen && plan.askOverUsd !== null && chosen.freezeCost > plan.askOverUsd && !costCheck && (
                 <p className="text-small text-muted">The Deep freeze part costs more than the {money(plan.askOverUsd)} you asked Drey to check, so it asks once more first.</p>
               )}
-              <p className="text-caption text-muted">Costs are estimates from Amazon’s list prices.</p>
+              <p className="text-caption text-muted">Costs are estimates from your storage provider’s list prices.</p>
             </>
           )}
           {costCheck && (

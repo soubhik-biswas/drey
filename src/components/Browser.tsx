@@ -890,7 +890,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
             {data.files.some((f) => f.archived) && (
               <p className="mt-3 flex items-start gap-2 text-small text-muted">
                 <Icon name="archive" size={16} className="mt-px shrink-0 text-archive" />
-                Files in Archive or Deep freeze need to be brought back before they open. That takes minutes to hours and costs a little extra with Amazon.
+                Files in Archive or Deep freeze need to be brought back before they open. That takes minutes to hours and costs a little extra with your storage provider.
               </p>
             )}
           </div>

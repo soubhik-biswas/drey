@@ -24,12 +24,12 @@ export function RuleProgressText({ rule }: { rule: Rule & RuleProgress }) {
   const parts: string[] = [];
   if (rule.due.files) {
     parts.push(
-      `${plural(rule.due.files, "file")} (${formatBytes(rule.due.bytes)}) ${rule.due.files === 1 ? "is" : "are"} due now. Amazon starts on them ${rule.due.startsAt ? formatWhen(rule.due.startsAt, { style: "sentence" }) : "within a day"}, and big folders can take a few days.`,
+      `${plural(rule.due.files, "file")} (${formatBytes(rule.due.bytes)}) ${rule.due.files === 1 ? "is" : "are"} due now. Your storage starts on them ${rule.due.startsAt ? formatWhen(rule.due.startsAt, { style: "sentence" }) : "within a day"}, and big folders can take a few days.`,
     );
   }
   if (rule.later.files && rule.later.nextAt) parts.push(`${plural(rule.later.files, "more file")} follow as they reach ${plural(rule.days, "day")}; the next on ${formatDay(rule.later.nextAt)}.`);
   if (!parts.length) parts.push("Nothing here is due yet.");
-  if (rule.small?.files) parts.push(`${plural(rule.small.files, "file")} under 128 KB ${rule.small.files === 1 ? "stays" : "stay"} in Ready, because Amazon doesn’t move files that small.`);
+  if (rule.small?.files) parts.push(`${plural(rule.small.files, "file")} under 128 KB ${rule.small.files === 1 ? "stays" : "stay"} in Ready, because storage doesn’t move files that small.`);
   return <p className="text-small text-muted">{parts.join(" ")}</p>;
 }
 
@@ -183,7 +183,7 @@ export function RuleView({
           )}
         </div>
       ) : (
-        <p className="text-body text-muted">Amazon moves files for you once they reach an age you pick, so this folder costs less without you remembering to do it.</p>
+        <p className="text-body text-muted">Your storage moves files for you once they reach an age you pick, so this folder costs less without you remembering to do it.</p>
       )}
 
       <ChoiceCards<RulePlace>
@@ -208,12 +208,12 @@ export function RuleView({
       </div>
 
       <p className="text-small text-muted">
-        Amazon charges for at least {place === "archive" ? minDays.archive : minDays.freeze} days in {PLACE_NAME[place]}. The rule covers files added later too, and the folders inside. Files never come back on their own:
+        Your storage provider charges for at least {place === "archive" ? minDays.archive : minDays.freeze} days in {PLACE_NAME[place]}. The rule covers files added later too, and the folders inside. Files never come back on their own:
         bring them back when you need them. Costs are estimates from {priced}.
       </p>
       {data.above.length > 0 && (
         <p className="text-small text-muted">
-          {data.above.map((r) => `${r.name} also has a rule: ${PLACE_NAME[r.place]} after ${plural(r.days, "day")}.`).join(" ")} Amazon follows whichever moves a file sooner.
+          {data.above.map((r) => `${r.name} also has a rule: ${PLACE_NAME[r.place]} after ${plural(r.days, "day")}.`).join(" ")} Your storage follows whichever moves a file sooner.
         </p>
       )}
       {error && (

@@ -82,7 +82,7 @@ export function AskBringBack({ bucketId, fileKey }: { bucketId: number; fileKey:
         </>
       ) : (
         <>
-          <p className="text-body text-ink">Only the owner can bring files back, because it costs them a little with Amazon.</p>
+          <p className="text-body text-ink">Only the owner can bring files back, because it costs them a little with their storage provider.</p>
           <Button type="button" variant="primary" icon="hand" loading={busy === "ask"} onClick={() => void ask()} className="max-md:w-full">
             Ask the owner to bring it back
           </Button>

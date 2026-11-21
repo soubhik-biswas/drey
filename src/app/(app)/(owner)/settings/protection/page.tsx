@@ -192,7 +192,7 @@ export default function ProtectionPage() {
   const header = (
     <PageHeader
       title="Budget and cost guards"
-      description="Keep the Amazon bill where you want it, and stop big deletions made by accident."
+      description="Keep the storage bill where you want it, and stop big deletions made by accident."
       actions={
         <Menu
           trigger={<IconButton icon="more" label="More options" variant="outline" />}

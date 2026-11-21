@@ -438,7 +438,7 @@ export async function checkRestores(getBucketById: (id: number) => BucketRow) {
 }
 
 const LOCK_UNAVAILABLE =
-  "This storage wasn’t set up to allow locks. Amazon only allows locking on storage that had locking turned on when it was created, so make a new storage with locking on and keep files you want locked there.";
+  "This storage wasn’t set up to allow locks. Locking only works on storage that had locking turned on when it was created, so make a new storage with locking on and keep files you want locked there.";
 
 function lockUnavailable(err: unknown) {
   const e = err as { name?: string; message?: string };

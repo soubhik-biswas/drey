@@ -208,7 +208,7 @@ export function PendingMoves({ headingLevel = 2 }: { headingLevel?: 2 | 3 }) {
     <Card as="section" padding="md" id="pending-moves">
       <CardHeader
         title="Pending moves"
-        description="Moves people asked you to OK, files Amazon is moving between Ready, Archive and Deep freeze, and files on their way back."
+        description="Moves people asked you to OK, files your storage is moving between Ready, Archive and Deep freeze, and files on their way back."
         level={headingLevel}
       />
       {error ? (
@@ -273,7 +273,7 @@ export function PendingMoves({ headingLevel = 2 }: { headingLevel?: 2 | 3 }) {
                   <BringBackRow key={`${b.bucketId}:${b.key}`} b={b} />
                 ))}
               </ul>
-              {restoring > 0 && <p className="mt-1 text-caption text-muted">Amazon can’t stop a bring-back once it has started, so these finish on their own.</p>}
+              {restoring > 0 && <p className="mt-1 text-caption text-muted">Storage can’t stop a bring-back once it has started, so these finish on their own.</p>}
             </div>
           )}
         </div>

@@ -276,7 +276,7 @@ export function restoreStateOf(storageClass: string | null, restoreHeader: strin
 export async function listForDownload(bucket: BucketRow, prefix: string, limit = 5000): Promise<{ key: string; size: number }[]> {
   const objects = await listAll(bucket, prefix);
   const files = objects.filter((o) => !o.Key!.endsWith("/") && !ARCHIVED.has(o.StorageClass ?? ""));
-  if (files.length > limit) throw badRequest(`This folder has ${files.length} files. Download up to ${limit} at a time, or use the AWS CLI.`);
+  if (files.length > limit) throw badRequest(`This folder has ${files.length} files. Download up to ${limit} at a time.`);
   return files.map((o) => ({ key: o.Key!, size: o.Size ?? 0 }));
 }
 

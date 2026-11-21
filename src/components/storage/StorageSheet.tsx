@@ -33,12 +33,12 @@ type Result = { changed: number; skipped: { already: number; needsBringBack: num
 const plural = (n: number, word: string) => `${n.toLocaleString("en-GB")} ${word}${n === 1 ? "" : "s"}`;
 
 function pricedWords(s: Summary | null): string {
-  if (!s?.pricedAs) return "Amazon’s prices";
+  if (!s?.pricedAs) return "your storage provider’s prices";
   const from = s.estimatedFrom;
   const places = from ? (["ready", "archive", "freeze"] as const).filter((p) => from[p]) : [];
-  if (!from || !places.length) return `Amazon’s ${s.pricedAs} prices`;
-  if (places.length === 3 && places.every((p) => from[p] === from.ready)) return `Amazon’s prices estimated from ${from.ready}`;
-  return `Amazon’s ${s.pricedAs} prices (${places.map((p) => `${PLACE_NAME[p]} estimated from ${from[p]}`).join(", ")})`;
+  if (!from || !places.length) return `your storage provider’s ${s.pricedAs} prices`;
+  if (places.length === 3 && places.every((p) => from[p] === from.ready)) return `your storage provider’s prices estimated from ${from.ready}`;
+  return `your storage provider’s ${s.pricedAs} prices (${places.map((p) => `${PLACE_NAME[p]} estimated from ${from[p]}`).join(", ")})`;
 }
 
 export function StorageSheet({
@@ -112,8 +112,8 @@ export function StorageSheet({
         ? `Files open straight away. ${plural(archivedInside, "file")} in Archive or Deep freeze must be brought back before they can move here.`
         : "Files open straight away. This is the most expensive way to keep them."
       : choice === "archive"
-        ? `Files keep their names and folders and stay in search. Opening one means bringing it back first, which takes from a few minutes to 12 hours. Amazon charges for at least ${s?.minDays.archive ?? 90} days in Archive, even if you move it sooner.`
-        : `Files keep their names and folders and stay in search. Bringing one back takes 12 to 48 hours. Amazon charges for at least ${s?.minDays.freeze ?? 180} days in Deep freeze, even if you move it sooner.`;
+        ? `Files keep their names and folders and stay in search. Opening one means bringing it back first, which takes from a few minutes to 12 hours. Your storage provider charges for at least ${s?.minDays.archive ?? 90} days in Archive, even if you move it sooner.`
+        : `Files keep their names and folders and stay in search. Bringing one back takes 12 to 48 hours. Your storage provider charges for at least ${s?.minDays.freeze ?? 180} days in Deep freeze, even if you move it sooner.`;
 
   const moveFooter = (
     <>

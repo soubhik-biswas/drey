@@ -103,8 +103,8 @@ function MeasuredCard({ usage, month }: { usage: CostData["usage"]; month: strin
         </li>
       </ul>
       <p className="mt-3 text-caption text-muted">
-        {quiet ? "Nothing counted yet this month. " : ""}An estimate: Drey counts what goes through it, like link downloads and the requests it makes. Amazon lets some data out free each month, and
-        anything done outside Drey isn&apos;t counted. Your Amazon bill is the final word.
+        {quiet ? "Nothing counted yet this month. " : ""}An estimate: Drey counts what goes through it, like link downloads and the requests it makes. Your storage provider lets some data out free each month, and
+        anything done outside Drey isn&apos;t counted. Your storage bill is the final word.
       </p>
     </Card>
   );
@@ -118,7 +118,7 @@ function PriceTable({ prices, mine, asOf }: { prices: RegionPrice[]; mine: Set<s
     <Card as="section" padding="md" className="mt-4" id="prices">
       <CardHeader
         title="Prices by region"
-        description={`Amazon's list prices per GB a month, checked ${pricesDate(asOf)}. All of them are estimates: prices change, and big amounts cost less per GB. A region missing from this list is priced as N. Virginia, and its prices say so.`}
+        description={`Your storage provider's list prices per GB a month, checked ${pricesDate(asOf)}. All of them are estimates: prices change, and big amounts cost less per GB. A region missing from this list is priced as N. Virginia, and its prices say so.`}
       />
       <div role="table" aria-label="Prices by region" className="mt-3">
         <div role="row" className={cn(cols, "border-b border-line pb-2 text-label tracking-[0.06em] text-muted uppercase")}>
@@ -228,7 +228,7 @@ export default function CostPage() {
   const header = (
     <PageHeader
       title="Cost"
-      description={`What your storage costs at Amazon each month${currency.code === "USD" ? "" : `, shown in ${currency.name} (${currency.code})`}, estimated from the files Drey has indexed.`}
+      description={`What your storage costs each month${currency.code === "USD" ? "" : `, shown in ${currency.name} (${currency.code})`}, estimated from the files Drey has indexed.`}
       actions={
         !empty && (
           <div className="flex items-center gap-2">
@@ -281,7 +281,7 @@ export default function CostPage() {
           pose="thinking"
           drawKey="cost-empty"
           title="No storage to price yet"
-          description="Connect your Amazon storage and Drey estimates its monthly cost from the files it finds."
+          description="Connect your storage and Drey estimates its monthly cost from the files it finds."
           actions={
             <Button variant="primary" icon="plus" href="/settings/storage/connect">
               Connect storage
@@ -341,7 +341,7 @@ export default function CostPage() {
             <CostRows key={b.id} bucket={b} showName={data.buckets.length > 1} />
           ))}
           <p className="mt-3 text-caption text-muted">
-            An estimate from Amazon&apos;s list prices for {places.join(" and ")}, checked {pricesDate(data.asOf)}. Data sent out and requests are counted separately below. Your Amazon bill is the
+            An estimate from your storage provider&apos;s list prices for {places.join(" and ")}, checked {pricesDate(data.asOf)}. Data sent out and requests are counted separately below. Your storage bill is the
             final word.
           </p>
           {fallbacks.length > 0 && (

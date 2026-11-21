@@ -183,9 +183,9 @@ export function EmptyFolder({
               <Icon name="drive" size={18} className="mt-0.5 text-muted" />
               <p className="text-body text-muted">
                 <Link href="/settings/storage/connect" className="font-semibold">
-                  Files already in Amazon S3?
+                  Already have files in another storage?
                 </Link>{" "}
-                Connect that storage too. Drey reads it where it is.
+                Connect it too. Drey reads it where it is.
               </p>
             </li>
           </ul>

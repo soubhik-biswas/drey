@@ -80,8 +80,8 @@ export function ArchivedStage({
         {restoring
           ? s?.readyBy
             ? `Ready by ${readyWords(s.readyBy)}. It stays out for ${s.days ?? 7} days, then goes back to ${name}.`
-            : "Amazon is making a copy you can open. This page checks again every minute."
-          : `Bring a copy back to open or download it. ${place === "freeze" ? "That takes 12 to 48 hours" : "That takes from a few minutes to 12 hours"} and costs a little extra with Amazon.`}
+            : "Your storage is making a copy you can open. This page checks again every minute."
+          : `Bring a copy back to open or download it. ${place === "freeze" ? "That takes 12 to 48 hours" : "That takes from a few minutes to 12 hours"} and costs a little extra with your storage provider.`}
       </p>
       {restoring && s?.canNotify && !s.notify && (
         <Button type="button" icon="bell" loading={busy} onClick={notify} className="mt-5 max-md:w-full">

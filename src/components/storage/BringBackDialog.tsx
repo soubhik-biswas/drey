@@ -89,7 +89,7 @@ export function BringBackDialog({
           </Button>
           {canSubmit && (
             <Button type="button" variant="primary" icon="restore" loading={busy} onClick={() => void submit(!!costCheck)}>
-              {busy ? "Asking Amazon" : costCheck ? `Bring back for about ${money(costCheck.usd)}` : "Bring back"}
+              {busy ? "Asking your storage" : costCheck ? `Bring back for about ${money(costCheck.usd)}` : "Bring back"}
             </Button>
           )}
         </>
@@ -128,7 +128,7 @@ export function BringBackDialog({
 
           {waiting ? (
             <Banner tone="info" icon="hourglass" title="Already on its way back">
-              {s.readyBy ? `Ready by ${readyWords(s.readyBy)}.` : "Amazon is making a copy. Check back in a few hours."}
+              {s.readyBy ? `Ready by ${readyWords(s.readyBy)}.` : "Your storage is making a copy. Check back in a few hours."}
             </Banner>
           ) : s.state === "restored" ? (
             <Banner tone="ok" title="It’s back">
@@ -151,7 +151,7 @@ export function BringBackDialog({
                   icon: <Icon name={sp.hours < 1 ? "sparkle" : sp.tier === "Bulk" ? "hourglass" : "clock"} size={22} className="text-muted" />,
                 }))}
               />
-              <Field label="Keep the copy out for" hint={`After ${days} ${days === 1 ? "day" : "days"} the copy goes away and the file stays in ${place}. Amazon charges normal storage for the copy while it’s out.`}>
+              <Field label="Keep the copy out for" hint={`After ${days} ${days === 1 ? "day" : "days"} the copy goes away and the file stays in ${place}. Your storage provider charges normal storage for the copy while it’s out.`}>
                 <Select value={String(days)} onChange={(e) => setDays(Number(e.target.value))} block>
                   {DAYS.map((d) => (
                     <option key={d} value={d}>

@@ -231,7 +231,7 @@ export default function AboutPage() {
                         ],
                       ] as const)
                     : []),
-                  ["Your data", "Your own Amazon S3 storage"],
+                  ["Your data", "Your own storage"],
                   ["Instance", host],
                   ["Running since", formatWhen(about.startedAt)],
                   ["Build", [about.build.commit ? `Commit ${about.build.commit}` : null, about.build.builtAt ? `built ${formatDay(about.build.builtAt)}` : null, about.build.mode === "production" ? "Production" : "Development"].filter(Boolean).join(" · ")],

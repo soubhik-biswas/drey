@@ -65,7 +65,7 @@ function rulesError(err: unknown): HttpError {
   if (err instanceof HttpError) return err;
   const e = err as { name?: string; $metadata?: { httpStatusCode?: number } };
   if (e.name === "AccessDenied" || e.$metadata?.httpStatusCode === 403) {
-    return new HttpError(502, "Amazon refused to change this storage's rules. Let Drey's sign-in read and change storage rules, then try again.", "rules_denied");
+    return new HttpError(502, "Your storage refused to change its rules. Let Drey's sign-in read and change storage rules, then try again.", "rules_denied");
   }
   return new HttpError(502, s3ErrorMessage(err), "s3_error");
 }

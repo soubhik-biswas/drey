@@ -7,9 +7,9 @@ import { formatMoney, setDisplayCurrency, useCurrency, type CurrencyOption, type
 import { Banner, Button, Field, InlinePanel, Input, Select, toast } from "@/components/ui";
 
 export function rateWords(c: DisplayCurrency): string {
-  if (c.code === "USD") return "Shown in US dollars, the currency Amazon bills in.";
+  if (c.code === "USD") return "Shown in US dollars, the currency your storage provider bills in.";
   const one = formatMoney(1, c);
-  return `1 US dollar = ${one}${c.rateAt ? `, the rate you set on ${formatDay(c.rateAt)}` : ""}. Amazon bills in US dollars, so your bank's rate may differ.`;
+  return `1 US dollar = ${one}${c.rateAt ? `, the rate you set on ${formatDay(c.rateAt)}` : ""}. Your storage provider bills in US dollars, so your bank's rate may differ.`;
 }
 
 export function CurrencyPanel({ onClose }: { onClose: () => void }) {

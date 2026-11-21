@@ -303,7 +303,7 @@ export async function enableVersioning(bucket: BucketRow) {
   try {
     await s3(bucket).send(new PutBucketVersioningCommand({ Bucket: bucket.name, VersioningConfiguration: { Status: "Enabled" } }));
   } catch (err) {
-    throw badRequest(`Amazon refused to turn on versions: ${s3ErrorMessage(err)}`, "versioning_denied");
+    throw badRequest(`Versions couldn't be turned on: ${s3ErrorMessage(err)}`, "versioning_denied");
   }
   getDb().prepare("update buckets set versioning = 'Enabled' where id = ?").run(bucket.id);
 }

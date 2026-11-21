@@ -226,7 +226,7 @@ export default function AddonsPage() {
 
           <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-line pt-5 max-sm:flex-col max-sm:items-stretch">
             <p className="min-w-0 flex-1 basis-64 text-small text-muted">
-              Reading a file downloads it from S3 to this server, which counts as data transfer in AWS when Drey runs outside your storage's region.
+              Reading a file downloads it from your storage to this server, which your storage provider charges for as data sent out when Drey runs outside your storage's region.
             </p>
             <Button type="button" icon="refresh" loading={rereading} onClick={() => void readAgain()}>
               {rereading ? "Starting" : "Read everything again"}
