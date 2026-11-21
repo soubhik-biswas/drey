@@ -25,14 +25,15 @@ Links can have a password. Guests set a password once when they accept an invite
 ## What's in it
 
 - **Setup:** owner account, connect a bucket (access key or instance role), bucket checks (permissions, multipart uploads, encryption, browser access via CORS, versioning) with one-click fixes, then a first index you can watch.
-- **Library:** grid and list views, real S3 paths in the breadcrumbs, new folders, upload files or whole folders (button or drag and drop), conflict choices that compare both files (replace, keep both, skip, or the same for every clash), pause and resume, move, rename, delete, zip download straight from S3, a Recent list, a details panel, Glacier restore, and states for loading, empty and unreachable buckets (with the AWS error code and the last good scan).
+- **Library:** grid and list views, real S3 paths in the breadcrumbs, new folders, upload files or whole folders (button or drag and drop), conflict choices that compare both files (replace, keep both, skip, or the same for every clash), pause and resume, move, copy to another folder (server-side, so nothing passes through your device; name clashes become "name (copy).ext"), rename, delete with Undo for a few seconds when versioning is on, zip download straight from S3, a Recent list, a details panel, Glacier restore, and states for loading, empty and unreachable buckets (with the AWS error code and the last good scan).
 - **Viewing:** photos as resized previews (download gets the original) with date taken, camera and size from EXIF, previous/next with arrow keys and "14 of 312"; video and audio streamed from S3 with length and format from ffprobe; PDFs, text and code; older versions; and file details plus download for everything else.
+- **Starred:** star any file or folder from its menu, the details panel or the viewer (or press S), then find them all on the Starred page, sorted by when you starred them, name or last change. Stars are per person and follow files when they move.
 - **Photos:** every photo and video you can see, by date taken, filtered by kind and bucket, with a year jump.
-- **Sharing:** invite by email or make a link, Viewer / Uploader / Editor (Uploader for folders only), end-date presets, optional link password, downloads on or off per link, extend, stop, resend invite, last-used time, and reminder emails 3 days before access ends.
+- **Sharing:** invite by email or make a link, Viewer / Uploader / Editor (Uploader for folders only), end-date presets, optional link password, downloads on or off per link, extend, pause and resume a link without changing its address, stop, resend invite, last-used time, view and download counts for each link, and reminder emails 3 days before access ends.
 - **Search:** by name and path, filtered by bucket, type, date and shared or not. The Search add-on also reads the words inside PDFs (with page numbers), Word, PowerPoint, OpenDocument, spreadsheets and text files, and text in photos when `tesseract` is installed.
 - **Recently deleted:** deletes leave S3 delete markers; with versioning on, see who deleted what and when it's gone for good (from your lifecycle rules), restore or delete forever one at a time or in bulk, restore older versions of overwritten files, and see folder deletes as one group.
-- **Owner admin:** People (guests, status, sign-in method, pending invites, reset links, remove), Activity (who, what, where, from web, phone, link, API token or worker, with a CSV export), Settings (name, time zone, email, sign-in rules, session length, API tokens), Storage (checks, scan interval, scan now, rebuild, credentials, thumbnail disk use, disconnect), Add-ons.
-- **Accounts:** password and passkeys (WebAuthn) for owner and guests; the owner can require passkeys.
+- **Owner admin:** People (guests, status, sign-in method, pending invites, reset links, remove), Activity (who, what, where, from web, phone, link, API token or worker, with a date range of today, 7 days, 30 days or all time, and a CSV export of that range), Settings (name, time zone, email, sign-in rules, session length, API tokens), Storage (checks, scan interval, scan now, rebuild, credentials, thumbnail disk use, disconnect), Add-ons.
+- **Accounts:** password and passkeys (WebAuthn) for owner and guests; the owner can require passkeys. Account › Devices lists every signed-in browser or tool with when it was last active, and signs out one device or every device but this one.
 - **Phone:** installable PWA, photo backup into a device folder and year/month folders that skips files already backed up, and the system share sheet ("Share to Drey").
 - **Scripts:** scoped API tokens (for example Uploader on `Backups/` only) that use the same `/api/v1` as the app.
 
@@ -46,7 +47,7 @@ The interface follows the Drey design in [`design/`](design/): stage boards for 
 - **Motion:** GSAP helpers in `src/client/motion.ts`. Every animation checks the system's reduced-motion setting and settles within 120 ms when it is on.
 - **Dates:** the helpers in `src/client/format.ts`, for example "Saturday, 26 September 2026 · 10:00 PM".
 
-Boards for features the app doesn't have yet (albums, tags, starred, notifications, cost, vault and others) are not built.
+Boards for features the app doesn't have yet (albums, tags, notifications, cost, vault and others) are not built.
 
 ## Run it locally
 
