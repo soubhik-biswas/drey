@@ -1,7 +1,7 @@
 import { describe, expect, it, beforeEach } from "vitest";
 import { Client, freshEnv, scan, setupOwner } from "./helpers";
 import type { FakeS3 } from "./fake-s3";
-import { closeDb, getDb } from "@/lib/db";
+import { closeDb, getDb, MIGRATIONS } from "@/lib/db";
 
 let fake: FakeS3;
 beforeEach(() => {
@@ -159,7 +159,7 @@ describe("link statistics", () => {
     const d = getDb();
     d.prepare("update shares set created_at = ? where id = ?").run(Date.now() - 7 * DAY, shareId);
     for (const col of ["view_count", "download_count", "last_viewed_at", "stats_since"]) d.exec(`alter table shares drop column ${col}`);
-    d.prepare("update schema_version set version = version - 1").run();
+    d.exec(MIGRATIONS[MIGRATIONS.findIndex((m) => m.includes("add column view_count"))]);
     closeDb();
     getDb();
     const link = await statsOf(owner, shareId);

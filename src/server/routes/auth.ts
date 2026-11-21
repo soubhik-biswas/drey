@@ -1,4 +1,4 @@
-import { route, str, type Ctx } from "../http";
+import { parseCookies, route, str, type Ctx } from "../http";
 import {
   checkPassword,
   createOwner,
@@ -22,6 +22,7 @@ import { badRequest, unauthorized } from "@/lib/errors";
 import { listBuckets } from "@/lib/buckets";
 import { endingSoonCount } from "@/lib/shares";
 import { logActivity } from "@/lib/activity";
+import { listDevices, revokeDevice, revokeOtherDevices } from "@/lib/devices";
 import { authenticationOptions, deletePasskey, listPasskeys, registrationOptions, verifyAuthentication, verifyRegistration } from "@/lib/passkeys";
 
 export function startSession(ctx: Ctx, user: User) {
@@ -109,6 +110,30 @@ route("DELETE", "/me/passkeys/:id", (ctx) => {
   const user = requireUser(ctx.principal);
   deletePasskey(user.id, ctx.params.id);
   return { passkeys: listPasskeys(user.id) };
+});
+
+const sessionToken = (ctx: Ctx) => parseCookies(ctx.req.headers.get("cookie")).get(SESSION_COOKIE);
+
+route("GET", "/me/sessions", (ctx) => ({ sessions: listDevices(requireUser(ctx.principal).id, sessionToken(ctx)) }));
+
+route("DELETE", "/me/sessions/:id", (ctx) => {
+  const user = requireUser(ctx.principal);
+  const token = sessionToken(ctx);
+  const { current, device } = revokeDevice(user.id, ctx.params.id, token);
+  logActivity(ctx.principal, "auth.signout-device", null, null, { device });
+  if (current) {
+    ctx.clearCookie(SESSION_COOKIE);
+    return { sessions: [], signedOut: true };
+  }
+  return { sessions: listDevices(user.id, token), signedOut: false };
+});
+
+route("POST", "/me/sessions/signout-others", (ctx) => {
+  const user = requireUser(ctx.principal);
+  const token = sessionToken(ctx);
+  const count = revokeOtherDevices(user.id, token);
+  if (count > 0) logActivity(ctx.principal, "auth.signout-others", null, null, { devices: count });
+  return { count, sessions: listDevices(user.id, token) };
 });
 
 route("PATCH", "/me", (ctx) => {

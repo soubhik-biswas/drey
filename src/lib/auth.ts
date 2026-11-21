@@ -117,8 +117,8 @@ export function signInWithPassword(emailInput: string, password: string, ip: str
 export function createSession(userId: number, ip?: string, userAgent?: string): string {
   const token = randomToken();
   getDb()
-    .prepare("insert into sessions (id, user_id, created_at, expires_at, ip, user_agent) values (?, ?, ?, ?, ?, ?)")
-    .run(sha256(token), userId, now(), now() + sessionDays() * 86400_000, ip ?? null, userAgent?.slice(0, 300) ?? null);
+    .prepare("insert into sessions (id, public_id, user_id, created_at, last_seen_at, expires_at, ip, user_agent) values (?, ?, ?, ?, ?, ?, ?, ?)")
+    .run(sha256(token), randomToken(16), userId, now(), now(), now() + sessionDays() * 86400_000, ip ?? null, userAgent?.slice(0, 300) ?? null);
   getDb().prepare("update users set last_seen_at = ? where id = ?").run(now(), userId);
   return token;
 }
@@ -134,13 +134,19 @@ export function destroyUserSessions(userId: number) {
 export function userFromSession(token: string | undefined): User | null {
   if (!token) return null;
   const row = getDb()
-    .prepare(`select u.id, u.email, u.name, u.role, u.created_at, u.last_seen_at, s.expires_at from sessions s join users u on u.id = s.user_id where s.id = ?`)
-    .get(sha256(token)) as (User & { expires_at: number }) | undefined;
+    .prepare(
+      `select u.id, u.email, u.name, u.role, u.created_at, u.last_seen_at, s.id as session_id, s.expires_at, s.last_seen_at as session_seen_at
+       from sessions s join users u on u.id = s.user_id where s.id = ?`,
+    )
+    .get(sha256(token)) as (User & { session_id: string; expires_at: number; session_seen_at: number | null }) | undefined;
   if (!row || row.expires_at < now()) return null;
+  if (!row.session_seen_at || now() - row.session_seen_at > 60_000) {
+    getDb().prepare("update sessions set last_seen_at = ? where id = ?").run(now(), row.session_id);
+  }
   if (!row.last_seen_at || now() - row.last_seen_at > 5 * 60_000) {
     getDb().prepare("update users set last_seen_at = ? where id = ?").run(now(), row.id);
   }
-  const { expires_at: _e, ...user } = row;
+  const { expires_at: _e, session_id: _s, session_seen_at: _l, ...user } = row;
   return user;
 }
 

@@ -14,6 +14,8 @@ const LABELS: Record<string, string> = {
   "auth.signin": "signed in",
   "auth.password": "changed their password",
   "passkey.add": "added a passkey",
+  "auth.signout-device": "signed out a device",
+  "auth.signout-others": "signed out their other devices",
   "bucket.connect": "connected storage",
   "bucket.disconnect": "disconnected storage",
   "bucket.credentials": "changed the sign-in details for",
@@ -77,6 +79,8 @@ function describe(r: Row): string {
   if (d.role) bits.push(ROLE_LABEL[String(d.role)] ?? String(d.role));
   if (d.email) bits.push(`with ${d.email}`);
   if (d.code) bits.push(String(d.code));
+  if (typeof d.device === "string") bits.push(d.device);
+  if (typeof d.devices === "number") bits.push(`${d.devices} device${d.devices === 1 ? "" : "s"}`);
   if (d.dest !== undefined) bits.push(`to ${d.dest || "/"}`);
   return bits.join(" · ");
 }

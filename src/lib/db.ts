@@ -2,7 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import path from "node:path";
 import { dataDir } from "./config";
 
-const MIGRATIONS: string[] = [
+export const MIGRATIONS: string[] = [
   `
   create table meta (key text primary key, value text);
   create table users (
@@ -207,6 +207,13 @@ const MIGRATIONS: string[] = [
   alter table shares add column last_viewed_at integer;
   alter table shares add column stats_since integer;
   update shares set stats_since = cast(strftime('%s', 'now') as integer) * 1000 where kind = 'link';
+  `,
+  `
+  alter table sessions add column public_id text;
+  alter table sessions add column last_seen_at integer;
+  update sessions set public_id = lower(hex(randomblob(16))), last_seen_at = created_at;
+  create unique index sessions_public_id on sessions(public_id);
+  create index sessions_user on sessions(user_id);
   `,
 ];
 

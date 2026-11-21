@@ -23,6 +23,7 @@ import {
   type IconName,
 } from "@/components/ui";
 import { InstallApp } from "@/components/auth/InstallApp";
+import { Devices } from "@/components/account/Devices";
 
 type Me = { name: string; email: string; role: string };
 type Passkey = { id: string; name: string | null; createdAt: number; lastUsedAt: number | null };
@@ -406,6 +407,8 @@ export default function AccountPage() {
             <InstallApp />
           </div>
         </div>
+
+        <Devices />
 
         <Card as="section" aria-labelledby="theme-title">
           <CardHeader title={<span id="theme-title">Theme</span>} description="Just for you, on this device." />
