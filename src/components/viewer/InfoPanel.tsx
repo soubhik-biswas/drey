@@ -8,6 +8,7 @@ import { storageName, storageState } from "@/components/library/util";
 import { type Detail, kindLabel, lengthWords, whereLabel } from "./detail";
 import { PathText } from "@/components/admin/PathText";
 import { AccessList } from "./AccessList";
+import { FileTags } from "@/components/tags/TagParts";
 
 const TAB_KEY = "drey:viewer-tab";
 
@@ -66,6 +67,15 @@ function Details({ d }: { d: Detail }) {
   );
 }
 
+function DetailsWithTags({ d }: { d: Detail }) {
+  return (
+    <>
+      <Details d={d} />
+      <FileTags bucketId={d.bucket.id} fileKey={d.key} canModify={!!d.can?.modify} />
+    </>
+  );
+}
+
 function Versions({ d }: { d: Detail }) {
   return (
     <ul className="m-0 list-none p-0">
@@ -115,7 +125,7 @@ export function InfoPanel({ d, onShare }: { d: Detail; onShare?: () => void }) {
       onValueChange={choose}
       panelClassName="pt-3"
       items={[
-        { value: "details", label: "Details", icon: "info", content: <Details d={d} /> },
+        { value: "details", label: "Details", icon: "info", content: <DetailsWithTags d={d} /> },
         ...(hasVersions ? [{ value: "versions" as const, label: "Versions", icon: "versions" as const, count: d.versions.length, content: <Versions d={d} /> }] : []),
         ...(shares
           ? [{ value: "access" as const, label: "Access", icon: "group" as const, count: shares.length || undefined, content: <AccessList shares={shares} onShare={onShare} /> }]

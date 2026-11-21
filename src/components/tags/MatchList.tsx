@@ -1,0 +1,104 @@
+"use client";
+
+import Link from "next/link";
+import { fileHref, folderHref, formatBytes, formatDateTime, formatShortDate } from "@/client/format";
+import { EmptyState, FileName, IconButton, Menu, SkeletonRows, StatusMark, Table, TableCell, TableHead, TableHeader, TableRow, fileKind } from "@/components/ui";
+import { storageState } from "@/components/library/util";
+import { TagChips, TagDots, type TagInfo } from "./TagParts";
+
+export type MatchItem = {
+  bucketId: number;
+  bucketName: string;
+  key: string;
+  name: string;
+  size: number;
+  lastModified: number;
+  kind: string;
+  storageClass: string | null;
+  thumb: boolean;
+  tags: number[];
+};
+
+const COLUMNS = "minmax(0,1fr) 90px 110px 40px";
+const PHONE = "minmax(0,1fr) 40px";
+
+const parentOf = (key: string) => key.slice(0, key.lastIndexOf("/") + 1);
+
+export function MatchList({
+  result,
+  tags,
+  emptyTitle,
+  emptyText,
+}: {
+  result: { items: MatchItem[]; total: number } | null;
+  tags: Map<number, TagInfo>;
+  emptyTitle: string;
+  emptyText: string;
+}) {
+  if (!result) return <SkeletonRows rows={4} label="Finding files" />;
+  if (!result.items.length) return <EmptyState size="compact" pose="searching" title={emptyTitle} description={emptyText} drawKey="smart-empty" />;
+  const manyStorages = new Set(result.items.map((i) => i.bucketId)).size > 1;
+  return (
+    <>
+      <Table label="Matching files">
+        <TableHeader columns={COLUMNS} phoneColumns={PHONE}>
+          <TableHead>Name</TableHead>
+          <TableHead hideOnPhone>Size</TableHead>
+          <TableHead hideOnPhone>Modified</TableHead>
+          <TableHead align="end">
+            <span className="sr-only">Actions</span>
+          </TableHead>
+        </TableHeader>
+        {result.items.map((f) => {
+          const mark = storageState(f.storageClass);
+          const where = parentOf(f.key);
+          const place = [manyStorages ? f.bucketName : "", where.replace(/\/$/, "")].filter(Boolean).join(" · ") || f.bucketName;
+          return (
+            <TableRow key={`${f.bucketId}:${f.key}`} columns={COLUMNS} phoneColumns={PHONE} interactive className="max-md:min-h-16">
+              <TableCell className="flex items-center gap-3">
+                <Link href={fileHref(f.bucketName, f.key)} className="flex min-w-0 flex-1 rounded-sm text-ink no-underline">
+                  <FileName
+                    name={f.name}
+                    kind={fileKind(f.name)}
+                    sub={
+                      <>
+                        {place}
+                        <span className="md:hidden">
+                          {" · "}
+                          {formatBytes(f.size)}
+                        </span>
+                      </>
+                    }
+                  />
+                </Link>
+                <TagChips ids={f.tags} tags={tags} className="max-lg:hidden" />
+                <TagDots ids={f.tags} tags={tags} className="lg:hidden" />
+                {mark && <StatusMark state={mark} />}
+              </TableCell>
+              <TableCell hideOnPhone muted>
+                {formatBytes(f.size)}
+              </TableCell>
+              <TableCell hideOnPhone muted>
+                <span title={formatDateTime(f.lastModified)}>{formatShortDate(f.lastModified)}</span>
+              </TableCell>
+              <TableCell align="end">
+                <Menu
+                  trigger={<IconButton icon="more" label={`More for ${f.name}`} variant="ghost" dense tooltip={false} />}
+                  items={[
+                    { label: "Open", icon: "eye", href: fileHref(f.bucketName, f.key) },
+                    { label: "Show in its folder", icon: "folder-open", href: folderHref(f.bucketName, where) },
+                  ]}
+                />
+              </TableCell>
+            </TableRow>
+          );
+        })}
+      </Table>
+      {result.total > result.items.length && (
+        <p className="mt-2 text-small text-muted">
+          Showing the {result.items.length.toLocaleString()} most recently changed of {result.total.toLocaleString()}. Add a rule to narrow it down.
+        </p>
+      )}
+    </>
+  );
+}

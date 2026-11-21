@@ -247,6 +247,33 @@ export const MIGRATIONS: string[] = [
   );
   create index email_links_user on email_links(user_id);
   `,
+  `
+  create table tags (
+    id integer primary key,
+    bucket_id integer not null references buckets(id) on delete cascade,
+    name text not null collate nocase,
+    colour text not null,
+    created_at integer not null,
+    unique (bucket_id, name)
+  );
+  create table file_tags (
+    bucket_id integer not null references buckets(id) on delete cascade,
+    key text not null,
+    tag_id integer not null references tags(id) on delete cascade,
+    created_at integer not null,
+    primary key (bucket_id, key, tag_id)
+  ) without rowid;
+  create index file_tags_tag on file_tags(tag_id);
+  create table smart_folders (
+    id integer primary key,
+    user_id integer not null references users(id) on delete cascade,
+    name text not null,
+    rules text not null,
+    created_at integer not null,
+    updated_at integer not null
+  );
+  create index smart_folders_user on smart_folders(user_id);
+  `,
 ];
 
 let db: DatabaseSync | null = null;

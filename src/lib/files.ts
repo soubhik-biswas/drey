@@ -19,6 +19,7 @@ import { isHidden, nameOf, parentOf, validateKey, validateName } from "./paths";
 import { folderExists, getObjectRow, indexFolder, indexObject, unindexKeys, unindexPrefix } from "./indexer";
 import { pool } from "./pool";
 import { dropStars, moveStars } from "./stars";
+import { dropFileTags, dropFolderTags, moveFileTags, moveFolderTags } from "./tags";
 
 export const ARCHIVED = new Set(["GLACIER", "DEEP_ARCHIVE"]);
 // Restored Archive files come back ready to use when copied or moved; every other class stays as it was.
@@ -190,6 +191,7 @@ export async function moveItems(bucket: BucketRow, items: Item[], destPrefix: st
         if (!h) throw notFound(`“${nameOf(plan.src)}” isn't there any more.`);
         await copyObject(bucket, plan.src, plan.dest, h.size, classFor(h.storageClass));
         await deleteBatch(bucket, [plan.src]);
+        moveFileTags(bucket.id, plan.src, plan.dest);
         unindexKeys(bucket.id, [plan.src]);
         await syncObject(bucket, plan.dest);
         moveStars(bucket.id, plan.src, plan.dest);
@@ -204,6 +206,7 @@ export async function moveItems(bucket: BucketRow, items: Item[], destPrefix: st
         await s3(bucket).send(new PutObjectCommand({ Bucket: bucket.name, Key: plan.dest, Body: "" }));
       }
       await deleteBatch(bucket, objects.map((o) => o.Key!));
+      moveFolderTags(bucket.id, plan.src, plan.dest);
       unindexPrefix(bucket.id, plan.src);
       indexFolder(bucket.id, plan.dest);
       for (const o of objects) {
@@ -229,6 +232,7 @@ export async function deleteItems(bucket: BucketRow, items: Item[]): Promise<{ d
   try {
     if (files.length) {
       await deleteBatch(bucket, files, (key) => key, markers);
+      dropFileTags(bucket.id, files);
       unindexKeys(bucket.id, files);
       dropStars(bucket.id, files);
       deleted += files.length;
@@ -236,6 +240,7 @@ export async function deleteItems(bucket: BucketRow, items: Item[]): Promise<{ d
     for (const prefix of folders) {
       const objects = await listAll(bucket, prefix);
       await deleteBatch(bucket, objects.map((o) => o.Key!), () => prefix, markers);
+      dropFolderTags(bucket.id, prefix);
       unindexPrefix(bucket.id, prefix);
       dropStars(bucket.id, [prefix]);
       deleted += objects.filter((o) => !o.Key!.endsWith("/")).length;

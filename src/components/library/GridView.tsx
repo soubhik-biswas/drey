@@ -5,10 +5,11 @@ import Link from "next/link";
 import { formatBytes } from "@/client/format";
 import { Checkbox, FileIcon, IconButton, Menu, MiddleEllipsis, SectionTitle, StatusMark, cn, fileKind } from "@/components/ui";
 import { selectBoxClass, type ItemsViewProps } from "./ListView";
+import { TagDots } from "@/components/tags/TagParts";
 import { modifiedLabel, modifiedTitle, plural, storageState } from "./util";
 import { StarMark } from "./Star";
 
-export const GridView = memo(function GridView({ bucketName, links, folders, files, selected, onToggle, rowMenu, thumbUrl }: ItemsViewProps) {
+export const GridView = memo(function GridView({ bucketName, links, folders, files, selected, onToggle, rowMenu, thumbUrl, tagIndex }: ItemsViewProps) {
   const any = selected.size > 0;
   return (
     <div className="grid gap-6">
@@ -79,6 +80,9 @@ export const GridView = memo(function GridView({ bucketName, links, folders, fil
                         <span className="absolute top-2 right-2 rounded-sm bg-surface">
                           <StatusMark state={mark} />
                         </span>
+                      )}
+                      {tagIndex?.files[f.key] && (
+                        <TagDots ids={tagIndex.files[f.key]} tags={tagIndex.tags} className="absolute bottom-2 left-2 rounded-full bg-surface/90 px-1.5 py-1 max-sm:bottom-1 max-sm:left-1" />
                       )}
                       {on && <span aria-hidden="true" className="absolute inset-0 rounded-md shadow-[inset_0_0_0_3px_var(--link)]" />}
                     </span>

@@ -161,6 +161,7 @@ async function fullScan(bucketId: number, opts: { rebuild?: boolean }) {
       for (const g of gone) delFts.run(bucketId, g.key);
       d.prepare("delete from objects where bucket_id = ? and generation < ?").run(bucketId, generation);
       d.prepare("delete from folders where bucket_id = ? and generation < ?").run(bucketId, generation);
+      d.prepare("delete from file_tags where bucket_id = ? and not exists (select 1 from objects o where o.bucket_id = file_tags.bucket_id and o.key = file_tags.key)").run(bucketId);
     });
     const after = (d.prepare("select count(*) as n from objects where bucket_id = ?").get(bucketId) as { n: number }).n;
     const added = Math.max(0, after - (previousTotal.n - removed));
@@ -219,6 +220,7 @@ export async function refreshPrefix(bucket: BucketRow, prefix: string, opts: { f
       if (!liveFiles.has(r.key)) {
         d.prepare("delete from objects where bucket_id = ? and key = ?").run(bucket.id, r.key);
         d.prepare("delete from content_fts where bucket_id = ? and key = ?").run(bucket.id, r.key);
+        d.prepare("delete from file_tags where bucket_id = ? and key = ?").run(bucket.id, r.key);
       }
     }
     const indexedFolders = d.prepare("select prefix from folders where bucket_id = ? and parent = ?").all(bucket.id, prefix) as { prefix: string }[];
@@ -226,6 +228,7 @@ export async function refreshPrefix(bucket: BucketRow, prefix: string, opts: { f
       if (!liveFolders.has(r.prefix) && !liveFiles.has(r.prefix)) {
         d.prepare("delete from objects where bucket_id = ? and key >= ? and key < ?").run(bucket.id, r.prefix, rangeEnd(r.prefix));
         d.prepare("delete from folders where bucket_id = ? and prefix >= ? and prefix < ?").run(bucket.id, r.prefix, rangeEnd(r.prefix));
+        d.prepare("delete from file_tags where bucket_id = ? and key >= ? and key < ?").run(bucket.id, r.prefix, rangeEnd(r.prefix));
       }
     }
   });

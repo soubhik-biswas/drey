@@ -5,5 +5,6 @@ import "./routes/shares";
 import "./routes/stars";
 import "./routes/two-step";
 import "./routes/email-link";
+import "./routes/tags";
 
 export { handle } from "./http";

@@ -22,6 +22,7 @@ import { RecentCard } from "./library/RecentCard";
 import { SelectionBar } from "./library/SelectionBar";
 import { DeletePanel, MoveDialog, NewFolderPanel, RenamePanel } from "./library/ActionPanels";
 import { DetailsPanel } from "./library/DetailsPanel";
+import type { TagInfo } from "./tags/TagParts";
 
 export type { BrowserLinks } from "./library/types";
 
@@ -66,6 +67,8 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
   const [mine, setMine] = useState(false);
   const [recent, setRecent] = useState<FileItem[]>([]);
   const wide = useMediaQuery("(min-width: 1024px)");
+  const [tagIndex, setTagIndex] = useState<{ tags: Map<number, TagInfo>; files: Record<string, number[]> } | null>(null);
+  const [tagsFor, setTagsFor] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
   const itemsRef = useRef<HTMLDivElement>(null);
@@ -104,13 +107,26 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
   );
 
   const latestLoad = useRef(load);
+
+  const loadTags = useCallback(() => {
+    api<{ tags: TagInfo[]; files: Record<string, number[]> }>(`/tags/folder?bucket=${bucketId}&prefix=${encodeURIComponent(prefix)}`).then(
+      (r) => setTagIndex({ tags: new Map(r.tags.map((t) => [t.id, t])), files: r.files }),
+      () => setTagIndex(null),
+    );
+  }, [bucketId, prefix]);
+
   useEffect(() => {
     latestLoad.current = load;
     setSelected(new Set());
     setPanel(null);
     setDetailsKey(null);
+    setTagsFor(null);
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (data) loadTags();
+  }, [data, loadTags]);
 
   useEffect(() => {
     if (prefix) return setRecent([]);
@@ -325,6 +341,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
         const starred = (folder ? data.folders.find((f) => f.key === key) : data.files.find((f) => f.key === key))?.starred;
         entries.push({ label: starred ? "Unstar" : "Star", icon: "star", shortcut: "S", onSelect: () => void handlers.current.star(key) });
       }
+      if (data.can.modify && !folder) entries.push({ label: "Tags", icon: "tag", onSelect: () => (only(key), setDetailsKey(key), setTagsFor(key)) });
       if (data.can.share) entries.push({ label: "Share", icon: "share", onSelect: () => (only(key), openPanel("share", key)) });
       if (data.can.download) entries.push({ label: "Download", icon: "download", disabled: busy, onSelect: () => void handlers.current.download([key]) });
       if (data.can.upload && !data.can.modify) entries.push({ label: "Copy", icon: "copy", onSelect: () => (only(key), openPanel("copy", key)) });
@@ -501,6 +518,8 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
       thumbUrl={detailsItem?.thumb ? thumbUrl(detailsFor) : undefined}
       starred={(detailsItem ?? detailsFolder)?.starred ?? false}
       onStar={data.can.star && (detailsItem || detailsFolder) ? () => void toggleStar(detailsFor, false) : undefined}
+      tagsOpen={tagsFor === detailsFor}
+      onTagsChange={loadTags}
       onShare={
         data.can.share
           ? () => {
@@ -730,6 +749,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
                   onToggle={toggle}
                   rowMenu={rowMenu}
                   thumbUrl={thumbUrl}
+                  tagIndex={tagIndex}
                 />
               ) : (
                 <ListView
@@ -741,6 +761,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
                   onToggle={toggle}
                   rowMenu={rowMenu}
                   thumbUrl={thumbUrl}
+                  tagIndex={tagIndex}
                 />
               ))}
             {data.files.some((f) => f.archived) && (

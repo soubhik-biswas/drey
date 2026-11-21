@@ -10,6 +10,7 @@ import { kindLabel } from "@/components/viewer/detail";
 import type { BrowserLinks } from "./types";
 import { nameOfKey, parentPath, plural, storageName, storageState } from "./util";
 import { StarToggle } from "./Star";
+import { FileTags } from "@/components/tags/TagParts";
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -30,6 +31,8 @@ export function DetailsPanel({
   bare,
   starred = false,
   onStar,
+  tagsOpen,
+  onTagsChange,
 }: {
   bucketId: number;
   itemKey: string;
@@ -40,6 +43,8 @@ export function DetailsPanel({
   bare?: boolean;
   starred?: boolean;
   onStar?: () => void;
+  tagsOpen?: boolean;
+  onTagsChange?: () => void;
 }) {
   const [d, setD] = useState<Record<string, any> | null>(null);
   const [error, setError] = useState("");
@@ -129,6 +134,7 @@ export function DetailsPanel({
             </>
           )}
         </dl>
+        {d.type === "file" && <FileTags bucketId={bucketId} fileKey={d.key} canModify={!!d.can?.modify} autoOpen={tagsOpen} onChanged={onTagsChange} />}
       </div>
     );
     const shares: ShareSummary[] | undefined = d.shares;

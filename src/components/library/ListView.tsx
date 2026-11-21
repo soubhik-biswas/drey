@@ -24,6 +24,7 @@ import {
 import type { BrowserLinks, FileItem, Folder } from "./types";
 import { modifiedLabel, modifiedTitle, plural, storageState } from "./util";
 import { StarMark } from "./Star";
+import { TagChips, TagDots, type TagInfo } from "@/components/tags/TagParts";
 
 export type ItemsViewProps = {
   bucketName: string;
@@ -34,6 +35,7 @@ export type ItemsViewProps = {
   onToggle: (key: string) => void;
   rowMenu: (key: string, name: string) => MenuEntry[];
   thumbUrl: (key: string) => string;
+  tagIndex?: { tags: Map<number, TagInfo>; files: Record<string, number[]> } | null;
 };
 
 export function selectBoxClass(on: boolean, any: boolean) {
@@ -53,7 +55,7 @@ function SharingCell({ shared }: { shared: number }) {
   );
 }
 
-export const ListView = memo(function ListView({ bucketName, links, folders, files, selected, onToggle, rowMenu }: ItemsViewProps) {
+export const ListView = memo(function ListView({ bucketName, links, folders, files, selected, onToggle, rowMenu, tagIndex }: ItemsViewProps) {
   const any = selected.size > 0;
   const rowClass = "group max-md:min-h-16";
   return (
@@ -137,6 +139,8 @@ export const ListView = memo(function ListView({ bucketName, links, folders, fil
                 />
               </Link>
               {f.starred && <StarMark />}
+              {tagIndex && <TagChips ids={tagIndex.files[f.key]} tags={tagIndex.tags} className="max-lg:hidden" />}
+              {tagIndex && <TagDots ids={tagIndex.files[f.key]} tags={tagIndex.tags} className="lg:hidden" />}
               {mark && <StatusMark state={mark} />}
             </TableCell>
             <TableCell hideOnPhone className="text-small">
