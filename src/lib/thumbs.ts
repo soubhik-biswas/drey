@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 import { GetObjectCommand } from "@aws-sdk/client-s3";
-import { dataDir } from "./config";
+import { dataDir, thumbnailsEnabled } from "./config";
 import { getDb } from "./db";
 import { s3, type BucketRow } from "./s3";
 import type { ObjectRow } from "./indexer";
@@ -80,11 +80,18 @@ export async function makeThumb(bucket: BucketRow, o: ObjectRow): Promise<"ok" |
   }
 }
 
+const HEAD_BYTES = 256 * 1024;
+// These formats may keep their EXIF block after the picture data.
+const LATE_EXIF = new Set(["heic", "heif", "avif", "png", "webp", "tif", "tiff"]);
+
 export async function metaOnly(bucket: BucketRow, o: ObjectRow) {
   try {
-    if (o.kind === "image" && o.size <= 80 * MB) {
-      const r = await s3(bucket).send(new GetObjectCommand({ Bucket: bucket.name, Key: o.key, Range: "bytes=0-262143" }));
-      saveMeta(bucket.id, o.key, await imageMeta(Buffer.from(await r.Body.transformToByteArray())));
+    if (o.kind === "image") {
+      const r = await s3(bucket).send(new GetObjectCommand({ Bucket: bucket.name, Key: o.key, Range: `bytes=0-${HEAD_BYTES - 1}` }));
+      const head = Buffer.from(await r.Body.transformToByteArray());
+      let meta = await imageMeta(head);
+      if (meta.lat == null && o.size > head.length && o.size <= 80 * MB && LATE_EXIF.has(extOf(o.name))) meta = await imageMeta(await download(bucket, o.key));
+      saveMeta(bucket.id, o.key, meta);
     } else if (o.kind === "video") {
       saveMeta(bucket.id, o.key, await videoMeta(bucket, o));
     }
@@ -94,9 +101,12 @@ export async function metaOnly(bucket: BucketRow, o: ObjectRow) {
 }
 
 export function pendingMeta(limit: number): ObjectRow[] {
+  // With thumbnails off nothing else reads photos, so their details are read here.
   return getDb()
-    .prepare("select * from objects where meta_state is null and thumb is not null and kind in ('image', 'video') and storage_class not in ('GLACIER', 'DEEP_ARCHIVE') limit ?")
-    .all(limit) as ObjectRow[];
+    .prepare(
+      "select * from objects where meta_state is null and (thumb is not null or ? = 1) and kind in ('image', 'video') and storage_class not in ('GLACIER', 'DEEP_ARCHIVE') limit ?",
+    )
+    .all(thumbnailsEnabled() ? 0 : 1, limit) as ObjectRow[];
 }
 
 function previewFile(bucketId: number, o: ObjectRow) {

@@ -24,7 +24,7 @@ export function scopeWhere(p: Principal): Scope {
   return { sql: "(" + parts.join(" or ") + ")", args };
 }
 
-function bucketNames(): Map<number, string> {
+export function bucketNames(): Map<number, string> {
   return new Map((getDb().prepare("select id, name from buckets").all() as { id: number; name: string }[]).map((b) => [b.id, b.name]));
 }
 
@@ -43,6 +43,7 @@ export function photoJson(o: ObjectRow, names: Map<number, string>) {
     takenAt: o.taken_at ?? null,
     camera: cameraOf(o.camera),
     thumb: !!o.thumb && !["fail", "none"].includes(o.thumb),
+    archived: ARCHIVED.has(o.storage_class ?? ""),
     bucketId: o.bucket_id,
     bucketName: names.get(o.bucket_id) ?? "",
   };
@@ -80,9 +81,18 @@ const pad = (n: number) => String(n).padStart(2, "0");
 
 export type MemoryGroup = { year: number; yearsAgo: number; count: number; items: ReturnType<typeof photoJson>[] };
 
+function memoryToday(date?: string) {
+  return date ? parseDay(date, "The date") : partsIn(Date.now(), getSettings().timeZone);
+}
+
+export function memoryDate(date?: string): string {
+  const t = memoryToday(date);
+  return `${t.y}-${pad(t.m)}-${pad(t.d)}`;
+}
+
 export function memories(p: Principal, opts: { date?: string; perYear?: number } = {}): { date: string; groups: MemoryGroup[] } {
   const tz = getSettings().timeZone;
-  const today = opts.date ? parseDay(opts.date, "The date") : partsIn(Date.now(), tz);
+  const today = memoryToday(opts.date);
   const date = `${today.y}-${pad(today.m)}-${pad(today.d)}`;
   const scope = scopeWhere(p);
   if (!scope) return { date, groups: [] };
@@ -101,6 +111,7 @@ export function memories(p: Principal, opts: { date?: string; perYear?: number }
   const rows = getDb()
     .prepare(
       `select * from objects where kind in ('image', 'video') and ${scope.sql}
+       and (place_id is null or place_id not in (select id from places where hidden = 1))
        and ${WHEN} < ? and strftime('%m-%d', ${WHEN} / 1000, 'unixepoch') in (${around.map(() => "?").join(", ")})
        order by ${WHEN} desc limit 5000`,
     )
@@ -176,7 +187,7 @@ export function searchPhotos(p: Principal, f: PhotoSearch) {
   return { items: rows.map((o) => photoJson(o, names)), total, next: offset + rows.length < total ? offset + rows.length : null, cameras };
 }
 
-function cleanupFile(o: ObjectRow, names: Map<number, string>) {
+export function cleanupFile(o: ObjectRow, names: Map<number, string>) {
   return {
     bucketId: o.bucket_id,
     bucketName: names.get(o.bucket_id) ?? "",
@@ -190,7 +201,7 @@ function cleanupFile(o: ObjectRow, names: Map<number, string>) {
   };
 }
 
-function recoverableBuckets(): Record<number, boolean> {
+export function recoverableBuckets(): Record<number, boolean> {
   const out: Record<number, boolean> = {};
   for (const b of getDb().prepare("select id, versioning from buckets").all() as { id: number; versioning: string | null }[]) out[b.id] = b.versioning === "Enabled";
   return out;

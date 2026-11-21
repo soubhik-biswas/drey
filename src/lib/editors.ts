@@ -35,11 +35,11 @@ async function getBytes(bucket: BucketRow, key: string): Promise<Buffer> {
   }
 }
 
-function stamp(bucket: BucketRow, key: string, by: By) {
+export function stamp(bucket: BucketRow, key: string, by: By) {
   getDb().prepare("update objects set uploaded_by = ?, uploaded_via = ? where bucket_id = ? and key = ?").run(by.label, by.via, bucket.id, key);
 }
 
-async function putChecked(bucket: BucketRow, key: string, body: Buffer, contentType: string, cond: { ifMatch?: string; ifNoneMatch?: boolean }) {
+export async function putChecked(bucket: BucketRow, key: string, body: Buffer, contentType: string, cond: { ifMatch?: string; ifNoneMatch?: boolean }) {
   try {
     await s3(bucket).send(
       new PutObjectCommand({

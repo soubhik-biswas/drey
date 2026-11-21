@@ -650,6 +650,36 @@ export const MIGRATIONS: string[] = [
   );
   create index album_events_album on album_events(album_id, at);
   `,
+  `
+  create table photo_traits (
+    bucket_id integer not null,
+    key text not null,
+    etag text,
+    hash text,
+    sharpness real,
+    state text not null check (state in ('ok', 'fail', 'skip')),
+    at integer not null,
+    primary key (bucket_id, key),
+    foreign key (bucket_id, key) references objects(bucket_id, key) on delete cascade
+  ) without rowid;
+  create table memory_prefs (
+    user_id integer primary key references users(id) on delete cascade,
+    off integer not null default 0,
+    updated_at integer not null
+  );
+  create table hidden_memories (
+    user_id integer not null references users(id) on delete cascade,
+    day text not null,
+    year integer not null,
+    hidden_at integer not null,
+    primary key (user_id, day, year)
+  ) without rowid;
+  update objects set meta_state = null where lat is null and (
+    kind = 'video'
+    or (kind = 'image' and (thumb is null or thumb in ('fail', 'none')) and (lower(name) like '%.heic' or lower(name) like '%.heif' or lower(name) like '%.avif' or lower(name) like '%.png'
+      or lower(name) like '%.webp' or lower(name) like '%.tif' or lower(name) like '%.tiff' or size > 80 * 1024 * 1024))
+  );
+  `,
 ];
 
 let db: DatabaseSync | null = null;

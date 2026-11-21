@@ -7,9 +7,9 @@ import { formatDay } from "@/client/format";
 import { Card, FileIcon, Icon } from "@/components/ui";
 import type { PhotoItem } from "./PhotoTile";
 
-export type MemoryItem = PhotoItem & { size: number; takenAt: number | null; camera: string | null };
+export type MemoryItem = PhotoItem & { size: number; takenAt: number | null; camera: string | null; archived?: boolean };
 export type MemoryGroup = { year: number; yearsAgo: number; count: number; items: MemoryItem[] };
-export type MemoriesResp = { date: string; groups: MemoryGroup[] };
+export type MemoriesResp = { date: string; groups: MemoryGroup[]; off?: boolean; hidden?: number; hiddenYears?: number[] };
 
 const WORDS = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
 

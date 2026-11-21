@@ -140,10 +140,17 @@ export function AlbumViewer(props: AlbumViewerProps) {
       if (e.key === "Escape") onClose();
       if (e.key === "ArrowLeft" && hasPrev) onIndex(index - 1);
       if (e.key === "ArrowRight" && hasNext) onIndex(index + 1);
+      if (e.key === "Home" && hasPrev) (e.preventDefault(), onIndex(0));
+      if (e.key === "End" && hasNext) (e.preventDefault(), onIndex(items.length - 1));
+      const space = e.key === " " && !(e.target as HTMLElement)?.closest("button, a, video");
+      if ((space || e.key === "k" || e.key === "K") && onPlayingChange && items.length > 1 && !e.metaKey && !e.ctrlKey) {
+        e.preventDefault();
+        onPlayingChange(!playing);
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [index, hasPrev, hasNext, onIndex, onClose]);
+  }, [index, hasPrev, hasNext, onIndex, onClose, onPlayingChange, playing, items.length]);
 
   useEffect(() => {
     if (!playing) return;
@@ -184,7 +191,7 @@ export function AlbumViewer(props: AlbumViewerProps) {
         </p>
         <div className="flex items-center gap-1 max-md:hidden">
           {items.length > 1 && (
-            <IconButton icon={playing ? "pause" : "play"} label={playing ? "Pause slideshow" : "Play slideshow"} aria-pressed={playing} onClick={() => onPlayingChange?.(!playing)} />
+            <IconButton icon={playing ? "pause" : "play"} label={playing ? "Pause slideshow" : "Play slideshow"} shortcut="K" aria-pressed={playing} onClick={() => onPlayingChange?.(!playing)} />
           )}
           {dl && <IconButton icon="download" label="Download" href={dl} />}
           {entries.length > 0 && <Menu trigger={<IconButton icon="more" label="More options" />} items={entries} align="end" />}

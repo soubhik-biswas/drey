@@ -226,6 +226,15 @@ export function MemoryTile() {
           <Skeleton className="h-4 w-44" />
           <Skeleton className="h-3 w-32" />
         </div>
+      ) : data.off ? (
+        <div className="grid gap-3">
+          <Quiet>Memories are off for you. Turn them back on from the Memories page, or hide this tile.</Quiet>
+          <div>
+            <Button size="sm" icon="sparkle" href="/memories">
+              Open Memories
+            </Button>
+          </div>
+        </div>
       ) : !group ? (
         <div className="grid gap-3">
           <Quiet>No photos from {dayAndMonth(data.date)} in earlier years. Photos taken on this day show up here each year.</Quiet>

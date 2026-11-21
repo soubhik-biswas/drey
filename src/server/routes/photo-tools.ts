@@ -1,8 +1,9 @@
 import { route, str } from "../http";
-import { requireOwner } from "@/lib/access";
+import { principalUser, requireOwner } from "@/lib/access";
+import { hiddenYears, memoriesOff } from "@/lib/memories";
 import { getBucket } from "@/lib/buckets";
 import { badRequest, notFound } from "@/lib/errors";
-import { duplicates, largeFiles, memories, searchPhotos } from "@/lib/photo-tools";
+import { duplicates, largeFiles, memories, memoryDate, searchPhotos } from "@/lib/photo-tools";
 
 function optionalBucket(raw: string | null): number | undefined {
   if (!raw) return undefined;
@@ -20,7 +21,13 @@ function optionalInt(raw: string | null, label: string): number | undefined {
 
 route("GET", "/memories", (ctx) => {
   if (ctx.principal.type === "anon") throw notFound();
-  return memories(ctx.principal, { date: ctx.query.get("date") || undefined, perYear: optionalInt(ctx.query.get("perYear"), "perYear") });
+  const user = principalUser(ctx.principal);
+  const date = ctx.query.get("date") || undefined;
+  if (user && memoriesOff(user.id)) return { date: memoryDate(date), groups: [], off: true, hidden: 0, hiddenYears: [] };
+  const r = memories(ctx.principal, { date, perYear: optionalInt(ctx.query.get("perYear"), "perYear") });
+  const hidden = user ? hiddenYears(user.id, r.date.slice(5)) : new Set<number>();
+  const hiddenNow = r.groups.filter((g) => hidden.has(g.year)).map((g) => g.year);
+  return { ...r, groups: r.groups.filter((g) => !hidden.has(g.year)), off: false, hidden: hiddenNow.length, hiddenYears: hiddenNow };
 });
 
 route("GET", "/photos/search", (ctx) => {

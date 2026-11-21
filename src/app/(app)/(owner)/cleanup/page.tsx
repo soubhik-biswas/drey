@@ -1,17 +1,23 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { api, apiUrl, errorText } from "@/client/api";
 import { fileHref, formatBytes, formatShortDate, formatWhen } from "@/client/format";
-import { Badge, Banner, Button, Card, Checkbox, ConfirmDialog, EmptyState, FileIcon, PageHeader, Segmented, Select, SkeletonRows, StatusMark, fileKind, toast } from "@/components/ui";
+import { Badge, Banner, Button, Card, Checkbox, Chip, EmptyState, FileIcon, PageHeader, Segmented, Select, SkeletonRows, StatusDot, StatusMark, fileKind, toast, type IconName } from "@/components/ui";
+import { CleanupDeleteDialog } from "@/components/cleanup/CleanupDeleteDialog";
+import { LookAlikeCard, PhotoPickGrid, fileWhen, idOf, type CleanFile, type LookAlikeGroup, type PhotoFile } from "@/components/cleanup/PhotoPicks";
 
-type CleanFile = { bucketId: number; bucketName: string; key: string; name: string; size: number; kind: string; lastModified: number; archived: boolean; thumb: boolean };
 type DupGroup = { id: string; size: number; count: number; wasted: number; files: CleanFile[] };
 type DupResp = { groups: DupGroup[]; totalGroups: number; wasted: number; extraCopies: number; recoverable: Record<number, boolean> };
 type LargeResp = { min: number; files: CleanFile[]; total: number; bytes: number; recoverable: Record<number, boolean> };
-type Tab = "dupes" | "large";
+type AlikeResp = { groups: LookAlikeGroup[]; totalGroups: number; extra: number; bytes: number; unread: number; recoverable: Record<number, boolean> };
+type BlurryResp = { files: PhotoFile[]; total: number; bytes: number; unread: number; recoverable: Record<number, boolean> };
+type ShotsResp = { files: PhotoFile[]; total: number; bytes: number; recoverable: Record<number, boolean> };
+type Tab = "dupes" | "alike" | "blurry" | "screens" | "large";
 
+const TABS: Tab[] = ["dupes", "alike", "blurry", "screens", "large"];
 const MB = 1024 ** 2;
 const SIZES = [
   { value: 100 * MB, label: "100 MB" },
@@ -21,9 +27,9 @@ const SIZES = [
   { value: 5120 * MB, label: "5 GB" },
 ];
 
-const idOf = (f: CleanFile) => `${f.bucketId}:${f.key}`;
 const n = (v: number) => v.toLocaleString("en-GB");
 const plural = (v: number, one: string, many: string) => `${n(v)} ${v === 1 ? one : many}`;
+const without = (s: Set<string>, gone: Set<string>) => new Set([...s].filter((id) => !gone.has(id)));
 
 function Thumb({ f }: { f: CleanFile }) {
   if (f.thumb)
@@ -53,24 +59,60 @@ function FileLine({ f, children }: { f: CleanFile; children?: React.ReactNode })
   );
 }
 
+function StillReading({ count }: { count: number }) {
+  if (!count) return null;
+  return (
+    <p className="mt-3 flex items-center gap-2 text-small text-muted" role="status">
+      <StatusDot tone="busy" srLabel="Working" />
+      Still looking at {plural(count, "photo", "photos")}. More may show up here as Drey reads them.
+    </p>
+  );
+}
+
+const TAB_INFO: Record<Tab, { label: string; icon: IconName; failed: string; loading: string }> = {
+  dupes: { label: "Exact copies", icon: "copy", failed: "Couldn't look for copies", loading: "Looking for copies" },
+  alike: { label: "Look-alikes", icon: "photos", failed: "Couldn't look for look-alike photos", loading: "Looking for look-alike photos" },
+  blurry: { label: "Blurry", icon: "eye-off", failed: "Couldn't look for blurry photos", loading: "Looking for blurry photos" },
+  screens: { label: "Screenshots", icon: "phone", failed: "Couldn't look for screenshots", loading: "Looking for screenshots" },
+  large: { label: "Large files", icon: "meter", failed: "Couldn't list large files", loading: "Listing large files" },
+};
+
 export default function CleanupPage() {
+  return (
+    <Suspense fallback={<SkeletonRows rows={5} label="Loading clean up" />}>
+      <Cleanup />
+    </Suspense>
+  );
+}
+
+function Cleanup() {
+  const view = useSearchParams().get("view");
   const [tab, setTab] = useState<Tab>("dupes");
   const [dupes, setDupes] = useState<DupResp | null>(null);
   const [large, setLarge] = useState<LargeResp | null>(null);
+  const [alike, setAlike] = useState<AlikeResp | null>(null);
+  const [blurry, setBlurry] = useState<BlurryResp | null>(null);
+  const [shots, setShots] = useState<ShotsResp | null>(null);
   const [min, setMin] = useState(500 * MB);
-  const [error, setError] = useState<{ tab: Tab; message: string } | null>(null);
+  const [errors, setErrors] = useState<Partial<Record<Tab, string>>>({});
   const [drop, setDrop] = useState<Set<string>>(new Set());
+  const [alikeDrop, setAlikeDrop] = useState<Set<string>>(new Set());
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [blurPicked, setBlurPicked] = useState<Set<string>>(new Set());
+  const [shotPicked, setShotPicked] = useState<Set<string>>(new Set());
   const [confirm, setConfirm] = useState(false);
+
+  const failed = (t: Tab, err: unknown) => setErrors((e) => ({ ...e, [t]: errorText(err) }));
+  const cleared = (t: Tab) => setErrors((e) => ({ ...e, [t]: undefined }));
 
   async function loadDupes() {
     try {
       const r = await api<DupResp>("/cleanup/duplicates");
       setDupes(r);
       setDrop(new Set(r.groups.flatMap((g) => g.files.slice(1).map(idOf))));
-      setError((e) => (e?.tab === "dupes" ? null : e));
+      cleared("dupes");
     } catch (err) {
-      setError({ tab: "dupes", message: errorText(err) });
+      failed("dupes", err);
     }
   }
 
@@ -80,116 +122,157 @@ export default function CleanupPage() {
       const r = await api<LargeResp>(`/cleanup/large?min=${size}`);
       setLarge(r);
       setPicked(new Set());
-      setError((e) => (e?.tab === "large" ? null : e));
+      cleared("large");
     } catch (err) {
-      setError({ tab: "large", message: errorText(err) });
+      failed("large", err);
     }
   }
 
+  async function loadAlike() {
+    try {
+      const r = await api<AlikeResp>("/cleanup/look-alikes");
+      setAlike(r);
+      setAlikeDrop(new Set(r.groups.flatMap((g) => g.files.slice(1).map(idOf))));
+      cleared("alike");
+    } catch (err) {
+      failed("alike", err);
+    }
+  }
+
+  async function loadBlurry() {
+    try {
+      const r = await api<BlurryResp>("/cleanup/blurry");
+      setBlurry(r);
+      setBlurPicked((cur) => new Set([...cur].filter((id) => r.files.some((f) => idOf(f) === id))));
+      cleared("blurry");
+    } catch (err) {
+      failed("blurry", err);
+    }
+  }
+
+  async function loadShots() {
+    try {
+      const r = await api<ShotsResp>("/cleanup/screenshots");
+      setShots(r);
+      setShotPicked((cur) => new Set([...cur].filter((id) => r.files.some((f) => idOf(f) === id))));
+      cleared("screens");
+    } catch (err) {
+      failed("screens", err);
+    }
+  }
+
+  const loaders: Record<Tab, () => Promise<void>> = { dupes: loadDupes, alike: loadAlike, blurry: loadBlurry, screens: loadShots, large: () => loadLarge() };
+  const loadAll = () => Promise.all([loadDupes(), loadLarge(), loadAlike(), loadBlurry(), loadShots()]);
+
   useEffect(() => {
-    void loadDupes();
-    void loadLarge();
+    void loadAll();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const chosen = useMemo(() => {
+  useEffect(() => {
+    setTab(TABS.find((t) => t === view) ?? "dupes");
+  }, [view]);
+
+  function pickTab(t: Tab) {
+    setTab(t);
+    const url = new URL(location.href);
+    if (t === "dupes") url.searchParams.delete("view");
+    else url.searchParams.set("view", t);
+    history.replaceState(null, "", url);
+  }
+
+  const chosen = useMemo((): CleanFile[] => {
     if (tab === "dupes") return (dupes?.groups ?? []).flatMap((g) => g.files.filter((f) => drop.has(idOf(f))));
+    if (tab === "alike") return (alike?.groups ?? []).flatMap((g) => g.files.filter((f) => alikeDrop.has(idOf(f))));
+    if (tab === "blurry") return (blurry?.files ?? []).filter((f) => blurPicked.has(idOf(f)));
+    if (tab === "screens") return (shots?.files ?? []).filter((f) => shotPicked.has(idOf(f)));
     return (large?.files ?? []).filter((f) => picked.has(idOf(f)));
-  }, [tab, dupes, large, drop, picked]);
+  }, [tab, dupes, large, alike, blurry, shots, drop, alikeDrop, picked, blurPicked, shotPicked]);
   const bytes = chosen.reduce((s, f) => s + f.size, 0);
-  const recoverable = tab === "dupes" ? dupes?.recoverable : large?.recoverable;
+  const recoverable = { dupes: dupes?.recoverable, alike: alike?.recoverable, blurry: blurry?.recoverable, screens: shots?.recoverable, large: large?.recoverable }[tab];
   const permanent = chosen.filter((f) => !recoverable?.[f.bucketId]).length;
 
-  function setCopy(f: CleanFile, keep: boolean) {
-    setDrop((cur) => {
+  function toggle(set: React.Dispatch<React.SetStateAction<Set<string>>>, id: string, on: boolean) {
+    set((cur) => {
       const next = new Set(cur);
-      if (keep) next.delete(idOf(f));
-      else next.add(idOf(f));
+      if (on) next.add(id);
+      else next.delete(id);
       return next;
     });
   }
 
-  function keepAll(g: DupGroup) {
-    setDrop((cur) => {
+  function keepAll(set: React.Dispatch<React.SetStateAction<Set<string>>>, files: CleanFile[]) {
+    set((cur) => without(cur, new Set(files.map(idOf))));
+  }
+
+  function keepOnly(set: React.Dispatch<React.SetStateAction<Set<string>>>, files: CleanFile[], keep: CleanFile) {
+    set((cur) => {
       const next = new Set(cur);
-      for (const f of g.files) next.delete(idOf(f));
+      for (const f of files) next.add(idOf(f));
+      next.delete(idOf(keep));
       return next;
     });
   }
 
-  async function runDelete() {
-    const byBucket = new Map<number, CleanFile[]>();
-    for (const f of chosen) byBucket.set(f.bucketId, [...(byBucket.get(f.bucketId) ?? []), f]);
-    let done = 0;
-    const gone = new Set<string>();
-    try {
-      for (const [bucket, files] of byBucket) {
-        for (let i = 0; i < files.length; i += 500) {
-          const part = files.slice(i, i + 500);
-          await api("/files/delete", { body: { bucket, keys: part.map((f) => f.key) } });
-          done += part.length;
-          for (const f of part) gone.add(idOf(f));
-        }
-      }
-    } catch (err) {
-      const clean = (s: Set<string>) => new Set([...s].filter((id) => !gone.has(id)));
-      setDrop(clean);
-      setPicked(clean);
-      if (done) void (tab === "dupes" ? loadDupes() : loadLarge());
-      throw new Error(done ? `Deleted ${plural(done, "file", "files")}, then stopped: ${errorText(err)}` : errorText(err));
+  function deleted(gone: Set<string>, done: number, failure: string | null) {
+    for (const set of [setDrop, setAlikeDrop, setPicked, setBlurPicked, setShotPicked]) set((s) => without(s, gone));
+    if (!failure) {
+      toast.ok(`Deleted ${plural(done, "file", "files")}`, { description: permanent ? undefined : "They're in Recently deleted if you change your mind." });
     }
-    toast.ok(`Deleted ${plural(done, "file", "files")}`, {
-      description: permanent ? undefined : "They're in Recently deleted if you change your mind.",
-    });
-    await Promise.all([loadDupes(), loadLarge()]);
+    void loadAll();
   }
 
-  const loadingTab = tab === "dupes" ? !dupes : !large;
-  const tabError = error?.tab === tab ? error.message : "";
+  const counts: Record<Tab, number | null> = {
+    dupes: dupes?.totalGroups ?? null,
+    alike: alike?.totalGroups ?? null,
+    blurry: blurry?.total ?? null,
+    screens: shots?.total ?? null,
+    large: large?.total ?? null,
+  };
+  const loaded: Record<Tab, boolean> = { dupes: !!dupes, alike: !!alike, blurry: !!blurry, screens: !!shots, large: !!large };
+  const tabError = errors[tab] ?? "";
 
   return (
     <div className={chosen.length ? "pb-36" : undefined}>
-      <PageHeader title="Clean up" description="Find exact copies and very large files. Nothing is deleted until you confirm." />
+      <PageHeader title="Clean up" description="Find copies, look-alike and blurry photos, screenshots and very large files. Nothing is deleted until you confirm." />
 
-      <div className="mt-5 flex flex-wrap items-center gap-3">
-        <Segmented<Tab>
-          aria-label="What to review"
-          value={tab}
-          onValueChange={setTab}
-          options={[
-            { value: "dupes", label: dupes ? `Exact copies · ${n(dupes.totalGroups)}` : "Exact copies", icon: "copy" },
-            { value: "large", label: large ? `Large files · ${n(large.total)}` : "Large files", icon: "meter" },
-          ]}
-        />
-        {tab === "large" && (
-          <label className="flex items-center gap-2 text-small text-muted">
-            Bigger than
-            <Select
-              size="sm"
-              value={String(min)}
-              onChange={(e) => {
-                const v = Number(e.target.value);
-                setMin(v);
-                void loadLarge(v);
-              }}
-            >
-              {SIZES.map((s) => (
-                <option key={s.value} value={s.value}>
-                  {s.label}
-                </option>
-              ))}
-            </Select>
-          </label>
-        )}
+      <div className="mt-5 flex flex-wrap items-center gap-2" role="group" aria-label="What to review">
+        {TABS.map((t) => (
+          <Chip key={t} icon={TAB_INFO[t].icon} selected={tab === t} onClick={() => pickTab(t)}>
+            {TAB_INFO[t].label}
+            {counts[t] !== null && <span className="tnum"> · {n(counts[t]!)}</span>}
+          </Chip>
+        ))}
       </div>
+
+      {tab === "large" && (
+        <label className="mt-3 flex items-center gap-2 text-small text-muted">
+          Bigger than
+          <Select
+            size="sm"
+            value={String(min)}
+            onChange={(e) => {
+              const v = Number(e.target.value);
+              setMin(v);
+              void loadLarge(v);
+            }}
+          >
+            {SIZES.map((s) => (
+              <option key={s.value} value={s.value}>
+                {s.label}
+              </option>
+            ))}
+          </Select>
+        </label>
+      )}
 
       {tabError && (
         <Banner
           tone="bad"
-          title={tab === "dupes" ? "Couldn't look for copies" : "Couldn't list large files"}
+          title={TAB_INFO[tab].failed}
           className="mt-5"
           action={
-            <Button size="sm" icon="refresh" onClick={() => void (tab === "dupes" ? loadDupes() : loadLarge())}>
+            <Button size="sm" icon="refresh" onClick={() => void loaders[tab]()}>
               Try again
             </Button>
           }
@@ -198,9 +281,9 @@ export default function CleanupPage() {
         </Banner>
       )}
 
-      {loadingTab && !tabError && (
+      {!loaded[tab] && !tabError && (
         <div className="mt-5">
-          <SkeletonRows rows={5} label={tab === "dupes" ? "Looking for copies" : "Listing large files"} />
+          <SkeletonRows rows={5} label={TAB_INFO[tab].loading} />
         </div>
       )}
 
@@ -221,7 +304,7 @@ export default function CleanupPage() {
                           <b className="min-w-0 flex-1 text-body font-semibold text-ink ellipsis">{g.files[0].name}</b>
                           <Badge>{plural(g.count, "copy", "copies")}</Badge>
                           <span className="text-small text-muted">{formatBytes(g.size)} each</span>
-                          <Button size="sm" variant="ghost" onClick={() => keepAll(g)} disabled={kept === g.count}>
+                          <Button size="sm" variant="ghost" onClick={() => keepAll(setDrop, g.files)} disabled={kept === g.count}>
                             Keep all
                           </Button>
                         </div>
@@ -234,7 +317,7 @@ export default function CleanupPage() {
                                   <Segmented<"keep" | "delete">
                                     aria-label={`${f.bucketName}/${f.key}`}
                                     value={keep ? "keep" : "delete"}
-                                    onValueChange={(v) => setCopy(f, v === "keep")}
+                                    onValueChange={(v) => toggle(setDrop, idOf(f), v === "delete")}
                                     options={[
                                       { value: "keep", label: "Keep" },
                                       { value: "delete", label: "Delete" },
@@ -251,7 +334,7 @@ export default function CleanupPage() {
                             title="Every copy is set to delete"
                             className="mt-3"
                             action={
-                              <Button size="sm" onClick={() => setCopy(g.files[0], true)}>
+                              <Button size="sm" onClick={() => toggle(setDrop, idOf(g.files[0]), false)}>
                                 Keep the oldest
                               </Button>
                             }
@@ -276,6 +359,101 @@ export default function CleanupPage() {
         </>
       )}
 
+      {tab === "alike" && alike && (
+        <>
+          {alike.groups.length > 0 ? (
+            <>
+              <p className="mt-4 text-small text-muted" aria-live="polite">
+                {plural(alike.totalGroups, "group of photos looks", "groups of photos look")} almost the same, like bursts and retakes. The sharpest, then the largest, is kept in each group unless you pick another. Ticked photos stay.
+              </p>
+              <StillReading count={alike.unread} />
+              <ul className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                {alike.groups.map((g) => (
+                  <li key={g.id}>
+                    <LookAlikeCard
+                      group={g}
+                      drop={alikeDrop}
+                      onToggle={(f) => toggle(setAlikeDrop, idOf(f), !alikeDrop.has(idOf(f)))}
+                      onKeepAll={() => keepAll(setAlikeDrop, g.files)}
+                      onKeepBest={() => keepOnly(setAlikeDrop, g.files, g.files[0])}
+                    />
+                  </li>
+                ))}
+              </ul>
+              {alike.totalGroups > alike.groups.length && (
+                <p className="mt-4 text-small text-muted">
+                  Showing the {n(alike.groups.length)} groups that free the most space. Clean these up to see the next ones.
+                </p>
+              )}
+            </>
+          ) : (
+            <>
+              <StillReading count={alike.unread} />
+              <EmptyState
+                pose={alike.unread ? "searching" : "celebrating"}
+                drawKey="cleanup-alike"
+                className="mt-5"
+                title={alike.unread ? "Still looking" : "No look-alikes"}
+                description={alike.unread ? "Drey compares photos once it has read them. Check back in a little while." : "None of your photos look almost the same as another one."}
+              />
+            </>
+          )}
+        </>
+      )}
+
+      {tab === "blurry" && blurry && (
+        <>
+          {blurry.files.length > 0 ? (
+            <>
+              <p className="mt-4 text-small text-muted" aria-live="polite">
+                {plural(blurry.total, "photo looks", "photos look")} out of focus or shaken, {formatBytes(blurry.bytes)} in all. Plain walls, sky and dark shots can show up too, so pick only the ones you don&apos;t need.
+              </p>
+              <StillReading count={blurry.unread} />
+              <PhotoPickGrid files={blurry.files} picked={blurPicked} setPicked={setBlurPicked} label="Blurry photos" caption={(f) => <>{formatBytes(f.size)} · {fileWhen(f)}</>} />
+              {blurry.total > blurry.files.length && <p className="mt-4 text-small text-muted">Showing the {n(blurry.files.length)} blurriest. Clean these up to see the rest.</p>}
+            </>
+          ) : (
+            <>
+              <StillReading count={blurry.unread} />
+              <EmptyState
+                pose={blurry.unread ? "searching" : "celebrating"}
+                drawKey="cleanup-blurry"
+                className="mt-5"
+                title={blurry.unread ? "Still looking" : "Nothing blurry"}
+                description={blurry.unread ? "Drey checks each photo for blur once it has read it. Check back in a little while." : "Every photo Drey has read looks sharp enough."}
+              />
+            </>
+          )}
+        </>
+      )}
+
+      {tab === "screens" && shots && (
+        <>
+          {shots.files.length > 0 ? (
+            <>
+              <p className="mt-4 text-small text-muted" aria-live="polite">
+                {plural(shots.total, "screenshot", "screenshots")}, {formatBytes(shots.bytes)} in all. Found by their names, their folder, or a picture the exact size of a phone or computer screen.
+              </p>
+              <PhotoPickGrid
+                files={shots.files}
+                picked={shotPicked}
+                setPicked={setShotPicked}
+                label="Screenshots"
+                caption={(f) => (
+                  <>
+                    {f.width && f.height ? `${f.width} × ${f.height} · ` : ""}
+                    {formatBytes(f.size)} · {fileWhen(f)}
+                  </>
+                )}
+              />
+              {shots.total > shots.files.length && <p className="mt-4 text-small text-muted">Showing the {n(shots.files.length)} oldest. Clean these up to see the rest.</p>}
+            </>
+          ) : (
+            <EmptyState pose="celebrating" drawKey="cleanup-screens" className="mt-5" title="No screenshots" description="Nothing in your storage looks like a screenshot." />
+          )}
+        </>
+      )}
+
       {tab === "large" && large && (
         <>
           {large.files.length > 0 ? (
@@ -295,18 +473,7 @@ export default function CleanupPage() {
                 <ul className="divide-y divide-line">
                   {large.files.map((f) => (
                     <li key={idOf(f)} className="flex items-center gap-3">
-                      <Checkbox
-                        aria-label={`Select ${f.name}`}
-                        checked={picked.has(idOf(f))}
-                        onCheckedChange={(on) =>
-                          setPicked((cur) => {
-                            const next = new Set(cur);
-                            if (on) next.add(idOf(f));
-                            else next.delete(idOf(f));
-                            return next;
-                          })
-                        }
-                      />
+                      <Checkbox aria-label={`Select ${f.name}`} checked={picked.has(idOf(f))} onCheckedChange={(on) => toggle(setPicked, idOf(f), on)} />
                       <div className="min-w-0 flex-1">
                         <FileLine f={f} />
                       </div>
@@ -343,21 +510,7 @@ export default function CleanupPage() {
         </div>
       )}
 
-      <ConfirmDialog
-        open={confirm}
-        onOpenChange={setConfirm}
-        tone="danger"
-        title={`Delete ${plural(chosen.length, "file", "files")}?`}
-        description={
-          permanent === 0
-            ? `They go to Recently deleted, where you can bring them back. The ${formatBytes(bytes)} is freed once they're cleared from there.`
-            : permanent === chosen.length
-              ? `This frees ${formatBytes(bytes)}. Your storage doesn't keep deleted files, so this can't be undone.`
-              : `${plural(permanent, "file is", "files are")} in storage that doesn't keep deleted files and can't be brought back. The rest go to Recently deleted.`
-        }
-        confirmLabel={`Delete ${plural(chosen.length, "file", "files")}`}
-        onConfirm={runDelete}
-      />
+      <CleanupDeleteDialog open={confirm} onOpenChange={setConfirm} files={chosen} recoverable={recoverable} onDeleted={deleted} />
     </div>
   );
 }

@@ -12,6 +12,8 @@ import "./routes/albums";
 import "./routes/album-sharing";
 import "./routes/photo-tools";
 import "./routes/places";
+import "./routes/photo-cleanup";
+import "./routes/memories";
 import "./routes/file-requests";
 import "./routes/access";
 import "./routes/storage-classes";

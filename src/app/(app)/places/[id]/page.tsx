@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { ApiError, api, errorText } from "@/client/api";
 import { Banner, Breadcrumbs, Button, EmptyState, IconButton, InlinePanel, Menu, PageHeader, Skeleton, Spinner, toast, type MenuEntry } from "@/components/ui";
 import { PhotoTile, type PhotoItem } from "@/components/photos/PhotoTile";
 import { RenamePlace } from "@/components/places/RenamePlace";
+import { RemoveLocation } from "@/components/places/RemoveLocation";
 import { dayRange, photoCount, savePlace, type Place } from "@/components/places/place";
 
 type Cursor = { before: number; bucket: number; key: string };
@@ -23,6 +24,8 @@ export default function PlacePage() {
   const [error, setError] = useState("");
   const [missing, setMissing] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const [stripping, setStripping] = useState(false);
+  const stale = useRef(false);
 
   const load = useCallback(
     async (before?: Cursor) => {
@@ -49,6 +52,14 @@ export default function PlacePage() {
     void load();
   }, [load]);
 
+  useEffect(() => {
+    const q = new URLSearchParams(location.search);
+    if (q.get("remove") !== "location") return;
+    setStripping(true);
+    q.delete("remove");
+    history.replaceState(null, "", location.pathname + (q.size ? `?${q}` : ""));
+  }, []);
+
   async function change(c: { name?: string | null; hidden?: boolean }, done: string, undo?: { name?: string | null; hidden?: boolean }) {
     if (!place) return;
     try {
@@ -70,7 +81,7 @@ export default function PlacePage() {
           pose="confused"
           drawKey="place-missing"
           title="This place isn't here any more"
-          description="It may have been hidden, or the photos taken there were moved, deleted or are no longer shared with you."
+          description="It may have been hidden, the photos taken there may have lost their location, or they were moved, deleted or are no longer shared with you."
           actions={
             <Button size="sm" icon="pin-map" href="/places">
               Back to places
@@ -87,6 +98,8 @@ export default function PlacePage() {
         place.hidden
           ? { label: "Show place again", icon: "eye" as const, onSelect: () => void change({ hidden: false }, `${place.name} is back in Places`) }
           : { label: "Hide place", icon: "eye-off" as const, onSelect: () => void change({ hidden: true }, `${place.name} is hidden from Places`, { hidden: false }) },
+        "separator" as const,
+        { label: "Remove location from photos", icon: "pin-map" as const, onSelect: () => (setRenaming(false), setStripping(true)) },
       ]
     : [];
 
@@ -108,7 +121,7 @@ export default function PlacePage() {
           place &&
           canEdit && (
             <div className="flex items-center gap-2">
-              <Button icon="rename" onClick={() => setRenaming(true)} disabled={renaming}>
+              <Button icon="rename" onClick={() => (setStripping(false), setRenaming(true))} disabled={renaming}>
                 Rename
               </Button>
               <Menu trigger={<IconButton icon="more" label="More options" variant="outline" />} items={menu} />
@@ -131,6 +144,20 @@ export default function PlacePage() {
         >
           Only you can open it, from the hidden places list.
         </Banner>
+      )}
+
+      {stripping && place && canEdit && (
+        <RemoveLocation
+          place={place}
+          onClose={() => {
+            setStripping(false);
+            if (!stale.current) return;
+            stale.current = false;
+            setItems([]);
+            void load();
+          }}
+          onDone={() => (stale.current = true)}
+        />
       )}
 
       {renaming && place && (

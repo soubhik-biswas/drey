@@ -104,6 +104,10 @@ const LABELS: Record<string, string> = {
   "tag.colour": "changed a tag colour in",
   "tag.delete": "deleted a tag in",
   "tag.file": "changed the tags on",
+  "place.rename": "renamed a place",
+  "place.hide": "hid a place",
+  "place.show": "showed a place again",
+  "place.remove-location": "removed the location from photos at a place",
 };
 
 const ACTIONS: [string, string][] = [
@@ -120,6 +124,7 @@ const ACTIONS: [string, string][] = [
   ["access.", "Access"],
   ["vault.", "Vault"],
   ["tag.", "Tags"],
+  ["place.", "Places"],
 ];
 
 type Range = "today" | "7d" | "30d" | "all";
@@ -180,6 +185,7 @@ function describe(r: Row): string {
   const names = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").map((x) => `“${x}”`) : []);
   if (names(d.tagged).length) bits.push(`added ${names(d.tagged).join(", ")}`);
   if (names(d.untagged).length) bits.push(`removed ${names(d.untagged).join(", ")}`);
+  if (typeof d.place === "string") bits.push(typeof d.to === "string" && r.action === "place.rename" ? `“${d.place}” to “${d.to}”` : `“${d.place}”`);
   return bits.join(" · ");
 }
 

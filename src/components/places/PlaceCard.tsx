@@ -28,6 +28,8 @@ export function PlaceCard({ place, canEdit, onChange }: { place: Place; canEdit:
     place.hidden
       ? { label: "Show place again", icon: "eye" as const, onSelect: () => void change({ hidden: false }, `${place.name} is back in Places`) }
       : { label: "Hide place", icon: "eye-off" as const, onSelect: () => void change({ hidden: true }, `${place.name} is hidden`, { hidden: false }) },
+    "separator",
+    { label: "Remove location from photos", icon: "pin-map", href: `${href}?remove=location` },
   ];
 
   return (

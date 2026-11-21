@@ -10,6 +10,7 @@ import { getSettings } from "./settings";
 import { abortStaleUploads } from "./uploads";
 import { notifyEndingShares } from "./notifications";
 import { assignPlaces } from "./places";
+import { analysePending } from "./photo-traits";
 import { checkRestores } from "./storage-classes";
 import { checkBudget } from "./cost";
 import { runScheduledBackup } from "./backups";
@@ -71,6 +72,7 @@ export async function tick() {
       }
     }
     for (const o of pendingMeta(4)) await metaOnly(getBucket(o.bucket_id), o);
+    await analysePending(getBucket);
     assignPlaces();
     await checkRestores(getBucket);
     if (getSettings().addons.search) {
