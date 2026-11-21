@@ -5,7 +5,7 @@ import { api, errorText } from "@/client/api";
 import { formatBytes, formatTime, formatWhen } from "@/client/format";
 import { Badge, Banner, Button, Card, CardHeader, Field, Input, PageHeader, Select, SkeletonRows, Spinner, StatusDot, Switch, toast } from "@/components/ui";
 import { SettingsFrame } from "../SettingsNav";
-import { PendingMoves } from "@/components/storage/PendingMoves";
+import { PendingMovesSummary } from "@/components/storage/PendingMoves";
 import { useScrollToHash } from "@/client/hash";
 
 type Backup = { file: string; size: number; createdAt: number; reason: "scheduled" | "manual"; stored: { bucketId: number; path: string } | null; storeError: string | null };
@@ -283,7 +283,7 @@ export default function SafetyPage() {
           </div>
         </Card>
 
-        <PendingMoves />
+        <PendingMovesSummary />
       </div>
     </SettingsFrame>
   );

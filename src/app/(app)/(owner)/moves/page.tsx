@@ -13,7 +13,7 @@ export default function MovesPage() {
           </Button>
         }
       />
-      <PendingMoves />
+      <PendingMoves bare />
     </div>
   );
 }

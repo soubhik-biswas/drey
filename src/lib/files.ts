@@ -228,6 +228,19 @@ export async function moveItems(bucket: BucketRow, items: Item[], destPrefix: st
   return { moved, to: plans.map((p) => p.dest) };
 }
 
+// Deletes files from storage and the index but keeps their tags, stars and albums, in case the owner says keep them.
+export async function deleteFilesKeepingMeta(bucket: BucketRow, keys: string[]): Promise<{ markers: DeleteMarker[]; error: unknown }> {
+  const markers: DeleteMarker[] = [];
+  let error: unknown = null;
+  try {
+    await deleteBatch(bucket, keys.map((k) => validateKey(k)), (key) => key, markers);
+  } catch (err) {
+    error = err;
+  }
+  unindexKeys(bucket.id, markers.map((m) => m.key));
+  return { markers, error };
+}
+
 export async function deleteItems(bucket: BucketRow, items: Item[]): Promise<{ deleted: number; markers: DeleteMarker[] }> {
   const files = items.filter((i) => !isFolderItem(i)).map((i) => validateKey(i.key));
   const folders = items.filter(isFolderItem).map((i) => validateKey(i.key));

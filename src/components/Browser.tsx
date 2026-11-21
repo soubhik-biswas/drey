@@ -121,6 +121,18 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
 
   const latestLoad = useRef(load);
 
+  const [askedMoves, setAskedMoves] = useState<Set<string>>(() => new Set());
+  const asksOwner = links === appLinks && !!data && data.role !== "owner" && data.can.modify;
+  const loadAsked = useCallback(() => {
+    api<{ items: { key: string; kind: string }[] }>(`/move-requests?bucket=${bucketId}&open=1`).then(
+      (r) => setAskedMoves(new Set(r.items.filter((i) => i.kind === "change").map((i) => i.key))),
+      () => setAskedMoves(new Set()),
+    );
+  }, [bucketId]);
+  useEffect(() => {
+    if (asksOwner) loadAsked();
+  }, [asksOwner, loadAsked]);
+
   const loadTags = useCallback(() => {
     api<{ tags: TagInfo[]; files: Record<string, number[]> }>(`/tags/folder?bucket=${bucketId}&prefix=${encodeURIComponent(prefix)}`).then(
       (r) => setTagIndex({ tags: new Map(r.tags.map((t) => [t.id, t])), files: r.files }),
@@ -394,7 +406,12 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
           { label: "Rename", icon: "rename", onSelect: () => (only(key), openPanel("rename", key)) },
         );
         if (data.role === "owner") entries.push({ label: file?.archived ? "Change where it’s kept" : "Store for less", icon: "archive", onSelect: () => (only(key), openPanel("storage", key)) });
-        else if (links === appLinks && !file?.archived) entries.push({ label: "Ask to store for less", icon: "archive", onSelect: () => (only(key), openPanel("ask-move", key)) });
+        else if (links === appLinks && !file?.archived)
+          entries.push(
+            askedMoves.has(key)
+              ? { label: "Waiting for the owner", icon: "hourglass", onSelect: () => (only(key), openPanel("ask-move", key)) }
+              : { label: "Ask to store for less", icon: "archive", onSelect: () => (only(key), openPanel("ask-move", key)) },
+          );
       }
       if (data.role !== "owner" && links === appLinks && file?.archived && !file.comingBack) {
         entries.push({ label: "Ask the owner to bring it back", icon: "hand", onSelect: () => void handlers.current.askBack(key) });
@@ -411,7 +428,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
       if (data.can.modify && !locked) entries.push("separator", { label: "Delete", icon: "trash", danger: true, onSelect: () => (only(key), openPanel("delete", key)) });
       return entries;
     },
-    [data, busy, links, only, openPanel, files],
+    [data, busy, links, only, openPanel, files, askedMoves],
   );
 
   const thumbUrl = useCallback((key: string) => apiUrl("/thumb", { bucket: bucketId, key }), [bucketId]);
@@ -786,11 +803,13 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
               itemKey={target}
               name={nameOfKey(target)}
               onClose={closePanel}
+              onCancelled={loadAsked}
               onDone={(text) => {
                 setPanel(null);
                 setSelected(new Set());
                 setNotice(text);
                 restoreFocus();
+                loadAsked();
               }}
             />
           )}

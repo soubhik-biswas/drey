@@ -18,7 +18,6 @@ const ITEMS: NavItem[] = [
   { href: "/settings/protection", label: "Protection", icon: "shield-check", page: true },
   { href: "/settings/protection#guests", label: "Guest limits", icon: "pause-shield" },
   { href: "/settings/safety", label: "Safety net", icon: "restore", page: true },
-  { href: "/settings/safety#pending-moves", label: "Pending moves", icon: "hourglass" },
   { href: "/settings/webhooks", label: "Webhooks", icon: "webhook", page: true },
   { href: "/settings/status", label: "Status", icon: "health", page: true },
   { href: "/settings/about", label: "About and update", icon: "update", page: true },

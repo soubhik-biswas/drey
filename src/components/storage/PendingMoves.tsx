@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { useCurrency } from "@/client/currency";
 import { fileHref, folderHref, formatBytes, formatDay, formatWhen } from "@/client/format";
-import { Badge, Banner, Button, Card, CardHeader, FileIcon, Icon, Skeleton, StatusMark, fileKind, toast } from "@/components/ui";
+import { Badge, Banner, Button, Card, CardHeader, FileIcon, Icon, Skeleton, StatusMark, cn, fileKind, toast } from "@/components/ui";
 import { pausedSub, pausedSummary, type PausedDeleteItem } from "@/components/cost/PausedDelete";
 import { RuleProgressText, ruleWords, type Rule, type RuleProgress } from "./RuleView";
 import { PLACE_NAME, placeLabel, type ComingBack, type Place } from "./words";
@@ -186,15 +186,96 @@ function BringBackRow({ b }: { b: Pending["bringBacks"][number] }) {
   );
 }
 
-export function PendingMoves({ headingLevel = 2 }: { headingLevel?: 2 | 3 }) {
+function usePending() {
   const [data, setData] = useState<Pending | null>(null);
   const [error, setError] = useState("");
-
   const load = () => {
     setError("");
     api<Pending>("/storage/pending").then(setData, (err) => setError(errorText(err)));
   };
   useEffect(load, []);
+  return { data, error, load };
+}
+
+type Line = { id: string; icon: "folder" | "pause-shield" | "restore" | "archive"; title: string; sub: string; warn?: boolean };
+
+function summaryLines(data: Pending): Line[] {
+  const lines: Line[] = [];
+  for (const m of data.moves ?? [])
+    lines.push({
+      id: `m${m.id}`,
+      icon: m.kind === "bring_back" ? "restore" : "archive",
+      title: m.kind === "bring_back" ? `Bring back ${m.name}` : `${m.name} → ${PLACE_NAME[m.place ?? "archive"]}`,
+      sub: `Waiting for your OK · ${m.actor} asked ${formatWhen(m.createdAt, { style: "sentence" })}`,
+      warn: true,
+    });
+  for (const w of data.waiting) lines.push({ id: `w${w.id}`, icon: "pause-shield", title: pausedSummary(w), sub: `Waiting for your OK since ${formatDay(w.createdAt)}`, warn: true });
+  for (const r of data.rules) lines.push({ id: `r${r.bucketId}:${r.prefix}`, icon: "folder", title: `${r.name} → ${PLACE_NAME[r.place]}`, sub: ruleWords(r.name, r.place, r.days) });
+  for (const b of data.bringBacks)
+    lines.push({
+      id: `b${b.bucketId}:${b.key}`,
+      icon: "restore",
+      title: `${b.name} ← ${placeLabel(b.place)}`,
+      sub: b.state === "restored" ? "Back now" : `Coming back · ready by ${formatWhen(b.readyBy, { style: "sentence" })}`,
+    });
+  return lines;
+}
+
+export function PendingMovesSummary() {
+  const { data, error, load } = usePending();
+  const lines = data ? summaryLines(data) : [];
+  const shown = lines.slice(0, 3);
+  return (
+    <Card as="section" padding="md" id="pending-moves">
+      <CardHeader
+        title="Pending moves"
+        description="Moves waiting for your OK, files moving to Archive or Deep freeze, and files on their way back."
+        actions={
+          <Button size="sm" href="/moves" icon="hourglass">
+            See pending moves
+          </Button>
+        }
+      />
+      {error ? (
+        <Banner
+          tone="bad"
+          action={
+            <Button type="button" size="sm" icon="refresh" onClick={load}>
+              Try again
+            </Button>
+          }
+        >
+          Couldn’t load pending moves. {error}
+        </Banner>
+      ) : !data ? (
+        <div className="flex flex-col gap-2" role="status" aria-label="Loading pending moves">
+          <Skeleton className="h-10 w-full rounded-md" />
+          <Skeleton className="h-10 w-full rounded-md" />
+        </div>
+      ) : !lines.length ? (
+        <p className="rounded-md bg-sunken px-4 py-3 text-small text-muted">Nothing is moving right now.</p>
+      ) : (
+        <>
+          <ul aria-label="Pending moves">
+            {shown.map((l) => (
+              <li key={l.id} className="flex items-start gap-3 border-t border-line py-2.5 first:border-t-0">
+                <Icon name={l.icon} size={18} className={l.warn ? "mt-0.5 text-warn" : "mt-0.5 text-muted"} />
+                <span className="min-w-0 flex-1">
+                  <span className="block ellipsis font-semibold text-ink">{l.title}</span>
+                  <span className="block text-small text-muted">{l.sub}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+          {lines.length > shown.length && <p className="mt-1 text-small text-muted">and {plural(lines.length - shown.length, "more")}</p>}
+        </>
+      )}
+    </Card>
+  );
+}
+
+export function PendingMoves({ headingLevel = 2, bare = false }: { headingLevel?: 2 | 3; bare?: boolean }) {
+  const { data, error, load } = usePending();
 
   const moves = data?.moves ?? [];
   const nothing = data && !data.rules.length && !data.bringBacks.length && !data.waiting.length && !moves.length;
@@ -205,16 +286,18 @@ export function PendingMoves({ headingLevel = 2 }: { headingLevel?: 2 | 3 }) {
   };
 
   return (
-    <Card as="section" padding="md" id="pending-moves">
-      <CardHeader
-        title="Pending moves"
-        description="Moves people asked you to OK, files your storage is moving between Ready, Archive and Deep freeze, and files on their way back."
-        level={headingLevel}
-      />
+    <Card as="section" padding="md" id="pending-moves" aria-label={bare ? "Pending moves" : undefined}>
+      {!bare && (
+        <CardHeader
+          title="Pending moves"
+          description="Moves people asked you to OK, files your storage is moving between Ready, Archive and Deep freeze, and files on their way back."
+          level={headingLevel}
+        />
+      )}
       {error ? (
         <Banner
           tone="bad"
-          className="mt-3"
+          className={bare ? undefined : "mt-3"}
           action={
             <Button type="button" size="sm" icon="refresh" onClick={load}>
               Try again
@@ -224,16 +307,16 @@ export function PendingMoves({ headingLevel = 2 }: { headingLevel?: 2 | 3 }) {
           Couldn’t load pending moves. {error}
         </Banner>
       ) : !data ? (
-        <div className="mt-3 flex flex-col gap-2" role="status" aria-label="Loading pending moves">
+        <div className={cn("flex flex-col gap-2", !bare && "mt-3")} role="status" aria-label="Loading pending moves">
           <Skeleton className="h-12 w-full rounded-md" />
           <Skeleton className="h-12 w-full rounded-md" />
         </div>
       ) : nothing ? (
-        <p className="mt-3 rounded-md bg-sunken px-4 py-3 text-small text-muted">
+        <p className={cn("rounded-md bg-sunken px-4 py-3 text-small text-muted", !bare && "mt-3")}>
           Nothing is moving right now. Set a rule on a folder from its More options, or bring files back, and they show here.
         </p>
       ) : (
-        <div className="mt-2 flex flex-col gap-4">
+        <div className={cn("flex flex-col gap-4", !bare && "mt-2")}>
           {moves.length > 0 && (
             <ul aria-label="Moves waiting for your OK" id="waiting">
               {moves.map((m) => (

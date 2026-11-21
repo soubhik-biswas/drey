@@ -8,7 +8,7 @@ import type { MoveRequest } from "./PendingMoves";
 
 const plural = (n: number, word: string) => `${n.toLocaleString("en-GB")} ${word}${n === 1 ? "" : "s"}`;
 
-function useOpenRequest(bucketId: number, key: string) {
+function useOpenRequest(bucketId: number, key: string, kind: MoveRequest["kind"]) {
   const [request, setRequest] = useState<MoveRequest | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState("");
@@ -17,7 +17,7 @@ function useOpenRequest(bucketId: number, key: string) {
     setError("");
     api<{ items: MoveRequest[] }>(`/move-requests?bucket=${bucketId}&key=${encodeURIComponent(key)}&open=1`).then(
       (r) => {
-        setRequest(r.items.find((i) => i.kind === "bring_back") ?? null);
+        setRequest(r.items.find((i) => i.kind === kind) ?? null);
         setLoaded(true);
       },
       (err) => {
@@ -25,13 +25,13 @@ function useOpenRequest(bucketId: number, key: string) {
         setLoaded(true);
       },
     );
-  }, [bucketId, key]);
+  }, [bucketId, key, kind]);
   useEffect(load, [load]);
   return { request, setRequest, loaded, error, load };
 }
 
 export function AskBringBack({ bucketId, fileKey }: { bucketId: number; fileKey: string }) {
-  const { request, setRequest, loaded, error: loadError, load } = useOpenRequest(bucketId, fileKey);
+  const { request, setRequest, loaded, error: loadError, load } = useOpenRequest(bucketId, fileKey, "bring_back");
   const [busy, setBusy] = useState<"ask" | "cancel" | null>(null);
   const [failed, setFailed] = useState<{ what: "ask" | "cancel"; message: string } | null>(null);
   const setError = (message: string, what: "ask" | "cancel" = "ask") => setFailed(message ? { what, message } : null);
@@ -107,12 +107,45 @@ export function AskBringBack({ bucketId, fileKey }: { bucketId: number; fileKey:
 
 type AskPlace = "archive" | "freeze";
 
-export function AskMovePanel({ bucketId, itemKey, name, onClose, onDone }: { bucketId: number; itemKey: string; name: string; onClose: () => void; onDone: (notice: string) => void }) {
+export function AskMovePanel({
+  bucketId,
+  itemKey,
+  name,
+  onClose,
+  onDone,
+  onCancelled,
+}: {
+  bucketId: number;
+  itemKey: string;
+  name: string;
+  onClose: () => void;
+  onDone: (notice: string) => void;
+  onCancelled?: () => void;
+}) {
+  const { request, setRequest, loaded, error: loadError, load } = useOpenRequest(bucketId, itemKey, "change");
   const [place, setPlace] = useState<AskPlace>("archive");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState("");
   const tooLong = Array.from(note.trim()).length > 300;
+
+  async function cancel() {
+    if (!request) return;
+    setCancelling(true);
+    setCancelError("");
+    try {
+      await api(`/move-requests/${request.id}/cancel`, { body: {} });
+      setRequest(null);
+      toast("Request cancelled", { description: "Nothing moves." });
+      onCancelled?.();
+    } catch (err) {
+      setCancelError(errorText(err));
+    } finally {
+      setCancelling(false);
+    }
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -131,30 +164,80 @@ export function AskMovePanel({ bucketId, itemKey, name, onClose, onDone }: { buc
 
   return (
     <InlinePanel title={`Ask to store ${name} for less`} description="Moving files costs the owner, so they say yes or no first. Nothing moves until then." icon="archive" onClose={onClose}>
-      <form onSubmit={submit} className="flex max-w-[520px] flex-col gap-4" noValidate>
-        <RadioGroup<AskPlace>
-          label="Where to keep it"
-          variant="cards"
-          value={place}
-          onValueChange={setPlace}
-          options={[
-            { value: "archive", label: "Archive", description: "Cheaper. Opening a file means bringing it back first, from minutes to 12 hours." },
-            { value: "freeze", label: "Deep freeze", description: "Cheapest. Bringing a file back takes 12 to 48 hours." },
-          ]}
-        />
-        <Field label="Note to the owner" optional error={tooLong ? "Keep the note under 300 characters." : undefined} fix={tooLong ? <Button type="button" size="sm" variant="ghost" onClick={() => setNote(Array.from(note.trim()).slice(0, 300).join(""))}>Shorten it</Button> : undefined}>
-          <Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Why it can be put away" />
-        </Field>
-        {error && <Banner tone="bad">{error}</Banner>}
-        <div className="flex justify-end gap-2 max-sm:flex-col max-sm:items-stretch">
-          <Button type="button" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" icon="send" loading={busy}>
-            {busy ? "Asking" : "Ask the owner"}
-          </Button>
+      {!loaded ? (
+        <p className="text-body text-muted" role="status">
+          Checking whether you’ve asked already…
+        </p>
+      ) : request ? (
+        <div className="flex max-w-[520px] flex-col items-start gap-3">
+          <Badge tone="warn" icon="hourglass">
+            Waiting for the owner’s OK
+          </Badge>
+          <p className="text-body text-ink">
+            You asked to move it to {request.place === "freeze" ? "Deep freeze" : "Archive"} {formatWhen(request.createdAt, { style: "sentence" })}. You’ll get a notification when
+            they decide.
+          </p>
+          {cancelError && (
+            <Banner
+              tone="bad"
+              className="w-full"
+              action={
+                <Button type="button" size="sm" icon="refresh" onClick={() => void cancel()}>
+                  Try again
+                </Button>
+              }
+            >
+              Couldn’t cancel the request. {cancelError}
+            </Banner>
+          )}
+          <div className="flex w-full justify-end gap-2 max-sm:flex-col max-sm:items-stretch">
+            <Button type="button" variant="ghost" onClick={onClose}>
+              Close
+            </Button>
+            <Button type="button" icon="close" loading={cancelling} onClick={() => void cancel()}>
+              Cancel the request
+            </Button>
+          </div>
         </div>
-      </form>
+      ) : (
+        <form onSubmit={submit} className="flex max-w-[520px] flex-col gap-4" noValidate>
+          <RadioGroup<AskPlace>
+            label="Where to keep it"
+            variant="cards"
+            value={place}
+            onValueChange={setPlace}
+            options={[
+              { value: "archive", label: "Archive", description: "Cheaper. Opening a file means bringing it back first, from minutes to 12 hours." },
+              { value: "freeze", label: "Deep freeze", description: "Cheapest. Bringing a file back takes 12 to 48 hours." },
+            ]}
+          />
+          <Field label="Note to the owner" optional error={tooLong ? "Keep the note under 300 characters." : undefined} fix={tooLong ? <Button type="button" size="sm" variant="ghost" onClick={() => setNote(Array.from(note.trim()).slice(0, 300).join(""))}>Shorten it</Button> : undefined}>
+            <Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Why it can be put away" />
+          </Field>
+          {error && <Banner tone="bad">{error}</Banner>}
+          <div className="flex justify-end gap-2 max-sm:flex-col max-sm:items-stretch">
+            <Button type="button" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" icon="send" loading={busy}>
+              {busy ? "Asking" : "Ask the owner"}
+            </Button>
+          </div>
+        </form>
+      )}
+      {loaded && loadError && (
+        <Banner
+          tone="bad"
+          className="mt-3"
+          action={
+            <Button type="button" size="sm" icon="refresh" onClick={load}>
+              Try again
+            </Button>
+          }
+        >
+          Couldn’t check for an earlier request. {loadError}
+        </Banner>
+      )}
     </InlinePanel>
   );
 }

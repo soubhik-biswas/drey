@@ -169,6 +169,47 @@ describe("the first files of a paused deletion go to Recently deleted", () => {
     expect((await guest.get("/notifications")).data.notifications[0]).toMatchObject({ kind: "delete_approved", files: 13 });
   });
 
+  it("keeps stars on the first files when the owner says keep them, and drops them when the owner says go ahead", async () => {
+    const { owner, guest, bucketId } = await withGuest();
+    await owner.patch("/protection", { guestDeleteFiles: 10 });
+    const starred = "Wedding 2026/Reception/r-00.jpg";
+    expect((await owner.post("/stars", { bucket: bucketId, key: starred })).status).toBe(200);
+    const stars = () => (getDb().prepare("select count(*) as n from stars where bucket_id = ? and key = ?").get(bucketId, starred) as { n: number }).n;
+    let r = await guest.post("/files/delete", { bucket: bucketId, keys: ["Wedding 2026/Reception/", "Wedding 2026/loose.jpg"] });
+    expect(r.data.paused.early).toBe(10);
+    expect(stars()).toBe(1);
+    await owner.post(`/paused-deletes/${r.data.paused.id}/decline`);
+    expect(stars()).toBe(1);
+    r = await guest.post("/files/delete", { bucket: bucketId, keys: ["Wedding 2026/Reception/", "Wedding 2026/loose.jpg"] });
+    await owner.post(`/paused-deletes/${r.data.paused.id}/approve`);
+    expect(stars()).toBe(0);
+  });
+
+  it("records the files that did go when storage refuses some of the first files", async () => {
+    const { owner, guest, bucketId } = await withGuest();
+    await owner.patch("/protection", { guestDeleteFiles: 10 });
+    const base = withRanges(fake);
+    setS3Factory(() => ({
+      presign: base.presign,
+      send: async (command: { constructor: { name: string }; input: Record<string, any> }) => {
+        if (command.constructor.name !== "DeleteObjectsCommand") return base.send(command);
+        const [refused, ...rest] = command.input.Delete.Objects as { Key: string }[];
+        const r = await base.send({ ...command, constructor: command.constructor, input: { ...command.input, Delete: { ...command.input.Delete, Objects: rest } } } as never);
+        return { ...r, Errors: [{ Key: refused.Key, Code: "AccessDenied", Message: "Access Denied" }] };
+      },
+    }));
+    const r = await guest.post("/files/delete", { bucket: bucketId, keys: ["Wedding 2026/Reception/", "Wedding 2026/loose.jpg"] });
+    expect(r.data.paused.early).toBe(9);
+    expect(fake.current("family-drive", "Wedding 2026/Reception/r-00.jpg")).not.toBeNull();
+    expect(fake.current("family-drive", "Wedding 2026/Reception/r-01.jpg")).toBeNull();
+    const listed = await owner.get(`/list?bucket=${bucketId}&prefix=${encodeURIComponent("Wedding 2026/Reception/")}`);
+    expect(listed.data.files).toHaveLength(3);
+    setS3Factory(() => withRanges(fake));
+    const declined = await owner.post(`/paused-deletes/${r.data.paused.id}/decline`);
+    expect(declined.data.item).toMatchObject({ state: "declined", restored: 9 });
+    expect(fake.current("family-drive", "Wedding 2026/Reception/r-01.jpg")).not.toBeNull();
+  });
+
   it("keeps everything until the owner decides when the storage has no version history", async () => {
     const { owner, guest, bucketId } = await withGuest("editor", { versioning: false });
     await owner.patch("/protection", { guestDeleteFiles: 10 });

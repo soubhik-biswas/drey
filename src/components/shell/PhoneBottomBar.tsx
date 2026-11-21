@@ -9,8 +9,8 @@ import { UploadButton } from "./UploadButton";
 import { isActive, isViewerPath, navItems, type Me, type StorageItem } from "./nav";
 import { inboxCount, inboxLabel, useAccessSummaryValue } from "@/components/access/summary-store";
 
-// These pages place their own floating button in the same spot.
-const OWN_FAB = (p: string) => p.startsWith("/b/") || p === "/people" || p === "/settings/storage" || p === "/albums" || p.startsWith("/albums/");
+// These pages place their own floating button or action tray in the same spot.
+const OWN_FAB = (p: string) => p.startsWith("/b/") || p === "/people" || p === "/cleanup" || p === "/settings/storage" || p === "/albums" || p.startsWith("/albums/");
 
 const BAR_HREFS = { owner: ["/home", "/library", "/photos", "/shares"], guest: ["/home", "/shared", "/photos", "/backup"] };
 

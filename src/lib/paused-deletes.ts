@@ -5,7 +5,10 @@ import { getOwner, getUser } from "./auth";
 import { notify } from "./notifications";
 import { logActivity } from "./activity";
 import { getProtection, type DeleteSize } from "./cost";
-import { deleteItems, syncObject } from "./files";
+import { deleteFilesKeepingMeta, deleteItems, syncObject } from "./files";
+import { dropFileTags } from "./tags";
+import { dropStars } from "./stars";
+import { albumsDropKeys } from "./albums";
 import { assertUnlocked } from "./storage-classes";
 import { isActive, principalForUser, principalKey, principalLabel, principalUser, requireRole, type Principal, type ShareRow } from "./access";
 import { isFolderKey, nameOf, parentOf } from "./paths";
@@ -111,19 +114,15 @@ async function deleteEarly(p: Principal, bucket: BucketRow, row: Row, keys: stri
   const limit = Math.min(getProtection().guestDeleteFiles, EARLY_MAX);
   const early = firstFiles(bucket.id, keys, limit);
   if (!early.length) return 0;
-  let markers: { key: string; marker: string }[];
-  try {
-    markers = (await deleteItems(bucket, early.map((key) => ({ key })))).markers;
-  } catch (err) {
-    console.error("[drey] early delete:", (err as Error).message);
-    return 0;
-  }
+  const { markers, error } = await deleteFilesKeepingMeta(bucket, early);
+  if (error) console.error("[drey] early delete:", (error as Error).message);
+  if (!markers.length) return 0;
   tx(() => {
     const insert = getDb().prepare("insert or replace into paused_delete_early (paused_id, key, marker) values (?, ?, ?)");
     for (const m of markers) insert.run(row.id, m.key, m.marker);
     getDb().prepare("update paused_deletes set early = ? where id = ?").run(markers.length, row.id);
   });
-  logActivity(p, "file.delete", bucket.id, null, { keys: early.slice(0, 50), count: markers.length, paused: row.id, early: true });
+  logActivity(p, "file.delete", bucket.id, null, { keys: markers.slice(0, 50).map((m) => m.key), count: markers.length, paused: row.id, early: true });
   return markers.length;
 }
 
@@ -275,6 +274,12 @@ export async function approvePaused(owner: Principal, bucket: BucketRow, id: num
   } catch (err) {
     getDb().prepare("update paused_deletes set decided_at = null, decision = null, decided_by = null where id = ?").run(r.id);
     throw err;
+  }
+  if (early.size) {
+    const gone = [...early];
+    dropFileTags(bucket.id, gone);
+    dropStars(bucket.id, gone);
+    albumsDropKeys(bucket.id, gone);
   }
   getDb().prepare("update paused_deletes set deleted = ? where id = ?").run(deleted, r.id);
   logActivity(actor, "file.delete", bucket.id, keys.length === 1 ? keys[0] : null, { keys: keys.slice(0, 50), count: deleted, approvedBy: principalLabel(owner) });
