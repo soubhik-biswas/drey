@@ -126,12 +126,17 @@ export async function copyObject(bucket: BucketRow, from: string, to: string, si
   }
 }
 
-async function deleteBatch(bucket: BucketRow, keys: string[]) {
+export type DeleteMarker = { target: string; key: string; marker: string };
+
+async function deleteBatch(bucket: BucketRow, keys: string[], target?: (key: string) => string, markers?: DeleteMarker[]) {
   for (let i = 0; i < keys.length; i += 1000) {
     const chunk = keys.slice(i, i + 1000);
     const r = await s3(bucket).send(
-      new DeleteObjectsCommand({ Bucket: bucket.name, Delete: { Objects: chunk.map((Key) => ({ Key })), Quiet: true } }),
+      new DeleteObjectsCommand({ Bucket: bucket.name, Delete: { Objects: chunk.map((Key) => ({ Key })), Quiet: !markers } }),
     );
+    for (const d of r.Deleted ?? []) {
+      if (markers && target && d.Key && d.DeleteMarker && d.DeleteMarkerVersionId) markers.push({ target: target(d.Key), key: d.Key, marker: d.DeleteMarkerVersionId });
+    }
     if (r.Errors?.length) {
       throw new HttpError(502, `S3 couldn't delete ${r.Errors.length} file(s): ${r.Errors[0].Message ?? r.Errors[0].Code}`, "s3_error");
     }
@@ -199,20 +204,21 @@ export async function moveItems(bucket: BucketRow, items: Item[], destPrefix: st
   return { moved, to: plans.map((p) => p.dest) };
 }
 
-export async function deleteItems(bucket: BucketRow, items: Item[]): Promise<{ deleted: number }> {
+export async function deleteItems(bucket: BucketRow, items: Item[]): Promise<{ deleted: number; markers: DeleteMarker[] }> {
   const files = items.filter((i) => !isFolderItem(i)).map((i) => validateKey(i.key));
   const folders = items.filter(isFolderItem).map((i) => validateKey(i.key));
+  const markers: DeleteMarker[] = [];
   let deleted = 0;
   try {
     if (files.length) {
-      await deleteBatch(bucket, files);
+      await deleteBatch(bucket, files, (key) => key, markers);
       unindexKeys(bucket.id, files);
       dropStars(bucket.id, files);
       deleted += files.length;
     }
     for (const prefix of folders) {
       const objects = await listAll(bucket, prefix);
-      await deleteBatch(bucket, objects.map((o) => o.Key!));
+      await deleteBatch(bucket, objects.map((o) => o.Key!), () => prefix, markers);
       unindexPrefix(bucket.id, prefix);
       dropStars(bucket.id, [prefix]);
       deleted += objects.filter((o) => !o.Key!.endsWith("/")).length;
@@ -221,7 +227,13 @@ export async function deleteItems(bucket: BucketRow, items: Item[]): Promise<{ d
     if (err instanceof HttpError) throw err;
     throw new HttpError(502, s3ErrorMessage(err), "s3_error");
   }
-  return { deleted };
+  return { deleted, markers };
+}
+
+export async function reindexFolder(bucket: BucketRow, prefix: string) {
+  const objects = await listAll(bucket, prefix);
+  if (objects.length) indexFolder(bucket.id, prefix);
+  for (const o of objects) indexObject(bucket.id, o);
 }
 
 export type RestoreState = "none" | "archived" | "restoring" | "restored";

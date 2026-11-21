@@ -49,19 +49,24 @@ export class FakeS3 {
     return b;
   }
 
-  private remove(bucket: string, key: string, versionId?: string) {
+  private remove(bucket: string, key: string, versionId?: string): string | null {
     const b = this.b(bucket);
     const list = b.keys.get(key) ?? [];
     if (versionId) {
       const i = list.findIndex((v) => v.versionId === versionId);
       if (i >= 0) list.splice(i, 1);
       if (!list.length) b.keys.delete(key);
-      return;
+      return null;
     }
+    let marker: string | null = null;
     if (b.versioning === "Enabled") {
-      if (this.current(bucket, key)) list.push({ versionId: vid(), marker: true, body: Buffer.alloc(0), lastModified: new Date(), storageClass: "STANDARD" });
+      if (this.current(bucket, key)) {
+        marker = vid();
+        list.push({ versionId: marker, marker: true, body: Buffer.alloc(0), lastModified: new Date(), storageClass: "STANDARD" });
+      }
       b.keys.set(key, list);
     } else b.keys.delete(key);
+    return marker;
   }
 
   port(): S3Port {
@@ -129,9 +134,13 @@ export class FakeS3 {
       case "DeleteObject":
         this.remove(i.Bucket, i.Key, i.VersionId);
         return {};
-      case "DeleteObjects":
-        for (const o of i.Delete.Objects) this.remove(i.Bucket, o.Key, o.VersionId);
-        return { Errors: [] };
+      case "DeleteObjects": {
+        const deleted = i.Delete.Objects.map((o: { Key: string; VersionId?: string }) => {
+          const marker = this.remove(i.Bucket, o.Key, o.VersionId);
+          return marker ? { Key: o.Key, DeleteMarker: true, DeleteMarkerVersionId: marker } : { Key: o.Key, VersionId: o.VersionId };
+        });
+        return { Errors: [], Deleted: i.Delete.Quiet ? undefined : deleted };
+      }
       case "CopyObject": {
         const [path, query] = String(i.CopySource).split("?");
         const src = decodeURIComponent(path.slice(path.indexOf("/") + 1));

@@ -78,6 +78,9 @@ export function RenamePanel({ onSubmit, onCancel, busy, error, current }: FormPa
   );
 }
 
+// Matches the most items the server will undo in one go.
+const UNDO_LIMIT = 1000;
+
 export function DeletePanel({
   keys,
   versioning,
@@ -102,9 +105,11 @@ export function DeletePanel({
       icon="trash"
       title={`Delete ${what}${inside}?`}
       description={
-        versioning === "Enabled"
-          ? "Versioning is on, so the owner can bring them back from Recently deleted."
-          : "Versioning is off for this storage, so this can't be undone."
+        versioning !== "Enabled"
+          ? "Versioning is off for this storage, so this can't be undone."
+          : keys.length > UNDO_LIMIT
+            ? "The owner can bring them back from Recently deleted."
+            : `You can undo this straight after. Later, the owner can bring ${many ? "them" : "it"} back from Recently deleted.`
       }
       onClose={onCancel}
       footer={

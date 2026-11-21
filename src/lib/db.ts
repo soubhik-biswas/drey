@@ -186,6 +186,18 @@ const MIGRATIONS: string[] = [
   ) without rowid;
   create index stars_item on stars(bucket_id, key);
   `,
+  `
+  create table recent_deletes (
+    id integer primary key,
+    bucket_id integer not null references buckets(id) on delete cascade,
+    actor text not null,
+    target text not null,
+    key text not null,
+    marker text not null,
+    at integer not null
+  );
+  create index recent_deletes_lookup on recent_deletes(bucket_id, actor, target, at);
+  `,
 ];
 
 let db: DatabaseSync | null = null;

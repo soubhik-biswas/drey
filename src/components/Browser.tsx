@@ -8,11 +8,11 @@ import { filesFromDrop } from "@/client/uploader";
 import { downloadItems, saveToFolder } from "@/client/download";
 import { isStarShortcut, setStarred, starPending } from "@/client/stars";
 import { fileHref, folderHref } from "@/client/format";
-import { fadeSwap, reducedMotion, reflow, removeRows } from "@/client/motion";
+import { fadeSwap, reducedMotion, reflow, removeRows, riseIn } from "@/client/motion";
 import { Banner, Button, Fab, Icon, Sheet, toast, useMediaQuery, type MenuEntry } from "@/components/ui";
 import { ShareDialog } from "./ShareDialog";
 import type { BrowserLinks, FileItem, Listing, Panel, Sort, ViewMode } from "./library/types";
-import { nameOfKey } from "./library/util";
+import { nameOfKey, plural } from "./library/util";
 import { LibraryHeader } from "./library/LibraryHeader";
 import { EmptyFolder, LoadErrorState, LoadingFolder, UnreachableState } from "./library/FolderStates";
 import { ListView } from "./library/ListView";
@@ -72,15 +72,27 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
   const headingRef = useRef<HTMLHeadingElement>(null);
   const returnTo = useRef<{ el: HTMLElement | null; key: string | null }>({ el: null, key: null });
   const sheetKey = useRef<string | null>(null);
+  const viewRef = useRef<{ bucketId: number; prefix: string } | null>(null);
+  const loadSeq = useRef(0);
+
+  useEffect(() => {
+    viewRef.current = { bucketId, prefix };
+    return () => {
+      viewRef.current = null;
+    };
+  }, [bucketId, prefix]);
 
   const load = useCallback(
     async (refresh = false) => {
       setLoading(true);
+      const seq = ++loadSeq.current;
       try {
         const r = await api<Listing>(`/list?bucket=${bucketId}&prefix=${encodeURIComponent(prefix)}${refresh ? "&refresh=1" : ""}`);
+        if (seq !== loadSeq.current) return;
         setData(r);
         setLoadError(null);
       } catch (err) {
+        if (seq !== loadSeq.current) return;
         setLoadError({ status: err instanceof ApiError ? err.status : 0, message: errorText(err) });
       } finally {
         setLoading(false);
@@ -357,6 +369,41 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
     });
   }
 
+  function animateBack(keys: string[], next: Listing) {
+    const back = new Set(keys);
+    const before = flipTargets();
+    const apply = () => flushSync(() => setData(next));
+    if (!before.length || before.length > FLIP_LIMIT) apply();
+    else reflow(before, apply);
+    riseIn(flipTargets().filter((el) => back.has(el.dataset.key ?? "")), { max: 10, stagger: 0.02 });
+  }
+
+  async function undoDelete(keys: string[], label: string) {
+    const id = toast.busy(`Bringing back ${label}`);
+    try {
+      const r = await api<{ restored: string[]; files: number; missing: string[] }>("/deleted/undo", { body: { bucket: bucketId, keys } });
+      toast.update(id, r.missing.length ? `Brought back ${plural(r.restored.length, "item")}` : `Brought back ${label}`, {
+        tone: "ok",
+        description: r.missing.length ? `${plural(r.missing.length, "item")} couldn't be undone. The owner can find them in Recently deleted.` : undefined,
+      });
+      const view = viewRef.current;
+      if (view?.bucketId !== bucketId) return;
+      const seq = ++loadSeq.current;
+      const next = await api<Listing>(`/list?bucket=${bucketId}&prefix=${encodeURIComponent(view.prefix)}&refresh=1`).catch(() => null);
+      if (seq !== loadSeq.current || viewRef.current?.bucketId !== bucketId || viewRef.current.prefix !== view.prefix) return;
+      if (next) animateBack(r.restored, next);
+      else if (view.prefix === prefix) void load(true);
+    } catch (err) {
+      const retry = !(err instanceof ApiError) || err.status >= 500;
+      toast.update(id, "Couldn't undo the delete", {
+        tone: "bad",
+        description: errorText(err),
+        action: retry ? { label: "Try again", onClick: () => void undoDelete(keys, label) } : undefined,
+        timeout: 8000,
+      });
+    }
+  }
+
   const pickFiles = () => fileInput.current?.click();
   const pickFolder = () => folderInput.current?.click();
   const home = links === appLinks ? { href: "/library", label: "Back to your files" } : prefix !== rootPrefix ? { href: links.folder("", rootPrefix), label: "Back to the shared folder" } : undefined;
@@ -542,12 +589,22 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
               onConfirm={() =>
                 act(async () => {
                   const next = neighbourOf(selectedKeys);
-                  const r = await api("/files/delete", { body: { bucket: bucketId, keys: selectedKeys } });
-                  await animateOut(selectedKeys);
-                  return {
-                    notice: `Deleted ${r.deleted} file(s).${r.recoverable ? " You can bring them back from Recently deleted." : ""}`,
-                    focus: next,
-                  };
+                  const keys = selectedKeys;
+                  const r = await api<{ deleted: number; recoverable: boolean; undo?: boolean }>("/files/delete", { body: { bucket: bucketId, keys } });
+                  await animateOut(keys);
+                  if (!r.undo) return { notice: `Deleted ${r.deleted} file(s).${r.recoverable ? " You can bring them back from Recently deleted." : ""}`, focus: next };
+                  const label = keys.length === 1 ? nameOfKey(keys[0]) : plural(keys.length, "item");
+                  let undone = false;
+                  toast.undo(
+                    "Moved to Recently deleted",
+                    () => {
+                      if (undone) return;
+                      undone = true;
+                      void undoDelete(keys, label);
+                    },
+                    { description: label },
+                  );
+                  return { focus: next };
                 })
               }
             />

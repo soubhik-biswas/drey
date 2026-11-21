@@ -7,10 +7,11 @@ import {
   type ListObjectVersionsCommandOutput,
 } from "@aws-sdk/client-s3";
 import { s3, s3ErrorMessage, type BucketRow } from "./s3";
-import { badRequest, HttpError } from "./errors";
+import { badRequest, conflict, HttpError } from "./errors";
 import { isHidden, keepBothName, nameOf, parentOf, validateKey } from "./paths";
-import { headObject, syncObject } from "./files";
-import { getDb } from "./db";
+import { headObject, reindexFolder, syncObject, type DeleteMarker } from "./files";
+import { getDb, now, tx } from "./db";
+import { pool } from "./pool";
 
 export type DeletedItem = {
   type: "deleted" | "version";
@@ -209,4 +210,78 @@ export async function versionsOf(bucket: BucketRow, key: string) {
     .filter((v) => v.Key === key)
     .map((v) => ({ versionId: v.VersionId ?? "null", size: v.Size ?? 0, lastModified: v.LastModified ? new Date(v.LastModified).getTime() : 0, latest: !!v.IsLatest }))
     .sort((a, b) => b.lastModified - a.lastModified);
+}
+
+export const UNDO_WINDOW_MS = 5 * 60_000;
+export const UNDO_MAX_KEYS = 1000;
+
+export function rememberDeletes(bucket: BucketRow, actor: string, markers: DeleteMarker[]): boolean {
+  if (bucket.versioning !== "Enabled" || !markers.length) return false;
+  const at = now();
+  tx(() => {
+    const d = getDb();
+    d.prepare("delete from recent_deletes where at < ?").run(at - UNDO_WINDOW_MS);
+    const insert = d.prepare("insert into recent_deletes (bucket_id, actor, target, key, marker, at) values (?, ?, ?, ?, ?, ?)");
+    for (const m of markers) insert.run(bucket.id, actor, m.target, m.key, m.marker, at);
+  });
+  return true;
+}
+
+type RecentDelete = { id: number; target: string; key: string; marker: string; at: number };
+
+export async function undoDeletes(bucket: BucketRow, actor: string, targets: string[]): Promise<{ restored: string[]; files: number; missing: string[] }> {
+  if (bucket.versioning !== "Enabled") {
+    throw conflict("Version history is off for this storage, so deletes here can't be undone.", "versioning_off");
+  }
+  const since = now() - UNDO_WINDOW_MS;
+  // Claim the rows first so a second, overlapping undo finds nothing to do.
+  const rows = tx(() => {
+    const d = getDb();
+    const find = d.prepare("select id, target, key, marker, at from recent_deletes where bucket_id = ? and actor = ? and target = ? and at >= ?");
+    const drop = d.prepare("delete from recent_deletes where id = ?");
+    const found = targets.flatMap((t) => find.all(bucket.id, actor, t, since) as RecentDelete[]);
+    for (const r of found) drop.run(r.id);
+    return found;
+  });
+  if (!rows.length) {
+    throw new HttpError(410, "This delete can't be undone any more. The owner can still bring it back from Recently deleted.", "undo_expired");
+  }
+  const restored = targets.filter((t) => rows.some((r) => r.target === t));
+  const singles = rows.filter((r) => !r.target.endsWith("/"));
+  const inFolders = rows.filter((r) => r.target.endsWith("/"));
+  const done = new Set<number>();
+  let failure: unknown = null;
+  // Let every worker finish before deciding which rows to hand back.
+  await pool(singles, 8, async (r) => {
+    try {
+      await restoreDeleted(bucket, r.key, r.marker, "deleted");
+      done.add(r.id);
+    } catch (err) {
+      failure ??= err;
+    }
+  });
+  try {
+    if (failure) throw failure;
+    for (let i = 0; i < inFolders.length; i += 1000) {
+      const chunk = inFolders.slice(i, i + 1000);
+      const r = await s3(bucket).send(
+        new DeleteObjectsCommand({ Bucket: bucket.name, Delete: { Objects: chunk.map((m) => ({ Key: m.key, VersionId: m.marker })), Quiet: true } }),
+      );
+      const failed = new Set((r.Errors ?? []).map((e: { Key?: string; VersionId?: string }) => `${e.Key}\n${e.VersionId}`));
+      for (const m of chunk) if (!failed.has(`${m.key}\n${m.marker}`)) done.add(m.id);
+      if (r.Errors?.length) throw new HttpError(502, `S3 couldn't bring back ${r.Errors.length} file(s): ${r.Errors[0].Message ?? r.Errors[0].Code}`, "s3_error");
+    }
+  } catch (err) {
+    const left = rows.filter((r) => !done.has(r.id));
+    tx(() => {
+      const insert = getDb().prepare("insert into recent_deletes (bucket_id, actor, target, key, marker, at) values (?, ?, ?, ?, ?, ?)");
+      for (const r of left) insert.run(bucket.id, actor, r.target, r.key, r.marker, r.at);
+    });
+    if (err instanceof HttpError) throw err;
+    throw new HttpError(502, s3ErrorMessage(err), "s3_error");
+  }
+  // The files are back in S3 by now; a stale index catches up on the next refresh.
+  for (const folder of restored.filter((t) => t.endsWith("/"))) await reindexFolder(bucket, folder).catch(() => {});
+  const files = rows.filter((r) => !r.key.endsWith("/")).length;
+  return { restored, files, missing: targets.filter((t) => !restored.includes(t)) };
 }

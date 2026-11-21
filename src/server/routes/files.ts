@@ -5,7 +5,7 @@ import { getBucket } from "@/lib/buckets";
 import { s3ErrorMessage, type BucketRow } from "@/lib/s3";
 import { badRequest, conflict, notFound } from "@/lib/errors";
 import { folderExists, folderStats, getObjectRow, isScanning, listChildren, rangeEnd, refreshPrefix, type ObjectRow } from "@/lib/indexer";
-import { ancestorsOf, isFolderKey, nameOf, normalizePrefix, parentOf } from "@/lib/paths";
+import { ancestorsOf, isFolderKey, nameOf, normalizePrefix, parentOf, validateKey } from "@/lib/paths";
 import {
   ARCHIVED,
   createFolder,
@@ -24,7 +24,7 @@ import { logActivity } from "@/lib/activity";
 import { thumbFile } from "@/lib/thumbs";
 import { getDb } from "@/lib/db";
 import { search, searchCounts } from "@/lib/search";
-import { listDeleted, purgeDeleted, restoreDeleted, versionsOf } from "@/lib/deleted";
+import { listDeleted, purgeDeleted, rememberDeletes, restoreDeleted, UNDO_MAX_KEYS, undoDeletes, versionsOf } from "@/lib/deleted";
 import { previewFor } from "@/lib/thumbs";
 import { requestContext } from "@/lib/activity";
 import { GetObjectCommand } from "@aws-sdk/client-s3";
@@ -339,9 +339,10 @@ route("POST", "/files/delete", async (ctx) => {
   const keys = strList(ctx.body.keys);
   if (!keys.length) throw badRequest("Pick something to delete.");
   for (const k of keys) requireRole(ctx.principal, bucket.id, k, "modify");
-  const r = await deleteItems(bucket, keys.map((key) => ({ key })));
-  logActivity(ctx.principal, "file.delete", bucket.id, keys.length === 1 ? keys[0] : null, { keys: keys.slice(0, 50), count: r.deleted });
-  return { ...r, recoverable: bucket.versioning === "Enabled" };
+  const { deleted, markers } = await deleteItems(bucket, keys.map((key) => ({ key })));
+  logActivity(ctx.principal, "file.delete", bucket.id, keys.length === 1 ? keys[0] : null, { keys: keys.slice(0, 50), count: deleted });
+  const undo = new Set(keys).size <= UNDO_MAX_KEYS && rememberDeletes(bucket, principalKey(ctx.principal), markers);
+  return { deleted, recoverable: bucket.versioning === "Enabled", undo };
 });
 
 route("POST", "/files/download-list", async (ctx) => {
@@ -459,6 +460,20 @@ route("POST", "/deleted/restore", async (ctx) => {
   for (const ref of deletedRefs(ctx)) restored.push(await restoreDeleted(bucket, ref.key, ref.versionId, ref.type));
   logActivity(ctx.principal, "file.undelete", bucket.id, restored.length === 1 ? restored[0] : null, { keys: restored.slice(0, 50), count: restored.length });
   return { restored };
+});
+
+route("POST", "/deleted/undo", async (ctx) => {
+  const bucket = bucketFrom(ctx, "body");
+  const keys = [...new Set(strList(ctx.body.keys))];
+  if (!keys.length) throw badRequest("Pick something to bring back.");
+  if (keys.length > UNDO_MAX_KEYS) throw badRequest("Undo up to 1,000 items at a time.");
+  for (const k of keys) {
+    validateKey(k);
+    requireRole(ctx.principal, bucket.id, k, "modify");
+  }
+  const r = await undoDeletes(bucket, principalKey(ctx.principal), keys);
+  logActivity(ctx.principal, "file.undelete", bucket.id, r.restored.length === 1 ? r.restored[0] : null, { keys: r.restored.slice(0, 50), count: r.files, undo: true });
+  return r;
 });
 
 route("POST", "/deleted/purge", async (ctx) => {
