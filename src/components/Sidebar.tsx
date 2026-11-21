@@ -66,8 +66,10 @@ function Rail({ dreyName, me, buckets, endingSoon }: Props) {
   const access = useAccessSummaryValue();
   const inbox = me.role === "owner" ? inboxCount(access) : 0;
   const counts = (href: string) => {
-    if (href === "/shares" && endingSoon > 0) return { n: endingSoon, tone: "bg-warn-tint text-warn", text: `${endingSoon} ending soon` };
-    if (href === "/access" && inbox > 0) return { n: inbox, tone: "bg-selected text-link", text: inboxLabel(access) };
+    if (href !== "/shares") return null;
+    const ending = endingSoon > 0 ? `${endingSoon} ending soon` : "";
+    if (inbox > 0) return { n: inbox, tone: "bg-selected text-link", text: [`${inboxLabel(access)} waiting`, ending].filter(Boolean).join(", ") };
+    if (endingSoon > 0) return { n: endingSoon, tone: "bg-warn-tint text-warn", text: ending };
     return null;
   };
   return (

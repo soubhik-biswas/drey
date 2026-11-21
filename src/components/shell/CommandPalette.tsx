@@ -125,6 +125,8 @@ export function CommandPalette({ role, storage }: { role: Role; storage: { id: n
             { id: "go:look-alikes", section: "Go to", label: "Look-alike photos", hint: "Clean up", icon: "photos" as IconName, href: "/cleanup?view=alike" },
             { id: "go:blurry", section: "Go to", label: "Blurry photos", hint: "Clean up", icon: "eye-off" as IconName, href: "/cleanup?view=blurry" },
             { id: "go:screenshots", section: "Go to", label: "Screenshots", hint: "Clean up", icon: "phone" as IconName, href: "/cleanup?view=screens" },
+            { id: "go:big-videos", section: "Go to", label: "Big videos", hint: "Clean up", icon: "video" as IconName, href: "/cleanup?view=videos" },
+            { id: "go:notification-folders", section: "Go to", label: "Notification settings for a folder", hint: "Notifications", icon: "bell-off" as IconName, href: `${ACCOUNT_HREF}#notification-folders` },
             { id: "go:groups", section: "Go to", label: "Groups", icon: "group" as IconName, href: "/people#groups" },
             { id: "go:webhooks", section: "Go to", label: "Webhooks", icon: "webhook" as IconName, href: "/settings/webhooks" },
             { id: "go:guards", section: "Go to", label: "Budget and cost guards", hint: "Storage", icon: "pause-shield" as IconName, href: "/settings/protection" },

@@ -7,12 +7,14 @@ import { getSettings } from "./settings";
 import { emailChoice, emailOffered, getQuietHours, inQuietHours, queueEmail, setEmailChoice, setQuietHours, URGENT_TYPES } from "./notification-mail";
 import { mailEnabled } from "./mail";
 import type { RequestRow } from "./access-review";
+import { folderModeForPayload } from "./notification-folders";
 
 type Audience = "owner" | "guest";
 
 export const NOTIFICATION_TYPES = {
   share_received: { label: "Someone shares with me", description: "A folder or file is shared with you.", for: ["guest"] },
   upload: { label: "Someone adds to my folder", description: "People add files through something you shared.", for: ["owner"] },
+  album_add: { label: "Someone adds to my album", description: "People add photos or videos to an album you shared.", for: ["owner"] },
   invite_accepted: { label: "Someone accepts my invite", description: "A person you invited sets up their account.", for: ["owner"] },
   share_ending: { label: "A share is ending soon", description: "A day before a share or link ends.", for: ["owner", "guest"] },
   access_request: { label: "Someone asks for access", description: "A person asks to see a folder or file you haven't shared with them.", for: ["owner"] },
@@ -45,12 +47,14 @@ export function notify(
   payload: Payload,
   opts: { dedupe?: string; within?: number; merge?: (old: Payload) => Payload } = {},
 ): number | null {
+  const folder = folderModeForPayload(userId, type, payload);
+  if (folder === "mute") return null;
   try {
     queueEmail(userId, type, payload, opts);
   } catch (err) {
     console.error("[drey] notification email:", (err as Error).message);
   }
-  if (!wantsInApp(userId, type)) return null;
+  if (folder !== "always" && !wantsInApp(userId, type)) return null;
   const d = getDb();
   if (opts.dedupe) {
     const since = now() - (opts.within ?? DAY);

@@ -8,11 +8,12 @@ import { getBucket, listBuckets } from "./buckets";
 import { getObjectRow, unindexKeys } from "./indexer";
 import { isHidden, kindOf, validateKey, validateName } from "./paths";
 import { s3 } from "./s3";
-import { mailEnabled, sendMail } from "./mail";
+import { sendMail } from "./mail";
 import { checkUploadBudget } from "./cost";
 import { checkUploadCap, recordUploadCap } from "./usage";
 import { abortUpload, completeUpload, getUpload, listUploadedParts, signParts, startUpload, type UploadRow } from "./uploads";
 import { searchPhotos, type PhotoSearch } from "./photo-tools";
+import { attachAlbumNote, notifyAlbumAdd } from "./album-notify";
 import {
   ALBUM_ITEMS_MAX,
   addItems,
@@ -422,13 +423,16 @@ async function removeUploaded(bucket: ReturnType<typeof getBucket>, upload: Uplo
   unindexKeys(bucket.id, [upload.key]);
 }
 
-function recordEvent(albumId: number, contributorId: number) {
+function recordEvent(albumId: number, contributorId: number): number {
   const at = now();
   const open = db()
     .prepare("select id from album_events where album_id = ? and contributor_id = ? and closed = 0 and at > ? order by at desc limit 1")
     .get(albumId, contributorId, at - BATCH_WINDOW) as { id: number } | undefined;
-  if (open) db().prepare("update album_events set count = count + 1, at = ? where id = ?").run(at, open.id);
-  else db().prepare("insert into album_events (album_id, contributor_id, count, at) values (?, ?, 1, ?)").run(albumId, contributorId, at);
+  if (open) {
+    db().prepare("update album_events set count = count + 1, at = ? where id = ?").run(at, open.id);
+    return open.id;
+  }
+  return Number(db().prepare("insert into album_events (album_id, contributor_id, count, at) values (?, ?, 1, ?)").run(albumId, contributorId, at).lastInsertRowid);
 }
 
 export async function completeAdderUpload(adder: Adder, id: string, parts?: { PartNumber: number; ETag: string }[]) {
@@ -454,19 +458,25 @@ export async function completeAdderUpload(adder: Adder, id: string, parts?: { Pa
     await removeUploaded(bucket, upload, head.versionId);
     throw badRequest("Only photos and videos can go in an album.", "not_media");
   }
-  const added = tx(() => {
+  const eventId = tx(() => {
     const max = (db().prepare("select coalesce(max(position), 0) as p from album_items where album_id = ?").get(album.id) as { p: number }).p;
     const r = db()
       .prepare("insert or ignore into album_items (album_id, bucket_id, key, position, added_by, added_at, contributor_id) values (?, ?, ?, ?, ?, ?, ?)")
       .run(album.id, bucket.id, upload.key, max + 1, contributor.user_id, now(), contributor.id);
-    if (!Number(r.changes)) return false;
+    if (!Number(r.changes)) return null;
     db().prepare("update album_contributors set last_added_at = ? where id = ?").run(now(), contributor.id);
     db().prepare("update albums set updated_at = ? where id = ?").run(now(), album.id);
-    recordEvent(album.id, contributor.id);
-    return true;
+    return recordEvent(album.id, contributor.id);
   });
   recordUploadCap(`album:${album.id}`, head.size);
-  return { added };
+  if (eventId !== null) {
+    try {
+      notifyAlbumAdd(fresh ?? album, contributor, eventId, bucket.id, upload.key);
+    } catch (err) {
+      console.error("[drey] album notification:", (err as Error).message);
+    }
+  }
+  return { added: eventId !== null };
 }
 
 export function finishAdding(adder: Adder, rawNote: unknown) {
@@ -476,21 +486,11 @@ export function finishAdding(adder: Adder, rawNote: unknown) {
     .get(adder.album.id, adder.contributor.id) as { id: number; count: number } | undefined;
   if (!open) return { added: 0 };
   db().prepare("update album_events set closed = 1, note = coalesce(?, note) where id = ?").run(note, open.id);
+  attachAlbumNote(adder.album, open.id, note);
   db()
     .prepare("insert into activity (at, user_id, actor, action, bucket_id, key, detail, source) values (?, ?, ?, 'album.contribute', ?, ?, ?, 'album')")
     .run(now(), adder.contributor.user_id, adder.contributor.name, folderOf(adder.album)?.bucketId ?? null, folderOf(adder.album)?.prefix ?? null, JSON.stringify({ album: adder.album.name, files: open.count, note }));
-  void notifyOwner(adder, open.count, note);
   return { added: open.count };
-}
-
-async function notifyOwner(adder: Adder, count: number, note: string | null) {
-  const owner = getUser(adder.album.user_id);
-  if (!owner || !mailEnabled()) return;
-  await sendMail(
-    owner.email,
-    `${adder.contributor.name} added ${count} to “${adder.album.name}”`,
-    [`${adder.contributor.name} added ${count} photo${count === 1 ? "" : "s"} or video${count === 1 ? "" : "s"} to your album “${adder.album.name}”.`, note ? `\n“${note}”\n` : ""].join("\n"),
-  ).catch(() => false);
 }
 
 export function removeContributorPhotos(owner: User, albumId: number, contributorId: number, stop: unknown) {

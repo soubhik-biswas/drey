@@ -247,7 +247,7 @@ export function MemoryTile() {
       ) : (
         <Link href={`/memories#y${group.year}`} className="group -m-1.5 block rounded-md p-1.5 text-ink no-underline hover:bg-sunken">
           <Collage group={group} />
-          <span className="mt-2.5 block text-h3 text-ink">{memoryTitle(group)}</span>
+          <span className="mt-2.5 block font-hand text-[20px] leading-[1.2] font-bold text-ink">{memoryTitle(group)}</span>
           <span className="block text-small text-muted">{memoryNote(data.date, group)}</span>
         </Link>
       )}

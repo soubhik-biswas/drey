@@ -3,12 +3,13 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { formatTime } from "@/client/format";
-import { Banner, Button, Card, CardHeader, Select, Skeleton, Switch, cn, toast } from "@/components/ui";
+import { Banner, Button, Card, CardHeader, IconButton, Menu, Select, Skeleton, Switch, cn, toast } from "@/components/ui";
+import { FolderOverrides } from "./FolderOverrides";
 
 type Pref = { type: string; label: string; description: string; inApp: boolean; email?: boolean; urgent?: boolean };
 type Quiet = { on: boolean; start: number; end: number };
 type EmailSettings = { available: boolean; quiet: Quiet; quietNow: boolean; timeZone: string } | null;
-type Response = { preferences: Pref[]; email: EmailSettings };
+type Response = { preferences: Pref[]; email: EmailSettings; folders?: number | null };
 type Change = { type: string; inApp?: boolean; email?: boolean } | { quiet: Partial<Quiet> };
 type SaveError = { key: string; change: Change; text: string };
 
@@ -94,15 +95,25 @@ export function NotificationPrefs() {
   const [loadError, setLoadError] = useState("");
   const [saveError, setSaveError] = useState<SaveError | null>(null);
   const [saving, setSaving] = useState("");
+  const [folders, setFolders] = useState(false);
 
   const load = useCallback(() => {
     setLoadError("");
     api<Response>("/notifications/preferences").then(
-      (r) => setData(r),
+      (r) => {
+        setData(r);
+        if (typeof r.folders === "number" && (r.folders > 0 || location.hash === "#notification-folders")) setFolders(true);
+      },
       (e) => setLoadError(errorText(e)),
     );
   }, []);
   useEffect(load, [load]);
+
+  useEffect(() => {
+    const open = () => location.hash === "#notification-folders" && setFolders(true);
+    window.addEventListener("hashchange", open);
+    return () => window.removeEventListener("hashchange", open);
+  }, []);
 
   function optimistic(c: Change): Response | null {
     if (!data) return data;
@@ -136,12 +147,22 @@ export function NotificationPrefs() {
 
   const email = data?.email ?? null;
   const emailColumn = !!email?.available;
+  const canFolders = typeof data?.folders === "number";
 
   return (
     <Card as="section" aria-labelledby="notifications-title" id="notifications" className="scroll-mt-24">
       <CardHeader
         title={<span id="notifications-title">Notifications</span>}
         description={emailColumn ? "Choose what shows under the bell and what Drey emails you. Changes save straight away." : "Choose what shows under the bell. Changes save straight away."}
+        actions={
+          canFolders ? (
+            <Menu
+              align="end"
+              trigger={<IconButton icon="more" label="More options for notifications" variant="ghost" />}
+              items={[{ label: folders ? "Hide folder settings" : "Settings for a folder", icon: "folder", onSelect: () => setFolders((v) => !v) }]}
+            />
+          ) : undefined
+        }
       />
       {loadError && (
         <Banner
@@ -235,6 +256,7 @@ export function NotificationPrefs() {
           )}
         </div>
       )}
+      {canFolders && folders && <FolderOverrides onClose={() => setFolders(false)} />}
     </Card>
   );
 }

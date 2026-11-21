@@ -52,14 +52,18 @@ function NavLinks({ me, storage, endingSoon, search }: NavListProps & { search: 
   const inbox = owner ? inboxCount(access) : 0;
   const end = (href: string) => {
     if (href === "/notifications" && unread) return <Badge tone="link">{unread > 99 ? "99+" : unread} new</Badge>;
-    if (href === "/access" && inbox)
+    if (href === "/shares" && (inbox || endingSoon))
       return (
-        <span title={inboxLabel(access)}>
-          <Badge tone="link">{inbox > 99 ? "99+" : inbox} new</Badge>
-          <span className="sr-only">: {inboxLabel(access)}</span>
-        </span>
+        <>
+          {inbox > 0 && (
+            <span title={`${inboxLabel(access)} waiting`} className="text-caption font-medium text-muted tnum">
+              <span aria-hidden="true">{inbox > 99 ? "99+" : inbox}</span>
+              <span className="sr-only">: {inboxLabel(access)} waiting</span>
+            </span>
+          )}
+          {endingSoon > 0 && <Badge tone="warn">{endingSoon} ending</Badge>}
+        </>
       );
-    if (href === "/shares" && endingSoon) return <Badge tone="warn">{endingSoon} ending</Badge>;
     if (href === "/search") return <Kbd className="pointer-coarse:hidden">{shortcut}</Kbd>;
     return null;
   };

@@ -68,7 +68,7 @@ export function LatestAdds({ latest }: { latest: LatestAdd[] }) {
                 {e.note && (
                   <>
                     {" "}
-                    and wrote <q className="italic">{e.note}</q>
+                    and wrote <q className="font-hand text-[16px] leading-[1.3]">{e.note}</q>
                   </>
                 )}
               </p>

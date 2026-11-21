@@ -19,6 +19,7 @@ const MAX_FAILURES = 4;
 
 const EMAIL_DEFAULTS: Record<string, boolean> = {
   upload: false,
+  album_add: true,
   invite_accepted: false,
   share_ending: false,
   access_request: true,
@@ -30,6 +31,7 @@ const EMAIL_DEFAULTS: Record<string, boolean> = {
 
 const PLURAL: Record<string, string> = {
   upload: "updates about files added to your folders",
+  album_add: "updates about photos added to your albums",
   invite_accepted: "invites accepted",
   share_ending: "shares ending soon",
   access_request: "requests for access",
@@ -40,7 +42,7 @@ const PLURAL: Record<string, string> = {
 };
 
 export const URGENT_TYPES: readonly string[] = ["storage", "big_delete", "guard"];
-const GATHERED: readonly string[] = ["upload", "invite_accepted", "share_ending"];
+const GATHERED: readonly string[] = ["upload", "album_add", "invite_accepted", "share_ending"];
 
 type Payload = Record<string, unknown>;
 type Role = "owner" | "guest";
@@ -163,6 +165,14 @@ export function emailLine(type: string, p: Payload, timeZone: string): { text: s
       return {
         text: `${s(p.actor, "Someone with your link")} added ${count > 1 ? `${count} files` : `“${s(p.lastName, "a file")}”`} to “${target}”`,
         href: folderHref(s(p.bucketName), s(p.folder, s(p.target))),
+      };
+    }
+    case "album_add": {
+      const count = n(p.count) || 1;
+      const note = s(p.note);
+      return {
+        text: `${s(p.actor, "Someone")} added ${count > 1 ? `${count} photos and videos` : `“${s(p.lastName, "a photo")}”`} to your album “${s(p.albumName, "an album")}”${note ? ` and wrote “${note}”` : ""}`,
+        href: `/albums/${n(p.albumId)}`,
       };
     }
     case "invite_accepted":

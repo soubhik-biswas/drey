@@ -16,6 +16,7 @@ import {
   setQuiet,
   unreadCount,
 } from "@/lib/notifications";
+import { folderRuleCount } from "@/lib/notification-folders";
 
 const positiveInt = (v: unknown, what: string): number => {
   const n = Number(v);
@@ -57,7 +58,7 @@ route("POST", "/notifications/:id/read", (ctx) => {
 });
 
 function prefsJson(user: ReturnType<typeof requireUser>) {
-  return { preferences: notificationPrefs(user), email: emailSettings(user) };
+  return { preferences: notificationPrefs(user), email: emailSettings(user), folders: user.role === "owner" ? folderRuleCount(user.id) : null };
 }
 
 route("GET", "/notifications/preferences", (ctx) => prefsJson(requireUser(ctx.principal)));

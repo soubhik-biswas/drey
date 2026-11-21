@@ -20,6 +20,7 @@ import { pool } from "./pool";
 import { dropStars, moveStars } from "./stars";
 import { dropFileTags, dropFolderTags, moveFileTags, moveFolderTags } from "./tags";
 import { albumsDropKeys, albumsFollowMove } from "./albums";
+import { folderRulesFollowMove } from "./notification-folders";
 
 export const ARCHIVED = new Set(["GLACIER", "DEEP_ARCHIVE"]);
 // Restored Archive files come back ready to use when copied or moved; every other class stays as it was.
@@ -217,6 +218,7 @@ export async function moveItems(bucket: BucketRow, items: Item[], destPrefix: st
       }
       moveStars(bucket.id, plan.src, plan.dest);
       albumsFollowMove(bucket.id, plan.src, plan.dest);
+      folderRulesFollowMove(bucket.id, plan.src, plan.dest);
       moved += objects.length;
     }
   } catch (err) {

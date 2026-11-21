@@ -70,9 +70,10 @@ describe("notification preferences with email", () => {
     const r = await owner.get("/notifications/preferences");
     expect(r.status).toBe(200);
     const prefs = r.data.preferences as Pref[];
-    expect(prefs.map((p) => p.type)).toEqual(["upload", "invite_accepted", "share_ending", "access_request", "storage", "budget", "big_delete", "guard"]);
+    expect(prefs.map((p) => p.type)).toEqual(["upload", "album_add", "invite_accepted", "share_ending", "access_request", "storage", "budget", "big_delete", "guard"]);
     expect(Object.fromEntries(prefs.map((p) => [p.type, p.email]))).toEqual({
       upload: false,
+      album_add: true,
       invite_accepted: false,
       share_ending: false,
       access_request: true,

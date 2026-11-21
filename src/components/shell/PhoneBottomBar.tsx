@@ -55,32 +55,35 @@ export function PhoneBottomBar({ me, storage, endingSoon, dreyName }: { me: Me; 
       >
         {items.map((i) => {
           const active = isActive(i, path);
+          const sharing = i.href === "/shares";
+          const count = sharing ? (inbox > 0 ? inbox : endingSoon) : 0;
+          const said = sharing ? [inbox > 0 ? `${inboxLabel(access)} waiting` : "", endingSoon > 0 ? `${endingSoon} ending soon` : ""].filter(Boolean).join(", ") : "";
           return (
             <Link key={i.href} href={i.href} aria-current={active ? "page" : undefined} className={cls(active)}>
               <span className="relative">
                 <Icon name={i.icon} size={22} />
-                {i.href === "/shares" && endingSoon > 0 && (
-                  <span aria-hidden="true" className="absolute -top-1 -right-2.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-warn-tint px-1 text-[10px] leading-none font-semibold text-warn tnum">
-                    {endingSoon}
+                {count > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "absolute -top-1 -right-2.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] leading-none font-semibold tnum",
+                      inbox > 0 ? "bg-selected text-link" : "bg-warn-tint text-warn",
+                    )}
+                  >
+                    {count > 99 ? "99+" : count}
                   </span>
                 )}
               </span>
               {i.short}
-              {i.href === "/shares" && endingSoon > 0 && <span className="sr-only">, {endingSoon} ending soon</span>}
+              {said && <span className="sr-only">, {said}</span>}
             </Link>
           );
         })}
         <button type="button" onClick={() => setMore(true)} aria-haspopup="dialog" className={cls(!onBar)}>
           <span className="relative">
             <Icon name="menu" size={22} />
-            {inbox > 0 && (
-              <span aria-hidden="true" className="absolute -top-1 -right-2.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-selected px-1 text-[10px] leading-none font-semibold text-link tnum">
-                {inbox > 99 ? "99+" : inbox}
-              </span>
-            )}
           </span>
           More
-          {inbox > 0 && <span className="sr-only">, {inboxLabel(access)} waiting</span>}
         </button>
       </nav>
       <MoreSheet open={more} onOpenChange={setMore} me={me} storage={storage} endingSoon={endingSoon} dreyName={dreyName} />

@@ -777,6 +777,18 @@ export const MIGRATIONS: string[] = [
   );
   create index update_runs_state on update_runs(state, run_at);
   `,
+  `
+  create table notification_folders (
+    id integer primary key,
+    user_id integer not null references users(id) on delete cascade,
+    bucket_id integer not null references buckets(id) on delete cascade,
+    prefix text not null,
+    mode text not null check (mode in ('mute', 'always')),
+    created_at integer not null,
+    unique (user_id, bucket_id, prefix)
+  );
+  create index notification_folders_user on notification_folders(user_id, bucket_id);
+  `,
 ];
 
 let db: DatabaseSync | null = null;

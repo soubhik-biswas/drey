@@ -10,6 +10,8 @@ import {
   EmptyState,
   FileName,
   Icon,
+  IconButton,
+  Menu,
   SkeletonRows,
   Table,
   TableCell,
@@ -18,7 +20,8 @@ import {
   TableRow,
   cn,
   fileKind,
-  iconButtonClass,
+  toast,
+  type MenuEntry,
 } from "@/components/ui";
 import type { Detail } from "./detail";
 import { ZipUnpack } from "./ZipUnpack";
@@ -39,8 +42,8 @@ type Folder = { type: "folder"; name: string; path: string; children: Map<string
 type FileNode = { type: "file"; name: string; entry: Entry };
 type Node = Folder | FileNode;
 
-const COLUMNS = "minmax(0,1fr) 110px 130px 56px";
-const PHONE_COLUMNS = "minmax(0,1fr) 56px";
+const COLUMNS = "minmax(0,1fr) 110px 130px 64px";
+const PHONE_COLUMNS = "minmax(0,1fr) 64px";
 const PAGE = 500;
 
 function buildTree(entries: Entry[]): Folder {
@@ -87,6 +90,19 @@ const KIND_LABEL: Record<string, string> = {
 };
 
 const items = (n: number) => `${n.toLocaleString("en-GB")} ${n === 1 ? "item" : "items"}`;
+
+async function copyPath(path: string) {
+  try {
+    await navigator.clipboard.writeText(path);
+    toast.ok("Path copied");
+  } catch {
+    toast.error("Couldn’t copy the path", { description: path });
+  }
+}
+
+function RowMenu({ name, items: entries }: { name: string; items: MenuEntry[] }) {
+  return <Menu align="end" trigger={<IconButton icon="more" label={`More options for ${name}`} variant="ghost" />} items={entries} />;
+}
 
 export function ZipPreview({ d, folderLink }: { d: Detail; folderLink?: (bucketName: string, prefix: string) => string }) {
   const [data, setData] = useState<Listing | null>(null);
@@ -258,7 +274,9 @@ export function ZipPreview({ d, folderLink }: { d: Detail; folderLink?: (bucketN
                 <TableCell hideOnPhone muted>
                   {items(node.files)}
                 </TableCell>
-                <TableCell />
+                <TableCell align="end">
+                  <RowMenu name={node.name} items={[{ label: "Copy path", icon: "copy", onSelect: () => void copyPath(node.path.replace(/\/$/, "")) }]} />
+                </TableCell>
               </TableRow>
             );
           }
@@ -296,21 +314,20 @@ export function ZipPreview({ d, folderLink }: { d: Detail; folderLink?: (bucketN
                 <span title={whenFull}>{when}</span>
               </TableCell>
               <TableCell align="end">
-                {canSave ? (
-                  <a
-                    href={apiUrl("/zip/entry", { bucket: d.bucket.id, key: d.key, index: e.index })}
-                    download={node.name}
-                    aria-label={`Download ${node.name}`}
-                    title={`Download ${node.name}`}
-                    className={iconButtonClass({ variant: "ghost" })}
-                  >
-                    <Icon name="download" size={16} />
-                  </a>
-                ) : !e.supported && !e.encrypted ? (
-                  <span title="Packed in a way Drey can’t open" className="text-muted">
-                    <Icon name="unknown" size={16} label="Packed in a way Drey can’t open" />
-                  </span>
-                ) : null}
+                <span className="inline-flex items-center gap-1">
+                  {!e.supported && !e.encrypted && (
+                    <span title="Packed in a way Drey can’t open" className="text-muted">
+                      <Icon name="unknown" size={16} label="Packed in a way Drey can’t open" />
+                    </span>
+                  )}
+                  <RowMenu
+                    name={node.name}
+                    items={[
+                      ...(canSave ? [{ label: "Download this file", icon: "download" as const, href: apiUrl("/zip/entry", { bucket: d.bucket.id, key: d.key, index: e.index }), external: true }] : []),
+                      { label: "Copy path", icon: "copy", onSelect: () => void copyPath(e.path) },
+                    ]}
+                  />
+                </span>
               </TableCell>
             </TableRow>
           );

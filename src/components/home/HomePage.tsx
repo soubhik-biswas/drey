@@ -205,7 +205,7 @@ export function HomePage({ firstName, partOfDay }: { firstName: string; partOfDa
   return (
     <div className="mx-auto w-full max-w-[1280px]">
       <div className="mb-5 flex items-center gap-4 md:mb-6">
-        <h1 className="min-w-0 flex-1 text-[28px] leading-9 font-semibold tracking-[-0.02em] text-ink md:text-[40px] md:leading-[48px]">
+        <h1 className="min-w-0 flex-1 font-hand text-[34px] leading-[40px] font-bold text-ink lg:text-[44px] lg:leading-[50px]">
           Good {partOfDay}, <span className="marker">{firstName}</span>
         </h1>
         <Mascot pose="hello" size={72} className="max-md:hidden" />

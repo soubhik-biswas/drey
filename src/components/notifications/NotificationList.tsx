@@ -12,7 +12,7 @@ import { markNotificationRead, refreshUnread, setRequests, setUnread, useUnread 
 
 export type NotificationItem = {
   id: number;
-  type: "upload" | "invite_accepted" | "share_received" | "share_ending" | "storage" | "access_request" | "budget" | "big_delete" | "guard";
+  type: "upload" | "album_add" | "invite_accepted" | "share_received" | "share_ending" | "storage" | "access_request" | "budget" | "big_delete" | "guard";
   createdAt: number;
   readAt: number | null;
   bucketId?: number;
@@ -46,10 +46,15 @@ export type NotificationItem = {
   pausedId?: number;
   place?: string;
   limitGb?: number;
+  albumId?: number;
+  albumName?: string;
+  contributorId?: number;
+  eventId?: number;
+  note?: string | null;
 };
 
 type ListResponse = { notifications: NotificationItem[]; unread: number; requests?: number | null };
-type Described = { body: React.ReactNode; sub?: string; href: string; avatar?: string; icon?: IconName; tone?: "warn" | "bad" | "muted" };
+type Described = { body: React.ReactNode; sub?: React.ReactNode; href: string; avatar?: string; icon?: IconName; tone?: "warn" | "bad" | "muted" };
 
 const DAY = 86400_000;
 const LIVE_MS = 15_000;
@@ -80,6 +85,21 @@ function describe(n: NotificationItem, money: (usd: number) => string): Describe
           </>
         ),
         href: folderHref(n.bucketName ?? "", n.folder ?? n.target ?? ""),
+      };
+    }
+    case "album_add": {
+      const count = n.count ?? 1;
+      return {
+        avatar: n.actor ?? undefined,
+        icon: "album",
+        body: (
+          <>
+            <b className="font-semibold">{n.actor ?? "Someone"}</b> added {count > 1 ? `${count.toLocaleString("en-GB")} photos and videos` : <b className="font-semibold">{n.lastName}</b>} to{" "}
+            <b className="font-semibold">{n.albumName}</b>
+          </>
+        ),
+        sub: n.note ? <span className="font-hand text-[16px] leading-[1.3] text-ink">“{n.note}”</span> : undefined,
+        href: `/albums/${n.albumId}`,
       };
     }
     case "invite_accepted":
@@ -349,6 +369,7 @@ function Row({
 
 // A merged upload burst comes back under a new id, so drop the older copy.
 function supersedes(a: NotificationItem, b: NotificationItem) {
+  if (a.type === "album_add" && b.type === "album_add") return !b.readAt && a.eventId === b.eventId;
   return a.type === "upload" && b.type === "upload" && !b.readAt && a.shareId === b.shareId && (a.actor ?? null) === (b.actor ?? null);
 }
 

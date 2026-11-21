@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { api, apiUrl, errorText } from "@/client/api";
 import { fileHref, formatBytes, formatShortDate, formatWhen } from "@/client/format";
@@ -15,9 +15,11 @@ type LargeResp = { min: number; files: CleanFile[]; total: number; bytes: number
 type AlikeResp = { groups: LookAlikeGroup[]; totalGroups: number; extra: number; bytes: number; unread: number; readingOff?: boolean; recoverable: Record<number, boolean> };
 type BlurryResp = { files: PhotoFile[]; total: number; bytes: number; unread: number; readingOff?: boolean; recoverable: Record<number, boolean> };
 type ShotsResp = { files: PhotoFile[]; total: number; bytes: number; recoverable: Record<number, boolean> };
-type Tab = "dupes" | "alike" | "blurry" | "screens" | "large";
+type VideoFile = PhotoFile & { duration: number | null };
+type VideosResp = { min: number; files: VideoFile[]; total: number; bytes: number; recoverable: Record<number, boolean> };
+type Tab = "dupes" | "alike" | "blurry" | "screens" | "videos" | "large";
 
-const TABS: Tab[] = ["dupes", "alike", "blurry", "screens", "large"];
+const TABS: Tab[] = ["dupes", "alike", "blurry", "screens", "videos", "large"];
 const MB = 1024 ** 2;
 const SIZES = [
   { value: 100 * MB, label: "100 MB" },
@@ -26,6 +28,39 @@ const SIZES = [
   { value: 1024 * MB, label: "1 GB" },
   { value: 5120 * MB, label: "5 GB" },
 ];
+const VIDEO_SIZES = [
+  { value: 50 * MB, label: "50 MB" },
+  { value: 100 * MB, label: "100 MB" },
+  { value: 250 * MB, label: "250 MB" },
+  { value: 500 * MB, label: "500 MB" },
+  { value: 1024 * MB, label: "1 GB" },
+  { value: 2048 * MB, label: "2 GB" },
+];
+const VIDEO_MIN_KEY = "drey.cleanup.videoMin";
+
+function savedVideoMin(): number {
+  try {
+    const v = Number(localStorage.getItem(VIDEO_MIN_KEY));
+    if (VIDEO_SIZES.some((s) => s.value === v)) return v;
+  } catch {}
+  return 250 * MB;
+}
+
+function saveVideoMin(v: number) {
+  try {
+    localStorage.setItem(VIDEO_MIN_KEY, String(v));
+  } catch {}
+}
+
+const sizeLabel = (v: number, list = SIZES) => list.find((s) => s.value === v)?.label ?? formatBytes(v);
+
+function videoLength(seconds: number): string {
+  const total = Math.round(seconds);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const sec = String(total % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
+}
 
 const n = (v: number) => v.toLocaleString("en-GB");
 const plural = (v: number, one: string, many: string) => `${n(v)} ${v === 1 ? one : many}`;
@@ -84,6 +119,7 @@ const TAB_INFO: Record<Tab, { label: string; icon: IconName; failed: string; loa
   alike: { label: "Look-alikes", icon: "photos", failed: "Couldn't look for look-alike photos", loading: "Looking for look-alike photos" },
   blurry: { label: "Blurry", icon: "eye-off", failed: "Couldn't look for blurry photos", loading: "Looking for blurry photos" },
   screens: { label: "Screenshots", icon: "phone", failed: "Couldn't look for screenshots", loading: "Looking for screenshots" },
+  videos: { label: "Big videos", icon: "video", failed: "Couldn't look for big videos", loading: "Looking for big videos" },
   large: { label: "Large files", icon: "meter", failed: "Couldn't list large files", loading: "Listing large files" },
 };
 
@@ -103,13 +139,17 @@ function Cleanup() {
   const [alike, setAlike] = useState<AlikeResp | null>(null);
   const [blurry, setBlurry] = useState<BlurryResp | null>(null);
   const [shots, setShots] = useState<ShotsResp | null>(null);
+  const [videos, setVideos] = useState<VideosResp | null>(null);
   const [min, setMin] = useState(500 * MB);
+  const [videoMin, setVideoMin] = useState(250 * MB);
   const [errors, setErrors] = useState<Partial<Record<Tab, string>>>({});
   const [drop, setDrop] = useState<Set<string>>(new Set());
   const [alikeDrop, setAlikeDrop] = useState<Set<string>>(new Set());
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [blurPicked, setBlurPicked] = useState<Set<string>>(new Set());
   const [shotPicked, setShotPicked] = useState<Set<string>>(new Set());
+  const [videoPicked, setVideoPicked] = useState<Set<string>>(new Set());
+  const videoAsk = useRef(0);
   const [confirm, setConfirm] = useState(false);
 
   const failed = (t: Tab, err: unknown) => setErrors((e) => ({ ...e, [t]: errorText(err) }));
@@ -171,11 +211,28 @@ function Cleanup() {
     }
   }
 
-  const loaders: Record<Tab, () => Promise<void>> = { dupes: loadDupes, alike: loadAlike, blurry: loadBlurry, screens: loadShots, large: () => loadLarge() };
-  const loadAll = () => Promise.all([loadDupes(), loadLarge(), loadAlike(), loadBlurry(), loadShots()]);
+  async function loadVideos(size = videoMin, keep = false) {
+    const ask = ++videoAsk.current;
+    if (!keep) setVideos(null);
+    try {
+      const r = await api<VideosResp>(`/cleanup/big-videos?min=${size}`);
+      // A quicker answer for an older size must not replace the one just picked.
+      if (ask !== videoAsk.current) return;
+      setVideos(r);
+      setVideoPicked((cur) => (keep ? new Set([...cur].filter((id) => r.files.some((f) => idOf(f) === id))) : new Set()));
+      cleared("videos");
+    } catch (err) {
+      if (ask === videoAsk.current) failed("videos", err);
+    }
+  }
+
+  const loaders: Record<Tab, () => Promise<void>> = { dupes: loadDupes, alike: loadAlike, blurry: loadBlurry, screens: loadShots, videos: () => loadVideos(), large: () => loadLarge() };
+  const loadAll = () => Promise.all([loadDupes(), loadLarge(), loadAlike(), loadBlurry(), loadShots(), loadVideos(videoMin, true)]);
 
   useEffect(() => {
-    void loadAll();
+    const saved = savedVideoMin();
+    setVideoMin(saved);
+    void Promise.all([loadDupes(), loadLarge(), loadAlike(), loadBlurry(), loadShots(), loadVideos(saved)]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -196,10 +253,11 @@ function Cleanup() {
     if (tab === "alike") return (alike?.groups ?? []).flatMap((g) => g.files.filter((f) => alikeDrop.has(idOf(f))));
     if (tab === "blurry") return (blurry?.files ?? []).filter((f) => blurPicked.has(idOf(f)));
     if (tab === "screens") return (shots?.files ?? []).filter((f) => shotPicked.has(idOf(f)));
+    if (tab === "videos") return (videos?.files ?? []).filter((f) => videoPicked.has(idOf(f)));
     return (large?.files ?? []).filter((f) => picked.has(idOf(f)));
-  }, [tab, dupes, large, alike, blurry, shots, drop, alikeDrop, picked, blurPicked, shotPicked]);
+  }, [tab, dupes, large, alike, blurry, shots, videos, drop, alikeDrop, picked, blurPicked, shotPicked, videoPicked]);
   const bytes = chosen.reduce((s, f) => s + f.size, 0);
-  const recoverable = { dupes: dupes?.recoverable, alike: alike?.recoverable, blurry: blurry?.recoverable, screens: shots?.recoverable, large: large?.recoverable }[tab];
+  const recoverable = { dupes: dupes?.recoverable, alike: alike?.recoverable, blurry: blurry?.recoverable, screens: shots?.recoverable, videos: videos?.recoverable, large: large?.recoverable }[tab];
   const permanent = chosen.filter((f) => !recoverable?.[f.bucketId]).length;
 
   function toggle(set: React.Dispatch<React.SetStateAction<Set<string>>>, id: string, on: boolean) {
@@ -225,7 +283,7 @@ function Cleanup() {
   }
 
   function deleted(gone: Set<string>, done: number, failure: string | null) {
-    for (const set of [setDrop, setAlikeDrop, setPicked, setBlurPicked, setShotPicked]) set((s) => without(s, gone));
+    for (const set of [setDrop, setAlikeDrop, setPicked, setBlurPicked, setShotPicked, setVideoPicked]) set((s) => without(s, gone));
     if (!failure) {
       toast.ok(`Deleted ${plural(done, "file", "files")}`, { description: permanent ? undefined : "They're in Recently deleted if you change your mind." });
     }
@@ -237,14 +295,15 @@ function Cleanup() {
     alike: alike?.totalGroups ?? null,
     blurry: blurry?.total ?? null,
     screens: shots?.total ?? null,
+    videos: videos?.total ?? null,
     large: large?.total ?? null,
   };
-  const loaded: Record<Tab, boolean> = { dupes: !!dupes, alike: !!alike, blurry: !!blurry, screens: !!shots, large: !!large };
+  const loaded: Record<Tab, boolean> = { dupes: !!dupes, alike: !!alike, blurry: !!blurry, screens: !!shots, videos: !!videos, large: !!large };
   const tabError = errors[tab] ?? "";
 
   return (
     <div className={chosen.length ? "pb-36" : undefined}>
-      <PageHeader title="Clean up" description="Find copies, look-alike and blurry photos, screenshots and very large files. Nothing is deleted until you confirm." />
+      <PageHeader title="Clean up" description="Find copies, look-alike and blurry photos, screenshots, big videos and very large files. Nothing is deleted until you confirm." />
 
       <div className="mt-5 flex flex-wrap items-center gap-2" role="group" aria-label="What to review">
         {TABS.map((t) => (
@@ -254,6 +313,28 @@ function Cleanup() {
           </Chip>
         ))}
       </div>
+
+      {tab === "videos" && (
+        <label className="mt-3 flex items-center gap-2 text-small text-muted">
+          Videos bigger than
+          <Select
+            size="sm"
+            value={String(videoMin)}
+            onChange={(e) => {
+              const v = Number(e.target.value);
+              setVideoMin(v);
+              saveVideoMin(v);
+              void loadVideos(v);
+            }}
+          >
+            {VIDEO_SIZES.map((s) => (
+              <option key={s.value} value={s.value}>
+                {s.label}
+              </option>
+            ))}
+          </Select>
+        </label>
+      )}
 
       {tab === "large" && (
         <label className="mt-3 flex items-center gap-2 text-small text-muted">
@@ -472,6 +553,39 @@ function Cleanup() {
             </>
           ) : (
             <EmptyState pose="celebrating" drawKey="cleanup-screens" className="mt-5" title="No screenshots" description="Nothing in your storage looks like a screenshot." />
+          )}
+        </>
+      )}
+
+      {tab === "videos" && videos && (
+        <>
+          {videos.files.length > 0 ? (
+            <>
+              <p className="mt-4 text-small text-muted" aria-live="polite">
+                {plural(videos.total, "video is", "videos are")} bigger than {sizeLabel(videos.min, VIDEO_SIZES)}, {formatBytes(videos.bytes)} in all. Pick the ones you no longer need.
+              </p>
+              <PhotoPickGrid
+                files={videos.files}
+                picked={videoPicked}
+                setPicked={setVideoPicked}
+                label="Big videos"
+                caption={(f) => (
+                  <>
+                    {(f as VideoFile).duration ? `${videoLength((f as VideoFile).duration!)} · ` : ""}
+                    {formatBytes(f.size)} · {fileWhen(f)}
+                  </>
+                )}
+              />
+              {videos.total > videos.files.length && <p className="mt-4 text-small text-muted">Showing the {n(videos.files.length)} biggest. Delete some or pick a bigger size to see the rest.</p>}
+            </>
+          ) : (
+            <EmptyState
+              pose="celebrating"
+              drawKey="cleanup-videos"
+              className="mt-5"
+              title="No big videos"
+              description={`No video is bigger than ${sizeLabel(videos.min, VIDEO_SIZES)}.${videos.min > VIDEO_SIZES[0].value ? " Try a smaller size." : ""}`}
+            />
           )}
         </>
       )}
