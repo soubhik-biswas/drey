@@ -42,6 +42,19 @@ export function lastUsedTitle(share: Share): string | undefined {
   return share.lastUsedAt ? formatDateTime(share.lastUsedAt) : undefined;
 }
 
+const COUNT = new Intl.NumberFormat("en-GB");
+
+export const formatNumber = (n: number) => COUNT.format(n);
+
+export function formatCount(n: number, one: string, many: string): string {
+  return `${formatNumber(n)} ${n === 1 ? one : many}`;
+}
+
+export function linkCounts(share: Share): string | null {
+  if (share.kind !== "link" || share.views == null) return null;
+  return `${formatCount(share.views, "view", "views")} · ${formatCount(share.downloads ?? 0, "download", "downloads")}`;
+}
+
 export function roleOf(role: string | undefined): string {
   return (role && ROLE_LABEL[role]) || "Viewer";
 }

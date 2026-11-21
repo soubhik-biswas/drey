@@ -31,6 +31,10 @@ export type ShareRow = {
   allow_download?: number;
   reminded_at?: number | null;
   paused_at?: number | null;
+  view_count?: number;
+  download_count?: number;
+  last_viewed_at?: number | null;
+  stats_since?: number | null;
 };
 
 export type TokenRow = {
@@ -48,7 +52,7 @@ export type TokenRow = {
 export type Principal =
   | { type: "owner"; user: User }
   | { type: "guest"; user: User; shares: ShareRow[] }
-  | { type: "link"; share: ShareRow; unlocked: boolean }
+  | { type: "link"; share: ShareRow; unlocked: boolean; byOwner?: boolean }
   | { type: "token"; token: TokenRow; shares: ShareRow[] }
   | { type: "anon" };
 
@@ -116,7 +120,7 @@ export function principalFrom(req: RequestLike): Principal {
     if (share && isActive(share)) {
       const cookie = req.cookie(linkCookieName(share.id));
       const unlocked = !share.password_hash || (!!cookie && unsign(cookie) === linkUnlockValue(share));
-      return { type: "link", share, unlocked };
+      return { type: "link", share, unlocked, byOwner: user?.role === "owner" };
     }
   }
   if (user?.role === "owner") return { type: "owner", user };
@@ -210,7 +214,7 @@ export function principalForUser(user: User): Principal {
 const touched = new Map<number, number>();
 
 function touchShares(p: Principal, bucketId: number, key: string) {
-  if (p.type !== "guest" && p.type !== "link") return;
+  if ((p.type !== "guest" && p.type !== "link") || (p.type === "link" && p.byOwner)) return;
   for (const s of sharesOf(p)) {
     if (s.id < 0 || s.bucket_id !== bucketId || !covers(s, key)) continue;
     if ((touched.get(s.id) ?? 0) > now() - 5 * 60_000) continue;

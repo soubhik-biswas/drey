@@ -19,7 +19,7 @@ import {
   syncObject,
 } from "@/lib/files";
 import { abortUpload, completeUpload, getUpload, listUploadedParts, signParts, startUpload, type OnConflict } from "@/lib/uploads";
-import { listShares, publicShare } from "@/lib/shares";
+import { countLinkDownload, listShares, publicShare } from "@/lib/shares";
 import { copyItems } from "@/lib/copy";
 import { logActivity } from "@/lib/activity";
 import { thumbFile } from "@/lib/thumbs";
@@ -62,6 +62,14 @@ export function fileJson(o: ObjectRow, shares: Map<string, number>) {
 }
 
 const UNAVAILABLE = "These files can't be opened right now. Try again in a little while.";
+
+// Link visitors download through the API so each download is counted.
+async function downloadUrlFor(ctx: Ctx, bucket: BucketRow, key: string) {
+  const p = ctx.principal;
+  if (p.type !== "link" || !p.share.link_token) return presignGet(bucket, key, { download: true });
+  const q = new URLSearchParams({ bucket: String(bucket.id), key, link: p.share.link_token });
+  return `${ctx.origin}/api/v1/download?${q}`;
+}
 
 async function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | "timeout"> {
   return Promise.race([p, new Promise<"timeout">((r) => setTimeout(() => r("timeout"), ms))]);
@@ -186,7 +194,7 @@ route("GET", "/object", async (ctx) => {
     storageClass: head.storageClass,
     restore,
     viewUrl: readable ? await presignGet(bucket, key, { expiresIn: kind === "video" ? 6 * 3600 : 3600 }) : null,
-    downloadUrl: readable && downloads ? await presignGet(bucket, key, { download: true }) : null,
+    downloadUrl: readable && downloads ? await downloadUrlFor(ctx, bucket, key) : null,
     previewable: kind === "image" && readable && !!row && row.size <= 60 * 1024 ** 2,
     uploadedBy: row?.uploaded_by ?? null,
     uploadedVia: row?.uploaded_via ?? null,
@@ -241,7 +249,13 @@ route("GET", "/download", async (ctx) => {
     const head = await headObject(bucket, key);
     if (restoreStateOf(head?.storageClass ?? null, head?.restore ?? null) !== "restored") throw conflict("This file is archived. Restore it from S3 first.", "archived");
   }
-  return new Response(null, { status: 302, headers: { Location: await presignGet(bucket, key, { download: ctx.query.get("inline") !== "1" }) } });
+  const inline = ctx.query.get("inline") === "1";
+  const location = await presignGet(bucket, key, { download: !inline });
+  if (!inline && ctx.principal.type === "link") {
+    countLinkDownload(ctx.principal);
+    logActivity(ctx.principal, "link.download", bucket.id, key, { count: 1 });
+  }
+  return new Response(null, { status: 302, headers: { Location: location } });
 });
 
 route("GET", "/thumb", (ctx) => {
@@ -377,7 +391,10 @@ route("POST", "/files/download-list", async (ctx) => {
     for (const e of entries) out.push({ key: e.key, path: e.key.slice(base.length), size: e.size, url: await presignGet(bucket, e.key, { download: true, expiresIn: 6 * 3600 }) });
     if (out.length > 5000) throw badRequest("Download up to 5,000 files at a time.");
   }
-  if (ctx.principal.type === "link") logActivity(ctx.principal, "link.download", bucket.id, keys.length === 1 ? keys[0] : null, { count: out.length });
+  if (ctx.principal.type === "link" && out.length) {
+    countLinkDownload(ctx.principal);
+    logActivity(ctx.principal, "link.download", bucket.id, keys.length === 1 ? keys[0] : null, { count: out.length });
+  }
   return { files: out };
 });
 

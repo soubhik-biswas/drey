@@ -1,10 +1,13 @@
-import { route, str, num, type Ctx } from "../http";
-import { principalForUser, requireOwner, requireUser } from "@/lib/access";
+import { parseCookies, route, str, num, type Ctx } from "../http";
+import { principalForUser, requireOwner, requireUser, type ShareRow } from "@/lib/access";
 import { getDb, now } from "@/lib/db";
 import { badRequest, notFound } from "@/lib/errors";
 import {
   acceptInvite,
+  countLinkView,
   createShare,
+  LINK_VISIT_SECONDS,
+  linkVisitCookieName,
   getShare,
   invitePublicInfo,
   linkPublicInfo,
@@ -125,16 +128,28 @@ route("GET", "/links/:token", (ctx) => {
   if (info.state !== "ok") return info;
   const unlocked = ctx.principal.type === "link" && ctx.principal.share.id === info.shareId && ctx.principal.unlocked;
   const share = getShare(info.shareId!);
-  if (!share.last_used_at || Date.now() - share.last_used_at > 3600_000) {
+  if (!byOwnerOf(ctx) && (!share.last_used_at || Date.now() - share.last_used_at > 3600_000)) {
     getDb().prepare("update shares set last_used_at = ? where id = ?").run(Date.now(), share.id);
     logActivity({ type: "link", share, unlocked: true }, "link.open", share.bucket_id, share.target);
   }
-  return { ...info, unlocked: unlocked || !info.needsPassword, allowDownload: share.allow_download !== 0 };
+  const open = unlocked || !info.needsPassword;
+  if (open) noteLinkVisit(ctx, share);
+  return { ...info, unlocked: open, allowDownload: share.allow_download !== 0 };
 });
+
+const byOwnerOf = (ctx: Ctx) => ctx.principal.type === "owner" || (ctx.principal.type === "link" && !!ctx.principal.byOwner);
+
+function noteLinkVisit(ctx: Ctx, share: ShareRow) {
+  const name = linkVisitCookieName(share.id);
+  const returning = parseCookies(ctx.req.headers.get("cookie")).has(name);
+  ctx.setCookie(name, "1", { maxAge: LINK_VISIT_SECONDS });
+  if (!returning && !byOwnerOf(ctx)) countLinkView(share.id);
+}
 
 route("POST", "/links/:token/unlock", (ctx) => {
   const { cookieName, value, share } = unlockLink(ctx.params.token, str(ctx.body.password));
   ctx.setCookie(cookieName, value, { maxAge: Math.max(60, Math.floor((share.ends_at - now()) / 1000)) });
+  noteLinkVisit(ctx, share);
   logActivity({ type: "link", share, unlocked: true }, "link.unlock", share.bucket_id, share.target);
   return { ok: true };
 });

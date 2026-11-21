@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 import { api, errorText } from "@/client/api";
-import { formatEnds, formatWhen, fromDateInput, ROLE_LABEL, ROLE_TEXT, toDateInput } from "@/client/format";
+import { formatDateTime, formatEnds, formatRelative, formatShortDate, formatWhen, fromDateInput, ROLE_LABEL, ROLE_TEXT, toDateInput } from "@/client/format";
 import { Banner, Button, Field, InlinePanel, Input, Select, Switch, toast } from "@/components/ui";
 import type { Share } from "@/components/ShareDialog";
 import { CopyLink } from "./CopyLink";
-import { DAY, extendTarget, isOver, whoOf } from "./text";
+import { DAY, extendTarget, formatNumber, isOver, whoOf } from "./text";
 
 export type ShareActions = ReturnType<typeof useShareActions>;
 
@@ -98,6 +98,38 @@ export function ShareError({ actions }: { actions: ShareActions }) {
   );
 }
 
+function Stat({ label, value, title, className = "" }: { label: string; value: string; title?: string; className?: string }) {
+  return (
+    <div className={`min-w-0 rounded-md border border-line bg-paper px-3 py-2.5 ${className}`}>
+      <dt className="text-caption text-muted">{label}</dt>
+      <dd className="mt-0.5 text-h3 text-ink ellipsis tnum" title={title}>
+        {value}
+      </dd>
+    </div>
+  );
+}
+
+export function LinkStats({ share }: { share: Share }) {
+  const lastViewed = share.lastViewedAt ? formatRelative(share.lastViewedAt) : "Never";
+  return (
+    <section aria-label="Link statistics">
+      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <Stat label="Views" value={formatNumber(share.views ?? 0)} />
+        <Stat label="Downloads" value={formatNumber(share.downloads ?? 0)} />
+        <Stat
+          label="Last opened"
+          value={lastViewed.charAt(0).toUpperCase() + lastViewed.slice(1)}
+          title={share.lastViewedAt ? formatDateTime(share.lastViewedAt) : undefined}
+          className="col-span-2 sm:col-span-1"
+        />
+      </dl>
+      <p className="mt-2 text-caption text-muted">
+        {share.statsSince ? `Counting since ${formatShortDate(share.statsSince)}. ` : ""}Each visit counts once, a zip counts as one download, and your visits while signed in aren&rsquo;t counted.
+      </p>
+    </section>
+  );
+}
+
 export function ShareManage({
   share,
   actions,
@@ -167,6 +199,8 @@ export function ShareManage({
       )}
 
       {showLink && !stopped && share.url && <CopyLink url={share.url} title={share.targetName} />}
+
+      {share.kind === "link" && share.views != null && <LinkStats share={share} />}
 
       {!stopped && (
         <>

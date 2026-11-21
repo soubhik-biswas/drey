@@ -8,12 +8,12 @@ import { Avatar, Badge, Banner, Button, EmptyState, FileIcon, fileKind, Icon, Ic
 import type { Share } from "@/components/ShareDialog";
 import { ShareManage, ShareError, useShareActions, type ShareActions } from "@/components/sharing/ShareManage";
 import { PausedMark } from "@/components/sharing/PausedMark";
-import { endsShort, extendTarget, isOver, lastUsed, lastUsedTitle, roleOf, whoOf } from "@/components/sharing/text";
+import { endsShort, extendTarget, isOver, lastUsed, lastUsedTitle, linkCounts, roleOf, whoOf } from "@/components/sharing/text";
 
 type Tab = "active" | "ending" | "ended";
 
 const GRID =
-  "grid items-center gap-3 px-4 grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_110px_120px_224px] xl:grid-cols-[minmax(0,1fr)_180px_100px_120px_110px_224px]";
+  "grid items-center gap-3 px-4 grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_110px_120px_224px] xl:grid-cols-[minmax(0,1fr)_180px_100px_120px_160px_224px]";
 
 function hrefOf(s: Share) {
   return s.targetType === "file" ? fileHref(s.bucketName!, s.target) : folderHref(s.bucketName!, s.target);
@@ -74,6 +74,7 @@ function SharesTableRow({ share, onChange }: { share: Share; onChange: () => voi
   const who = whoOf(share);
   const canManage = !stopped;
   const path = `${share.bucketName}/${share.target || ""}`;
+  const counts = linkCounts(share);
 
   return (
     <div role="rowgroup" className="border-t border-line">
@@ -92,6 +93,7 @@ function SharesTableRow({ share, onChange }: { share: Share; onChange: () => voi
             </p>
             <p className="text-caption font-normal text-muted ellipsis xl:hidden">
               {share.kind === "link" ? `Link${share.hasPassword ? " · password" : ""}` : who}
+              {counts && <span> · {counts}</span>}
               {share.status === "pending" && <span className="text-warn"> · Invite pending</span>}
               <span className="md:hidden">
                 {" · "}
@@ -113,8 +115,11 @@ function SharesTableRow({ share, onChange }: { share: Share; onChange: () => voi
             {endsShort(share)}
           </span>
         </div>
-        <div role="cell" className="hidden text-muted xl:block" title={lastUsedTitle(share)}>
-          {lastUsed(share)}
+        <div role="cell" className="hidden min-w-0 text-muted xl:block">
+          <span className="block ellipsis" title={lastUsedTitle(share)}>
+            {lastUsed(share)}
+          </span>
+          {counts && <span className="block text-caption ellipsis">{counts}</span>}
         </div>
         <div role="cell" className="flex items-center justify-end gap-2">
           {!stopped && (

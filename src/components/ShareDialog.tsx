@@ -28,7 +28,7 @@ import { PathText } from "@/components/admin/PathText";
 import { CopyLink } from "@/components/sharing/CopyLink";
 import { PausedMark } from "@/components/sharing/PausedMark";
 import { RoleSelect, ShareManage, useShareActions } from "@/components/sharing/ShareManage";
-import { DAY, endsPhrase, isOver, lastUsed, lastUsedTitle, roleOf, whoOf } from "@/components/sharing/text";
+import { DAY, endsPhrase, isOver, lastUsed, lastUsedTitle, linkCounts, roleOf, whoOf } from "@/components/sharing/text";
 
 export type Share = {
   id: number;
@@ -47,6 +47,10 @@ export type Share = {
   hasPassword: boolean;
   allowDownload: boolean;
   lastUsedAt: number | null;
+  views?: number | null;
+  downloads?: number | null;
+  lastViewedAt?: number | null;
+  statsSince?: number | null;
   message: string | null;
   url: string | null;
   person: { id: number | null; name: string | null; email: string | null } | null;
@@ -66,6 +70,7 @@ export function ShareRow({ share, onChange }: { share: Share; onChange: () => vo
     endsPhrase(share),
     share.hasPassword ? "Password on" : null,
     link ? (share.allowDownload ? "Downloads allowed" : "View only") : null,
+    linkCounts(share),
   ].filter(Boolean);
 
   return (

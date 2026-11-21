@@ -201,6 +201,13 @@ const MIGRATIONS: string[] = [
   `
   alter table shares add column paused_at integer;
   `,
+  `
+  alter table shares add column view_count integer not null default 0;
+  alter table shares add column download_count integer not null default 0;
+  alter table shares add column last_viewed_at integer;
+  alter table shares add column stats_since integer;
+  update shares set stats_since = cast(strftime('%s', 'now') as integer) * 1000 where kind = 'link';
+  `,
 ];
 
 let db: DatabaseSync | null = null;

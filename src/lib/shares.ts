@@ -2,7 +2,7 @@ import { getDb, now, tx } from "./db";
 import { hashPassword, randomToken, sha256, sign, verifyPassword } from "./crypto";
 import { badRequest, conflict, forbidden, linkPaused, notFound, unauthorized } from "./errors";
 import { createGuest, dreyName, getOwner, getUser, getUserByEmail, validateEmail, type User } from "./auth";
-import { isActive, isPaused, linkUnlockValue, shareByLinkToken, type Role, type ShareRow } from "./access";
+import { isActive, isPaused, linkUnlockValue, shareByLinkToken, type Principal, type Role, type ShareRow } from "./access";
 import { getBucket } from "./buckets";
 import { folderExists, folderStats, getObjectRow } from "./indexer";
 import { nameOf } from "./paths";
@@ -172,6 +172,10 @@ export function publicShare(s: ShareRow & { bucket_name?: string; user_name?: st
     hasPassword: !!s.password_hash,
     allowDownload: s.allow_download !== 0,
     lastUsedAt: s.last_used_at ?? null,
+    views: s.kind === "link" ? (s.view_count ?? 0) : null,
+    downloads: s.kind === "link" ? (s.download_count ?? 0) : null,
+    lastViewedAt: s.kind === "link" ? (s.last_viewed_at ?? null) : null,
+    statsSince: s.kind === "link" ? (s.stats_since ?? s.created_at) : null,
     message: s.message,
     url: s.kind === "link" && s.link_token ? linkUrl(origin, s.link_token) : null,
     person: s.kind === "user" ? { id: s.user_id, name: s.user_name ?? null, email: s.user_email ?? s.invite_email } : null,
@@ -310,6 +314,18 @@ export function unlockLink(token: string, password: string): { cookieName: strin
   if (isPaused(share)) throw linkPaused();
   if (share.password_hash && !verifyPassword(String(password ?? ""), share.password_hash)) throw unauthorized("That password isn't right.");
   return { cookieName: `drey_link_${share.id}`, value: sign(linkUnlockValue(share)), share };
+}
+
+export const LINK_VISIT_SECONDS = 30 * 60;
+export const linkVisitCookieName = (shareId: number) => `drey_visit_${shareId}`;
+
+export function countLinkView(shareId: number) {
+  getDb().prepare("update shares set view_count = view_count + 1, last_viewed_at = ? where id = ? and kind = 'link'").run(now(), shareId);
+}
+
+export function countLinkDownload(p: Principal) {
+  if (p.type !== "link" || p.byOwner || !p.unlocked || p.share.id < 1) return;
+  getDb().prepare("update shares set download_count = download_count + 1 where id = ? and kind = 'link'").run(p.share.id);
 }
 
 export function ensureNotSharedTwice(bucketId: number, target: string, userId: number) {
