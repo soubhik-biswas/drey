@@ -27,6 +27,10 @@ import { DetailsPanel } from "./library/DetailsPanel";
 import type { TagInfo } from "./tags/TagParts";
 import { AddToAlbumDialog } from "./albums/AddToAlbumDialog";
 import { AskAccessCard } from "./access/AskAccess";
+import { ComingBackBanners, useFolderStorage } from "./storage/ComingBack";
+import { StorageSheet } from "./storage/StorageSheet";
+import { BringBackDialog } from "./storage/BringBackDialog";
+import { LockDialog } from "./storage/LockDialog";
 
 export type { BrowserLinks } from "./library/types";
 
@@ -216,13 +220,18 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+  const { status: cold, reload: reloadCold } = useFolderStorage(bucketId, prefix, data?.files);
 
   const files = useMemo(() => {
-    const list = [...(data?.files ?? [])].filter((f) => !mine || f.uploadedBy === data?.you);
+    const locks = new Map(cold?.locks.map((l) => [l.key, l.until]));
+    const back = new Map(cold?.restores.map((r) => [r.key, r]));
+    const list = [...(data?.files ?? [])]
+      .filter((f) => !mine || f.uploadedBy === data?.you)
+      .map((f) => ({ ...f, lockedUntil: locks.get(f.key) ?? null, comingBack: back.get(f.key) ?? null }));
     if (sort === "size") list.sort((a, b) => b.size - a.size);
     if (sort === "modified") list.sort((a, b) => b.lastModified - a.lastModified);
     return list;
-  }, [data, sort, mine]);
+  }, [data, sort, mine, cold]);
 
   const sizes = useMemo(() => {
     const m = new Map<string, number>();
@@ -353,19 +362,23 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
       if (data.can.share) entries.push({ label: "Share", icon: "share", onSelect: () => (only(key), setShareKind("user"), openPanel("share", key)) });
       if (data.can.share && folder) entries.push({ label: "Ask for files", icon: "inbox-in", onSelect: () => (only(key), setShareKind("request"), openPanel("share", key)) });
       if (data.can.download) entries.push({ label: "Download", icon: "download", disabled: busy, onSelect: () => void handlers.current.download([key]) });
-      if (data.can.upload && !data.can.modify) entries.push({ label: "Copy", icon: "copy", onSelect: () => (only(key), openPanel("copy", key)) });
-      if (data.can.modify) {
+      const file = folder ? undefined : files.find((f) => f.key === key);
+      const locked = !!file?.lockedUntil;
+      if (data.can.upload && (!data.can.modify || locked)) entries.push({ label: "Copy", icon: "copy", onSelect: () => (only(key), openPanel("copy", key)) });
+      if (data.can.modify && !locked) {
         entries.push(
           { label: "Move", icon: "move", onSelect: () => (only(key), openPanel("move", key)) },
           { label: "Copy", icon: "copy", onSelect: () => (only(key), openPanel("copy", key)) },
           { label: "Rename", icon: "rename", onSelect: () => (only(key), openPanel("rename", key)) },
-          "separator",
-          { label: "Delete", icon: "trash", danger: true, onSelect: () => (only(key), openPanel("delete", key)) },
+          { label: file?.archived ? "Change where it’s kept" : "Store for less", icon: "archive", onSelect: () => (only(key), openPanel("storage", key)) },
         );
       }
+      if (data.can.modify && file?.archived && !file.comingBack) entries.push({ label: "Bring back", icon: "restore", onSelect: () => (only(key), openPanel("bring-back", key)) });
+      if (data.role === "owner" && file) entries.push({ label: locked ? "Lock for longer" : "Lock until a date", icon: "locked", onSelect: () => (only(key), openPanel("lock", key)) });
+      if (data.can.modify && !locked) entries.push("separator", { label: "Delete", icon: "trash", danger: true, onSelect: () => (only(key), openPanel("delete", key)) });
       return entries;
     },
-    [data, busy, links, only, openPanel],
+    [data, busy, links, only, openPanel, files],
   );
 
   const thumbUrl = useCallback((key: string) => apiUrl("/thumb", { bucket: bucketId, key }), [bucketId]);
@@ -626,6 +639,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
               Your storage didn&apos;t answer just now: {data.error}
             </Banner>
           )}
+          <ComingBackBanners bucketId={bucketId} status={cold} onChanged={() => void reloadCold()} fileHref={(key) => links.file(bucketName, key)} />
           {notice && (
             <Banner tone={busy ? "info" : "ok"} onDismiss={busy ? undefined : () => setNotice("")}>
               {notice}
@@ -709,6 +723,21 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
                 void load();
               }}
             />
+          )}
+          {panel === "storage" && single && (
+            <StorageSheet
+              bucketId={bucketId}
+              itemKey={single}
+              onClose={closePanel}
+              onDone={() => (setSelected(new Set()), void load(), void reloadCold())}
+              onBringBack={single.endsWith("/") ? undefined : () => setPanel("bring-back")}
+            />
+          )}
+          {panel === "bring-back" && single && (
+            <BringBackDialog bucketId={bucketId} fileKey={single} where={where} onClose={closePanel} onDone={() => (void load(), void reloadCold())} />
+          )}
+          {panel === "lock" && single && (
+            <LockDialog bucketId={bucketId} fileKey={single} name={nameOfKey(single)} onClose={closePanel} onDone={() => (void load(), void reloadCold())} />
           )}
           {(unreachable || !data.bucket.reachable) && data.error && <UnreachableState data={data} loading={loading} onRetry={() => load(true)} full={unreachable} />}
         </div>

@@ -1,29 +1,50 @@
 import crypto from "node:crypto";
 import type { S3Port } from "@/lib/s3";
 
-type Version = { versionId: string; marker: boolean; body: Buffer; lastModified: Date; storageClass: string; contentType?: string };
+type Version = { versionId: string; marker: boolean; body: Buffer; lastModified: Date; storageClass: string; contentType?: string; retention?: { mode: string; until: Date } };
 type BucketState = {
   keys: Map<string, Version[]>;
   cors: unknown[] | null;
   versioning: "Enabled" | "Suspended" | null;
   multipart: Map<string, { key: string; parts: Map<number, Buffer>; contentType?: string; storageClass?: string }>;
-  restores: Set<string>;
-  restored: Set<string>;
+  restores: Map<string, { ongoing: boolean; days: number; tier: string; expiry?: Date }>;
+  objectLock: boolean;
 };
 
 const ARCHIVE_CLASSES = new Set(["GLACIER", "DEEP_ARCHIVE"]);
 const err = (name: string, status = 400) => Object.assign(new Error(name), { name, $metadata: { httpStatusCode: status } });
 let counter = 0;
 const vid = () => `v${++counter}`;
+const restoreHeader = (r?: { ongoing: boolean; expiry?: Date }) =>
+  !r ? undefined : r.ongoing ? 'ongoing-request="true"' : `ongoing-request="false", expiry-date="${r.expiry!.toUTCString()}"`;
 const etagOf = (b: Buffer) => `"${crypto.createHash("md5").update(b).digest("hex")}"`;
 
 export class FakeS3 {
   buckets = new Map<string, BucketState>();
   calls: string[] = [];
 
-  addBucket(name: string, opts: { versioning?: boolean; cors?: boolean } = {}) {
-    this.buckets.set(name, { keys: new Map(), cors: opts.cors ? [{}] : null, versioning: opts.versioning ? "Enabled" : null, multipart: new Map(), restores: new Set(), restored: new Set() });
+  addBucket(name: string, opts: { versioning?: boolean; cors?: boolean; objectLock?: boolean } = {}) {
+    this.buckets.set(name, {
+      keys: new Map(),
+      cors: opts.cors ? [{}] : null,
+      versioning: opts.versioning || opts.objectLock ? "Enabled" : null,
+      multipart: new Map(),
+      restores: new Map(),
+      objectLock: !!opts.objectLock,
+    });
     return this;
+  }
+
+  finishRestore(bucket: string, key: string) {
+    const b = this.b(bucket);
+    const r = b.restores.get(key) ?? { ongoing: true, days: 1, tier: "Standard" };
+    r.ongoing = false;
+    r.expiry = new Date(Date.now() + r.days * 86400_000);
+    b.restores.set(key, r);
+  }
+
+  restoreOf(bucket: string, key: string) {
+    return this.b(bucket).restores.get(key) ?? null;
   }
 
   put(bucket: string, key: string, body: string | Buffer = "x", storageClass = "STANDARD", lastModified = new Date(), contentType?: string) {
@@ -33,11 +54,7 @@ export class FakeS3 {
     if (b.versioning) list.push(v);
     else list.splice(0, list.length, v);
     b.keys.set(key, list);
-  }
-
-  finishRestore(bucket: string, key: string) {
-    this.b(bucket).restores.delete(key);
-    this.b(bucket).restored.add(key);
+    b.restores.delete(key);
   }
 
   current(bucket: string, key: string): Version | null {
@@ -135,7 +152,9 @@ export class FakeS3 {
           ETag: etagOf(v.body),
           StorageClass: v.storageClass === "STANDARD" ? undefined : v.storageClass,
           ContentType: v.contentType,
-          Restore: b.restores.has(i.Key) ? 'ongoing-request="true"' : b.restored.has(i.Key) ? 'ongoing-request="false", expiry-date="Fri, 01 Jan 2100 00:00:00 GMT"' : undefined,
+          Restore: restoreHeader(b.restores.get(i.Key)),
+          ObjectLockMode: v.retention?.mode,
+          ObjectLockRetainUntilDate: v.retention?.until,
           Body: { transformToString: async () => v.body.toString(), transformToByteArray: async () => new Uint8Array(v.body) },
         };
       }
@@ -151,6 +170,7 @@ export class FakeS3 {
       }
       case "CopyObject": {
         const v = this.copySource(i.Bucket, i.CopySource);
+        if (this.sourceKey(i.CopySource) === i.Key && !i.StorageClass) throw err("InvalidRequest", 400);
         this.put(i.Bucket, i.Key, v.body, i.StorageClass ?? "STANDARD", new Date(), v.contentType);
         return { CopyObjectResult: { ETag: etagOf(v.body) } };
       }
@@ -213,9 +233,32 @@ export class FakeS3 {
       }
       case "GetBucketLifecycleConfiguration":
         throw err("NoSuchLifecycleConfiguration", 404);
-      case "RestoreObject":
-        b.restores.add(i.Key);
+      case "RestoreObject": {
+        const v = this.current(i.Bucket, i.Key);
+        if (!v) throw err("NoSuchKey", 404);
+        if (!ARCHIVE_CLASSES.has(v.storageClass)) throw err("InvalidObjectState", 403);
+        const tier = i.RestoreRequest?.GlacierJobParameters?.Tier ?? "Standard";
+        if (v.storageClass === "DEEP_ARCHIVE" && tier === "Expedited") throw err("InvalidArgument", 400);
+        if (b.restores.get(i.Key)?.ongoing) throw err("RestoreAlreadyInProgress", 409);
+        b.restores.set(i.Key, { ongoing: true, days: i.RestoreRequest?.Days ?? 1, tier });
         return {};
+      }
+      case "PutObjectRetention": {
+        if (!b.objectLock) throw Object.assign(err("InvalidRequest", 400), { message: "Bucket is missing Object Lock Configuration" });
+        const v = this.current(i.Bucket, i.Key);
+        if (!v) throw err("NoSuchKey", 404);
+        const until = new Date(i.Retention.RetainUntilDate);
+        if (v.retention?.mode === "COMPLIANCE" && until < v.retention.until) throw err("AccessDenied", 403);
+        v.retention = { mode: i.Retention.Mode, until };
+        return {};
+      }
+      case "GetObjectRetention": {
+        if (!b.objectLock) throw Object.assign(err("InvalidRequest", 400), { message: "Bucket is missing Object Lock Configuration" });
+        const v = this.current(i.Bucket, i.Key);
+        if (!v) throw err("NoSuchKey", 404);
+        if (!v.retention) throw err("NoSuchObjectLockConfiguration", 404);
+        return { Retention: { Mode: v.retention.mode, RetainUntilDate: v.retention.until } };
+      }
       default:
         throw new Error(`FakeS3 doesn't support ${op}`);
     }
@@ -232,7 +275,7 @@ export class FakeS3 {
     const versionId = query ? decodeURIComponent(query.replace(/^versionId=/, "")) : null;
     const v = versionId ? (this.b(bucket).keys.get(src) ?? []).find((x) => x.versionId === versionId && !x.marker) ?? null : this.current(bucket, src);
     if (!v) throw err("NoSuchKey", 404);
-    if (ARCHIVE_CLASSES.has(v.storageClass) && !this.b(bucket).restored.has(src)) throw err("InvalidObjectState", 403);
+    if (ARCHIVE_CLASSES.has(v.storageClass) && this.b(bucket).restores.get(src)?.ongoing !== false) throw err("InvalidObjectState", 403);
     return v;
   }
 

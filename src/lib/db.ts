@@ -433,6 +433,33 @@ export const MIGRATIONS: string[] = [
     at integer not null
   );
   `,
+  `
+  create table restore_requests (
+    bucket_id integer not null references buckets(id) on delete cascade,
+    key text not null,
+    storage_class text not null,
+    tier text not null,
+    days integer not null,
+    requested_at integer not null,
+    ready_by integer not null,
+    requested_by text,
+    notify_email text,
+    done_at integer,
+    expires_at integer,
+    notified_at integer,
+    checked_at integer,
+    primary key (bucket_id, key)
+  );
+  create table file_locks (
+    bucket_id integer not null references buckets(id) on delete cascade,
+    key text not null,
+    mode text not null,
+    until integer not null,
+    locked_at integer not null,
+    locked_by text,
+    primary key (bucket_id, key)
+  );
+  `,
 ];
 
 let db: DatabaseSync | null = null;

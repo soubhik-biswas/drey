@@ -225,32 +225,3 @@ export function NoPreview({ d, reason, primary = true }: { d: Detail; reason?: s
     </div>
   );
 }
-
-export function ArchivedState({ d, busy, onRestore }: { d: Detail; busy: boolean; onRestore: (tier: "Standard" | "Bulk") => void }) {
-  const mark = storageState(d.storageClass) ?? "archive";
-  const restoring = d.restore === "restoring";
-  const place = mark === "freeze" ? "Deep freeze" : "Archive";
-  return (
-    <div className="mx-auto flex min-h-full w-full max-w-[520px] flex-col items-center justify-center px-4 py-10 text-center">
-      <Mascot pose={restoring ? "thinking" : "frozen"} size={96} />
-      <StatusMark state={mark} className="mt-4" />
-      <h2 className="mt-3 text-h2 text-ink">{restoring ? `Bringing it back from ${place}` : `This file is resting in ${place}`}</h2>
-      <p className="mt-2 text-body-lg text-muted">
-        {restoring
-          ? "Your storage is making a temporary copy. A standard restore takes 3 to 5 hours (up to 12 from Deep freeze). Check back later."
-          : `Files in ${place} need a restore before they can be opened or downloaded. It costs a little extra with Amazon, and the copy lasts 7 days.`}
-      </p>
-      {d.restore === "archived" && d.can.share && (
-        <div className="mt-5 flex flex-wrap justify-center gap-3 max-md:w-full max-md:flex-col">
-          <Button type="button" disabled={busy} onClick={() => onRestore("Bulk")}>
-            Restore slowly, for less
-          </Button>
-          <Button type="button" variant="primary" icon="restore" loading={busy} onClick={() => onRestore("Standard")}>
-            Restore (standard)
-          </Button>
-        </div>
-      )}
-      {d.restore === "archived" && !d.can.share && <p className="mt-4 text-body text-ink">Ask the owner to restore it.</p>}
-    </div>
-  );
-}

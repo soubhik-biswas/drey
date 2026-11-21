@@ -31,6 +31,7 @@ import { requestContext } from "@/lib/activity";
 import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { s3 } from "@/lib/s3";
 import { isStarred, starredKeys } from "@/lib/stars";
+import { assertUnlocked, lockedUntil } from "@/lib/storage-classes";
 
 function bucketFrom(ctx: Ctx, source: "query" | "body" = "query"): BucketRow {
   const raw = source === "query" ? ctx.query.get("bucket") : ctx.body.bucket;
@@ -207,6 +208,7 @@ route("GET", "/object", async (ctx) => {
     prev: index > 0 ? siblings[index - 1].key : null,
     next: index >= 0 && index < siblings.length - 1 ? siblings[index + 1].key : null,
     shares: sharesOnIt,
+    lockedUntil: lockedUntil(bucket.id, key),
   };
 });
 
@@ -333,6 +335,7 @@ route("POST", "/files/move", async (ctx) => {
   const dest = normalizePrefix(str(ctx.body.dest));
   for (const k of keys) requireRole(ctx.principal, bucket.id, k, "modify");
   requireRole(ctx.principal, bucket.id, dest, "modify");
+  assertUnlocked(bucket.id, keys);
   const r = await moveItems(bucket, keys.map((key) => ({ key })), dest);
   logActivity(ctx.principal, "file.move", bucket.id, keys.length === 1 ? keys[0] : null, { keys: keys.slice(0, 50), dest });
   return r;
@@ -363,6 +366,7 @@ route("POST", "/files/rename", async (ctx) => {
   requireRole(ctx.principal, bucket.id, key, "modify");
   const parent = parentOf(key);
   requireRole(ctx.principal, bucket.id, parent + str(ctx.body.name) + (isFolderKey(key) ? "/" : ""), "modify");
+  assertUnlocked(bucket.id, [key]);
   const r = await moveItems(bucket, [{ key }], parent, str(ctx.body.name));
   logActivity(ctx.principal, "file.rename", bucket.id, key, { to: r.to[0] });
   return r;
@@ -373,6 +377,7 @@ route("POST", "/files/delete", async (ctx) => {
   const keys = strList(ctx.body.keys);
   if (!keys.length) throw badRequest("Pick something to delete.");
   for (const k of keys) requireRole(ctx.principal, bucket.id, k, "modify");
+  assertUnlocked(bucket.id, keys);
   const { deleted, markers } = await deleteItems(bucket, keys.map((key) => ({ key })));
   logActivity(ctx.principal, "file.delete", bucket.id, keys.length === 1 ? keys[0] : null, { keys: keys.slice(0, 50), count: deleted });
   const undo = new Set(keys).size <= UNDO_MAX_KEYS && rememberDeletes(bucket, principalKey(ctx.principal), markers);

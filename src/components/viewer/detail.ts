@@ -26,6 +26,7 @@ export type Detail = {
   position: { index: number; total: number } | null;
   versions: { versionId: string; size: number; lastModified: number; latest: boolean }[];
   shares?: ShareSummary[];
+  lockedUntil?: number | null;
 };
 
 export type PreviewMode = "archived" | "image" | "video" | "audio" | "pdf" | "text" | "none";

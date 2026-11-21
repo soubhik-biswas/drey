@@ -2,7 +2,8 @@
 
 import { memo } from "react";
 import Link from "next/link";
-import { formatBytes } from "@/client/format";
+import { formatBytes, formatShortDate } from "@/client/format";
+import { readyWords } from "@/components/storage/words";
 import {
   Checkbox,
   FileName,
@@ -124,7 +125,22 @@ export const ListView = memo(function ListView({ bucketName, links, folders, fil
                   name={f.name}
                   kind={fileKind(f.name)}
                   sub={
-                    f.archived ? (
+                    f.comingBack?.state === "restoring" ? (
+                      <>
+                        Coming back · ready by {readyWords(f.comingBack.readyBy)}
+                        <span className="md:hidden"> · {formatBytes(f.size)}</span>
+                      </>
+                    ) : f.comingBack?.state === "restored" ? (
+                      <>
+                        Back{f.comingBack.expiresAt ? ` until ${readyWords(f.comingBack.expiresAt)}` : ""}
+                        <span className="md:hidden"> · {formatBytes(f.size)}</span>
+                      </>
+                    ) : f.lockedUntil ? (
+                      <>
+                        Locked until {formatShortDate(f.lockedUntil)}
+                        <span className="md:hidden"> · {formatBytes(f.size)}</span>
+                      </>
+                    ) : f.archived ? (
                       <>
                         Open it to bring it back
                         <span className="md:hidden"> · {formatBytes(f.size)}</span>
@@ -142,6 +158,7 @@ export const ListView = memo(function ListView({ bucketName, links, folders, fil
               {tagIndex && <TagChips ids={tagIndex.files[f.key]} tags={tagIndex.tags} className="max-lg:hidden" />}
               {tagIndex && <TagDots ids={tagIndex.files[f.key]} tags={tagIndex.tags} className="lg:hidden" />}
               {mark && <StatusMark state={mark} />}
+              {f.lockedUntil && <StatusMark state="locked" />}
             </TableCell>
             <TableCell hideOnPhone className="text-small">
               <SharingCell shared={f.shared} />

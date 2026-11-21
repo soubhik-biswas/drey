@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { apiUrl } from "@/client/api";
-import { ROLE_LABEL, formatBytes, formatDateTime, formatWhen } from "@/client/format";
+import { ROLE_LABEL, formatBytes, formatDateTime, formatDay, formatWhen } from "@/client/format";
 import { Badge, Button, StatusMark, Tabs } from "@/components/ui";
 import { storageName, storageState } from "@/components/library/util";
 import { type Detail, kindLabel, lengthWords, whereLabel } from "./detail";
@@ -62,6 +62,12 @@ function Details({ d }: { d: Detail }) {
         {mark ? <StatusMark state={mark} label={storageName(d.storageClass)} /> : storageName(d.storageClass)}
         {d.restore === "restored" && <span className="mt-1 block text-small text-muted">A restored copy is ready to open.</span>}
       </Row>
+      {d.lockedUntil && (
+        <Row label="Locked">
+          <StatusMark state="locked" label={`Until ${formatDay(d.lockedUntil)}`} />
+          <span className="mt-1 block text-small text-muted">Nobody can change, move or delete it until then.</span>
+        </Row>
+      )}
       <Row label="Your access">{ROLE_LABEL[d.role] ?? d.role}</Row>
     </dl>
   );

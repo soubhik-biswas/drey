@@ -56,7 +56,7 @@ export const GridView = memo(function GridView({ bucketName, links, folders, fil
           <ul className="mt-2.5 grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">
             {files.map((f) => {
               const on = selected.has(f.key);
-              const mark = storageState(f.storageClass);
+              const mark = f.lockedUntil ? "locked" : storageState(f.storageClass);
               const kind = fileKind(f.name);
               const ext = f.name.includes(".") ? f.name.split(".").pop()?.toUpperCase() : "";
               return (

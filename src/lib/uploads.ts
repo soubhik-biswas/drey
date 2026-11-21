@@ -14,6 +14,7 @@ import { contentTypeFor, keepBothName, nameOf, parentOf, validateKey, validateNa
 import { getObjectRow } from "./indexer";
 import { headObject, syncObject } from "./files";
 import { can, type Role } from "./access";
+import { assertUnlocked, lockedUntil } from "./storage-classes";
 
 export const SINGLE_PUT_LIMIT = 32 * 1024 ** 2;
 const MIN_PART = 16 * 1024 ** 2;
@@ -72,10 +73,11 @@ export async function startUpload(bucket: BucketRow, role: Role, principal: stri
   const existing = await exists(bucket, key);
   if (existing) {
     if (onConflict === "skip" || (onConflict === "skipSame" && existing.size === size)) return { skipped: true, key };
+    if (onConflict === "replace") assertUnlocked(bucket.id, [key]);
     if (onConflict === "ask") {
       const parent = parentOf(key);
       const suggestion = keepBothName(nameOf(key), (c) => !!getObjectRow(bucket.id, parent + c));
-      throw conflict(`“${nameOf(key)}” is already in this folder.`, "upload_conflict", { existing, suggestion, canReplace });
+      throw conflict(`“${nameOf(key)}” is already in this folder.`, "upload_conflict", { existing, suggestion, canReplace: canReplace && !lockedUntil(bucket.id, key) });
     }
     if (onConflict === "keepBoth" || onConflict === "skipSame") {
       const parent = parentOf(key);

@@ -12,6 +12,8 @@ export type FileItem = {
   shared: number;
   uploadedBy: string | null;
   starred?: boolean;
+  lockedUntil?: number | null;
+  comingBack?: { state: "restoring" | "restored"; readyBy: number; expiresAt: number | null } | null;
 };
 
 export type Crumb = { name: string; prefix: string; accessible: boolean };
@@ -45,4 +47,4 @@ export type Sort = "name" | "size" | "modified";
 
 export type ViewMode = "grid" | "list";
 
-export type Panel = null | "folder" | "move" | "copy" | "rename" | "delete" | "share";
+export type Panel = null | "folder" | "move" | "copy" | "rename" | "delete" | "share" | "storage" | "bring-back" | "lock";

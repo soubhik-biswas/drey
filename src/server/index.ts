@@ -12,5 +12,6 @@ import "./routes/photo-tools";
 import "./routes/places";
 import "./routes/file-requests";
 import "./routes/access";
+import "./routes/storage-classes";
 
 export { handle } from "./http";
