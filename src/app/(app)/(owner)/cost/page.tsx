@@ -9,10 +9,24 @@ import { Badge, Banner, Button, Card, CardHeader, EmptyState, IconButton, Menu, 
 import { monthName, pricesDate, type BudgetStatus } from "@/components/cost/money";
 import { CurrencyPanel, rateWords } from "@/components/cost/CurrencyPanel";
 
-type Row = { storageClass: string; label: string; files: number; bytes: number; pricePerGb: number; usd: number };
+type Row = { storageClass: string; label: string; files: number; bytes: number; pricePerGb: number; usd: number; estimatedFrom?: string | null };
 type BucketCost = { id: number; name: string; region: string; place: string; fallback: boolean; rows: Row[]; usd: number; allReadyUsd: number; bytes: number };
 type Measured = { kind: "sent" | "restore" | "requests"; label: string; count: number; bytes: number; usd: number };
-type RegionPrice = { region: string; place: string; ready: number; archive: number; freeze: number; sentPerGb: number; getPer1000: number; putPer1000: number };
+type Estimated = { ready: string | null; archive: string | null; freeze: string | null };
+type RegionPrice = { region: string; place: string; ready: number; archive: number; freeze: number; estimatedFrom?: Estimated; sentPerGb: number; getPer1000: number; putPer1000: number };
+
+function estimateNote(e: Estimated | undefined): string | null {
+  if (!e) return null;
+  const parts = [
+    ["Ready", e.ready],
+    ["Archive", e.archive],
+    ["Deep freeze", e.freeze],
+  ].filter((p): p is [string, string] => !!p[1]);
+  if (!parts.length) return null;
+  const sameSource = parts.every((p) => p[1] === parts[0][1]);
+  if (sameSource) return `${parts.map((p) => p[0]).join(parts.length === 2 ? " and " : ", ")} estimated from ${parts[0][1]}`;
+  return parts.map(([label, from]) => `${label} estimated from ${from}`).join(", ");
+}
 type CostData = {
   asOf: string;
   month: string;
@@ -49,6 +63,7 @@ function CostRows({ bucket, showName }: { bucket: BucketCost; showName: boolean 
                 <span className="block ellipsis text-ink">{r.label}</span>
                 <span className="block text-caption text-muted tnum">
                   {r.files.toLocaleString("en-GB")} {r.files === 1 ? "file" : "files"} · {price(r.pricePerGb)} per GB
+                  {r.estimatedFrom ? ` · estimated from ${r.estimatedFrom}` : ""}
                 </span>
               </span>
               <span className="text-right text-muted tnum">{formatBytes(r.bytes)}</span>
@@ -101,7 +116,10 @@ function PriceTable({ prices, mine, asOf }: { prices: RegionPrice[]; mine: Set<s
   const cols = "grid grid-cols-[minmax(0,1fr)_repeat(3,72px)] items-center gap-x-3 sm:grid-cols-[minmax(0,1fr)_repeat(4,96px)]";
   return (
     <Card as="section" padding="md" className="mt-4" id="prices">
-      <CardHeader title="Prices by region" description={`Amazon's list prices per GB, checked ${pricesDate(asOf)}. An estimate: prices change, and big amounts cost less per GB.`} />
+      <CardHeader
+        title="Prices by region"
+        description={`Amazon's list prices per GB a month, checked ${pricesDate(asOf)}. All of them are estimates: prices change, and big amounts cost less per GB. A region missing from this list is priced as N. Virginia, and its prices say so.`}
+      />
       <div role="table" aria-label="Prices by region" className="mt-3">
         <div role="row" className={cn(cols, "border-b border-line pb-2 text-label tracking-[0.06em] text-muted uppercase")}>
           <span role="columnheader">Region</span>
@@ -124,6 +142,7 @@ function PriceTable({ prices, mine, asOf }: { prices: RegionPrice[]; mine: Set<s
               <span className="ellipsis text-ink">{p.place}</span>
               <span className="font-mono text-caption text-muted">{p.region}</span>
               {mine.has(p.region) && <Badge tone="link">Yours</Badge>}
+              {estimateNote(p.estimatedFrom) && <span className="basis-full text-caption text-muted">{estimateNote(p.estimatedFrom)}</span>}
             </span>
             <span role="cell" className="text-right text-ink tnum">
               {price(p.ready)}
@@ -327,7 +346,7 @@ export default function CostPage() {
           </p>
           {fallbacks.length > 0 && (
             <p className="mt-2 text-caption text-muted">
-              Drey has no price list for {fallbacks.map((b) => `${b.name} (${b.region})`).join(", ")} yet, so {fallbacks.length === 1 ? "it uses" : "they use"} N. Virginia prices.
+              Drey has no price list for {fallbacks.map((b) => `${b.name} (${b.region})`).join(", ")} yet, so {fallbacks.length === 1 ? "its prices are" : "their prices are"} estimated from N. Virginia.
             </p>
           )}
         </Card>

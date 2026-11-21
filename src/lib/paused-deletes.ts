@@ -1,15 +1,20 @@
-import { getDb, now } from "./db";
-import { conflict, notFound } from "./errors";
+import { DeleteObjectsCommand } from "@aws-sdk/client-s3";
+import { getDb, now, tx } from "./db";
+import { conflict, HttpError, notFound } from "./errors";
 import { getOwner, getUser } from "./auth";
 import { notify } from "./notifications";
 import { logActivity } from "./activity";
 import { getProtection, type DeleteSize } from "./cost";
-import { deleteItems } from "./files";
+import { deleteItems, syncObject } from "./files";
 import { assertUnlocked } from "./storage-classes";
 import { isActive, principalForUser, principalKey, principalLabel, principalUser, requireRole, type Principal, type ShareRow } from "./access";
 import { isFolderKey, nameOf, parentOf } from "./paths";
 import { rangeEnd } from "./indexer";
-import type { BucketRow } from "./s3";
+import { pool } from "./pool";
+import { s3, s3ErrorMessage, type BucketRow } from "./s3";
+
+// Even with a very high limit, at most this many files go to Recently deleted before the owner decides.
+export const EARLY_MAX = 1000;
 
 type Row = {
   id: number;
@@ -27,6 +32,8 @@ type Row = {
   decision: "approved" | "declined" | null;
   decided_by: string | null;
   deleted: number | null;
+  early: number;
+  restored: number | null;
 };
 
 export type Group = { name: string; folder: boolean; files: number };
@@ -79,7 +86,69 @@ export function json(r: Row) {
     decidedAt: r.decided_at,
     decidedBy: r.decided_by,
     deleted: r.deleted,
+    early: r.early ?? 0,
+    restored: r.restored ?? null,
   };
+}
+
+function firstFiles(bucketId: number, keys: string[], limit: number): string[] {
+  const d = getDb();
+  const one = d.prepare("select 1 from objects where bucket_id = ? and key = ?");
+  const under = d.prepare("select key from objects where bucket_id = ? and key >= ? and key < ? order by key limit ?");
+  const out = new Set<string>();
+  for (const k of keys) {
+    if (out.size >= limit) break;
+    if (isFolderKey(k)) {
+      for (const r of under.all(bucketId, k, rangeEnd(k), limit - out.size) as { key: string }[]) out.add(r.key);
+    } else if (one.get(bucketId, k)) out.add(k);
+  }
+  return [...out].slice(0, limit);
+}
+
+// With version history on, the first files go to Recently deleted straight away; only the rest wait for the owner.
+async function deleteEarly(p: Principal, bucket: BucketRow, row: Row, keys: string[]): Promise<number> {
+  if (bucket.versioning !== "Enabled") return 0;
+  const limit = Math.min(getProtection().guestDeleteFiles, EARLY_MAX);
+  const early = firstFiles(bucket.id, keys, limit);
+  if (!early.length) return 0;
+  let markers: { key: string; marker: string }[];
+  try {
+    markers = (await deleteItems(bucket, early.map((key) => ({ key })))).markers;
+  } catch (err) {
+    console.error("[drey] early delete:", (err as Error).message);
+    return 0;
+  }
+  tx(() => {
+    const insert = getDb().prepare("insert or replace into paused_delete_early (paused_id, key, marker) values (?, ?, ?)");
+    for (const m of markers) insert.run(row.id, m.key, m.marker);
+    getDb().prepare("update paused_deletes set early = ? where id = ?").run(markers.length, row.id);
+  });
+  logActivity(p, "file.delete", bucket.id, null, { keys: early.slice(0, 50), count: markers.length, paused: row.id, early: true });
+  return markers.length;
+}
+
+function earlyRows(id: number): { key: string; marker: string }[] {
+  return getDb().prepare("select key, marker from paused_delete_early where paused_id = ? order by key").all(id) as { key: string; marker: string }[];
+}
+
+async function restoreEarly(bucket: BucketRow, id: number): Promise<number> {
+  const rows = earlyRows(id);
+  if (!rows.length) return 0;
+  try {
+    for (let i = 0; i < rows.length; i += 1000) {
+      const chunk = rows.slice(i, i + 1000);
+      const r = await s3(bucket).send(
+        new DeleteObjectsCommand({ Bucket: bucket.name, Delete: { Objects: chunk.map((m) => ({ Key: m.key, VersionId: m.marker })), Quiet: true } }),
+      );
+      if (r.Errors?.length) throw new HttpError(502, `S3 couldn't bring back ${r.Errors.length} file(s): ${r.Errors[0].Message ?? r.Errors[0].Code}`, "s3_error");
+    }
+  } catch (err) {
+    if (err instanceof HttpError) throw err;
+    throw new HttpError(502, s3ErrorMessage(err), "s3_error");
+  }
+  // The files are back in storage by now; a file the index misses shows up on the next refresh.
+  await pool(rows, 8, (m) => syncObject(bucket, m.key).catch(() => null));
+  return rows.length;
 }
 
 function rowById(id: number): Row {
@@ -88,7 +157,26 @@ function rowById(id: number): Row {
   return r;
 }
 
-export function pauseDelete(p: Principal, bucket: BucketRow, keys: string[], size: DeleteSize) {
+const overlaps = (a: string, b: string) => a === b || (isFolderKey(a) && b.startsWith(a)) || (isFolderKey(b) && a.startsWith(b));
+
+// Asking again returns the waiting deletion; deleting part of it in smaller pieces waits for the owner too.
+export function waitingPauseFor(p: Principal, bucketId: number, keys: string[]) {
+  if (p.type !== "guest" && !(p.type === "link" && !p.byOwner)) return null;
+  const rows = getDb().prepare("select * from paused_deletes where bucket_id = ? and principal = ? and decided_at is null").all(bucketId, principalKey(p)) as Row[];
+  if (!rows.length) return null;
+  const sig = JSON.stringify([...new Set(keys)].sort());
+  const same = rows.find((r) => r.keys === sig);
+  if (same) return json(same);
+  for (const r of rows) {
+    const held = JSON.parse(r.keys) as string[];
+    if (keys.some((k) => held.some((h) => overlaps(k, h)))) {
+      throw conflict(`Some of these files are part of a big deletion that’s waiting for the owner. Wait until they decide on it.`, "waiting_for_owner", { pausedId: r.id });
+    }
+  }
+  return null;
+}
+
+export async function pauseDelete(p: Principal, bucket: BucketRow, keys: string[], size: DeleteSize) {
   const who = principalKey(p);
   const sorted = [...new Set(keys)].sort();
   const sig = JSON.stringify(sorted);
@@ -104,10 +192,12 @@ export function pauseDelete(p: Principal, bucket: BucketRow, keys: string[], siz
        values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(bucket.id, principalUser(p)?.id ?? null, principalLabel(p), who, sig, JSON.stringify(groupsOf(bucket.id, sorted)), placeOfKeys(bucket, sorted), size.files, size.bytes, now());
-  const row = rowById(Number(r.lastInsertRowid));
-  logActivity(p, "delete.paused", bucket.id, sorted.length === 1 ? sorted[0] : null, { keys: sorted.slice(0, 50), count: size.files, id: row.id });
+  const inserted = rowById(Number(r.lastInsertRowid));
+  logActivity(p, "delete.paused", bucket.id, sorted.length === 1 ? sorted[0] : null, { keys: sorted.slice(0, 50), count: size.files, id: inserted.id });
+  const early = await deleteEarly(p, bucket, inserted, sorted);
+  const row = rowById(inserted.id);
   const owner = getOwner();
-  if (owner) notify(owner.id, "guard", { kind: "paused_delete", pausedId: row.id, actor: row.actor, files: row.files, place: row.place, bucketId: bucket.id });
+  if (owner) notify(owner.id, "guard", { kind: "paused_delete", pausedId: row.id, actor: row.actor, files: row.files, early, place: row.place, bucketId: bucket.id });
   return json(row);
 }
 
@@ -132,9 +222,16 @@ export function pausedVisibleTo(p: Principal, id: number) {
   return json(r);
 }
 
-function tellGuest(r: Row, approved: boolean, deleted: number) {
+function tellGuest(r: Row, approved: boolean, deleted: number, restored = 0) {
   if (!r.user_id) return;
-  notify(r.user_id, "guard", { kind: approved ? "delete_approved" : "delete_declined", pausedId: r.id, files: approved ? deleted : r.files, place: r.place, bucketId: r.bucket_id });
+  notify(r.user_id, "guard", {
+    kind: approved ? "delete_approved" : "delete_declined",
+    pausedId: r.id,
+    files: approved ? deleted : r.files,
+    restored,
+    place: r.place,
+    bucketId: r.bucket_id,
+  });
 }
 
 function claim(r: Row, owner: Principal, decision: "approved" | "declined") {
@@ -170,9 +267,11 @@ export async function approvePaused(owner: Principal, bucket: BucketRow, id: num
   }
   assertUnlocked(bucket.id, keys);
   claim(r, owner, "approved");
-  let deleted = 0;
+  const early = new Set(earlyRows(r.id).map((e) => e.key));
+  const rest = keys.filter((k) => isFolderKey(k) || !early.has(k));
+  let deleted = r.early ?? 0;
   try {
-    deleted = (await deleteItems(bucket, keys.map((key) => ({ key })))).deleted;
+    if (rest.length) deleted += (await deleteItems(bucket, rest.map((key) => ({ key })))).deleted;
   } catch (err) {
     getDb().prepare("update paused_deletes set decided_at = null, decision = null, decided_by = null where id = ?").run(r.id);
     throw err;
@@ -184,11 +283,19 @@ export async function approvePaused(owner: Principal, bucket: BucketRow, id: num
   return getPaused(r.id);
 }
 
-export function declinePaused(owner: Principal, id: number) {
+export async function declinePaused(owner: Principal, bucket: BucketRow, id: number) {
   const r = rowById(id);
   if (r.decided_at) throw conflict("Someone already decided on this one.", "already_decided");
   claim(r, owner, "declined");
-  logActivity(owner, "delete.declined", r.bucket_id, null, { id: r.id, actor: r.actor, count: r.files });
-  tellGuest(r, false, 0);
+  let restored = 0;
+  try {
+    restored = await restoreEarly(bucket, r.id);
+  } catch (err) {
+    getDb().prepare("update paused_deletes set decided_at = null, decision = null, decided_by = null where id = ?").run(r.id);
+    throw err;
+  }
+  getDb().prepare("update paused_deletes set restored = ? where id = ?").run(restored, r.id);
+  logActivity(owner, "delete.declined", r.bucket_id, null, { id: r.id, actor: r.actor, count: r.files, restored });
+  tellGuest(r, false, 0, restored);
   return getPaused(r.id);
 }

@@ -3,19 +3,119 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, errorText } from "@/client/api";
-import { fileHref, folderHref, formatDay, formatWhen } from "@/client/format";
-import { Banner, Button, Card, CardHeader, FileIcon, Icon, Skeleton, StatusMark, fileKind, toast } from "@/components/ui";
-import type { PausedDeleteItem } from "@/components/cost/PausedDelete";
+import { useCurrency } from "@/client/currency";
+import { fileHref, folderHref, formatBytes, formatDay, formatWhen } from "@/client/format";
+import { Badge, Banner, Button, Card, CardHeader, FileIcon, Icon, Skeleton, StatusMark, fileKind, toast } from "@/components/ui";
+import { pausedSub, pausedSummary, type PausedDeleteItem } from "@/components/cost/PausedDelete";
 import { RuleProgressText, ruleWords, type Rule, type RuleProgress } from "./RuleView";
-import { PLACE_NAME, placeLabel, type ComingBack } from "./words";
+import { PLACE_NAME, placeLabel, type ComingBack, type Place } from "./words";
+import { refreshWaiting } from "./waiting-store";
+
+export type MoveRequest = {
+  id: number;
+  bucketId: number;
+  bucketName?: string;
+  key: string;
+  name: string;
+  folder: boolean;
+  kind: "bring_back" | "change";
+  place: Place | null;
+  actor: string;
+  files: number;
+  bytes: number;
+  usd: number;
+  note: string | null;
+  createdAt: number;
+  state: "waiting" | "approved" | "declined" | "cancelled";
+  decidedAt: number | null;
+  decidedBy: string | null;
+  result: Record<string, unknown> | null;
+};
 
 type Pending = {
   rules: (Rule & RuleProgress & { bucketName: string })[];
   bringBacks: (ComingBack & { bucketId: number; bucketName: string })[];
   waiting: PausedDeleteItem[];
+  moves?: MoveRequest[];
 };
 
 const plural = (n: number, word: string) => `${n.toLocaleString("en-GB")} ${word}${n === 1 ? "" : "s"}`;
+
+function MoveRow({ move, onDone }: { move: MoveRequest; onDone: () => void }) {
+  const { money } = useCurrency();
+  const [busy, setBusy] = useState<"approve" | "decline" | null>(null);
+  const [error, setError] = useState("");
+  const title = move.kind === "bring_back" ? `Bring back ${move.name}` : `${move.name} → ${PLACE_NAME[move.place ?? "archive"]}`;
+  const cost =
+    move.kind === "bring_back"
+      ? move.usd > 0
+        ? `about ${money(move.usd)} to bring back`
+        : "free to bring back at this speed"
+      : move.usd < 0
+        ? `about ${money(-move.usd)} a month less`
+        : move.usd > 0
+          ? `about ${money(move.usd)} a month more`
+          : null;
+  const facts = [plural(move.files, "file"), formatBytes(move.bytes), cost].filter(Boolean).join(" · ");
+
+  async function decide(kind: "approve" | "decline") {
+    setBusy(kind);
+    setError("");
+    try {
+      const r = await api<{ item: MoveRequest }>(`/move-requests/${move.id}/${kind}`, { body: {} });
+      const first = move.actor.split(/\s+/)[0] || move.actor;
+      if (kind === "approve") {
+        const readyBy = typeof r.item.result?.readyBy === "number" ? r.item.result.readyBy : null;
+        toast.ok(move.kind === "bring_back" ? `Bringing back ${move.name}` : `Moved ${move.name} to ${PLACE_NAME[move.place ?? "archive"]}`, {
+          description: readyBy ? `Ready by ${formatWhen(readyBy, { style: "sentence" })}. ${first} gets a notification.` : `${first} gets a notification.`,
+        });
+      } else toast.ok(`Said no to ${first}`, { description: "Nothing moved." });
+      onDone();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <li className="flex flex-wrap items-start gap-x-3 gap-y-2 border-t border-line py-3 first:border-t-0">
+      <FileIcon kind={move.folder ? "folder" : fileKind(move.name)} size="sm" />
+      <span className="min-w-0 flex-1 basis-60">
+        {move.bucketName ? (
+          <Link href={move.folder ? folderHref(move.bucketName, move.key) : fileHref(move.bucketName, move.key)} className="block ellipsis font-semibold text-ink no-underline hover:underline" title={move.key}>
+            {title}
+          </Link>
+        ) : (
+          <span className="block ellipsis font-semibold text-ink">{title}</span>
+        )}
+        <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-small text-muted">
+          <Badge tone="warn" icon="hourglass">
+            Waiting for your OK
+          </Badge>
+          <span className="tnum">
+            {move.actor} asked {formatWhen(move.createdAt, { style: "sentence" })} · {facts}
+          </span>
+        </span>
+        {move.note && <span className="mt-1 block text-small text-ink">“{move.note}”</span>}
+        {error && (
+          <span role="alert" className="mt-1 flex items-start gap-1.5 text-small text-bad">
+            <Icon name="error" size={16} className="mt-px shrink-0" />
+            {error}
+          </span>
+        )}
+      </span>
+      <span className="flex flex-wrap items-center gap-2">
+        <Button type="button" size="sm" variant="ghost" loading={busy === "decline"} disabled={!!busy} onClick={() => void decide("decline")} aria-label={`Cancel: say no to ${title}`}>
+          Cancel
+        </Button>
+        <Button type="button" size="sm" icon={move.kind === "bring_back" ? "restore" : "archive"} loading={busy === "approve"} disabled={!!busy} onClick={() => void decide("approve")}>
+          {error && busy === null ? "Try again" : move.kind === "bring_back" ? "Bring it back" : "Move it"}
+        </Button>
+      </span>
+    </li>
+  );
+}
 
 function RuleRow({ rule, onRemoved }: { rule: Pending["rules"][number]; onRemoved: () => void }) {
   const [confirm, setConfirm] = useState(false);
@@ -86,7 +186,7 @@ function BringBackRow({ b }: { b: Pending["bringBacks"][number] }) {
   );
 }
 
-export function PendingMoves() {
+export function PendingMoves({ headingLevel = 2 }: { headingLevel?: 2 | 3 }) {
   const [data, setData] = useState<Pending | null>(null);
   const [error, setError] = useState("");
 
@@ -96,12 +196,21 @@ export function PendingMoves() {
   };
   useEffect(load, []);
 
-  const nothing = data && !data.rules.length && !data.bringBacks.length && !data.waiting.length;
+  const moves = data?.moves ?? [];
+  const nothing = data && !data.rules.length && !data.bringBacks.length && !data.waiting.length && !moves.length;
   const restoring = data?.bringBacks.filter((b) => b.state === "restoring").length ?? 0;
+  const decided = () => {
+    load();
+    void refreshWaiting();
+  };
 
   return (
     <Card as="section" padding="md" id="pending-moves">
-      <CardHeader title="Pending moves" description="Files Amazon is moving between Ready, Archive and Deep freeze, and files on their way back." />
+      <CardHeader
+        title="Pending moves"
+        description="Moves people asked you to OK, files Amazon is moving between Ready, Archive and Deep freeze, and files on their way back."
+        level={headingLevel}
+      />
       {error ? (
         <Banner
           tone="bad"
@@ -125,16 +234,23 @@ export function PendingMoves() {
         </p>
       ) : (
         <div className="mt-2 flex flex-col gap-4">
+          {moves.length > 0 && (
+            <ul aria-label="Moves waiting for your OK" id="waiting">
+              {moves.map((m) => (
+                <MoveRow key={m.id} move={m} onDone={decided} />
+              ))}
+            </ul>
+          )}
           {data.waiting.length > 0 && (
-            <ul aria-label="Waiting for your OK">
+            <ul aria-label="Deletions waiting for your OK">
               {data.waiting.map((w) => (
                 <li key={w.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line py-3 first:border-t-0">
                   <Icon name="pause-shield" size={18} className="text-warn" />
                   <span className="min-w-0 flex-1 basis-60">
-                    <span className="block font-semibold text-ink">
-                      {w.actor} wants to delete {plural(w.files, "file")} from {w.place}
+                    <span className="block font-semibold text-ink">{pausedSummary(w)}</span>
+                    <span className="block text-small text-muted">
+                      {pausedSub(w) ? `${pausedSub(w)} ` : ""}Waiting for your OK since {formatDay(w.createdAt)}
                     </span>
-                    <span className="block text-small text-muted">Waiting for your OK since {formatDay(w.createdAt)}</span>
                   </span>
                   <Button size="sm" href={`/paused/${w.id}`}>
                     Decide

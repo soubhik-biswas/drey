@@ -33,6 +33,7 @@ import {
   toast,
 } from "@/components/ui";
 import { RecoveryKit } from "./RecoveryKit";
+import { useVaultUpgrade, VaultUpgradePanel } from "./VaultUpgrade";
 import { NewPassphrase } from "./UnlockCard";
 import {
   addToVault,
@@ -54,7 +55,7 @@ const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en
 
 type Job = { id: string; file: File; phase: Phase["phase"] | "error"; done: number; total: number; error?: string; ctrl: AbortController };
 type Preview = { file: OpenFile; url: string | null; blob: Blob | null; done: number; error: string | null; text?: string };
-type Panel = "passphrase" | "recovery" | "delete" | "rename" | null;
+type Panel = "passphrase" | "kit-offer" | "recovery" | "delete" | "rename" | null;
 
 function previewKind(f: OpenFile): "image" | "video" | "audio" | "pdf" | "text" | null {
   const t = f.type;
@@ -80,6 +81,7 @@ export function VaultFiles({ vault, vaultKey, onChange }: { vault: VaultDetail; 
   const [renaming, setRenaming] = useState<{ file: OpenFile; name: string; error: string | null } | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const previewCtrl = useRef<AbortController | null>(null);
+  const upgrade = useVaultUpgrade(vault, vaultKey, files, (next) => setFiles((all) => (all ?? []).map((f) => (f.id === next.id ? { ...f, ...next } : f))));
 
   // The list carries the counts without the vault's locks, so a refresh never spends a key fetch.
   const refreshVault = async () => {
@@ -241,8 +243,8 @@ export function VaultFiles({ vault, vaultKey, onChange }: { vault: VaultDetail; 
     const lock = await lockWithPassphrase(vaultKey, passphrase);
     const r = await api<{ vault: VaultDetail }>(`/vaults/${vault.id}/passphrase`, { body: lock });
     onChange(r.vault);
-    setPanel(null);
-    toast.ok("New passphrase saved");
+    setPanel("kit-offer");
+    toast.ok("New passphrase saved", { description: "Every file still opens; only the lock on the vault changed." });
   };
 
   const newKit = async () => {
@@ -377,10 +379,30 @@ export function VaultFiles({ vault, vaultKey, onChange }: { vault: VaultDetail; 
             </div>
           </InlinePanel>
         )}
+        {panel === "kit-offer" && (
+          <InlinePanel
+            tone="ok"
+            title="Passphrase changed. Make a new recovery kit too?"
+            description="Your recovery kit still opens this vault and every file in it, because it has its own lock. If someone may have seen the old kit, make a new one: the old kit stops working, and Drey updates each file so the new kit opens it on its own."
+            icon="shield-check"
+            onClose={() => setPanel(null)}
+            footer={
+              <>
+                <Button type="button" onClick={() => setPanel(null)}>
+                  Keep my kit
+                </Button>
+                <Button type="button" icon="shield-check" loading={busy === "kit"} onClick={newKit}>
+                  {busy === "kit" ? "Making the kit" : "Make a new kit"}
+                </Button>
+              </>
+            }
+          />
+        )}
+        {panel !== "kit-offer" && <VaultUpgradePanel vaultName={vault.name} upgrade={upgrade} />}
         {panel === "recovery" && (
           <InlinePanel
             title="Make a new recovery kit?"
-            description="You’ll get a new recovery code to print or download. Older kits stop unlocking this vault. Files added before now still open with the older kit on their own, so keep it if you may need that."
+            description="You’ll get a new recovery code to print or download, and older kits stop opening this vault. Drey then updates each file so the new kit opens it on its own, even a copy taken straight from your storage."
             icon="shield-check"
             onClose={() => setPanel(null)}
             footer={

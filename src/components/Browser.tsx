@@ -32,6 +32,7 @@ import { StorageSheet } from "./storage/StorageSheet";
 import { BringBackDialog } from "./storage/BringBackDialog";
 import { LockDialog } from "./storage/LockDialog";
 import { FolderBringBackDialog } from "./storage/FolderBringBackDialog";
+import { AskMovePanel } from "./storage/AskOwner";
 
 export type { BrowserLinks } from "./library/types";
 
@@ -69,6 +70,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
   const [sort, setSort] = useState<Sort>("name");
   const [dropping, setDropping] = useState(false);
   const [panel, setPanel] = useState<Panel>(null);
+  const [panelFolder, setPanelFolder] = useState<string | null>(null);
   const [detailsKey, setDetailsKey] = useState<string | null>(null);
   const [shareKind, setShareKind] = useState<"user" | "request">("user");
   const [actionError, setActionError] = useState("");
@@ -244,6 +246,8 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
   const selectedKeys = useMemo(() => [...selected], [selected]);
   const selectedBytes = useMemo(() => selectedKeys.reduce((a, k) => a + (sizes.get(k) ?? 0), 0), [selectedKeys, sizes]);
   const single = selectedKeys.length === 1 ? selectedKeys[0] : null;
+  // Actions from the folder header work on the folder you're in, not on what's selected.
+  const target = panelFolder ?? single;
   const showDetails = !!detailsKey && single === detailsKey;
   if (showDetails) sheetKey.current = detailsKey;
   const albumRefs =
@@ -252,6 +256,10 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
   useEffect(() => {
     if (detailsKey && single !== detailsKey) setDetailsKey(null);
   }, [single, detailsKey]);
+
+  useEffect(() => {
+    if (!panel) setPanelFolder(null);
+  }, [panel]);
 
   const toggle = useCallback((key: string) => {
     setSelected((prev) => {
@@ -290,8 +298,9 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
   }, []);
 
   const openPanel = useCallback(
-    (p: Exclude<Panel, null>, key: string | null = null) => {
+    (p: Exclude<Panel, null>, key: string | null = null, folder: string | null = null) => {
       remember(key);
+      setPanelFolder(folder);
       setPanel(p);
     },
     [remember],
@@ -340,10 +349,22 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
     });
   };
 
-  const handlers = useRef({ download: downloadKeys, star: toggleStar });
+  const askBack = async (key: string) => {
+    setActionError("");
+    setNotice("");
+    try {
+      await api("/move-requests", { body: { bucket: bucketId, key, kind: "bring_back" } });
+      setNotice(`Asked the owner to bring back ${nameOfKey(key)}. Waiting for their OK; you’ll get a notification when they decide.`);
+    } catch (err) {
+      setActionError(errorText(err));
+    }
+  };
+
+  const handlers = useRef({ download: downloadKeys, star: toggleStar, askBack });
   useLayoutEffect(() => {
     handlers.current.download = downloadKeys;
     handlers.current.star = toggleStar;
+    handlers.current.askBack = askBack;
   });
 
   const rowMenu = useCallback(
@@ -373,6 +394,10 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
           { label: "Rename", icon: "rename", onSelect: () => (only(key), openPanel("rename", key)) },
         );
         if (data.role === "owner") entries.push({ label: file?.archived ? "Change where it’s kept" : "Store for less", icon: "archive", onSelect: () => (only(key), openPanel("storage", key)) });
+        else if (links === appLinks && !file?.archived) entries.push({ label: "Ask to store for less", icon: "archive", onSelect: () => (only(key), openPanel("ask-move", key)) });
+      }
+      if (data.role !== "owner" && links === appLinks && file?.archived && !file.comingBack) {
+        entries.push({ label: "Ask the owner to bring it back", icon: "hand", onSelect: () => void handlers.current.askBack(key) });
       }
       if (data.role === "owner" && file?.archived && !file.comingBack) entries.push({ label: "Bring back", icon: "restore", onSelect: () => (only(key), openPanel("bring-back", key)) });
       if (data.role === "owner" && file) entries.push({ label: locked ? "Lock for longer" : "Lock until a date", icon: "locked", onSelect: () => (only(key), openPanel("lock", key)) });
@@ -608,6 +633,15 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
           onShare={() => (setShareKind("user"), openPanel("share"))}
           onDownloadAll={downloadAll}
           showRole={data.role !== "owner" && links === appLinks}
+          folderActions={
+            data.role === "owner" && data.prefix
+              ? {
+                  onRule: () => openPanel("rule", null, data.prefix),
+                  onBringBack: () => openPanel("bring-back", null, data.prefix),
+                  onLock: () => openPanel("lock", null, data.prefix),
+                }
+              : null
+          }
           headingRef={headingRef}
         />
         <input
@@ -700,10 +734,16 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
                 act(async () => {
                   const next = neighbourOf(selectedKeys);
                   const keys = selectedKeys;
-                  const r = await api<{ deleted: number; recoverable: boolean; undo?: boolean; paused?: { files: number; owner: string; told?: boolean } }>("/files/delete", { body: { bucket: bucketId, keys, confirm } });
+                  const r = await api<{ deleted: number; recoverable: boolean; undo?: boolean; paused?: { files: number; early?: number; owner: string; told?: boolean } }>("/files/delete", {
+                    body: { bucket: bucketId, keys, confirm },
+                  });
                   if (r.paused) {
+                    const early = r.paused.early ?? 0;
+                    const told = r.paused.told ? ", and you’ll get a notification" : "";
                     return {
-                      notice: `That’s more than usual, so Drey paused it for ${r.paused.owner} to OK. Nothing has been deleted yet: the ${plural(r.paused.files, "file")} stay until ${r.paused.owner} decides${r.paused.told ? ", and you’ll get a notification" : ""}.`,
+                      notice: early
+                        ? `That’s more than usual, so Drey paused it for ${r.paused.owner} to OK. The first ${plural(early, "file")} went to Recently deleted; the other ${plural(r.paused.files - early, "file")} stay until ${r.paused.owner} decides${told}. Waiting for ${r.paused.owner}.`
+                        : `That’s more than usual, so Drey paused it for ${r.paused.owner} to OK. Nothing has been deleted yet: the ${plural(r.paused.files, "file")} stay until ${r.paused.owner} decides${told}. Waiting for ${r.paused.owner}.`,
                       focus: keys[0],
                     };
                   }
@@ -739,24 +779,39 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
               }}
             />
           )}
-          {(panel === "storage" || panel === "rule") && single && (
+          {panel === "ask-move" && target && (
+            <AskMovePanel
+              key={target}
+              bucketId={bucketId}
+              itemKey={target}
+              name={nameOfKey(target)}
+              onClose={closePanel}
+              onDone={(text) => {
+                setPanel(null);
+                setSelected(new Set());
+                setNotice(text);
+                restoreFocus();
+              }}
+            />
+          )}
+          {(panel === "storage" || panel === "rule") && target && (
             <StorageSheet
               initialView={panel === "rule" ? "rule" : "move"}
               bucketId={bucketId}
-              itemKey={single}
+              itemKey={target}
               onClose={closePanel}
               onDone={() => (setSelected(new Set()), void load(), void reloadCold())}
-              onBringBack={single.endsWith("/") ? undefined : () => setPanel("bring-back")}
+              onBringBack={target.endsWith("/") ? undefined : () => setPanel("bring-back")}
             />
           )}
-          {panel === "bring-back" && single && !single.endsWith("/") && (
-            <BringBackDialog bucketId={bucketId} fileKey={single} where={where} onClose={closePanel} onDone={() => (void load(), void reloadCold())} />
+          {panel === "bring-back" && target && !target.endsWith("/") && (
+            <BringBackDialog bucketId={bucketId} fileKey={target} where={where} onClose={closePanel} onDone={() => (void load(), void reloadCold())} />
           )}
-          {panel === "bring-back" && single?.endsWith("/") && (
-            <FolderBringBackDialog bucketId={bucketId} folderKey={single} onClose={closePanel} onDone={() => (void load(), void reloadCold())} />
+          {panel === "bring-back" && target?.endsWith("/") && (
+            <FolderBringBackDialog bucketId={bucketId} folderKey={target} onClose={closePanel} onDone={() => (void load(), void reloadCold())} />
           )}
-          {panel === "lock" && single && (
-            <LockDialog bucketId={bucketId} fileKey={single} name={nameOfKey(single)} onClose={closePanel} onDone={() => (void load(), void reloadCold())} />
+          {panel === "lock" && target && (
+            <LockDialog bucketId={bucketId} fileKey={target} name={nameOfKey(target)} onClose={closePanel} onDone={() => (void load(), void reloadCold())} />
           )}
           {(unreachable || !data.bucket.reachable) && data.error && <UnreachableState data={data} loading={loading} onRetry={() => load(true)} full={unreachable} />}
         </div>

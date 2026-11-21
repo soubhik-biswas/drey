@@ -28,6 +28,7 @@ export type SealedFile = {
   format?: number;
   headerSize?: number;
   renamedAt?: number | null;
+  kitMadeAt?: number;
 };
 export type OpenFile = SealedFile & FileMeta & { unreadable?: boolean };
 
@@ -88,29 +89,34 @@ export async function addToVault(
   const r = await api<{ file: SealedFile; upload: Start }>(`/vaults/${vaultId}/files`, {
     body: { meta, wrappedKey: enc.wrappedKey, chunkSize: enc.chunkSize, size: file.size, format: enc.format, headerSize: enc.headerSize },
   });
-  const total = enc.body.size;
+  return uploadSealed(`/vaults/${vaultId}/files/${r.file.id}`, r.upload, enc.body, (done, total) => onPhase({ phase: "uploading", done, total }), signal);
+}
+
+// `base` is the file's add or upgrade route; both take /sign, /complete and /abort the same way.
+async function uploadSealed(base: string, upload: Start, body: Blob, onProgress: (done: number, total: number) => void, signal: AbortSignal): Promise<SealedFile> {
+  const total = body.size;
   try {
-    onPhase({ phase: "uploading", done: 0, total });
-    if (r.upload.mode === "single") {
-      await put(r.upload.url, enc.body, r.upload.headers, (n) => onPhase({ phase: "uploading", done: n, total }), signal);
-      return (await api<{ file: SealedFile }>(`/vaults/${vaultId}/files/${r.file.id}/complete`, { body: {} })).file;
+    onProgress(0, total);
+    if (upload.mode === "single") {
+      await put(upload.url, body, upload.headers, (n) => onProgress(n, total), signal);
+      return (await api<{ file: SealedFile }>(`${base}/complete`, { body: {} })).file;
     }
-    const { partSize, partCount } = r.upload;
+    const { partSize, partCount } = upload;
     const loaded = new Map<number, number>();
     const parts: { PartNumber: number; ETag: string }[] = [];
     for (let first = 1; first <= partCount; first += 4) {
       const numbers = Array.from({ length: Math.min(4, partCount - first + 1) }, (_, i) => first + i);
-      const { urls } = await api<{ urls: Record<number, string> }>(`/vaults/${vaultId}/files/${r.file.id}/sign`, { body: { parts: numbers } });
+      const { urls } = await api<{ urls: Record<number, string> }>(`${base}/sign`, { body: { parts: numbers } });
       await Promise.all(
         numbers.map(async (n) => {
-          const slice = enc.body.slice((n - 1) * partSize, Math.min(total, n * partSize));
+          const slice = body.slice((n - 1) * partSize, Math.min(total, n * partSize));
           const etag = await put(
             urls[n],
             slice,
             {},
             (b) => {
               loaded.set(n, b);
-              onPhase({ phase: "uploading", done: [...loaded.values()].reduce((a, c) => a + c, 0), total });
+              onProgress([...loaded.values()].reduce((a, c) => a + c, 0), total);
             },
             signal,
           );
@@ -118,11 +124,35 @@ export async function addToVault(
         }),
       );
     }
-    return (await api<{ file: SealedFile }>(`/vaults/${vaultId}/files/${r.file.id}/complete`, { body: { parts } })).file;
+    return (await api<{ file: SealedFile }>(`${base}/complete`, { body: { parts } })).file;
   } catch (err) {
-    await api(`/vaults/${vaultId}/files/${r.file.id}/abort`, { body: {} }).catch(() => {});
+    await api(`${base}/abort`, { body: {} }).catch(() => {});
     throw err;
   }
+}
+
+export type UpgradePhase = { phase: "reading" | "encrypting" | "uploading" | "updating"; done: number; total: number };
+
+export const needsUpgrade = (f: SealedFile, recoveryMadeAt: number) => (f.format ?? 1) < 2 || (f.kitMadeAt ?? 0) < recoveryMadeAt;
+
+// Old-format files are re-encrypted on this device; newer ones only need the new kit's lock, which Drey writes in storage.
+export async function upgradeInVault(vaultId: number, key: CryptoKey, recovery: RecoveryLock, file: OpenFile, onPhase: (p: UpgradePhase) => void, signal: AbortSignal): Promise<SealedFile> {
+  if ((file.format ?? 1) >= 2) {
+    onPhase({ phase: "updating", done: 0, total: 1 });
+    return (await api<{ file: SealedFile }>(`/vaults/${vaultId}/files/${file.id}/restamp`, { body: {} })).file;
+  }
+  onPhase({ phase: "reading", done: 0, total: file.size });
+  const plain = await readFromVault(vaultId, key, file, (done) => onPhase({ phase: "reading", done, total: file.size }), signal);
+  onPhase({ phase: "encrypting", done: 0, total: file.size });
+  const enc = await encryptSelfDescribing(key, plain, { recovery, meta: file.meta, signal, onProgress: (done) => onPhase({ phase: "encrypting", done, total: file.size }) });
+  const r = await api<{ upload: Start }>(`/vaults/${vaultId}/files/${file.id}/upgrade`, {
+    body: { wrappedKey: enc.wrappedKey, chunkSize: enc.chunkSize, headerSize: enc.headerSize, format: enc.format },
+  });
+  if (signal.aborted) {
+    await api(`/vaults/${vaultId}/files/${file.id}/upgrade/abort`, { body: {} }).catch(() => {});
+    throw new DOMException("Cancelled", "AbortError");
+  }
+  return uploadSealed(`/vaults/${vaultId}/files/${file.id}/upgrade`, r.upload, enc.body, (done, total) => onPhase({ phase: "uploading", done, total }), signal);
 }
 
 export async function readFromVault(vaultId: number, key: CryptoKey, file: OpenFile, onProgress: (done: number) => void, signal?: AbortSignal): Promise<Blob> {

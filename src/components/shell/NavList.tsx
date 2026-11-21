@@ -10,6 +10,7 @@ import { useShortcutLabel } from "./palette-store";
 import { useUnread } from "@/components/notifications/store";
 import { inboxCount, inboxLabel, useAccessSummaryValue } from "@/components/access/summary-store";
 import { WithNavSearch } from "./nav-search";
+import { useWaitingCounts, waitingLabel } from "@/components/storage/waiting-store";
 
 export const sideItemClass = (active: boolean) =>
   cn(
@@ -50,6 +51,7 @@ function NavLinks({ me, storage, endingSoon, search }: NavListProps & { search: 
   const unread = useUnread();
   const access = useAccessSummaryValue();
   const inbox = owner ? inboxCount(access) : 0;
+  const waiting = useWaitingCounts();
   const end = (href: string) => {
     if (href === "/notifications" && unread) return <Badge tone="link">{unread > 99 ? "99+" : unread} new</Badge>;
     if (href === "/shares" && (inbox || endingSoon))
@@ -63,6 +65,13 @@ function NavLinks({ me, storage, endingSoon, search }: NavListProps & { search: 
           )}
           {endingSoon > 0 && <Badge tone="warn">{endingSoon} ending</Badge>}
         </>
+      );
+    if (href === "/moves" && waiting?.total)
+      return (
+        <span title={waitingLabel(waiting)}>
+          <Badge tone="warn">{waiting.total > 99 ? "99+" : waiting.total} waiting</Badge>
+          <span className="sr-only">: {waitingLabel(waiting)}</span>
+        </span>
       );
     if (href === "/search") return <Kbd className="pointer-coarse:hidden">{shortcut}</Kbd>;
     return null;

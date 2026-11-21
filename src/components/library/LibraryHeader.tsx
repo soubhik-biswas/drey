@@ -26,6 +26,7 @@ export function LibraryHeader({
   onShare,
   onDownloadAll,
   showRole,
+  folderActions,
   headingRef,
 }: {
   data: Listing;
@@ -49,6 +50,7 @@ export function LibraryHeader({
   onShare: () => void;
   onDownloadAll: () => void;
   showRole: boolean;
+  folderActions?: { onRule: () => void; onBringBack: () => void; onLock: () => void } | null;
   headingRef: React.Ref<HTMLHeadingElement>;
 }) {
   const bucketName = data.bucket.name;
@@ -71,6 +73,16 @@ export function LibraryHeader({
     ...(showShare ? [{ label: shareLabel, icon: "share" as const, onSelect: onShare }] : []),
     ...(showDownloadAll ? [{ label: "Download all", icon: "download" as const, onSelect: onDownloadAll, disabled: busy }] : []),
   ];
+
+  const folderMenu: MenuEntry[] = folderActions
+    ? [
+        { heading: "This folder" },
+        { label: "Set a rule for this folder", icon: "clock", onSelect: folderActions.onRule },
+        { label: "Bring back this folder", icon: "restore", onSelect: folderActions.onBringBack },
+        { label: "Lock this folder", icon: "locked", onSelect: folderActions.onLock },
+      ]
+    : [];
+  if (folderMenu.length) phoneMenu.push(...(phoneMenu.length ? ["separator" as const] : []), ...folderMenu);
 
   return (
     <header className="grid gap-3">
@@ -118,6 +130,11 @@ export function LibraryHeader({
                   { label: "Upload a folder", icon: "folder-open", onSelect: onUploadFolder },
                 ]}
               />
+            </span>
+          )}
+          {folderMenu.length > 0 && (
+            <span className="max-md:hidden">
+              <Menu align="end" trigger={<IconButton icon="more" label={`More for ${title}`} variant="outline" />} items={folderMenu} />
             </span>
           )}
           {phoneMenu.length > 0 && (

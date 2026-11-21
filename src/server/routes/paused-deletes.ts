@@ -27,7 +27,8 @@ route("POST", "/paused-deletes/:id/approve", async (ctx) => {
   return { item: await approvePaused(ctx.principal, getBucket(item.bucketId), item.id) };
 });
 
-route("POST", "/paused-deletes/:id/decline", (ctx) => {
+route("POST", "/paused-deletes/:id/decline", async (ctx) => {
   requireOwner(ctx.principal);
-  return { item: declinePaused(ctx.principal, idOf(ctx.params.id)) };
+  const item = getPaused(idOf(ctx.params.id));
+  return { item: await declinePaused(ctx.principal, getBucket(item.bucketId), item.id) };
 });

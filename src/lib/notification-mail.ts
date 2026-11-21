@@ -49,6 +49,17 @@ type Role = "owner" | "guest";
 
 export const emailOffered = (role: Role, type: string) => role === "owner" && Object.hasOwn(EMAIL_DEFAULTS, type);
 
+// Guests get the owner's answer to what they asked for by email too; turning the notice off in Drey stops both.
+const GUEST_MAIL: readonly string[] = ["guard"];
+
+function guestMails(userId: number, role: Role, type: string): boolean {
+  if (role !== "guest" || !GUEST_MAIL.includes(type)) return false;
+  const row = getDb().prepare("select in_app from notification_prefs where user_id = ? and type = ?").get(userId, type) as { in_app: number } | undefined;
+  return row ? row.in_app === 1 : true;
+}
+
+const mailsUser = (userId: number, role: Role, type: string) => (emailOffered(role, type) && emailChoice(userId, type)) || guestMails(userId, role, type);
+
 export function emailChoice(userId: number, type: string): boolean {
   // The budget switch is the same one as on the Protection page.
   if (type === "budget") return getMeta("budget_email") !== "off";
@@ -118,7 +129,7 @@ export function quietLabel(q: QuietHours): string {
 function wantsEmail(userId: number, type: string): boolean {
   if (!mailEnabled()) return false;
   const user = getDb().prepare("select role from users where id = ?").get(userId) as { role: Role } | undefined;
-  return !!user && emailOffered(user.role, type) && emailChoice(userId, type);
+  return !!user && mailsUser(userId, user.role, type);
 }
 
 type MailRow = { id: number; user_id: number; type: string; payload: string; dedupe: string | null; created_at: number; sent_at: number | null };
@@ -206,13 +217,64 @@ export function emailLine(type: string, p: Payload, timeZone: string): { text: s
         text: `${s(p.actor, "Someone")} tried to delete ${n(p.files).toLocaleString("en-GB")} files (${formatBytes(n(p.bytes))}) from “${target}”. Drey paused it until they type the confirmation.`,
         href: "/activity",
       };
-    case "guard": {
-      const files = `${n(p.files).toLocaleString("en-GB")} ${n(p.files) === 1 ? "file" : "files"}`;
-      if (p.kind === "upload_limit") return { text: `${s(p.actor, "A guest")} reached the ${n(p.limitGb).toLocaleString("en-GB")} GB monthly upload limit for guests`, href: "/settings/protection#guests" };
-      return { text: `${s(p.actor, "Someone")} wants to delete ${files} from “${s(p.place, "a folder")}”. Drey paused it until you choose.`, href: `/paused/${n(p.pausedId)}` };
-    }
+    case "guard":
+      return guardLine(p, timeZone);
     default:
       return { text: "Something in Drey needs a look", href: "/notifications" };
+  }
+}
+
+const PLACE_WORDS: Record<string, string> = { ready: "Ready", archive: "Archive", freeze: "Deep freeze" };
+
+function guardLine(p: Payload, timeZone: string): { text: string; href: string } {
+  const count = (v: unknown) => `${n(v).toLocaleString("en-GB")} ${n(v) === 1 ? "file" : "files"}`;
+  const place = s(p.place, "a folder");
+  const name = s(p.name, "a file");
+  const where = PLACE_WORDS[s(p.place)] ?? "Archive";
+  switch (p.kind) {
+    case "upload_limit":
+      return { text: `${s(p.actor, "A guest")} reached the ${n(p.limitGb).toLocaleString("en-GB")} GB monthly upload limit for guests`, href: "/settings/protection#guests" };
+    case "delete_approved":
+      return { text: `The owner let your deletion go ahead: ${count(p.files)} from “${place}”`, href: "/shared" };
+    case "delete_declined":
+      return {
+        text: n(p.restored)
+          ? `The owner stopped your deletion from “${place}” and brought back the ${count(p.restored)} that had gone to Recently deleted`
+          : `The owner kept the ${count(p.files)} you asked to delete from “${place}”`,
+        href: "/shared",
+      };
+    case "move_request":
+      return {
+        text:
+          p.moveKind === "bring_back"
+            ? `${s(p.actor, "A guest")} asks you to bring back “${name}” (${count(p.files)}). It waits for your OK`
+            : `${s(p.actor, "A guest")} asks you to move “${name}” (${count(p.files)}) to ${where}. It waits for your OK`,
+        href: "/moves",
+      };
+    case "move_approved":
+      return {
+        text:
+          p.moveKind === "bring_back"
+            ? `The owner is bringing back “${name}”${p.readyBy ? `. It should be ready ${formatWhen(n(p.readyBy), { timeZone, style: "sentence" })}` : ""}`
+            : `The owner moved “${name}” to ${where}`,
+        href: "/shared",
+      };
+    case "move_declined":
+      return { text: p.moveKind === "bring_back" ? `The owner said no to bringing back “${name}” for now` : `The owner kept “${name}” where it is`, href: "/shared" };
+    case "link_paused":
+      return {
+        text: `Downloads over ${n(p.limitGb).toLocaleString("en-GB")} GB from your link to “${s(p.targetName, "a folder")}” are paused because this month’s estimate is over your budget`,
+        href: "/settings/protection#guards",
+      };
+    default: {
+      const early = n(p.early);
+      return {
+        text: early
+          ? `${s(p.actor, "Someone")} is deleting ${count(p.files)} from “${place}”. The first ${early.toLocaleString("en-GB")} went to Recently deleted, and Drey paused the rest until you choose`
+          : `${s(p.actor, "Someone")} wants to delete ${count(p.files)} from “${place}”. Drey paused it until you choose`,
+        href: `/paused/${n(p.pausedId)}`,
+      };
+    }
   }
 }
 
@@ -244,7 +306,7 @@ async function flush(at: number): Promise<number> {
   let sent = 0;
   for (const grp of groups) {
     const user = d.prepare("select id, name, email, role from users where id = ?").get(grp.user_id) as { id: number; name: string; email: string; role: Role } | undefined;
-    if (!user || !emailOffered(user.role, grp.type) || !emailChoice(user.id, grp.type)) {
+    if (!user || !mailsUser(user.id, user.role, grp.type)) {
       d.prepare("delete from notification_mail where user_id = ? and type = ? and sent_at is null").run(grp.user_id, grp.type);
       continue;
     }
@@ -266,7 +328,8 @@ async function flush(at: number): Promise<number> {
       return { ...emailLine(grp.type, p, timeZone), at: r.created_at };
     });
     const base = publicUrl();
-    const subject = `${dreyName()}: ${lines.length === 1 ? lines[0].text.replace(/\.$/, "") : `${lines.length} ${PLURAL[grp.type] ?? "updates"}`}`;
+    const many = user.role === "guest" && grp.type === "guard" ? "answers from the owner" : (PLURAL[grp.type] ?? "updates");
+    const subject = `${dreyName()}: ${lines.length === 1 ? lines[0].text.replace(/\.$/, "") : `${lines.length} ${many}`}`;
     const shown = lines.slice(-MAX_LINES).reverse();
     const body = [
       `Hi ${user.name},`,
@@ -274,7 +337,7 @@ async function flush(at: number): Promise<number> {
       ...shown.flatMap((l) => [l.text.endsWith(".") ? l.text : `${l.text}.`, `${formatWhen(l.at, { timeZone, relative: false, style: "sentence" })}`, `${base}${l.href}`, ""]),
       lines.length > shown.length ? `And ${lines.length - shown.length} more. See them all: ${base}/notifications\n` : "",
       `Drey sends at most one email like this an hour${quiet.on ? `, and none from ${quietLabel(quiet)} unless it’s urgent` : ""}.`,
-      `Choose what Drey emails you: ${base}/account#notifications`,
+      user.role === "guest" ? `Turn these off under “A guard steps in”: ${base}/account#notifications` : `Choose what Drey emails you: ${base}/account#notifications`,
     ]
       .filter((x, i, all) => x !== "" || all[i - 1] !== "")
       .join("\n");

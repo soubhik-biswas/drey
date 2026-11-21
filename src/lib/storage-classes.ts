@@ -32,7 +32,7 @@ function speedOf(storageClass: string, tier: Tier) {
   return { tier: useTier, speed: table?.[useTier] ?? SPEEDS.GLACIER.Standard! };
 }
 
-function bringBackUsd(storageClass: string, tier: Tier, bytes: number, files = 1) {
+export function bringBackUsd(storageClass: string, tier: Tier, bytes: number, files = 1) {
   const { speed } = speedOf(storageClass, tier);
   return (bytes / GB) * speed.perGb + (files / 1000) * speed.per1000;
 }
@@ -138,6 +138,7 @@ export function summary(bucket: BucketRow, key: string) {
     by[p].bytes += t.size;
   }
   const current = targets.length === 1 ? placeOf(targets[0].storageClass) : null;
+  const prices = pricesFor(bucket.region);
   return {
     key,
     name: nameOf(key),
@@ -148,7 +149,8 @@ export function summary(bucket: BucketRow, key: string) {
     current,
     by,
     monthly: { ready: monthly(bucket.region, bytes, "STANDARD"), archive: monthly(bucket.region, bytes, "GLACIER"), freeze: monthly(bucket.region, bytes, "DEEP_ARCHIVE") },
-    pricedAs: pricesFor(bucket.region).place,
+    pricedAs: prices.place,
+    estimatedFrom: { ready: prices.estimatedFrom.STANDARD ?? null, archive: prices.estimatedFrom.GLACIER ?? null, freeze: prices.estimatedFrom.DEEP_ARCHIVE ?? null },
     rule: isFolderKey(key) ? ruleFor(bucket.id, key) : null,
     minDays: { archive: MIN_DAYS.GLACIER, freeze: MIN_DAYS.DEEP_ARCHIVE },
     speeds: { archive: speedsFor("GLACIER", bytes), freeze: speedsFor("DEEP_ARCHIVE", bytes) },

@@ -789,6 +789,51 @@ export const MIGRATIONS: string[] = [
   );
   create index notification_folders_user on notification_folders(user_id, bucket_id);
   `,
+  `
+  alter table paused_deletes add column early integer not null default 0;
+  alter table paused_deletes add column restored integer;
+  create table paused_delete_early (
+    paused_id integer not null references paused_deletes(id) on delete cascade,
+    key text not null,
+    marker text not null,
+    primary key (paused_id, key)
+  );
+  create table move_requests (
+    id integer primary key,
+    bucket_id integer not null references buckets(id) on delete cascade,
+    key text not null,
+    kind text not null check (kind in ('bring_back', 'change')),
+    place text check (place in ('ready', 'archive', 'freeze')),
+    user_id integer references users(id) on delete set null,
+    principal text not null,
+    actor text not null,
+    files integer not null,
+    bytes integer not null,
+    usd real not null default 0,
+    note text,
+    created_at integer not null,
+    decided_at integer,
+    decision text check (decision in ('approved', 'declined', 'cancelled')),
+    decided_by text,
+    result text
+  );
+  create index move_requests_open on move_requests(decided_at, created_at);
+  create index move_requests_principal on move_requests(principal, decided_at);
+  alter table vault_files add column kit_made_at integer not null default 0;
+  update vault_files set kit_made_at = coalesce(
+    (select v.recovery_made_at from vaults v where v.id = vault_files.vault_id and vault_files.format = 2 and vault_files.created_at >= v.recovery_made_at), 0);
+  create table vault_upgrades (
+    file_id text primary key references vault_files(id) on delete cascade,
+    key text not null,
+    wrapped_key text not null,
+    chunk_size integer not null,
+    cipher_size integer not null,
+    header_size integer not null,
+    upload_id text,
+    part_size integer,
+    created_at integer not null
+  );
+  `,
 ];
 
 let db: DatabaseSync | null = null;

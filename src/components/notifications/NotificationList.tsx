@@ -42,7 +42,7 @@ export type NotificationItem = {
   budget?: number;
   files?: number;
   bytes?: number;
-  kind?: "user" | "link" | "paused_delete" | "delete_approved" | "delete_declined" | "upload_limit";
+  kind?: "user" | "link" | "paused_delete" | "delete_approved" | "delete_declined" | "upload_limit" | "move_request" | "move_approved" | "move_declined" | "link_paused";
   pausedId?: number;
   place?: string;
   limitGb?: number;
@@ -51,7 +51,13 @@ export type NotificationItem = {
   contributorId?: number;
   eventId?: number;
   note?: string | null;
+  early?: number;
+  restored?: number;
+  moveKind?: "bring_back" | "change";
+  readyBy?: number | null;
 };
+
+const PLACE_WORDS: Record<string, string> = { ready: "Ready", archive: "Archive", freeze: "Deep freeze" };
 
 type ListResponse = { notifications: NotificationItem[]; unread: number; requests?: number | null };
 type Described = { body: React.ReactNode; sub?: React.ReactNode; href: string; avatar?: string; icon?: IconName; tone?: "warn" | "bad" | "muted" };
@@ -226,12 +232,17 @@ function describe(n: NotificationItem, money: (usd: number) => string): Describe
       }
       if (n.kind === "delete_approved" || n.kind === "delete_declined") {
         const ok = n.kind === "delete_approved";
+        const restored = n.restored ?? 0;
         return {
           icon: ok ? "trash" : "shield-check",
           tone: ok ? "muted" : undefined,
           body: ok ? (
             <>
               The owner let your deletion go ahead: {files} from <b className="font-semibold">{n.place}</b>
+            </>
+          ) : restored ? (
+            <>
+              The owner stopped your deletion from <b className="font-semibold">{n.place}</b> and brought back {restored.toLocaleString("en-GB")} {restored === 1 ? "file" : "files"}
             </>
           ) : (
             <>
@@ -241,16 +252,77 @@ function describe(n: NotificationItem, money: (usd: number) => string): Describe
           href: "/shared",
         };
       }
+      const name = <b className="font-semibold">{n.name}</b>;
+      const where = PLACE_WORDS[n.place ?? ""] ?? "Archive";
+      if (n.kind === "move_request") {
+        return {
+          avatar: n.actor ?? undefined,
+          icon: n.moveKind === "bring_back" ? "restore" : "archive",
+          tone: "warn",
+          body:
+            n.moveKind === "bring_back" ? (
+              <>
+                <b className="font-semibold">{n.actor}</b> asks you to bring back {name}
+              </>
+            ) : (
+              <>
+                <b className="font-semibold">{n.actor}</b> asks you to move {name} to {where}
+              </>
+            ),
+          sub: `${files}${n.usd ? ` · about ${money(Math.abs(n.usd))}${n.moveKind === "bring_back" ? "" : n.usd < 0 ? " a month less" : " a month more"}` : ""}. Waiting for your OK.`,
+          href: "/moves",
+        };
+      }
+      if (n.kind === "move_approved" || n.kind === "move_declined") {
+        const ok = n.kind === "move_approved";
+        return {
+          icon: ok ? (n.moveKind === "bring_back" ? "restore" : "archive") : "shield-check",
+          tone: ok ? undefined : "muted",
+          body: ok ? (
+            n.moveKind === "bring_back" ? (
+              <>The owner is bringing back {name}</>
+            ) : (
+              <>
+                The owner moved {name} to {where}
+              </>
+            )
+          ) : n.moveKind === "bring_back" ? (
+            <>The owner said no to bringing back {name} for now</>
+          ) : (
+            <>The owner kept {name} where it is</>
+          ),
+          sub: ok && n.readyBy ? `Ready by ${formatWhen(n.readyBy, { style: "sentence" })}.` : undefined,
+          href: "/shared",
+        };
+      }
+      if (n.kind === "link_paused") {
+        return {
+          icon: "pause-shield",
+          tone: "warn",
+          body: (
+            <>
+              Downloads over {n.limitGb?.toLocaleString("en-GB")} GB from your link to {target} are paused
+            </>
+          ),
+          sub: "This month’s estimate is over your budget. People can still see what’s shared.",
+          href: "/settings/protection#guards",
+        };
+      }
+      const early = n.early ?? 0;
       return {
         avatar: n.actor ?? undefined,
         icon: "pause-shield",
         tone: "warn",
-        body: (
+        body: early ? (
+          <>
+            <b className="font-semibold">{n.actor}</b> is deleting {files} from <b className="font-semibold">{n.place}</b>. Drey paused it after the first {early.toLocaleString("en-GB")}.
+          </>
+        ) : (
           <>
             <b className="font-semibold">{n.actor}</b> wants to delete {files} from <b className="font-semibold">{n.place}</b>. Drey paused it for you.
           </>
         ),
-        sub: "Nothing is deleted until you choose.",
+        sub: early ? `Those ${early.toLocaleString("en-GB")} are in Recently deleted. The rest wait until you choose.` : "Nothing is deleted until you choose.",
         href: `/paused/${n.pausedId}`,
       };
     }

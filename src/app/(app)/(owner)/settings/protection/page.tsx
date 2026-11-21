@@ -10,7 +10,7 @@ import { Banner, Button, Card, CardHeader, Field, IconButton, Input, Menu, Meter
 import { SettingRow } from "@/components/settings/parts";
 import { type BudgetStatus } from "@/components/cost/money";
 import { CurrencyPanel, rateWords } from "@/components/cost/CurrencyPanel";
-import type { PausedDeleteItem } from "@/components/cost/PausedDelete";
+import { pausedSub, pausedSummary, type PausedDeleteItem } from "@/components/cost/PausedDelete";
 import { SettingsFrame } from "../SettingsNav";
 
 type Protection = {
@@ -87,15 +87,18 @@ function Waiting({ items }: { items: PausedDeleteItem[] }) {
   if (!items.length) return null;
   return (
     <Card as="section" padding="md" id="waiting">
-      <CardHeader title="Waiting for your OK" description="Big deletions by guests and links that Drey paused. Nothing in them is deleted until you choose." />
+      <CardHeader
+        title="Waiting for your OK"
+        description="Big deletions by guests and links that Drey paused. With version history on, the first files go to Recently deleted straight away; the rest wait until you choose."
+      />
       <ul className="mt-2">
         {items.map((i) => (
           <li key={i.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line py-3 first:border-t-0">
             <span className="min-w-0 flex-1 basis-60">
-              <span className="block font-semibold text-ink">
-                {i.actor} wants to delete {i.files.toLocaleString("en-GB")} {i.files === 1 ? "file" : "files"} from {i.place}
+              <span className="block font-semibold text-ink">{pausedSummary(i)}</span>
+              <span className="block text-small text-muted">
+                {pausedSub(i) ? `${pausedSub(i)} ` : ""}Asked {formatWhen(i.createdAt, { style: "sentence" })}
               </span>
-              <span className="block text-small text-muted">Asked {formatWhen(i.createdAt, { style: "sentence" })}</span>
             </span>
             <Button size="sm" icon="pause-shield" href={`/paused/${i.id}`}>
               Decide

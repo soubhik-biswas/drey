@@ -9,6 +9,7 @@ import { MoreSheet } from "@/components/shell/MoreSheet";
 import { isActive, isViewerPath, navItems, type Me, type StorageItem } from "@/components/shell/nav";
 import { WithNavSearch } from "@/components/shell/nav-search";
 import { inboxCount, inboxLabel, useAccessSummaryPolling, useAccessSummaryValue } from "@/components/access/summary-store";
+import { useWaitingCounts, useWaitingPolling, waitingLabel } from "@/components/storage/waiting-store";
 
 type Props = {
   dreyName: string;
@@ -23,6 +24,7 @@ export function Sidebar({ dreyName, me, buckets, endingSoon }: Props) {
   const path = usePathname();
   const owner = me.role === "owner";
   useAccessSummaryPolling(owner);
+  useWaitingPolling(owner);
   if (isViewerPath(path)) return null;
   return (
     <>
@@ -65,7 +67,9 @@ function Rail({ dreyName, me, buckets, endingSoon }: Props) {
   const items = navItems(me.role).filter((i) => i.href !== "/search");
   const access = useAccessSummaryValue();
   const inbox = me.role === "owner" ? inboxCount(access) : 0;
+  const waiting = useWaitingCounts();
   const counts = (href: string) => {
+    if (href === "/moves" && waiting?.total) return { n: waiting.total, tone: "bg-warn-tint text-warn", text: waitingLabel(waiting) };
     if (href !== "/shares") return null;
     const ending = endingSoon > 0 ? `${endingSoon} ending soon` : "";
     if (inbox > 0) return { n: inbox, tone: "bg-selected text-link", text: [`${inboxLabel(access)} waiting`, ending].filter(Boolean).join(", ") };

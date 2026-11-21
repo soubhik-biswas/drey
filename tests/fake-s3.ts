@@ -184,6 +184,13 @@ export class FakeS3 {
         this.put(i.Bucket, i.Key, v.body, i.StorageClass ?? "STANDARD", new Date(), v.contentType);
         return { CopyObjectResult: { ETag: etagOf(v.body) } };
       }
+      case "UploadPart": {
+        const mp = b.multipart.get(i.UploadId);
+        if (!mp) throw err("NoSuchUpload", 404);
+        const part = Buffer.from(i.Body ?? "");
+        mp.parts.set(i.PartNumber, part);
+        return { ETag: etagOf(part) };
+      }
       case "UploadPartCopy": {
         const mp = b.multipart.get(i.UploadId);
         if (!mp) throw err("NoSuchUpload", 404);

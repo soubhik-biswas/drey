@@ -376,6 +376,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
         place={coldMark === "freeze" ? "freeze" : "archive"}
         restoring={d.restore === "restoring"}
         canModify={d.role === "owner"}
+        canAsk={!embedded && d.role !== "owner"}
         where={whereLabel(d)}
         onBack={() => void load()}
       />

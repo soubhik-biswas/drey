@@ -141,7 +141,23 @@ export function bigDownloadPaused(size: number): string | null {
 
 export function linkDownloadPaused(p: Principal, size: number): string | null {
   if (p.type !== "link" || p.byOwner) return null;
-  return bigDownloadPaused(size);
+  const reason = bigDownloadPaused(size);
+  if (reason) tellOwnerLinkPaused(p.share.id, p.share.bucket_id, p.share.target);
+  return reason;
+}
+
+// Once a month per link, so a busy link doesn't flood the owner.
+function tellOwnerLinkPaused(shareId: number, bucketId: number, target: string) {
+  const owner = getOwner();
+  if (!owner) return;
+  const bucket = getDb().prepare("select name from buckets where id = ?").get(bucketId) as { name: string } | undefined;
+  const targetName = target ? target.replace(/\/$/, "").split("/").pop() || target : (bucket?.name ?? "");
+  notify(
+    owner.id,
+    "guard",
+    { kind: "link_paused", shareId, bucketId, target, targetName, limitGb: getProtection().pauseLinkGb },
+    { dedupe: `link-paused:${month()}:${shareId}`, within: 31 * 86400_000 },
+  );
 }
 
 export function assertLinkDownload(p: Principal, sizes: number[]) {

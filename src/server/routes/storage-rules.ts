@@ -6,6 +6,7 @@ import { logActivity } from "@/lib/activity";
 import { listRules, removeRule, ruleDaysFrom, ruleFor, rulePlaceFrom, ruleProgress, rulesAbove, setRule } from "@/lib/storage-rules";
 import { bringBackPlan, pendingBringBacks } from "@/lib/storage-classes";
 import { listPaused } from "@/lib/paused-deletes";
+import { listMoves } from "@/lib/move-requests";
 
 function bucketOf(raw: unknown) {
   const id = Number(raw);
@@ -58,5 +59,6 @@ route("GET", "/storage/pending", async (ctx) => {
   const byId = new Map(buckets.map((b) => [b.id, b]));
   const rules = listRules().map((r) => ({ ...r, bucketName: byId.get(r.bucketId)?.name ?? "", ...ruleProgress(r.bucketId, r.prefix, r.days) }));
   const bringBacks = (await pendingBringBacks((id) => byId.get(id) ?? null)).map((b) => ({ ...b, bucketName: byId.get(b.bucketId)?.name ?? "" }));
-  return { rules, bringBacks, waiting: listPaused({ open: true }) };
+  const moves = listMoves({ open: true }).map((m) => ({ ...m, bucketName: byId.get(m.bucketId)?.name ?? "" }));
+  return { rules, bringBacks, waiting: listPaused({ open: true }), moves };
 });

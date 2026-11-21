@@ -6,7 +6,7 @@ import { rangeEnd } from "./indexer";
 import { isFolderKey } from "./paths";
 import type { Principal } from "./access";
 
-export const PRICES_AS_OF = "2026-06-01";
+export const PRICES_AS_OF = "2026-11-21";
 
 type ClassPrices = Record<StorageClass, number>;
 type StorageClass = "STANDARD" | "INTELLIGENT_TIERING" | "STANDARD_IA" | "ONEZONE_IA" | "GLACIER_IR" | "GLACIER" | "DEEP_ARCHIVE" | "REDUCED_REDUNDANCY";
@@ -22,87 +22,68 @@ export const CLASS_LABELS: Record<StorageClass, string> = {
   REDUCED_REDUNDANCY: "Reduced redundancy",
 };
 
-const US: ClassPrices = {
-  STANDARD: 0.023,
-  INTELLIGENT_TIERING: 0.023,
-  STANDARD_IA: 0.0125,
-  ONEZONE_IA: 0.01,
-  GLACIER_IR: 0.004,
-  GLACIER: 0.0036,
-  DEEP_ARCHIVE: 0.00099,
-  REDUCED_REDUNDANCY: 0.024,
-};
-
 export type RegionPrices = { place: string; prices: ClassPrices; sentPerGb: number; getPer1000: number; putPer1000: number };
+export type EstimatedFrom = Partial<Record<StorageClass, string>>;
 
-function region(place: string, ready: number, archive: number, freeze: number, sent: [number, number, number], exact?: Partial<ClassPrices>): RegionPrices {
-  const k = ready / US.STANDARD;
-  const scaled = (n: number) => Math.round(n * k * 100000) / 100000;
-  return {
-    place,
-    prices: {
-      STANDARD: ready,
-      INTELLIGENT_TIERING: ready,
-      STANDARD_IA: scaled(US.STANDARD_IA),
-      ONEZONE_IA: scaled(US.ONEZONE_IA),
-      GLACIER_IR: scaled(US.GLACIER_IR),
-      GLACIER: archive,
-      DEEP_ARCHIVE: freeze,
-      REDUCED_REDUNDANCY: scaled(US.REDUCED_REDUNDANCY),
-      ...exact,
-    },
-    sentPerGb: sent[0],
-    getPer1000: sent[1],
-    putPer1000: sent[2],
-  };
-}
+const CLASSES = Object.keys(CLASS_LABELS) as StorageClass[];
+const ANCHOR = "us-east-1";
 
-const US_EXTRA: [number, number, number] = [0.09, 0.0004, 0.005];
+// Ready, auto-tiering (frequent), infrequent, one zone, instant archive, Archive, Deep freeze, reduced redundancy.
+type Row = [number, number, number, number, number, number, number, number];
+const classes = (r: Row): ClassPrices => Object.fromEntries(CLASSES.map((c, i) => [c, r[i]])) as ClassPrices;
+const US: Row = [0.023, 0.023, 0.0125, 0.01, 0.004, 0.0036, 0.00099, 0.024];
 
-// US dollars from Amazon's public S3 price list: storage per GB-month and data sent out per GB (first tiers), requests per 1,000.
+// US dollars from Amazon's published S3 price list: storage per GB-month (first tier), data sent out per GB, requests per 1,000.
 const PRICES: Record<string, RegionPrices> = {
-  "us-east-1": region("N. Virginia", US.STANDARD, US.GLACIER, US.DEEP_ARCHIVE, US_EXTRA, US),
-  "us-east-2": region("Ohio", US.STANDARD, US.GLACIER, US.DEEP_ARCHIVE, US_EXTRA, US),
-  "us-west-1": region("N. California", 0.026, 0.004, 0.002, [0.09, 0.00044, 0.0055]),
-  "us-west-2": region("Oregon", US.STANDARD, US.GLACIER, US.DEEP_ARCHIVE, US_EXTRA, US),
-  "ca-central-1": region("Canada", 0.025, 0.004, 0.0018, [0.09, 0.00044, 0.0055]),
-  "sa-east-1": region("São Paulo", 0.0405, 0.0063, 0.0032, [0.15, 0.00056, 0.007]),
-  "eu-west-1": region("Ireland", US.STANDARD, US.GLACIER, US.DEEP_ARCHIVE, US_EXTRA, US),
-  "eu-west-2": region("London", 0.024, 0.00405, 0.0018, [0.09, 0.00042, 0.0053]),
-  "eu-west-3": region("Paris", 0.024, 0.00405, 0.0018, [0.09, 0.00042, 0.0053]),
-  "eu-central-1": region("Frankfurt", 0.0245, 0.0045, 0.0018, [0.09, 0.00043, 0.0054], { STANDARD_IA: 0.0135, ONEZONE_IA: 0.0108, GLACIER_IR: 0.005, REDUCED_REDUNDANCY: 0.0264 }),
-  "eu-north-1": region("Stockholm", 0.023, 0.0036, 0.0018, [0.09, 0.0004, 0.005]),
-  "eu-south-1": region("Milan", 0.0239, 0.0042, 0.0018, [0.09, 0.00042, 0.0053]),
-  "ap-south-1": region("Mumbai", 0.025, 0.0045, 0.002, [0.1093, 0.00044, 0.0055], { STANDARD_IA: 0.0138, ONEZONE_IA: 0.011, GLACIER_IR: 0.005, REDUCED_REDUNDANCY: 0.026 }),
-  "ap-south-2": region("Hyderabad", 0.025, 0.0045, 0.002, [0.1093, 0.00044, 0.0055]),
-  "ap-southeast-1": region("Singapore", 0.025, 0.004, 0.002, [0.12, 0.00044, 0.0055]),
-  "ap-southeast-2": region("Sydney", 0.025, 0.0045, 0.002, [0.114, 0.00044, 0.0055]),
-  "ap-northeast-1": region("Tokyo", 0.025, 0.0045, 0.002, [0.114, 0.00037, 0.0047]),
-  "ap-northeast-2": region("Seoul", 0.025, 0.0045, 0.002, [0.126, 0.00035, 0.0045]),
-  "ap-east-1": region("Hong Kong", 0.025, 0.005, 0.002, [0.12, 0.00044, 0.0055]),
-  "me-central-1": region("UAE", 0.025, 0.0045, 0.002, [0.11, 0.00044, 0.0055]),
-  "af-south-1": region("Cape Town", 0.0274, 0.005, 0.0022, [0.154, 0.00048, 0.006]),
+  "us-east-1": { place: "N. Virginia", prices: classes(US), sentPerGb: 0.09, getPer1000: 0.0004, putPer1000: 0.005 },
+  "us-east-2": { place: "Ohio", prices: classes(US), sentPerGb: 0.09, getPer1000: 0.0004, putPer1000: 0.005 },
+  "us-west-1": { place: "N. California", prices: classes([0.026, 0.026, 0.0144, 0.0115, 0.005, 0.0045, 0.002, 0.0264]), sentPerGb: 0.09, getPer1000: 0.00044, putPer1000: 0.0055 },
+  "us-west-2": { place: "Oregon", prices: classes(US), sentPerGb: 0.09, getPer1000: 0.0004, putPer1000: 0.005 },
+  "ca-central-1": { place: "Canada", prices: classes([0.025, 0.025, 0.0138, 0.01104, 0.005, 0.00405, 0.0018, 0.0264]), sentPerGb: 0.09, getPer1000: 0.00044, putPer1000: 0.0055 },
+  "sa-east-1": { place: "São Paulo", prices: classes([0.0405, 0.0405, 0.0221, 0.0177, 0.0083, 0.00765, 0.0032, 0.0326]), sentPerGb: 0.15, getPer1000: 0.00056, putPer1000: 0.007 },
+  "eu-west-1": { place: "Ireland", prices: classes(US), sentPerGb: 0.09, getPer1000: 0.0004, putPer1000: 0.005 },
+  "eu-west-2": { place: "London", prices: classes([0.024, 0.024, 0.0131, 0.01048, 0.005, 0.00405, 0.0018, 0.0252]), sentPerGb: 0.09, getPer1000: 0.00042, putPer1000: 0.0053 },
+  "eu-west-3": { place: "Paris", prices: classes([0.024, 0.024, 0.0131, 0.01048, 0.005, 0.00405, 0.0018, 0.0252]), sentPerGb: 0.09, getPer1000: 0.00042, putPer1000: 0.0053 },
+  "eu-central-1": { place: "Frankfurt", prices: classes([0.0245, 0.0245, 0.0135, 0.0108, 0.005, 0.00405, 0.0018, 0.026]), sentPerGb: 0.09, getPer1000: 0.00043, putPer1000: 0.0054 },
+  "eu-north-1": { place: "Stockholm", prices: classes(US), sentPerGb: 0.09, getPer1000: 0.0004, putPer1000: 0.005 },
+  "eu-south-1": { place: "Milan", prices: classes([0.024, 0.024, 0.0131, 0.0105, 0.005, 0.00405, 0.0018, 0.024]), sentPerGb: 0.09, getPer1000: 0.0004, putPer1000: 0.0053 },
+  "ap-south-1": { place: "Mumbai", prices: classes([0.025, 0.025, 0.0138, 0.011, 0.005, 0.0045, 0.002, 0.024]), sentPerGb: 0.1093, getPer1000: 0.0004, putPer1000: 0.005 },
+  "ap-south-2": { place: "Hyderabad", prices: classes([0.025, 0.025, 0.0138, 0.011, 0.005, 0.0045, 0.002, 0.024]), sentPerGb: 0.1093, getPer1000: 0.0004, putPer1000: 0.005 },
+  "ap-southeast-1": { place: "Singapore", prices: classes([0.025, 0.025, 0.0138, 0.011, 0.005, 0.0045, 0.002, 0.024]), sentPerGb: 0.12, getPer1000: 0.0004, putPer1000: 0.005 },
+  "ap-southeast-2": { place: "Sydney", prices: classes([0.025, 0.025, 0.0138, 0.011, 0.005, 0.0045, 0.002, 0.0264]), sentPerGb: 0.114, getPer1000: 0.00044, putPer1000: 0.0055 },
+  "ap-northeast-1": { place: "Tokyo", prices: classes([0.025, 0.025, 0.0138, 0.011, 0.005, 0.0045, 0.002, 0.0264]), sentPerGb: 0.114, getPer1000: 0.00037, putPer1000: 0.0047 },
+  "ap-northeast-2": { place: "Seoul", prices: classes([0.025, 0.025, 0.0138, 0.011, 0.005, 0.0045, 0.002, 0.0251]), sentPerGb: 0.126, getPer1000: 0.00035, putPer1000: 0.0045 },
+  "ap-east-1": { place: "Hong Kong", prices: classes([0.025, 0.025, 0.0138, 0.011, 0.005, 0.0045, 0.002, 0.024]), sentPerGb: 0.12, getPer1000: 0.0004, putPer1000: 0.005 },
+  "me-central-1": { place: "UAE", prices: classes([0.025, 0.025, 0.0138, 0.01104, 0.005, 0.00405, 0.0018, 0.0264]), sentPerGb: 0.11, getPer1000: 0.00044, putPer1000: 0.0055 },
+  "af-south-1": { place: "Cape Town", prices: classes([0.0274, 0.0274, 0.0149, 0.0119, 0.005, 0.00405, 0.0018, 0.024]), sentPerGb: 0.154, getPer1000: 0.0004, putPer1000: 0.006 },
 };
 
 const GB = 1024 ** 3;
 
-export function pricesFor(region: string): RegionPrices & { region: string; fallback: boolean } {
-  const hit = PRICES[region];
-  if (hit) return { region, ...hit, fallback: false };
-  return { region: "us-east-1", ...PRICES["us-east-1"], fallback: true };
+// A region Drey has no list for is priced as N. Virginia, and every class says so.
+export function pricesFor(region: string): RegionPrices & { region: string; fallback: boolean; estimatedFrom: EstimatedFrom } {
+  if (Object.hasOwn(PRICES, region)) return { region, ...PRICES[region], estimatedFrom: {}, fallback: false };
+  const base = PRICES[ANCHOR];
+  const estimatedFrom: EstimatedFrom = {};
+  for (const c of CLASSES) estimatedFrom[c] = base.place;
+  return { region: ANCHOR, ...base, estimatedFrom, fallback: true };
 }
 
 export function priceTable() {
-  return Object.entries(PRICES).map(([id, p]) => ({
-    region: id,
-    place: p.place,
-    ready: p.prices.STANDARD,
-    archive: p.prices.GLACIER,
-    freeze: p.prices.DEEP_ARCHIVE,
-    sentPerGb: p.sentPerGb,
-    getPer1000: p.getPer1000,
-    putPer1000: p.putPer1000,
-  }));
+  return Object.keys(PRICES).map((id) => {
+    const p = pricesFor(id);
+    return {
+      region: id,
+      place: p.place,
+      ready: p.prices.STANDARD,
+      archive: p.prices.GLACIER,
+      freeze: p.prices.DEEP_ARCHIVE,
+      estimatedFrom: { ready: p.estimatedFrom.STANDARD ?? null, archive: p.estimatedFrom.GLACIER ?? null, freeze: p.estimatedFrom.DEEP_ARCHIVE ?? null },
+      sentPerGb: p.sentPerGb,
+      getPer1000: p.getPer1000,
+      putPer1000: p.putPer1000,
+    };
+  });
 }
 
 function classOf(raw: string | null): StorageClass {
@@ -111,7 +92,7 @@ function classOf(raw: string | null): StorageClass {
   return "STANDARD";
 }
 
-export type CostRow = { storageClass: StorageClass; label: string; files: number; bytes: number; pricePerGb: number; usd: number };
+export type CostRow = { storageClass: StorageClass; label: string; files: number; bytes: number; pricePerGb: number; usd: number; estimatedFrom: string | null };
 export type BucketCost = { id: number; name: string; region: string; pricedAs: string; place: string; fallback: boolean; rows: CostRow[]; usd: number; allReadyUsd: number; bytes: number };
 
 export function estimate(): { buckets: BucketCost[]; usd: number; allReadyUsd: number; bytes: number } {
@@ -130,7 +111,7 @@ export function estimate(): { buckets: BucketCost[]; usd: number; allReadyUsd: n
       byClass.set(c, { files: cur.files + s.files, bytes: cur.bytes + s.bytes });
     }
     const rows: CostRow[] = [...byClass]
-      .map(([c, v]) => ({ storageClass: c, label: CLASS_LABELS[c], files: v.files, bytes: v.bytes, pricePerGb: p.prices[c], usd: (v.bytes / GB) * p.prices[c] }))
+      .map(([c, v]) => ({ storageClass: c, label: CLASS_LABELS[c], files: v.files, bytes: v.bytes, pricePerGb: p.prices[c], usd: (v.bytes / GB) * p.prices[c], estimatedFrom: p.estimatedFrom[c] ?? null }))
       .sort((a, b) => b.usd - a.usd);
     const bytes = rows.reduce((a, r) => a + r.bytes, 0);
     return {

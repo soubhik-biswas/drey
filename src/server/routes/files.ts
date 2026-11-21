@@ -35,7 +35,7 @@ import { s3 } from "@/lib/s3";
 import { isStarred, starredKeys } from "@/lib/stars";
 import { assertUnlocked, lockedUntil } from "@/lib/storage-classes";
 import { assertLinkDownload, checkGuestUpload, linkDownloadPaused, recordGuestUpload, recordSent } from "@/lib/usage";
-import { pauseDelete, shouldPause } from "@/lib/paused-deletes";
+import { pauseDelete, shouldPause, waitingPauseFor } from "@/lib/paused-deletes";
 import { getOwner } from "@/lib/auth";
 
 function bucketFrom(ctx: Ctx, source: "query" | "body" = "query"): BucketRow {
@@ -402,9 +402,10 @@ route("POST", "/files/delete", async (ctx) => {
   for (const k of keys) requireRole(ctx.principal, bucket.id, k, "modify");
   assertUnlocked(bucket.id, keys);
   const measured = measureDelete(bucket.id, keys);
-  if (shouldPause(ctx.principal, measured)) {
-    const paused = pauseDelete(ctx.principal, bucket, keys, measured);
-    return { deleted: 0, recoverable: bucket.versioning === "Enabled", undo: false, paused: { ...paused, owner: (ctx.principal.type === "guest" && getOwner()?.name) || "the owner", told: ctx.principal.type === "guest" } };
+  const waiting = waitingPauseFor(ctx.principal, bucket.id, keys);
+  if (waiting || shouldPause(ctx.principal, measured)) {
+    const paused = waiting ?? (await pauseDelete(ctx.principal, bucket, keys, measured));
+    return { deleted: waiting ? 0 : paused.early, recoverable: bucket.versioning === "Enabled", undo: false, paused: { ...paused, owner: (ctx.principal.type === "guest" && getOwner()?.name) || "the owner", told: ctx.principal.type === "guest" } };
   }
   let size: ReturnType<typeof requireDeleteConfirm>;
   try {

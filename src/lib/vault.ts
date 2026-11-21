@@ -61,6 +61,7 @@ export type VaultFileRow = {
   format: number;
   header_size: number;
   renamed_at: number | null;
+  kit_made_at: number;
 };
 
 export const FILE_FORMATS = [1, 2] as const;
@@ -125,6 +126,7 @@ export async function sweepStaleUploads(v: VaultRow) {
 }
 
 export async function sweepAbandonedUploads(at = now()): Promise<number> {
+  await sweepStaleUpgrades(at);
   const rows = getDb().prepare("select * from vault_files where state = 'pending' and created_at < ? order by created_at limit 500").all(at - STALE_UPLOAD_MS) as VaultFileRow[];
   let removed = 0;
   for (const f of rows) {
@@ -235,6 +237,7 @@ export function publicFile(f: VaultFileRow) {
     format: f.format ?? 1,
     headerSize: f.header_size ?? 0,
     renamedAt: f.renamed_at ?? null,
+    kitMadeAt: f.kit_made_at ?? 0,
   };
 }
 
@@ -308,9 +311,9 @@ export async function startFile(
   }
   getDb()
     .prepare(
-      "insert into vault_files (id, vault_id, key, meta, wrapped_key, chunk_size, size, cipher_size, upload_id, part_size, state, created_at, format, header_size) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)",
+      "insert into vault_files (id, vault_id, key, meta, wrapped_key, chunk_size, size, cipher_size, upload_id, part_size, state, created_at, format, header_size, kit_made_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?)",
     )
-    .run(id, v.id, key, meta, wrappedKey, chunkSize, size, cipherSize, uploadId, partSize, now(), format, headerSize);
+    .run(id, v.id, key, meta, wrappedKey, chunkSize, size, cipherSize, uploadId, partSize, now(), format, headerSize, format >= 2 ? v.recovery_made_at : 0);
   return { file: getFile(v, id, "pending"), upload };
 }
 
@@ -393,7 +396,34 @@ export async function fileUrl(v: VaultRow, f: VaultFileRow): Promise<string> {
   return s3(bucket).presign(new GetObjectCommand({ Bucket: bucket.name, Key: f.key, ResponseContentType: "application/octet-stream" }), 900);
 }
 
-async function purgeKey(bucket: BucketRow, key: string) {
+type UpgradeRow = { file_id: string; key: string; upload_id: string | null; created_at: number };
+
+// A half-finished format upgrade leaves a second object behind, so it goes whenever its file goes.
+export async function dropUpgrade(bucket: BucketRow, fileId: string) {
+  const row = getDb().prepare("select file_id, key, upload_id, created_at from vault_upgrades where file_id = ?").get(fileId) as UpgradeRow | undefined;
+  if (!row) return;
+  if (row.upload_id) {
+    await s3(bucket)
+      .send(new AbortMultipartUploadCommand({ Bucket: bucket.name, Key: row.key, UploadId: row.upload_id }))
+      .catch(() => {});
+  }
+  const live = getDb().prepare("select 1 from vault_files where id = ? and key = ?").get(fileId, row.key);
+  if (!live) await purgeKey(bucket, row.key);
+  getDb().prepare("delete from vault_upgrades where file_id = ? and key = ?").run(fileId, row.key);
+}
+
+async function sweepStaleUpgrades(at: number) {
+  const rows = getDb()
+    .prepare("select u.file_id, f.vault_id from vault_upgrades u join vault_files f on f.id = u.file_id where u.created_at < ? limit 200")
+    .all(at - STALE_UPLOAD_MS) as { file_id: string; vault_id: number }[];
+  for (const r of rows) {
+    const v = getDb().prepare("select bucket_id from vaults where id = ?").get(r.vault_id) as { bucket_id: number } | undefined;
+    if (!v) continue;
+    await dropUpgrade(getBucket(v.bucket_id), r.file_id).catch((err) => console.error("[drey] vault upgrade cleanup:", (err as Error).message));
+  }
+}
+
+export async function purgeKey(bucket: BucketRow, key: string) {
   const client = s3(bucket);
   let versions: { Key: string; VersionId?: string }[] = [];
   try {
@@ -412,6 +442,7 @@ async function purgeKey(bucket: BucketRow, key: string) {
 export async function removeFile(v: VaultRow, f: VaultFileRow) {
   const bucket = getBucket(v.bucket_id);
   try {
+    await dropUpgrade(bucket, f.id);
     await purgeKey(bucket, f.key);
   } catch (err) {
     throw new HttpError(502, s3ErrorMessage(err), "s3_error");
@@ -436,6 +467,7 @@ export async function deleteVault(v: VaultRow): Promise<number> {
           .send(new AbortMultipartUploadCommand({ Bucket: bucket.name, Key: f.key, UploadId: f.upload_id }))
           .catch(() => {});
       }
+      await dropUpgrade(bucket, f.id);
       await purgeKey(bucket, f.key);
     } catch (err) {
       throw new HttpError(502, `${s3ErrorMessage(err)} Some vault files are still in your storage. Try again.`, "s3_error");

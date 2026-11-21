@@ -21,6 +21,7 @@ type Summary = {
   by: Record<Place | "other", { files: number; bytes: number }>;
   monthly: Record<Place, number>;
   pricedAs?: string;
+  estimatedFrom?: Record<Place, string | null>;
   minDays: { archive: number; freeze: number };
   speeds: { archive: Speed[]; freeze: Speed[] };
   locked: number;
@@ -30,6 +31,15 @@ type Summary = {
 type Result = { changed: number; skipped: { already: number; needsBringBack: number; locked: number }; place: Place };
 
 const plural = (n: number, word: string) => `${n.toLocaleString("en-GB")} ${word}${n === 1 ? "" : "s"}`;
+
+function pricedWords(s: Summary | null): string {
+  if (!s?.pricedAs) return "Amazon’s prices";
+  const from = s.estimatedFrom;
+  const places = from ? (["ready", "archive", "freeze"] as const).filter((p) => from[p]) : [];
+  if (!from || !places.length) return `Amazon’s ${s.pricedAs} prices`;
+  if (places.length === 3 && places.every((p) => from[p] === from.ready)) return `Amazon’s prices estimated from ${from.ready}`;
+  return `Amazon’s ${s.pricedAs} prices (${places.map((p) => `${PLACE_NAME[p]} estimated from ${from[p]}`).join(", ")})`;
+}
 
 export function StorageSheet({
   bucketId,
@@ -94,7 +104,7 @@ export function StorageSheet({
   const facts = s
     ? [formatBytes(s.bytes), s.folder ? plural(s.files, "file") : null, s.lastModified ? `last changed ${formatDay(s.lastModified)}` : null].filter(Boolean).join(" · ")
     : undefined;
-  const priced = s?.pricedAs ? `Amazon’s ${s.pricedAs} prices` : "Amazon’s prices";
+  const priced = pricedWords(s);
 
   const note =
     choice === "ready"

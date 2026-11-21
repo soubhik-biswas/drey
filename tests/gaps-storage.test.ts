@@ -419,12 +419,12 @@ describe("big deletions by guests", () => {
 
     const r = await guest.post("/files/delete", { bucket: bucketId, keys: ["Wedding 2026/Reception/", "Wedding 2026/loose.jpg"] });
     expect(r.status).toBe(200);
-    expect(r.data).toMatchObject({ deleted: 0, undo: false, paused: { state: "waiting", files: 13, actor: "Dev Sen", place: "Wedding 2026", owner: "Ritika Sen" } });
+    expect(r.data).toMatchObject({ deleted: 10, undo: false, paused: { state: "waiting", files: 13, early: 10, actor: "Dev Sen", place: "Wedding 2026", owner: "Ritika Sen" } });
     expect(r.data.paused.groups).toEqual([
       { name: "Reception", folder: true, files: 12 },
       { name: "1 loose file", folder: false, files: 1 },
     ]);
-    expect(fake.current("family-drive", "Wedding 2026/Reception/r-0.jpg")).not.toBeNull();
+    expect(fake.current("family-drive", "Wedding 2026/Reception/r-9.jpg")).not.toBeNull();
     const again = await guest.post("/files/delete", { bucket: bucketId, keys: ["Wedding 2026/loose.jpg", "Wedding 2026/Reception/"] });
     expect(again.data.paused.id).toBe(r.data.paused.id);
 
@@ -484,7 +484,7 @@ describe("big deletions by guests", () => {
     const ok = await owner.post(`/paused-deletes/${r.data.paused.id}/approve`);
     expect(ok.status).toBe(409);
     expect(ok.data.error.code).toBe("access_ended");
-    expect(fake.current("family-drive", "Wedding 2026/Reception/r-0.jpg")).not.toBeNull();
+    expect(fake.current("family-drive", "Wedding 2026/Reception/r-9.jpg")).not.toBeNull();
     expect((await owner.get("/paused-deletes?open=1")).data.items).toHaveLength(1);
   });
 });
@@ -558,7 +558,7 @@ describe("review fixes", () => {
     const r = await visitor.post("/files/delete", { bucket: bucketId, keys: ["Shared/"] });
     expect(r.status).toBe(200);
     expect(r.data.paused).toMatchObject({ state: "waiting", files: 12, owner: "the owner", told: false, recoverable: true });
-    expect(fake.current("family-drive", "Shared/f-0.jpg")).not.toBeNull();
+    expect(fake.current("family-drive", "Shared/f-9.jpg")).not.toBeNull();
     getDb().prepare("update buckets set versioning = 'Suspended'").run();
     expect((await owner.get(`/paused-deletes/${r.data.paused.id}`)).data.item.recoverable).toBe(false);
 
@@ -567,7 +567,7 @@ describe("review fixes", () => {
     const ok = await owner.post(`/paused-deletes/${r.data.paused.id}/approve`);
     expect(ok.status).toBe(409);
     expect(ok.data.error.code).toBe("access_ended");
-    expect(fake.current("family-drive", "Shared/f-0.jpg")).not.toBeNull();
+    expect(fake.current("family-drive", "Shared/f-9.jpg")).not.toBeNull();
   });
 
   it("lets a paused link deletion go ahead while the link still works", async () => {
@@ -592,13 +592,15 @@ describe("review fixes", () => {
     const ok = await owner.post(`/paused-deletes/${r.data.paused.id}/approve`);
     expect(ok.status).toBe(409);
     expect(ok.data.error.code).toBe("access_ended");
-    expect(fake.current("family-drive", "Wedding 2026/Reception/r-0.jpg")).not.toBeNull();
+    expect(fake.current("family-drive", "Wedding 2026/Reception/r-9.jpg")).not.toBeNull();
   });
 
   it("caps how many big deletions one guest can leave waiting", async () => {
     const { owner, guest, bucketId } = await withGuest();
     await owner.patch("/protection", { guestDeleteFiles: 10 });
+    getDb().prepare("update buckets set versioning = 'Suspended'").run();
     const r = await guest.post("/files/delete", { bucket: bucketId, keys: ["Wedding 2026/Reception/"] });
+    getDb().prepare(`update paused_deletes set keys = '["x-first"]' where id = ?`).run(r.data.paused.id);
     const row = getDb().prepare("select * from paused_deletes where id = ?").get(r.data.paused.id) as Record<string, number | string>;
     const insert = getDb().prepare(
       "insert into paused_deletes (bucket_id, user_id, actor, principal, keys, groups, place, files, bytes, created_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",

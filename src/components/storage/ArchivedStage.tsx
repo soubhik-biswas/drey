@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { Banner, Button, Mascot, StatusMark, toast } from "@/components/ui";
 import { BringBackDialog } from "./BringBackDialog";
+import { AskBringBack } from "./AskOwner";
 import { readyWords, type RestoreStatus } from "./words";
 
 const POLL_MS = 60_000;
@@ -14,6 +15,7 @@ export function ArchivedStage({
   place,
   restoring,
   canModify,
+  canAsk = false,
   where,
   onBack,
 }: {
@@ -22,6 +24,7 @@ export function ArchivedStage({
   place: "archive" | "freeze";
   restoring: boolean;
   canModify: boolean;
+  canAsk?: boolean;
   where: string;
   onBack: () => void;
 }) {
@@ -91,7 +94,7 @@ export function ArchivedStage({
           Bring back
         </Button>
       )}
-      {!restoring && !canModify && <p className="mt-4 text-body text-ink">Ask the owner to bring it back.</p>}
+      {!restoring && !canModify && (canAsk ? <AskBringBack bucketId={bucketId} fileKey={fileKey} /> : <p className="mt-4 text-body text-ink">Ask the owner to bring it back.</p>)}
       {error && (
         <Banner
           tone="bad"
