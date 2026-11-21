@@ -40,13 +40,15 @@ export type ActivityRow = {
   source: string | null;
 };
 
-export function listActivity(opts: { before?: number; limit?: number; userId?: number; action?: string; actor?: string }): ActivityRow[] {
+export function listActivity(opts: { before?: number; limit?: number; userId?: number; action?: string; actor?: string; from?: number; to?: number }): ActivityRow[] {
   const where: string[] = [];
   const args: (string | number)[] = [];
   if (opts.before) (where.push("a.id < ?"), args.push(opts.before));
   if (opts.userId) (where.push("a.user_id = ?"), args.push(opts.userId));
   if (opts.action) (where.push("a.action like ?"), args.push(opts.action + "%"));
   if (opts.actor) (where.push("a.actor = ?"), args.push(opts.actor));
+  if (opts.from !== undefined) (where.push("a.at >= ?"), args.push(opts.from));
+  if (opts.to !== undefined) (where.push("a.at <= ?"), args.push(opts.to));
   const sql = `select a.*, b.name as bucket_name from activity a left join buckets b on b.id = a.bucket_id
     ${where.length ? "where " + where.join(" and ") : ""} order by a.id desc limit ?`;
   return getDb().prepare(sql).all(...args, Math.min(opts.limit ?? 100, 50_000)) as ActivityRow[];

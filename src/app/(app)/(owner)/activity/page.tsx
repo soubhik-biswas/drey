@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { api, errorText } from "@/client/api";
-import { formatDateTime, formatTime, ROLE_LABEL } from "@/client/format";
+import { formatDateTime, formatDay, formatTime, ROLE_LABEL } from "@/client/format";
 import { Badge, Banner, Button, EmptyState, PageHeader, Select, SkeletonRows, Table, TableCell, TableRow } from "@/components/ui";
 import { PathText } from "@/components/admin/PathText";
 import { dayHeading } from "@/components/admin/rows";
@@ -65,6 +66,42 @@ const ACTIONS: [string, string][] = [
   ["people.", "People"],
 ];
 
+type Range = "today" | "7d" | "30d" | "all";
+
+const RANGES: [Range, string][] = [
+  ["today", "Today"],
+  ["7d", "Last 7 days"],
+  ["30d", "Last 30 days"],
+  ["all", "All time"],
+];
+
+const RANGE_DAYS: Record<Range, number | null> = { today: 0, "7d": 6, "30d": 29, all: null };
+
+function parseRange(value: string | null): Range {
+  return RANGES.find(([r]) => r === value)?.[0] ?? "all";
+}
+
+function rangeStart(range: Range, now = Date.now()): number | undefined {
+  const days = RANGE_DAYS[range];
+  if (days === null) return undefined;
+  const d = new Date(now);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() - days).getTime();
+}
+
+function rangeText(range: Range, from: number | undefined): string {
+  if (from === undefined) return "Showing everything from the last 365 days";
+  if (range === "today") return `Showing today, ${formatDay(from)}`;
+  return `Showing ${formatDay(from)} to today`;
+}
+
+function setRangeInUrl(range: Range) {
+  const q = new URLSearchParams(window.location.search);
+  if (range === "all") q.delete("range");
+  else q.set("range", range);
+  const s = q.toString();
+  window.history.replaceState(null, "", `${window.location.pathname}${s ? `?${s}` : ""}`);
+}
+
 const COLUMNS = "88px minmax(0,1fr) 100px";
 const PHONE_COLUMNS = "64px minmax(0,1fr)";
 
@@ -86,47 +123,70 @@ function describe(r: Row): string {
 }
 
 export default function ActivityPage() {
-  const [rows, setRows] = useState<Row[]>([]);
-  const [actors, setActors] = useState<string[]>([]);
-  const [action, setAction] = useState("");
-  const [actor, setActor] = useState("");
-  const [more, setMore] = useState(true);
-  const [error, setError] = useState<{ message: string; before?: number } | null>(null);
-  const [loading, setLoading] = useState<"first" | "more" | null>("first");
-  const query = (before?: number) => new URLSearchParams({ ...(before ? { before: String(before) } : {}), ...(action ? { action } : {}), ...(actor ? { actor } : {}) });
-
-  async function load(before?: number) {
-    setLoading(before ? "more" : "first");
-    try {
-      const r = await api<{ items: Row[]; actors: string[] }>(`/activity?${query(before)}`);
-      setRows((prev) => (before ? [...prev, ...r.items] : r.items));
-      setActors(r.actors);
-      setMore(r.items.length === 100);
-      setError(null);
-    } catch (e) {
-      setError({ message: errorText(e), before });
-    } finally {
-      setLoading(null);
-    }
-  }
-
-  useEffect(() => {
-    void load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [action, actor]);
-
-  const days = new Map<string, Row[]>();
-  for (const r of rows) days.set(dayHeading(r.at), [...(days.get(dayHeading(r.at)) ?? []), r]);
-  const filtered = !!(action || actor);
-
   return (
     <div className="mx-auto w-full max-w-[1120px] pb-8">
       <PageHeader
         title="Activity"
         description="Every change made through Drey, by people, links, API tokens and the worker, kept for 365 days. Changes made straight in your storage show up as found by a scan, without a name."
       />
+      <Suspense fallback={<SkeletonRows rows={6} label="Loading activity" />}>
+        <Activity />
+      </Suspense>
+    </div>
+  );
+}
 
-      <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
+function Activity() {
+  const range = parseRange(useSearchParams().get("range"));
+  const [rows, setRows] = useState<Row[]>([]);
+  const [actors, setActors] = useState<string[]>([]);
+  const [action, setAction] = useState("");
+  const [actor, setActor] = useState("");
+  // Set after mount: the range starts at midnight in the browser's time zone, like the day headings.
+  const [since, setSince] = useState<{ range: Range; from?: number } | null>(null);
+  const [more, setMore] = useState(true);
+  const [error, setError] = useState<{ message: string; before?: number } | null>(null);
+  const [loading, setLoading] = useState<"first" | "more" | null>("first");
+  const request = useRef(0);
+  const query = (from: number | undefined, before?: number) =>
+    new URLSearchParams({
+      ...(before ? { before: String(before) } : {}),
+      ...(action ? { action } : {}),
+      ...(actor ? { actor } : {}),
+      ...(from !== undefined ? { from: String(from) } : {}),
+    });
+
+  async function load(before?: number) {
+    const id = ++request.current;
+    const from = before ? since?.from : rangeStart(range);
+    if (!before) setSince({ range, from });
+    setLoading(before ? "more" : "first");
+    try {
+      const r = await api<{ items: Row[]; actors: string[] }>(`/activity?${query(from, before)}`);
+      if (id !== request.current) return;
+      setRows((prev) => (before ? [...prev, ...r.items] : r.items));
+      setActors(r.actors);
+      setMore(r.items.length === 100);
+      setError(null);
+    } catch (e) {
+      if (id === request.current) setError({ message: errorText(e), before });
+    } finally {
+      if (id === request.current) setLoading(null);
+    }
+  }
+
+  useEffect(() => {
+    void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [action, actor, range]);
+
+  const days = new Map<string, Row[]>();
+  for (const r of rows) days.set(dayHeading(r.at), [...(days.get(dayHeading(r.at)) ?? []), r]);
+  const filtered = !!(action || actor || range !== "all");
+
+  return (
+    <>
+      <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2">
         <span className="flex min-w-0 items-center gap-2">
           <label htmlFor="activity-who" className="text-small font-semibold text-ink">
             Who
@@ -152,16 +212,32 @@ export default function ActivityPage() {
             ))}
           </Select>
         </span>
+        <span className="flex min-w-0 items-center gap-2">
+          <label htmlFor="activity-range" className="text-small font-semibold text-ink">
+            Date range
+          </label>
+          <Select id="activity-range" size="sm" value={range} onChange={(e) => setRangeInUrl(parseRange(e.target.value))}>
+            {RANGES.map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </Select>
+        </span>
         {filtered && (
-          <Button size="sm" variant="ghost" icon="close" onClick={() => (setActor(""), setAction(""))}>
+          <Button size="sm" variant="ghost" icon="close" onClick={() => (setActor(""), setAction(""), setRangeInUrl("all"))}>
             Clear filters
           </Button>
         )}
         <span className="flex-1" />
-        <Button size="sm" icon="export-file" href={`/api/v1/activity.csv?${query()}`} external>
+        <Button size="sm" icon="export-file" href={`/api/v1/activity.csv?${query(since?.from)}`} external>
           Export as CSV
         </Button>
       </div>
+
+      <p className="mb-4 min-h-[18px] text-small text-muted" aria-live="polite">
+        {since && rangeText(since.range, since.from)}
+      </p>
 
       {error && (
         <Banner
@@ -185,7 +261,7 @@ export default function ActivityPage() {
           pose={filtered ? "searching" : "sleeping"}
           drawKey="activity"
           title={filtered ? "Nothing matches these filters" : "Nothing has happened yet"}
-          description={filtered ? "Try another person or kind of action." : "Uploads, shares and sign-ins show up here as they happen."}
+          description={filtered ? range !== "all" ? "Try another person, kind of action or a longer date range." : "Try another person or kind of action." : "Uploads, shares and sign-ins show up here as they happen."}
         />
       )}
 
@@ -230,11 +306,11 @@ export default function ActivityPage() {
 
       {more && rows.length > 0 && (
         <div className="mt-6 flex justify-center">
-          <Button type="button" icon="clock" loading={loading === "more"} onClick={() => load(rows[rows.length - 1].id)}>
+          <Button type="button" icon="clock" loading={loading === "more"} disabled={loading === "first"} onClick={() => load(rows[rows.length - 1].id)}>
             {loading === "more" ? "Loading older" : "Show older"}
           </Button>
         </div>
       )}
-    </div>
+    </>
   );
 }

@@ -207,13 +207,33 @@ route("DELETE", "/people/:id", (ctx) => {
   return { ok: true };
 });
 
+function timeParam(ctx: Ctx, name: "from" | "to") {
+  const raw = ctx.query.get(name);
+  if (raw === null || raw === "") return undefined;
+  const ms = Number(raw);
+  // Beyond 8.64e15 ms a JavaScript Date is invalid and date formatting throws.
+  if (!/^\d{1,16}$/.test(raw) || ms > 8_640_000_000_000_000) throw badRequest(`The ${name === "from" ? "start" : "end"} of the date range isn't a valid time.`, "invalid_range");
+  return ms;
+}
+
 function activityFilter(ctx: Ctx) {
+  const from = timeParam(ctx, "from");
+  const to = timeParam(ctx, "to");
+  if (from !== undefined && to !== undefined && from > to) throw badRequest("The date range starts after it ends.", "invalid_range");
   return {
     before: Number(ctx.query.get("before")) || undefined,
     userId: Number(ctx.query.get("user")) || undefined,
     actor: ctx.query.get("actor") || undefined,
     action: ctx.query.get("action") || undefined,
+    from,
+    to,
   };
+}
+
+function csvName(from: number | undefined, to: number | undefined) {
+  if (from === undefined && to === undefined) return "drey-activity.csv";
+  const day = (ms: number) => new Intl.DateTimeFormat("en-CA", { timeZone: getSettings().timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(ms));
+  return `drey-activity-${from === undefined ? "start" : day(from)}-to-${day(to ?? now())}.csv`;
 }
 
 route("GET", "/activity", (ctx) => {
@@ -224,7 +244,8 @@ route("GET", "/activity", (ctx) => {
 
 route("GET", "/activity.csv", (ctx) => {
   requireOwner(ctx.principal);
-  const rows = listActivity({ ...activityFilter(ctx), limit: 50_000 });
+  const filter = activityFilter(ctx);
+  const rows = listActivity({ ...filter, limit: 50_000 });
   const cell = (v: unknown) => {
     const t = v == null ? "" : String(v);
     return /[",\n]/.test(t) ? `"${t.replaceAll('"', '""')}"` : t;
@@ -232,7 +253,7 @@ route("GET", "/activity.csv", (ctx) => {
   const lines = [["time", "who", "action", "bucket", "path", "source", "detail"].join(",")];
   for (const r of rows) lines.push([formatInZone(r.at), r.actor, r.action, r.bucket_name, r.key, r.source, r.detail].map(cell).join(","));
   return new Response(lines.join("\n") + "\n", {
-    headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="drey-activity.csv"`, "Cache-Control": "no-store" },
+    headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${csvName(filter.from, filter.to)}"`, "Cache-Control": "no-store" },
   });
 });
 
