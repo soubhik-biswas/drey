@@ -28,8 +28,9 @@ export function setEmailLinksAllowed(on: boolean) {
   setMeta("email_links", on ? "on" : "off");
 }
 
+// Anyone can ask for a link, so its address must never come from request headers.
 export function emailLinksAvailable(): boolean {
-  return emailLinksAllowed() && mailEnabled();
+  return emailLinksAllowed() && mailEnabled() && !!process.env.DREY_PUBLIC_URL;
 }
 
 const hits = new Map<string, number[]>();
@@ -77,7 +78,7 @@ export function safeNext(next: unknown): string | null {
   return next.startsWith("/") && !next.startsWith("//") && !/[\\\x00-\x1f\x7f]/.test(next) ? next : null;
 }
 
-export function requestEmailLink(input: { email: unknown; ip: string; origin?: string; next?: unknown }): { expiresAt: number } {
+export function requestEmailLink(input: { email: unknown; ip: string; next?: unknown }): { expiresAt: number } {
   if (!emailLinksAvailable()) throw new HttpError(404, "Email sign-in links aren't turned on here. Use your passkey or password.", "email_links_off");
   const email = validateEmail(input.email);
   takeSlot(email, input.ip);
@@ -88,7 +89,7 @@ export function requestEmailLink(input: { email: unknown; ip: string; origin?: s
   const user = getUserByEmail(email);
   if (!user) return { expiresAt };
   const name = dreyName();
-  const base = publicUrl(input.origin);
+  const base = publicUrl();
   if (passkeyRequired(user)) {
     deliver(
       user.email,

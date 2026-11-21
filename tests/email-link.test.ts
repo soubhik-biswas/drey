@@ -136,7 +136,7 @@ describe("email sign-in links", () => {
 
     await new Client().post("/auth/email-link", { email: "ananya.kar@fastmail.com" });
     const off = await owner.patch("/settings/email-links", { on: false });
-    expect(off.data).toEqual({ on: false, mail: true, minutes: 15 });
+    expect(off.data).toEqual({ on: false, mail: true, address: true, minutes: 15 });
     expect((await new Client().get("/auth/email-link")).data.available).toBe(false);
     expect((await new Client().post("/auth/email-link", { email: "ananya.kar@fastmail.com" })).status).toBe(404);
     expect((await new Client().post("/auth/email-link/redeem", { token: tokenFrom(outbox[0]) })).status).toBe(400);
@@ -145,6 +145,23 @@ describe("email sign-in links", () => {
     delete process.env.SMTP_URL;
     expect((await new Client().get("/auth/email-link")).data.available).toBe(false);
     expect((await new Client().post("/auth/email-link", { email: "ananya.kar@fastmail.com" })).status).toBe(404);
+  });
+
+  it("never builds the link from request headers", async () => {
+    await withGuest();
+    await new Client({ host: "evil.example", "x-forwarded-host": "evil.example", "x-forwarded-proto": "https" }).post("/auth/email-link", { email: "ananya.kar@fastmail.com" });
+    expect(outbox[0].text).toContain("http://drey.test/signin/link/");
+    expect(outbox[0].text).not.toContain("evil.example");
+
+    const saved = process.env.DREY_PUBLIC_URL;
+    delete process.env.DREY_PUBLIC_URL;
+    try {
+      expect((await new Client().get("/auth/email-link")).data.available).toBe(false);
+      expect((await new Client({ host: "evil.example" }).post("/auth/email-link", { email: "ananya.kar@fastmail.com" })).status).toBe(404);
+      expect(outbox).toHaveLength(1);
+    } finally {
+      process.env.DREY_PUBLIC_URL = saved;
+    }
   });
 
   it("drops unsafe next paths", async () => {

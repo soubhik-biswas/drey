@@ -370,10 +370,10 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
           { label: "Move", icon: "move", onSelect: () => (only(key), openPanel("move", key)) },
           { label: "Copy", icon: "copy", onSelect: () => (only(key), openPanel("copy", key)) },
           { label: "Rename", icon: "rename", onSelect: () => (only(key), openPanel("rename", key)) },
-          { label: file?.archived ? "Change where it’s kept" : "Store for less", icon: "archive", onSelect: () => (only(key), openPanel("storage", key)) },
         );
+        if (data.role === "owner") entries.push({ label: file?.archived ? "Change where it’s kept" : "Store for less", icon: "archive", onSelect: () => (only(key), openPanel("storage", key)) });
       }
-      if (data.can.modify && file?.archived && !file.comingBack) entries.push({ label: "Bring back", icon: "restore", onSelect: () => (only(key), openPanel("bring-back", key)) });
+      if (data.role === "owner" && file?.archived && !file.comingBack) entries.push({ label: "Bring back", icon: "restore", onSelect: () => (only(key), openPanel("bring-back", key)) });
       if (data.role === "owner" && file) entries.push({ label: locked ? "Lock for longer" : "Lock until a date", icon: "locked", onSelect: () => (only(key), openPanel("lock", key)) });
       if (data.can.modify && !locked) entries.push("separator", { label: "Delete", icon: "trash", danger: true, onSelect: () => (only(key), openPanel("delete", key)) });
       return entries;

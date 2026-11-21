@@ -10,7 +10,7 @@ import { EMAIL_LINK_MINUTES, emailLinksAllowed, emailLinksAvailable, redeemEmail
 route("GET", "/auth/email-link", () => ({ available: emailLinksAvailable(), minutes: EMAIL_LINK_MINUTES }));
 
 route("POST", "/auth/email-link", (ctx) => {
-  const { expiresAt } = requestEmailLink({ email: ctx.body.email, ip: ctx.ip, origin: ctx.origin, next: ctx.body.next });
+  const { expiresAt } = requestEmailLink({ email: ctx.body.email, ip: ctx.ip, next: ctx.body.next });
   return { ok: true, expiresAt };
 });
 
@@ -23,7 +23,7 @@ route("POST", "/auth/email-link/redeem", (ctx) => {
   return { user: publicUser(user), next };
 });
 
-const linkSettings = () => ({ on: emailLinksAllowed(), mail: mailEnabled(), minutes: EMAIL_LINK_MINUTES });
+const linkSettings = () => ({ on: emailLinksAllowed(), mail: mailEnabled(), address: !!process.env.DREY_PUBLIC_URL, minutes: EMAIL_LINK_MINUTES });
 
 route("GET", "/settings/email-links", (ctx) => {
   requireOwner(ctx.principal);

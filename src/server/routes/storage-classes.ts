@@ -22,9 +22,10 @@ route("GET", "/storage/summary", (ctx) => {
   return summary(bucket, key);
 });
 
+// Moving or bringing back files costs the owner money, so only the owner can do it.
 route("POST", "/storage/change", async (ctx) => {
+  requireOwner(ctx.principal);
   const { bucket, key } = target(ctx, "body");
-  requireRole(ctx.principal, bucket.id, key, "modify");
   const place = placeFrom(ctx.body.to);
   const r = await changePlace(bucket, key, place);
   logActivity(ctx.principal, "file.storage-class", bucket.id, key, { to: place, changed: r.changed });
@@ -32,8 +33,8 @@ route("POST", "/storage/change", async (ctx) => {
 });
 
 route("POST", "/storage/bring-back", async (ctx) => {
+  requireOwner(ctx.principal);
   const { bucket, key } = target(ctx, "body");
-  requireRole(ctx.principal, bucket.id, key, "modify");
   const days = ctx.body.days === undefined ? 7 : Number(ctx.body.days);
   const r = await bringBack(bucket, key, tierFrom(ctx.body.tier), days, principalLabel(ctx.principal));
   logActivity(ctx.principal, "file.restore-archive", bucket.id, key, { tier: ctx.body.tier, days, count: r.requested });

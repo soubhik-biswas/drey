@@ -297,7 +297,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
     mode === "audio" ||
     mode === "none" ||
     (mode === "text" && d.size > TEXT_LIMIT) ||
-    (mode === "archived" && d.restore === "archived" && d.can.modify) ||
+    (mode === "archived" && d.restore === "archived" && d.role === "owner") ||
     panel === "rename" ||
     panel === "move" ||
     editingImage;
@@ -314,8 +314,8 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
   const lockedUntil = d.lockedUntil && d.lockedUntil > Date.now() ? d.lockedUntil : null;
   const coldMark = storageState(d.storageClass);
   const storageItems: MenuEntry[] = [
-    ...(d.can.modify && !lockedUntil ? [{ label: coldMark ? "Change where it’s kept" : "Store for less", icon: "archive" as const, onSelect: () => setPanel("storage") }] : []),
-    ...(d.can.modify && d.restore === "archived" ? [{ label: "Bring back", icon: "restore" as const, onSelect: () => setPanel("bring-back") }] : []),
+    ...(d.role === "owner" && !lockedUntil ? [{ label: coldMark ? "Change where it’s kept" : "Store for less", icon: "archive" as const, onSelect: () => setPanel("storage") }] : []),
+    ...(d.role === "owner" && d.restore === "archived" ? [{ label: "Bring back", icon: "restore" as const, onSelect: () => setPanel("bring-back") }] : []),
     ...(d.role === "owner" ? [{ label: lockedUntil ? "Lock for longer" : "Lock until a date", icon: "locked" as const, onSelect: () => setPanel("lock") }] : []),
   ];
   const imageItems: MenuEntry[] = editingImage
@@ -360,7 +360,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
         fileKey={d.key}
         place={coldMark === "freeze" ? "freeze" : "archive"}
         restoring={d.restore === "restoring"}
-        canModify={d.can.modify}
+        canModify={d.role === "owner"}
         where={whereLabel(d)}
         onBack={() => void load()}
       />

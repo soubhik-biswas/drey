@@ -63,8 +63,10 @@ describe("moving files to Archive and Deep freeze", () => {
     const editor = await tokenClient(owner, bucketId, "editor");
     expect((await viewer.post("/storage/change", { bucket: bucketId, key: "a.txt", to: "archive" })).status).toBe(403);
     expect((await viewer.get(`/storage/summary?bucket=${bucketId}&key=a.txt`)).status).toBe(403);
-    expect((await editor.post("/storage/change", { bucket: bucketId, key: "a.txt", to: "glacier" })).status).toBe(400);
-    expect((await editor.post("/storage/change", { bucket: bucketId, key: "a.txt", to: "freeze" })).status).toBe(200);
+    expect((await editor.post("/storage/change", { bucket: bucketId, key: "a.txt", to: "freeze" })).status).toBe(403);
+    expect(fake.current("family-drive", "a.txt")!.storageClass).not.toBe("DEEP_ARCHIVE");
+    expect((await owner.post("/storage/change", { bucket: bucketId, key: "a.txt", to: "glacier" })).status).toBe(400);
+    expect((await owner.post("/storage/change", { bucket: bucketId, key: "a.txt", to: "freeze" })).status).toBe(200);
     expect(fake.current("family-drive", "a.txt")!.storageClass).toBe("DEEP_ARCHIVE");
     expect((await new Client().post("/storage/change", { bucket: bucketId, key: "a.txt", to: "ready" })).status).toBe(401);
   });
@@ -131,6 +133,8 @@ describe("bringing files back", () => {
     expect(ready.status).toBe(409);
     const viewer = await tokenClient(owner, bucketId, "viewer");
     expect((await viewer.post("/storage/bring-back", { bucket: bucketId, key: "Box/a", tier: "Standard" })).status).toBe(403);
+    const editor = await tokenClient(owner, bucketId, "editor");
+    expect((await editor.post("/storage/bring-back", { bucket: bucketId, key: "Box/", tier: "Expedited" })).status).toBe(403);
   });
 });
 

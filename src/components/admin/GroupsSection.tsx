@@ -108,13 +108,18 @@ function ShareWithGroup({ group, mail, onDone, onCancel }: { group: Group; mail:
   const [role, setRole] = useState("viewer");
   const [days, setDays] = useState("30");
   const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
   const [busy, setBusy] = useState(false);
   const [endsAt, setEndsAt] = useState(0);
-  useEffect(() => {
+  const loadBuckets = () => {
+    setLoadError("");
     api<{ buckets: { id: number; name: string }[] }>("/buckets").then(
       (r) => (setBuckets(r.buckets), setBucket(r.buckets[0]?.id ?? null)),
-      (e) => setError(errorText(e)),
+      (e) => setLoadError(errorText(e)),
     );
+  };
+  useEffect(() => {
+    loadBuckets();
   }, []);
   useEffect(() => setEndsAt(Date.now() + Number(days) * DAY), [days]);
 
@@ -143,6 +148,18 @@ function ShareWithGroup({ group, mail, onDone, onCancel }: { group: Group; mail:
       className="mt-4 flex flex-col gap-4 border-t border-line pt-4 motion-safe:animate-rise-in"
     >
       <p className="font-semibold text-ink">Share with {group.name}</p>
+      {loadError && (
+        <Banner
+          tone="bad"
+          action={
+            <Button type="button" size="sm" icon="refresh" onClick={loadBuckets}>
+              Try again
+            </Button>
+          }
+        >
+          {loadError}
+        </Banner>
+      )}
       {buckets && !buckets.length ? (
         <p className="text-small text-muted">Connect storage first, then share a folder from it.</p>
       ) : (

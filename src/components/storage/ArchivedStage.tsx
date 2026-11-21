@@ -91,7 +91,7 @@ export function ArchivedStage({
           Bring back
         </Button>
       )}
-      {!restoring && !canModify && <p className="mt-4 text-body text-ink">Ask someone who can edit this folder to bring it back.</p>}
+      {!restoring && !canModify && <p className="mt-4 text-body text-ink">Ask the owner to bring it back.</p>}
       {error && (
         <Banner
           tone="bad"

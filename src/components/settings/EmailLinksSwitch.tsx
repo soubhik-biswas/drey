@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { Button, Icon, Switch, toast } from "@/components/ui";
 
-type State = { on: boolean; mail: boolean; minutes: number };
+type State = { on: boolean; mail: boolean; address: boolean; minutes: number };
 
 export function EmailLinksSwitch() {
   const [state, setState] = useState<State | null>(null);
@@ -41,11 +41,13 @@ export function EmailLinksSwitch() {
     ? "A one-time link by email. Easy for guests."
     : !state.mail
       ? "Set up email below first. Until then nobody sees this option."
-      : `A one-time link by email that works for ${state.minutes} minutes. Easy for guests.`;
+      : !state.address
+        ? "Set DREY_PUBLIC_URL on the server first, so the link in the email always points here. Until then nobody sees this option."
+        : `A one-time link by email that works for ${state.minutes} minutes. Easy for guests.`;
 
   return (
     <div>
-      <Switch label="Email sign-in links" description={description} checked={!!state?.on && state.mail} disabled={!state || !state.mail || busy} onCheckedChange={(on) => void change(on)} />
+      <Switch label="Email sign-in links" description={description} checked={!!state?.on && state.mail && state.address} disabled={!state || !state.mail || !state.address || busy} onCheckedChange={(on) => void change(on)} />
       {error && (
         <p role="alert" className="mt-2 flex flex-wrap items-center gap-2 text-small text-bad">
           <Icon name="error" size={16} />
