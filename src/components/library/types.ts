@@ -45,4 +45,4 @@ export type Sort = "name" | "size" | "modified";
 
 export type ViewMode = "grid" | "list";
 
-export type Panel = null | "folder" | "move" | "rename" | "delete" | "share";
+export type Panel = null | "folder" | "move" | "copy" | "rename" | "delete" | "share";

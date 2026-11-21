@@ -27,6 +27,7 @@ const LABELS: Record<string, string> = {
   "folder.create": "made a folder",
   "file.upload": "uploaded",
   "file.move": "moved",
+  "file.copy": "copied",
   "file.rename": "renamed",
   "file.delete": "deleted",
   "file.undelete": "restored",

@@ -148,16 +148,30 @@ const rowButton = "hit-area flex min-h-10 min-w-0 flex-1 items-center gap-2 roun
 export function MoveDialog({
   open,
   bucketId,
+  mode,
   keys,
   initial,
   onSubmit,
+  onCopy,
   onCancel,
   busy,
   error,
   crumbs,
   folders,
   rootPrefix,
-}: FormPanelProps & { open: boolean; bucketId: number; keys: string[]; initial: string; crumbs: Crumb[]; folders: Folder[]; rootPrefix: string }) {
+  canMove,
+}: FormPanelProps & {
+  open: boolean;
+  mode: "move" | "copy";
+  canMove: boolean;
+  bucketId: number;
+  keys: string[];
+  initial: string;
+  crumbs: Crumb[];
+  folders: Folder[];
+  rootPrefix: string;
+  onCopy?: (dest: string) => void;
+}) {
   const names = keys.map(nameOfKey);
   const description = names.length <= 2 ? names.join(" and ") : `${names.slice(0, 2).join(", ")} and ${plural(names.length - 2, "more", "more")}`;
   const top = crumbs.find((c) => c.accessible && c.prefix.length >= rootPrefix.length);
@@ -279,20 +293,37 @@ export function MoveDialog({
   const matches = needle ? [...loaded.values()].filter((n) => n.name.toLowerCase().includes(needle)) : [];
   const inside = blocked(target);
   const same = target === initial || inside;
+  const copying = mode === "copy";
+  const status = inside
+    ? "A folder can't go inside itself. Pick another folder."
+    : copying
+      ? "Copies stay inside your storage, so nothing passes through this device. If a name is taken, Drey adds “(copy)” to it."
+      : same
+        ? onCopy
+          ? "They're already here. Pick another folder, or copy them here."
+          : "They're already here. Pick another folder."
+        : "Drey copies each file, then removes the original.";
 
   return (
     <Dialog
       open={open}
       onOpenChange={(o) => !o && onCancel()}
       size="wide"
-      title={`Move ${plural(keys.length, "item")}`}
+      title={`${copying ? "Copy" : "Move"} ${plural(keys.length, "item")}`}
       description={description}
       footer={
         <>
           <DialogClose>Cancel</DialogClose>
-          <Button type="submit" form="move-form" variant="primary" icon="move" loading={busy} disabled={same}>
-            {busy ? "Moving" : "Move here"}
-          </Button>
+          {onCopy && (
+            <Button type="button" variant={copying || !canMove ? "primary" : "default"} icon="copy" disabled={busy || inside} onClick={() => onCopy(target)}>
+              Copy here
+            </Button>
+          )}
+          {canMove && (
+            <Button type="button" variant={copying && onCopy ? "default" : "primary"} icon="move" loading={busy} disabled={same} onClick={() => onSubmit(target)}>
+              {busy ? "Moving" : "Move here"}
+            </Button>
+          )}
         </>
       }
     >
@@ -300,7 +331,9 @@ export function MoveDialog({
         id="move-form"
         onSubmit={(e) => {
           e.preventDefault();
-          if (!same) onSubmit(target);
+          if (copying && onCopy) {
+            if (!inside) onCopy(target);
+          } else if (canMove && !same && !busy) onSubmit(target);
         }}
         className="grid gap-3"
       >
@@ -336,7 +369,7 @@ export function MoveDialog({
           </div>
         </details>
         <p className="text-small text-muted">
-          {inside ? "A folder can't go inside itself. Pick another folder." : same ? "They're already here. Pick another folder." : "Drey copies each file, then removes the original."}
+          {status}
         </p>
         {error && (
           <p role="alert" className="flex items-center gap-2 text-small text-bad">

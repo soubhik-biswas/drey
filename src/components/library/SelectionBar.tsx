@@ -40,6 +40,7 @@ export function SelectionBar({
   onShare,
   onDownload,
   onMove,
+  onCopy,
   onRename,
   onDelete,
   onDetails,
@@ -52,6 +53,7 @@ export function SelectionBar({
   onShare?: () => void;
   onDownload?: () => void;
   onMove?: () => void;
+  onCopy?: () => void;
   onRename?: () => void;
   onDelete?: () => void;
   onDetails?: () => void;
@@ -81,6 +83,11 @@ export function SelectionBar({
         {onMove && (
           <BarButton icon="move" onClick={onMove}>
             Move
+          </BarButton>
+        )}
+        {onCopy && (
+          <BarButton icon="copy" onClick={onCopy}>
+            Copy
           </BarButton>
         )}
         {onRename && (

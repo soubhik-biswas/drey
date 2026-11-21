@@ -11,6 +11,7 @@ import {
   RestoreObjectCommand,
   UploadPartCopyCommand,
   type _Object,
+  type StorageClass,
 } from "@aws-sdk/client-s3";
 import { s3, s3ErrorMessage, type BucketRow } from "./s3";
 import { badRequest, conflict, HttpError, notFound } from "./errors";
@@ -81,27 +82,41 @@ export async function createFolder(bucket: BucketRow, parent: string, name: stri
   return key;
 }
 
-async function listAll(bucket: BucketRow, prefix: string): Promise<_Object[]> {
+export async function listAll(bucket: BucketRow, prefix: string, limit = Infinity): Promise<_Object[]> {
   const out: _Object[] = [];
   let token: string | undefined;
   do {
     const page = await s3(bucket).send(new ListObjectsV2Command({ Bucket: bucket.name, Prefix: prefix, ContinuationToken: token }));
     out.push(...(page.Contents ?? []));
     token = page.IsTruncated ? page.NextContinuationToken : undefined;
-  } while (token);
+  } while (token && out.length <= limit);
   return out.filter((o) => o.Key && !isHidden(o.Key));
 }
 
 const copySource = (bucket: string, key: string) => `${bucket}/${encodeURIComponent(key).replace(/%2F/g, "/")}`;
 
-export async function copyObject(bucket: BucketRow, from: string, to: string, size: number) {
+export async function copyObject(bucket: BucketRow, from: string, to: string, size: number, storageClass?: string) {
   const client = s3(bucket);
+  const StorageClass = storageClass as StorageClass | undefined;
   if (size <= 5 * GB) {
-    await client.send(new CopyObjectCommand({ Bucket: bucket.name, Key: to, CopySource: copySource(bucket.name, from), MetadataDirective: "COPY" }));
+    await client.send(new CopyObjectCommand({ Bucket: bucket.name, Key: to, CopySource: copySource(bucket.name, from), MetadataDirective: "COPY", StorageClass }));
     return;
   }
   const partSize = Math.max(512 * MB, Math.ceil(size / 10_000));
-  const mp = await client.send(new CreateMultipartUploadCommand({ Bucket: bucket.name, Key: to }));
+  // Part copies don't carry the original's type or metadata over, so set them on the new upload.
+  const head = await client.send(new HeadObjectCommand({ Bucket: bucket.name, Key: from }));
+  const mp = await client.send(
+    new CreateMultipartUploadCommand({
+      Bucket: bucket.name,
+      Key: to,
+      StorageClass,
+      ContentType: head.ContentType,
+      ContentDisposition: head.ContentDisposition,
+      ContentEncoding: head.ContentEncoding,
+      CacheControl: head.CacheControl,
+      Metadata: head.Metadata,
+    }),
+  );
   try {
     const count = Math.ceil(size / partSize);
     const parts = await pool(Array.from({ length: count }, (_, i) => i), 4, async (i) => {
@@ -171,7 +186,7 @@ export async function moveItems(bucket: BucketRow, items: Item[], destPrefix: st
       if (!plan.folder) {
         const h = await headObject(bucket, plan.src);
         if (!h) throw notFound(`“${nameOf(plan.src)}” isn't there any more.`);
-        await copyObject(bucket, plan.src, plan.dest, h.size);
+        await copyObject(bucket, plan.src, plan.dest, h.size, h.storageClass);
         await deleteBatch(bucket, [plan.src]);
         unindexKeys(bucket.id, [plan.src]);
         await syncObject(bucket, plan.dest);
@@ -181,7 +196,7 @@ export async function moveItems(bucket: BucketRow, items: Item[], destPrefix: st
       }
       const objects = await listAll(bucket, plan.src);
       await pool(objects, 6, async (o) => {
-        await copyObject(bucket, o.Key!, plan.dest + o.Key!.slice(plan.src.length), o.Size ?? 0);
+        await copyObject(bucket, o.Key!, plan.dest + o.Key!.slice(plan.src.length), o.Size ?? 0, o.StorageClass);
       });
       if (!objects.some((o) => o.Key === plan.src)) {
         await s3(bucket).send(new PutObjectCommand({ Bucket: bucket.name, Key: plan.dest, Body: "" }));

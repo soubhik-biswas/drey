@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { useRouter } from "next/navigation";
 import { api, apiUrl, ApiError, errorText } from "@/client/api";
 import { uploads } from "@/client/uploader";
 import { filesFromDrop } from "@/client/uploader";
@@ -81,6 +82,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
       viewRef.current = null;
     };
   }, [bucketId, prefix]);
+  const router = useRouter();
 
   const load = useCallback(
     async (refresh = false) => {
@@ -101,7 +103,9 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
     [bucketId, prefix],
   );
 
+  const latestLoad = useRef(load);
   useEffect(() => {
+    latestLoad.current = load;
     setSelected(new Set());
     setPanel(null);
     setDetailsKey(null);
@@ -323,9 +327,11 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
       }
       if (data.can.share) entries.push({ label: "Share", icon: "share", onSelect: () => (only(key), openPanel("share", key)) });
       if (data.can.download) entries.push({ label: "Download", icon: "download", disabled: busy, onSelect: () => void handlers.current.download([key]) });
+      if (data.can.upload && !data.can.modify) entries.push({ label: "Copy", icon: "copy", onSelect: () => (only(key), openPanel("copy", key)) });
       if (data.can.modify) {
         entries.push(
           { label: "Move", icon: "move", onSelect: () => (only(key), openPanel("move", key)) },
+          { label: "Copy", icon: "copy", onSelect: () => (only(key), openPanel("copy", key)) },
           { label: "Rename", icon: "rename", onSelect: () => (only(key), openPanel("rename", key)) },
           "separator",
           { label: "Delete", icon: "trash", danger: true, onSelect: () => (only(key), openPanel("delete", key)) },
@@ -427,6 +433,58 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
       return { notice: "Download finished." };
     });
   };
+
+  // One request per item, so the toast can show real progress.
+  async function copyTo(keys: string[], rawDest: string, fromDialog = false) {
+    const trimmed = rawDest.trim().replace(/^\/+/, "");
+    const dest = trimmed && !trimmed.endsWith("/") ? `${trimmed}/` : trimmed;
+    const destName = dest ? nameOfKey(dest) : bucketName;
+    const what = keys.length === 1 ? nameOfKey(keys[0]) : plural(keys.length, "item");
+    const title = `Copying ${what} to ${destName}`;
+    if (fromDialog) closePanel();
+    setSelected(new Set());
+    setActionError("");
+    const id = toast.busy(title, { description: keys.length > 1 ? `1 of ${keys.length} · ${nameOfKey(keys[0])}` : undefined });
+    let files = 0;
+    let skipped = 0;
+    for (let i = 0; i < keys.length; i++) {
+      if (i) toast.update(id, title, { tone: "busy", description: `${i + 1} of ${keys.length} · ${nameOfKey(keys[i])}` });
+      try {
+        const r = await api<{ copied: number; skipped: string[] }>("/files/copy", { body: { bucket: bucketId, keys: [keys[i]], dest } });
+        files += r.copied;
+        skipped += r.skipped.length;
+      } catch (err) {
+        const rest = keys.slice(i);
+        const after = keys.slice(i + 1);
+        const code = err instanceof ApiError ? err.code : undefined;
+        const status = err instanceof ApiError ? err.status : 0;
+        const action =
+          code === "archived"
+            ? after.length
+              ? { label: "Skip it", onClick: () => void copyTo(after, dest) }
+              : undefined
+            : status >= 400 && status < 500
+              ? { label: "Pick a folder", onClick: () => (setSelected(new Set(rest)), openPanel("copy", rest[0] ?? null)) }
+              : { label: "Try again", onClick: () => void copyTo(rest, dest) };
+        toast.update(id, `Couldn't copy ${nameOfKey(keys[i])}`, {
+          tone: "bad",
+          description: `${errorText(err)}${i ? ` ${i} of ${keys.length} copied before this.` : ""}`,
+          action,
+          timeout: 12_000,
+        });
+        if (i) void latestLoad.current();
+        return;
+      }
+    }
+    const details = [keys.some((k) => k.endsWith("/")) ? plural(files, "file") : "", skipped ? `${plural(skipped, "file")} in Archive or Deep freeze left out` : ""];
+    toast.update(id, `Copied ${what} to ${destName}`, {
+      tone: "ok",
+      description: details.filter(Boolean).join(" · ") || undefined,
+      action: dest !== prefix ? { label: "Open", onClick: () => router.push(links.folder(bucketName, dest)) } : undefined,
+    });
+    // The person may have opened another folder while this ran.
+    void latestLoad.current();
+  }
 
   const showFab = data.can.upload && !isEmpty && !selectedKeys.length;
   const detailsFor = showDetails ? detailsKey : sheetKey.current;
@@ -625,12 +683,15 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
         </div>
 
         <MoveDialog
-          open={panel === "move"}
+          open={panel === "move" || panel === "copy"}
+          mode={panel === "copy" ? "copy" : "move"}
+          canMove={data.can.modify}
+          onCopy={data.can.upload ? (dest) => void copyTo(selectedKeys, dest, true) : undefined}
           bucketId={bucketId}
           keys={selectedKeys}
           initial={prefix}
           busy={busy}
-          error={panel === "move" ? actionError : ""}
+          error={panel === "move" || panel === "copy" ? actionError : ""}
           crumbs={data.crumbs}
           folders={data.folders}
           rootPrefix={rootPrefix}
@@ -714,6 +775,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
           onShare={data.can.share && single ? () => openPanel("share", single) : undefined}
           onDownload={data.can.download ? () => void downloadKeys(selectedKeys) : undefined}
           onMove={data.can.modify ? () => openPanel("move", firstSelected) : undefined}
+          onCopy={data.can.upload ? () => openPanel("copy", firstSelected) : undefined}
           onRename={data.can.modify && single ? () => openPanel("rename", single) : undefined}
           onDelete={data.can.modify ? () => openPanel("delete", firstSelected) : undefined}
           onDetails={single ? () => setDetailsKey(showDetails ? null : single) : undefined}

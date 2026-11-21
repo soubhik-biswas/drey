@@ -6,10 +6,12 @@ type BucketState = {
   keys: Map<string, Version[]>;
   cors: unknown[] | null;
   versioning: "Enabled" | "Suspended" | null;
-  multipart: Map<string, { key: string; parts: Map<number, Buffer> }>;
+  multipart: Map<string, { key: string; parts: Map<number, Buffer>; contentType?: string; storageClass?: string }>;
   restores: Set<string>;
+  restored: Set<string>;
 };
 
+const ARCHIVE_CLASSES = new Set(["GLACIER", "DEEP_ARCHIVE"]);
 const err = (name: string, status = 400) => Object.assign(new Error(name), { name, $metadata: { httpStatusCode: status } });
 let counter = 0;
 const vid = () => `v${++counter}`;
@@ -20,17 +22,22 @@ export class FakeS3 {
   calls: string[] = [];
 
   addBucket(name: string, opts: { versioning?: boolean; cors?: boolean } = {}) {
-    this.buckets.set(name, { keys: new Map(), cors: opts.cors ? [{}] : null, versioning: opts.versioning ? "Enabled" : null, multipart: new Map(), restores: new Set() });
+    this.buckets.set(name, { keys: new Map(), cors: opts.cors ? [{}] : null, versioning: opts.versioning ? "Enabled" : null, multipart: new Map(), restores: new Set(), restored: new Set() });
     return this;
   }
 
-  put(bucket: string, key: string, body: string | Buffer = "x", storageClass = "STANDARD", lastModified = new Date()) {
+  put(bucket: string, key: string, body: string | Buffer = "x", storageClass = "STANDARD", lastModified = new Date(), contentType?: string) {
     const b = this.b(bucket);
-    const v: Version = { versionId: vid(), marker: false, body: Buffer.from(body), lastModified, storageClass };
+    const v: Version = { versionId: vid(), marker: false, body: Buffer.from(body), lastModified, storageClass, contentType };
     const list = b.keys.get(key) ?? [];
     if (b.versioning) list.push(v);
     else list.splice(0, list.length, v);
     b.keys.set(key, list);
+  }
+
+  finishRestore(bucket: string, key: string) {
+    this.b(bucket).restores.delete(key);
+    this.b(bucket).restored.add(key);
   }
 
   current(bucket: string, key: string): Version | null {
@@ -114,7 +121,7 @@ export class FakeS3 {
       }
       case "PutObject": {
         if (i.IfNoneMatch === "*" && this.current(i.Bucket, i.Key)) throw err("PreconditionFailed", 412);
-        this.put(i.Bucket, i.Key, i.Body ?? "");
+        this.put(i.Bucket, i.Key, i.Body ?? "", i.StorageClass ?? "STANDARD", new Date(), i.ContentType);
         const v = this.current(i.Bucket, i.Key)!;
         return { VersionId: b.versioning ? v.versionId : undefined, ETag: etagOf(v.body) };
       }
@@ -127,7 +134,8 @@ export class FakeS3 {
           LastModified: v.lastModified,
           ETag: etagOf(v.body),
           StorageClass: v.storageClass === "STANDARD" ? undefined : v.storageClass,
-          Restore: b.restores.has(i.Key) ? 'ongoing-request="true"' : undefined,
+          ContentType: v.contentType,
+          Restore: b.restores.has(i.Key) ? 'ongoing-request="true"' : b.restored.has(i.Key) ? 'ongoing-request="false", expiry-date="Fri, 01 Jan 2100 00:00:00 GMT"' : undefined,
           Body: { transformToString: async () => v.body.toString(), transformToByteArray: async () => new Uint8Array(v.body) },
         };
       }
@@ -142,17 +150,22 @@ export class FakeS3 {
         return { Errors: [], Deleted: i.Delete.Quiet ? undefined : deleted };
       }
       case "CopyObject": {
-        const [path, query] = String(i.CopySource).split("?");
-        const src = decodeURIComponent(path.slice(path.indexOf("/") + 1));
-        const versionId = query ? decodeURIComponent(query.replace(/^versionId=/, "")) : null;
-        const v = versionId ? (b.keys.get(src) ?? []).find((x) => x.versionId === versionId && !x.marker) ?? null : this.current(i.Bucket, src);
-        if (!v) throw err("NoSuchKey", 404);
-        this.put(i.Bucket, i.Key, v.body, v.storageClass, v.lastModified);
-        return {};
+        const v = this.copySource(i.Bucket, i.CopySource);
+        this.put(i.Bucket, i.Key, v.body, i.StorageClass ?? "STANDARD", new Date(), v.contentType);
+        return { CopyObjectResult: { ETag: etagOf(v.body) } };
+      }
+      case "UploadPartCopy": {
+        const mp = b.multipart.get(i.UploadId);
+        if (!mp) throw err("NoSuchUpload", 404);
+        const v = this.copySource(i.Bucket, i.CopySource);
+        const m = /^bytes=(\d+)-(\d+)$/.exec(i.CopySourceRange ?? "");
+        const part = m ? v.body.subarray(Number(m[1]), Number(m[2]) + 1) : v.body;
+        mp.parts.set(i.PartNumber, Buffer.from(part));
+        return { CopyPartResult: { ETag: etagOf(part) } };
       }
       case "CreateMultipartUpload": {
         const id = `mp${++counter}`;
-        b.multipart.set(id, { key: i.Key, parts: new Map() });
+        b.multipart.set(id, { key: i.Key, parts: new Map(), contentType: i.ContentType, storageClass: i.StorageClass });
         return { UploadId: id };
       }
       case "AbortMultipartUpload":
@@ -168,7 +181,7 @@ export class FakeS3 {
         if (!mp) throw err("NoSuchUpload", 404);
         if (i.IfNoneMatch === "*" && this.current(i.Bucket, i.Key)) throw err("PreconditionFailed", 412);
         const body = Buffer.concat(i.MultipartUpload.Parts.map((p: any) => mp.parts.get(p.PartNumber) ?? Buffer.alloc(0)));
-        this.put(i.Bucket, i.Key, body);
+        this.put(i.Bucket, i.Key, body, mp.storageClass ?? "STANDARD", new Date(), mp.contentType);
         b.multipart.delete(i.UploadId);
         return {};
       }
@@ -206,6 +219,21 @@ export class FakeS3 {
       default:
         throw new Error(`FakeS3 doesn't support ${op}`);
     }
+  }
+
+  private sourceKey(copySource: string): string {
+    const [path] = String(copySource).split("?");
+    return decodeURIComponent(path.slice(path.indexOf("/") + 1));
+  }
+
+  private copySource(bucket: string, copySource: string): Version {
+    const query = String(copySource).split("?")[1];
+    const src = this.sourceKey(copySource);
+    const versionId = query ? decodeURIComponent(query.replace(/^versionId=/, "")) : null;
+    const v = versionId ? (this.b(bucket).keys.get(src) ?? []).find((x) => x.versionId === versionId && !x.marker) ?? null : this.current(bucket, src);
+    if (!v) throw err("NoSuchKey", 404);
+    if (ARCHIVE_CLASSES.has(v.storageClass) && !this.b(bucket).restored.has(src)) throw err("InvalidObjectState", 403);
+    return v;
   }
 
   uploadPart(bucket: string, uploadId: string, n: number, body: string) {

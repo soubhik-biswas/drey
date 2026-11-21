@@ -3,7 +3,7 @@ import { route, str, strList, json, num, type Ctx } from "../http";
 import { allowsDownload, covers, principalKey, principalLabel, principalUser, requireOwner, requireRole, roleAt, scopesOf, can, type Principal } from "@/lib/access";
 import { getBucket } from "@/lib/buckets";
 import { s3ErrorMessage, type BucketRow } from "@/lib/s3";
-import { badRequest, conflict, notFound } from "@/lib/errors";
+import { badRequest, conflict, notFound, type HttpError } from "@/lib/errors";
 import { folderExists, folderStats, getObjectRow, isScanning, listChildren, rangeEnd, refreshPrefix, type ObjectRow } from "@/lib/indexer";
 import { ancestorsOf, isFolderKey, nameOf, normalizePrefix, parentOf, validateKey } from "@/lib/paths";
 import {
@@ -20,6 +20,7 @@ import {
 } from "@/lib/files";
 import { abortUpload, completeUpload, getUpload, listUploadedParts, signParts, startUpload, type OnConflict } from "@/lib/uploads";
 import { listShares, publicShare } from "@/lib/shares";
+import { copyItems } from "@/lib/copy";
 import { logActivity } from "@/lib/activity";
 import { thumbFile } from "@/lib/thumbs";
 import { getDb } from "@/lib/db";
@@ -321,6 +322,25 @@ route("POST", "/files/move", async (ctx) => {
   const r = await moveItems(bucket, keys.map((key) => ({ key })), dest);
   logActivity(ctx.principal, "file.move", bucket.id, keys.length === 1 ? keys[0] : null, { keys: keys.slice(0, 50), dest });
   return r;
+});
+
+route("POST", "/files/copy", async (ctx) => {
+  const bucket = bucketFrom(ctx, "body");
+  const keys = strList(ctx.body.keys);
+  const dest = normalizePrefix(str(ctx.body.dest));
+  for (const k of keys) requireRole(ctx.principal, bucket.id, k, "read");
+  requireRole(ctx.principal, bucket.id, dest, "upload");
+  const log = (detail: Record<string, unknown>) =>
+    logActivity(ctx.principal, "file.copy", bucket.id, keys.length === 1 ? keys[0] : null, { keys: keys.slice(0, 50), dest, ...detail });
+  try {
+    const r = await copyItems(bucket, keys, dest, { label: principalLabel(ctx.principal), via: requestContext.getStore()?.source ?? "web" });
+    log({ count: r.copied, to: r.to.slice(0, 50) });
+    return r;
+  } catch (err) {
+    const copied = Number((err as HttpError).extra?.copied ?? 0);
+    if (copied > 0) log({ count: copied, partial: true });
+    throw err;
+  }
 });
 
 route("POST", "/files/rename", async (ctx) => {

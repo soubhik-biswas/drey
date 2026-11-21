@@ -85,6 +85,17 @@ export function keepBothName(name: string, taken: (candidate: string) => boolean
   throw badRequest("Too many files with this name.");
 }
 
+export function copyName(name: string, taken: (candidate: string) => boolean, opts: { folder?: boolean } = {}): string {
+  const ext = opts.folder || !extOf(name) ? "" : name.slice(name.lastIndexOf(".") + 1);
+  const raw = ext ? name.slice(0, -(ext.length + 1)) : name;
+  const base = raw.replace(/ \(copy(?: \d+)?\)$/, "") || raw;
+  for (let i = 1; i < 10_000; i++) {
+    const candidate = `${base} (${i === 1 ? "copy" : `copy ${i}`})${ext ? `.${ext}` : ""}`;
+    if (!taken(candidate)) return candidate;
+  }
+  throw badRequest("Too many copies with this name.");
+}
+
 export function contentTypeFor(name: string): string {
   const ext = extOf(name);
   const map: Record<string, string> = {
