@@ -3,7 +3,7 @@ import { s3, s3ErrorMessage, type BucketRow } from "./s3";
 import { badRequest, conflict, HttpError, notFound } from "./errors";
 import { copyName, isFolderKey, nameOf, validateKey, validateName } from "./paths";
 import { folderExists, getObjectRow, indexFolder } from "./indexer";
-import { ARCHIVED, copyObject, headObject, listAll, restoreStateOf, syncObject } from "./files";
+import { ARCHIVED, classFor, copyObject, headObject, listAll, restoreStateOf, syncObject } from "./files";
 import { getDb } from "./db";
 import { pool } from "./pool";
 
@@ -19,8 +19,6 @@ type Source = { key: string; size: number; storageClass?: string };
 type Plan = { src: string; dest: string; folder: boolean; sources: Source[]; hasMarker: boolean };
 
 const archiveLabel = (storageClass: string | null) => (storageClass === "DEEP_ARCHIVE" ? "Deep freeze" : "Archive");
-// Restored Archive copies come back ready to use; every other class stays as it was.
-const classFor = (storageClass: string | null | undefined) => (storageClass && !ARCHIVED.has(storageClass) ? storageClass : undefined);
 
 // Names picked by copies still running, so two at once can't choose the same one.
 const claimed = new Map<number, Set<string>>();

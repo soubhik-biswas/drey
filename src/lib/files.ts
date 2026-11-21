@@ -21,6 +21,8 @@ import { pool } from "./pool";
 import { dropStars, moveStars } from "./stars";
 
 export const ARCHIVED = new Set(["GLACIER", "DEEP_ARCHIVE"]);
+// Restored Archive files come back ready to use when copied or moved; every other class stays as it was.
+export const classFor = (storageClass: string | null | undefined) => (storageClass && !ARCHIVED.has(storageClass) ? storageClass : undefined);
 const GB = 1024 ** 3;
 const MB = 1024 ** 2;
 
@@ -186,7 +188,7 @@ export async function moveItems(bucket: BucketRow, items: Item[], destPrefix: st
       if (!plan.folder) {
         const h = await headObject(bucket, plan.src);
         if (!h) throw notFound(`“${nameOf(plan.src)}” isn't there any more.`);
-        await copyObject(bucket, plan.src, plan.dest, h.size, h.storageClass);
+        await copyObject(bucket, plan.src, plan.dest, h.size, classFor(h.storageClass));
         await deleteBatch(bucket, [plan.src]);
         unindexKeys(bucket.id, [plan.src]);
         await syncObject(bucket, plan.dest);
@@ -196,7 +198,7 @@ export async function moveItems(bucket: BucketRow, items: Item[], destPrefix: st
       }
       const objects = await listAll(bucket, plan.src);
       await pool(objects, 6, async (o) => {
-        await copyObject(bucket, o.Key!, plan.dest + o.Key!.slice(plan.src.length), o.Size ?? 0, o.StorageClass);
+        await copyObject(bucket, o.Key!, plan.dest + o.Key!.slice(plan.src.length), o.Size ?? 0, classFor(o.StorageClass));
       });
       if (!objects.some((o) => o.Key === plan.src)) {
         await s3(bucket).send(new PutObjectCommand({ Bucket: bucket.name, Key: plan.dest, Body: "" }));

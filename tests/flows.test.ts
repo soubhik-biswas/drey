@@ -106,6 +106,26 @@ describe("library", () => {
     expect(fake.liveKeys("family-drive")).toEqual(["Archive/"]);
   });
 
+  it("moves brought-back Archive files as ready ones and keeps other classes", async () => {
+    const { owner, bucketId } = await setupOwner(fake);
+    fake.put("family-drive", "Old/back.jpg", "back", "GLACIER");
+    fake.finishRestore("family-drive", "Old/back.jpg");
+    fake.put("family-drive", "Old/deep.jpg", "deep", "DEEP_ARCHIVE");
+    fake.finishRestore("family-drive", "Old/deep.jpg");
+    fake.put("family-drive", "Old/rare.jpg", "rare", "STANDARD_IA");
+    fake.put("family-drive", "solo.jpg", "solo", "GLACIER");
+    fake.finishRestore("family-drive", "solo.jpg");
+    await scan(owner, bucketId);
+    expect((await owner.post("/folders", { bucket: bucketId, prefix: "", name: "Moved" })).status).toBe(200);
+    expect((await owner.post("/files/move", { bucket: bucketId, keys: ["Old/"], dest: "Moved/" })).status).toBe(200);
+    expect((await owner.post("/files/rename", { bucket: bucketId, key: "solo.jpg", name: "single.jpg" })).status).toBe(200);
+    expect(fake.current("family-drive", "Moved/Old/back.jpg")?.storageClass).toBe("STANDARD");
+    expect(fake.current("family-drive", "Moved/Old/deep.jpg")?.storageClass).toBe("STANDARD");
+    expect(fake.current("family-drive", "Moved/Old/rare.jpg")?.storageClass).toBe("STANDARD_IA");
+    expect(fake.current("family-drive", "single.jpg")?.storageClass).toBe("STANDARD");
+    expect((await owner.post("/files/copy", { bucket: bucketId, keys: ["single.jpg"], dest: "Moved/" })).status).toBe(200);
+  });
+
   it("brings deleted files back through versioning", async () => {
     const { owner, bucketId } = await setupOwner(fake);
     await owner.post(`/buckets/${bucketId}/checks`);
