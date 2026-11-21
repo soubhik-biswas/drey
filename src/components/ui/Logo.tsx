@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { logoDraw, oncePerSession } from "@/client/motion";
+import { logoDraw } from "@/client/motion";
 import { WORDMARK } from "./brand-art";
 
 type Tone = "color" | "mono";
@@ -54,7 +54,9 @@ function a11y(title: string, decorative?: boolean) {
 export function Logo({ size = 32, tone = "color", draw, title = "Drey", decorative, className }: LogoProps) {
   const ref = useRef<SVGSVGElement>(null);
   useEffect(() => {
-    if (draw && ref.current && oncePerSession("logo")) logoDraw(ref.current);
+    if (!draw || !ref.current) return;
+    const tl = logoDraw(ref.current);
+    return () => void tl?.revert();
   }, [draw]);
   return (
     <svg ref={ref} viewBox="0 0 64 64" width={size} height={size} className={className} focusable="false" {...a11y(title, decorative)}>
@@ -83,7 +85,9 @@ export function Wordmark({ height = 24, title = "Drey", decorative, className }:
 export function Lockup({ height = 32, tone = "color", draw, title = "Drey", className }: { height?: number; tone?: Tone; draw?: boolean; title?: string; className?: string }) {
   const ref = useRef<SVGSVGElement>(null);
   useEffect(() => {
-    if (draw && ref.current && oncePerSession("logo")) logoDraw(ref.current);
+    if (!draw || !ref.current) return;
+    const tl = logoDraw(ref.current);
+    return () => void tl?.revert();
   }, [draw]);
   return (
     <svg ref={ref} viewBox="0 0 212.2 92" height={height} width={(height * 212.2) / 92} className={className ?? "text-ink"} focusable="false" role="img" aria-label={title}>

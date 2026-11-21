@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { drawIn, oncePerSession } from "@/client/motion";
+import { drawIn } from "@/client/motion";
 import { cn } from "./cn";
 import { Mascot, type MascotPose } from "./Mascot";
 
@@ -22,8 +22,9 @@ export function EmptyState({ title, description, pose = "carrying", actions, dra
   const key = drawKey ?? (typeof title === "string" ? title : undefined);
   useEffect(() => {
     const svg = art.current?.querySelector("svg");
-    if (!key || !svg || !oncePerSession(`empty:${key}`)) return;
-    drawIn(svg, text.current?.children);
+    if (!key || !svg) return;
+    const tl = drawIn(svg, text.current?.children);
+    return () => void tl?.revert();
   }, [key]);
   return (
     <div

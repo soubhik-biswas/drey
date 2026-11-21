@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { drawIn, mascotHop, oncePerSession } from "@/client/motion";
+import { drawIn, mascotHop } from "@/client/motion";
 import { MASCOT_ART, type MascotPose } from "./brand-art";
 
 export type { MascotPose } from "./brand-art";
@@ -37,8 +37,8 @@ export function Mascot({ pose, size = 96, label, decorative = true, drawKey, hop
   const art = MASCOT_ART[pose];
   useEffect(() => {
     if (!ref.current) return;
-    if (drawKey && oncePerSession(`mascot:${drawKey}`)) drawIn(ref.current);
-    else if (hop) mascotHop(ref.current);
+    const tween = drawKey ? drawIn(ref.current) : hop ? mascotHop(ref.current) : null;
+    return () => void tween?.revert();
   }, [drawKey, hop, pose]);
   return (
     <svg

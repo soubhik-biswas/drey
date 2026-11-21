@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { meterFill, oncePerDay } from "@/client/motion";
+import { meterFill } from "@/client/motion";
 import { cn } from "./cn";
 
 export type MeterTone = "action" | "archive" | "freeze" | "vault" | "locked" | "ok" | "warn" | "bad" | "muted";
@@ -33,8 +33,9 @@ export function Meter({ segments, max, label, legend = true, animateKey, classNa
   const bar = useRef<HTMLDivElement>(null);
   const total = max ?? segments.reduce((s, x) => s + x.value, 0);
   useEffect(() => {
-    if (!animateKey || !bar.current || !oncePerDay(`meter:${animateKey}`)) return;
-    meterFill(bar.current.children);
+    if (!animateKey || !bar.current) return;
+    const tl = meterFill(bar.current.children);
+    return () => void tl?.revert();
   }, [animateKey]);
   const summary = `${label}: ${segments.map((s) => `${s.label} ${s.display ?? s.value}`).join(", ")}`;
   return (

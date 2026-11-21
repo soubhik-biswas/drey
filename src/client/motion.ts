@@ -211,26 +211,3 @@ export function fadeSwap(el: Element, change: () => void) {
     .to(el, { autoAlpha: 0, duration: reduce ? 0.06 : duration.instant, ease: "exit", onComplete: change })
     .to(el, { autoAlpha: 1, duration: reduce ? 0.06 : duration.quick, ease: "drey" });
 }
-
-export function oncePerSession(key: string): boolean {
-  try {
-    const k = `drey-once:${key}`;
-    if (sessionStorage.getItem(k)) return false;
-    sessionStorage.setItem(k, "1");
-    return true;
-  } catch {
-    return true;
-  }
-}
-
-export function oncePerDay(key: string): boolean {
-  try {
-    const k = `drey-day:${key}`;
-    const today = new Date().toDateString();
-    if (localStorage.getItem(k) === today) return false;
-    localStorage.setItem(k, today);
-    return true;
-  } catch {
-    return true;
-  }
-}
