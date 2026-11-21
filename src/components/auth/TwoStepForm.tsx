@@ -17,6 +17,7 @@ export function TwoStepForm({
   onRestart,
   restartLabel = "Sign in again",
   heading: Heading = "h1",
+  initialMode = "code",
 }: {
   ticket: string;
   dreyName: string;
@@ -24,8 +25,9 @@ export function TwoStepForm({
   onRestart: () => void;
   restartLabel?: string;
   heading?: "h1" | "h2";
+  initialMode?: "code" | "recovery";
 }) {
-  const [mode, setMode] = useState<"code" | "recovery">("code");
+  const [mode, setMode] = useState<"code" | "recovery">(initialMode);
   const [code, setCode] = useState("");
   const [recovery, setRecovery] = useState("");
   const [trust, setTrust] = useState(false);

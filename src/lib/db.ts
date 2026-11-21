@@ -563,6 +563,18 @@ export const MIGRATIONS: string[] = [
   );
   create index vault_files_vault on vault_files(vault_id, state, created_at);
   `,
+  `
+  alter table sessions add column method text;
+  create table two_step_exempt (
+    user_id integer primary key references users(id) on delete cascade,
+    created_at integer not null,
+    ended_at integer
+  );
+  create table two_step_reminders (
+    user_id integer primary key references users(id) on delete cascade,
+    sent_at integer not null
+  );
+  `,
 ];
 
 let db: DatabaseSync | null = null;

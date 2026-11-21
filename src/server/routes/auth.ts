@@ -14,6 +14,7 @@ import {
   signInWithPassword,
   useResetLink,
   validateEmail,
+  type SignInMethod,
   type User,
 } from "@/lib/auth";
 import { principalForUser, principalUser, requireOwner, requireUser } from "@/lib/access";
@@ -26,8 +27,8 @@ import { listDevices, revokeDevice, revokeOtherDevices } from "@/lib/devices";
 import { authenticationOptions, deletePasskey, listPasskeys, registrationOptions, verifyAuthentication, verifyRegistration } from "@/lib/passkeys";
 import { secondStep } from "./two-step";
 
-export function startSession(ctx: Ctx, user: User) {
-  const token = createSession(user.id, ctx.ip, ctx.req.headers.get("user-agent") ?? undefined);
+export function startSession(ctx: Ctx, user: User, method: SignInMethod | null = null) {
+  const token = createSession(user.id, ctx.ip, ctx.req.headers.get("user-agent") ?? undefined, method);
   ctx.setCookie(SESSION_COOKIE, token, { maxAge: sessionDays() * 86400 });
 }
 
@@ -61,7 +62,7 @@ route("POST", "/setup/owner", (ctx) => {
     password: str(ctx.body.password),
     dreyName: str(ctx.body.dreyName),
   });
-  startSession(ctx, user);
+  startSession(ctx, user, "password");
   logActivity({ type: "owner", user }, "setup.owner");
   return { user: publicUser(user) };
 });
@@ -74,9 +75,9 @@ route("POST", "/setup/done", (ctx) => {
 
 route("POST", "/auth/signin", (ctx) => {
   const user = signInWithPassword(str(ctx.body.email), str(ctx.body.password), ctx.ip);
-  const pending = secondStep(ctx, user);
+  const pending = secondStep(ctx, user, "password");
   if (pending) return pending;
-  startSession(ctx, user);
+  startSession(ctx, user, "password");
   logActivity(principalForUser(user), "auth.signin", null, null, { method: "password" });
   return { user: publicUser(user) };
 });
@@ -93,7 +94,7 @@ route("POST", "/auth/passkey/login-options", (ctx) => authenticationOptions(ctx.
 
 route("POST", "/auth/passkey/login", async (ctx) => {
   const user = await verifyAuthentication(ctx.origin, str(ctx.body.challengeId), ctx.body.response as never);
-  startSession(ctx, user);
+  startSession(ctx, user, "passkey");
   logActivity(principalForUser(user), "auth.signin", null, null, { method: "passkey" });
   return { user: publicUser(user) };
 });
@@ -155,7 +156,7 @@ route("PATCH", "/me", (ctx) => {
     setPassword(user.id, str(ctx.body.newPassword));
     destroyUserSessions(user.id);
     const fresh = d.prepare("select id, email, name, role, created_at, last_seen_at from users where id = ?").get(user.id) as User;
-    startSession(ctx, fresh);
+    startSession(ctx, fresh, user.session_method ?? "password");
     logActivity(ctx.principal, "auth.password");
   }
   const fresh = d.prepare("select id, email, name, role, created_at, last_seen_at from users where id = ?").get(user.id) as User;
@@ -169,8 +170,8 @@ route("GET", "/reset/:token", (ctx) => {
 
 route("POST", "/reset/:token", (ctx) => {
   const user = useResetLink(ctx.params.token, str(ctx.body.password));
-  const pending = secondStep(ctx, user);
+  const pending = secondStep(ctx, user, "password");
   if (pending) return pending;
-  startSession(ctx, user);
+  startSession(ctx, user, "password");
   return { user: publicUser(user) };
 });

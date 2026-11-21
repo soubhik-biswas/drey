@@ -116,6 +116,8 @@ export function CommandPalette({ role, storage }: { role: Role; storage: { id: n
             ...storage.map((s) => ({ id: `storage:${s.id}`, section: "Go to", label: s.name, hint: "Storage", icon: "drive" as IconName, href: folderHref(s.name, "") })),
             { id: "go:connect", section: "Go to", label: "Connect storage", icon: "plus" as IconName, href: CONNECT_HREF },
             { id: "go:two-step-policy", section: "Go to", label: "Two-step policy", icon: "shield-check" as IconName, href: "/settings#two-step" },
+            { id: "go:sign-in-methods", section: "Go to", label: "Sign-in methods", hint: "Settings", icon: "passkey" as IconName, href: "/settings#sign-in" },
+            { id: "go:email-sign-in", section: "Go to", label: "Email sign-in links", hint: "Settings", icon: "mail" as IconName, href: "/settings#sign-in" },
             { id: "go:requests", section: "Go to", label: "File requests", hint: "Sharing", icon: "inbox-in" as IconName, href: "/shares?tab=requests" },
             { id: "go:groups", section: "Go to", label: "Groups", icon: "group" as IconName, href: "/people#groups" },
             { id: "go:webhooks", section: "Go to", label: "Webhooks", icon: "webhook" as IconName, href: "/settings/webhooks" },

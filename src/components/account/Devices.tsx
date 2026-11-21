@@ -15,6 +15,15 @@ type Session = {
   createdAt: number;
   lastSeenAt: number;
   current: boolean;
+  method?: "password" | "passkey" | "email" | "password+code" | "email+code" | null;
+};
+
+const METHOD_TEXT: Record<NonNullable<Session["method"]>, string> = {
+  password: "with a password",
+  passkey: "with a passkey",
+  email: "with an email link",
+  "password+code": "with a password and a code",
+  "email+code": "with an email link and a code",
 };
 
 const KIND_ICON: Record<Session["kind"], IconName> = { desktop: "devices", phone: "phone", tablet: "phone", other: "code" };
@@ -23,7 +32,8 @@ const devicesText = (n: number) => (n === 1 ? "1 other device" : `${n} other dev
 
 function note(s: Session) {
   const active = s.current ? "Active now" : `Active ${formatRelative(s.lastSeenAt)}`;
-  return [active, `signed in ${formatShortDate(s.createdAt)}`, s.ip].filter(Boolean).join(" · ");
+  const how = s.method ? ` ${METHOD_TEXT[s.method]}` : "";
+  return [active, `signed in ${formatShortDate(s.createdAt)}${how}`, s.ip].filter(Boolean).join(" · ");
 }
 
 export function Devices() {

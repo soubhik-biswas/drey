@@ -14,6 +14,7 @@ import { checkRestores } from "./storage-classes";
 import { checkBudget } from "./cost";
 import { runScheduledBackup } from "./backups";
 import { deliverDue } from "./webhooks";
+import { sendTwoStepReminders } from "./two-step-reminders";
 
 type WorkerState = { timer: NodeJS.Timeout | null; busy: boolean; lastCleanup: number; startedAt: number; lastTickAt: number | null; lastError: { at: number; message: string } | null };
 
@@ -52,6 +53,7 @@ export async function tick() {
       await sendShareReminders();
       notifyEndingShares();
       await sendReviewReminder();
+      await sendTwoStepReminders().catch((err) => console.error("[drey] two-step reminders:", (err as Error).message));
       await checkBudget().catch((err) => console.error("[drey] budget check:", (err as Error).message));
       if (state) state.lastCleanup = now();
     }

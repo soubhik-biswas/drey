@@ -16,9 +16,9 @@ route("POST", "/auth/email-link", (ctx) => {
 
 route("POST", "/auth/email-link/redeem", (ctx) => {
   const { user, next } = redeemEmailLink(str(ctx.body.token));
-  const pending = secondStep(ctx, user);
+  const pending = secondStep(ctx, user, "email");
   if (pending) return { ...pending, next };
-  startSession(ctx, user);
+  startSession(ctx, user, "email");
   logActivity(principalForUser(user), "auth.signin", null, null, { method: "email" });
   return { user: publicUser(user), next };
 });

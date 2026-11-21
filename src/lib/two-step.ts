@@ -2,8 +2,9 @@ import crypto from "node:crypto";
 import { getDb, getMeta, now, setMeta, tx } from "./db";
 import { decrypt, encrypt, randomToken, sha256, sign, unsign } from "./crypto";
 import { badRequest, forbidden, HttpError, unauthorized } from "./errors";
-import { dreyName, getUser, type User } from "./auth";
+import { dreyName, getUser, passkeyCount, type User } from "./auth";
 import { activeSharesForUser } from "./access";
+import { exemptionEndedAt, isExempt } from "./two-step-exempt";
 
 export const STEP_MS = 30_000;
 export const TRUST_COOKIE = "drey_trust";
@@ -239,23 +240,29 @@ export function regenerateCodes(user: User, proof: Proof, meta?: { ip?: string; 
   return tx(() => newRecoveryCodes(user.id));
 }
 
-export function issueTicket(userId: number): string {
+export type FirstStep = "password" | "email";
+
+export function issueTicket(userId: number, first: FirstStep = "password"): string {
   const ticket = randomToken();
   getDb().prepare("delete from challenges where purpose = 'two-step' and expires_at < ?").run(now());
   getDb()
-    .prepare("insert into challenges (id, challenge, user_id, purpose, expires_at) values (?, '', ?, 'two-step', ?)")
-    .run(sha256(ticket), userId, now() + TICKET_MINUTES * 60_000);
+    .prepare("insert into challenges (id, challenge, user_id, purpose, expires_at) values (?, ?, ?, 'two-step', ?)")
+    .run(sha256(ticket), first, userId, now() + TICKET_MINUTES * 60_000);
   return ticket;
 }
 
-export function ticketUser(ticket: unknown): User {
+export function ticketInfo(ticket: unknown): { user: User; first: FirstStep } {
   const id = typeof ticket === "string" && ticket ? sha256(ticket) : "";
-  const r = getDb().prepare("select user_id, expires_at from challenges where id = ? and purpose = 'two-step'").get(id) as
-    | { user_id: number; expires_at: number }
+  const r = getDb().prepare("select user_id, challenge, expires_at from challenges where id = ? and purpose = 'two-step'").get(id) as
+    | { user_id: number; challenge: string; expires_at: number }
     | undefined;
   const user = r && r.expires_at > now() ? getUser(r.user_id) : null;
-  if (!user) throw new HttpError(401, "This sign-in took too long. Enter your password again.", "two_step_expired");
-  return user;
+  if (!r || !user) throw new HttpError(401, "This sign-in took too long. Enter your password again.", "two_step_expired");
+  return { user, first: r.challenge === "email" ? "email" : "password" };
+}
+
+export function ticketUser(ticket: unknown): User {
+  return ticketInfo(ticket).user;
 }
 
 export function useTicket(ticket: string) {
@@ -303,13 +310,17 @@ export function setPolicy(owner: User, input: { policy?: unknown; graceDays?: un
   return getPolicy();
 }
 
-export function requiredFor(user: User): boolean {
+function coveredByPolicy(user: User): boolean {
   const { policy } = getPolicy();
   if (policy === "off") return false;
   if (user.role === "owner") return true;
   if (policy === "everyone") return true;
   if (policy === "editors") return activeSharesForUser(user.id).some((s) => s.role === "editor");
   return false;
+}
+
+export function requiredFor(user: User): boolean {
+  return coveredByPolicy(user) && (user.role === "owner" || !isExempt(user.id));
 }
 
 export function deviceLabel(ua: string | null): string | null {
@@ -324,12 +335,17 @@ export function deviceLabel(ua: string | null): string | null {
   return null;
 }
 
+// A passkey proves something you have and something you are, so a passkey sign-in meets the policy on its own.
+export const passkeySession = (user: User) => user.session_method === "passkey";
+
 export function statusFor(user: User) {
   const r = row(user.id);
   const enabled = !!r?.enabled_at;
-  const required = requiredFor(user);
+  const covered = coveredByPolicy(user);
+  const exempt = user.role !== "owner" && covered && isExempt(user.id);
+  const required = covered && !exempt;
   const { policy, since, graceDays } = getPolicy();
-  let coveredFrom = Math.max(since, user.created_at);
+  let coveredFrom = Math.max(since, user.created_at, (user.role !== "owner" && exemptionEndedAt(user.id)) || 0);
   if (required && policy === "editors" && user.role !== "owner") {
     const editorSince = Math.min(...activeSharesForUser(user.id).filter((s) => s.role === "editor").map((s) => s.created_at));
     coveredFrom = Math.max(coveredFrom, editorSince);
@@ -344,7 +360,10 @@ export function statusFor(user: User) {
     pending: !!r && !r.enabled_at,
     required,
     deadline,
-    blocked: user.role !== "owner" && deadline !== null && deadline <= now(),
+    blocked: user.role !== "owner" && deadline !== null && deadline <= now() && !passkeySession(user),
+    exempt,
+    passkeySession: passkeySession(user),
+    signedInWith: user.session_method ?? null,
     recovery: {
       total: codes.length,
       left: codes.filter((c) => !c.used_at).length,
@@ -358,7 +377,7 @@ export function statusFor(user: User) {
 
 // Once the grace period ends, people who must use two-step can only reach their own account pages.
 export function enforceTwoStep(user: User | null, path: string[]) {
-  if (!user || user.role === "owner") return;
+  if (!user || user.role === "owner" || passkeySession(user)) return;
   if (path[0] === "auth" || path[0] === "state" || path[0] === "me") return;
   if (!requiredFor(user) || isEnabled(user.id)) return;
   const { deadline, blocked } = statusFor(user);
@@ -371,6 +390,16 @@ export function peopleStatus() {
   const users = getDb().prepare("select id, email, name, role, created_at, last_seen_at from users order by role desc, name collate nocase").all() as User[];
   return users.map((u) => {
     const s = statusFor(u);
-    return { id: u.id, name: u.name, email: u.email, role: u.role, enabled: s.enabled, required: s.required, deadline: s.deadline };
+    return {
+      id: u.id,
+      name: u.name,
+      email: u.email,
+      role: u.role,
+      enabled: s.enabled,
+      required: s.required,
+      deadline: s.deadline,
+      exempt: u.role !== "owner" && isExempt(u.id),
+      passkey: passkeyCount(u.id) > 0,
+    };
   });
 }

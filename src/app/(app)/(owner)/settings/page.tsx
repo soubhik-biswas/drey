@@ -84,6 +84,11 @@ export default function SettingsGeneral() {
     firstLoad();
   }, []);
 
+  const ready = !!data && !!form;
+  useEffect(() => {
+    if (ready && location.hash) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView({ block: "start" });
+  }, [ready]);
+
   // keep picks the saved fields to copy back into the form, so unsaved edits elsewhere survive
   async function run(area: Area, action: string, fn: () => Promise<unknown>, ok: string, keep?: (saved: Saved) => Saved) {
     setFailure(null);

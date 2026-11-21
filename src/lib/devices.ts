@@ -1,6 +1,7 @@
 import { getDb, now } from "./db";
 import { sha256 } from "./crypto";
 import { HttpError } from "./errors";
+import { asSignInMethod, type SignInMethod } from "./auth";
 
 export type DeviceKind = "desktop" | "phone" | "tablet" | "other";
 
@@ -12,6 +13,7 @@ export type Device = {
   createdAt: number;
   lastSeenAt: number;
   current: boolean;
+  method: SignInMethod | null;
 };
 
 const BROWSERS: [RegExp, string][] = [
@@ -54,12 +56,12 @@ export function parseDevice(ua: string | null | undefined): { name: string; kind
   return { name: "Unknown device", kind: "other" };
 }
 
-type SessionRow = { id: string; public_id: string; ip: string | null; user_agent: string | null; created_at: number; last_seen_at: number | null };
+type SessionRow = { id: string; public_id: string; ip: string | null; user_agent: string | null; created_at: number; last_seen_at: number | null; method: string | null };
 
 export function listDevices(userId: number, currentToken: string | undefined): Device[] {
   const currentHash = currentToken ? sha256(currentToken) : "";
   const rows = getDb()
-    .prepare("select id, public_id, ip, user_agent, created_at, last_seen_at from sessions where user_id = ? and expires_at > ?")
+    .prepare("select id, public_id, ip, user_agent, created_at, last_seen_at, method from sessions where user_id = ? and expires_at > ?")
     .all(userId, now()) as SessionRow[];
   return rows
     .map((r) => {
@@ -72,6 +74,7 @@ export function listDevices(userId: number, currentToken: string | undefined): D
         createdAt: r.created_at,
         lastSeenAt: r.last_seen_at ?? r.created_at,
         current: r.id === currentHash,
+        method: asSignInMethod(r.method),
       };
     })
     .sort((a, b) => Number(b.current) - Number(a.current) || b.lastSeenAt - a.lastSeenAt);

@@ -118,7 +118,7 @@ route("GET", "/invites/:token", (ctx) => invitePublicInfo(ctx.params.token));
 
 route("POST", "/invites/:token/accept", (ctx) => {
   const { user, share } = acceptInvite(ctx.params.token, { name: str(ctx.body.name), password: str(ctx.body.password) });
-  startSession(ctx, user);
+  startSession(ctx, user, "password");
   logActivity(principalForUser(user), "invite.accept", share.bucket_id, share.target);
   return { user: publicUser(user), share: publicShare({ ...share, bucket_name: getBucket(share.bucket_id).name }, ctx.origin) };
 });

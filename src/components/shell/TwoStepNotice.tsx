@@ -6,7 +6,7 @@ import { Banner, Button } from "@/components/ui";
 
 export function TwoStepNotice({ user }: { user: User }) {
   const s = statusFor(user);
-  if (!s.required || s.enabled) return null;
+  if (!s.required || s.enabled || s.passkeySession) return null;
   const when = s.deadline ? formatWhen(s.deadline, { style: "sentence", timeZone: getSettings().timeZone }) : "";
   return (
     <Banner

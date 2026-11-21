@@ -10,7 +10,12 @@ export type User = {
   role: "owner" | "guest";
   created_at: number;
   last_seen_at: number | null;
+  session_method?: SignInMethod | null;
 };
+
+export const SIGN_IN_METHODS = ["password", "passkey", "email", "password+code", "email+code"] as const;
+export type SignInMethod = (typeof SIGN_IN_METHODS)[number];
+export const asSignInMethod = (v: unknown): SignInMethod | null => ((SIGN_IN_METHODS as readonly unknown[]).includes(v) ? (v as SignInMethod) : null);
 
 export const SESSION_COOKIE = "drey_session";
 export const sessionDays = () => getSettings().sessionDays;
@@ -114,11 +119,11 @@ export function signInWithPassword(emailInput: string, password: string, ip: str
   return user;
 }
 
-export function createSession(userId: number, ip?: string, userAgent?: string): string {
+export function createSession(userId: number, ip?: string, userAgent?: string, method?: SignInMethod | null): string {
   const token = randomToken();
   getDb()
-    .prepare("insert into sessions (id, public_id, user_id, created_at, last_seen_at, expires_at, ip, user_agent) values (?, ?, ?, ?, ?, ?, ?, ?)")
-    .run(sha256(token), randomToken(16), userId, now(), now(), now() + sessionDays() * 86400_000, ip ?? null, userAgent?.slice(0, 300) ?? null);
+    .prepare("insert into sessions (id, public_id, user_id, created_at, last_seen_at, expires_at, ip, user_agent, method) values (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .run(sha256(token), randomToken(16), userId, now(), now(), now() + sessionDays() * 86400_000, ip ?? null, userAgent?.slice(0, 300) ?? null, method ?? null);
   getDb().prepare("update users set last_seen_at = ? where id = ?").run(now(), userId);
   return token;
 }
@@ -135,7 +140,7 @@ export function userFromSession(token: string | undefined): User | null {
   if (!token) return null;
   const row = getDb()
     .prepare(
-      `select u.id, u.email, u.name, u.role, u.created_at, u.last_seen_at, s.id as session_id, s.expires_at, s.last_seen_at as session_seen_at
+      `select u.id, u.email, u.name, u.role, u.created_at, u.last_seen_at, s.id as session_id, s.expires_at, s.last_seen_at as session_seen_at, s.method as session_method
        from sessions s join users u on u.id = s.user_id where s.id = ?`,
     )
     .get(sha256(token)) as (User & { session_id: string; expires_at: number; session_seen_at: number | null }) | undefined;
@@ -147,7 +152,7 @@ export function userFromSession(token: string | undefined): User | null {
     getDb().prepare("update users set last_seen_at = ? where id = ?").run(now(), row.id);
   }
   const { expires_at: _e, session_id: _s, session_seen_at: _l, ...user } = row;
-  return user;
+  return { ...user, session_method: asSignInMethod(user.session_method) };
 }
 
 export function createResetLink(userId: number): string {

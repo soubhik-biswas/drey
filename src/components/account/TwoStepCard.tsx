@@ -1,10 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { formatDay, formatWhen } from "@/client/format";
+import { qrSvg } from "@/client/qr";
 import { Badge, Banner, Button, Card, CardHeader, Field, Icon, InlinePanel, Input, Skeleton, toast } from "@/components/ui";
 import { CodeInput } from "@/components/auth/CodeInput";
+import { PrintCodes } from "./PrintCodes";
+import { QrCode } from "./QrCode";
 
 export type TwoStepStatus = {
   enabled: boolean;
@@ -13,6 +16,8 @@ export type TwoStepStatus = {
   required: boolean;
   deadline: number | null;
   blocked: boolean;
+  exempt?: boolean;
+  passkeySession?: boolean;
   recovery: { total: number; left: number; used: { at: number; device: string | null }[] };
 };
 
@@ -133,6 +138,9 @@ export function TwoStepCard({ email, dreyName }: { email: string; dreyName: stri
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [shake, setShake] = useState(0);
+  const [printing, setPrinting] = useState(0);
+  const donePrinting = useCallback(() => setPrinting(0), []);
+  const scannable = useMemo(() => !!setup && qrSvg(setup.uri) !== null, [setup]);
 
   const load = () => {
     setLoadError("");
@@ -267,7 +275,21 @@ export function TwoStepCard({ email, dreyName }: { email: string; dreyName: stri
     <Card as="section" id="two-step" aria-labelledby="two-step-title" className="scroll-mt-6">
       <CardHeader title={title} description="After your password, Drey asks for a code from an app on your phone." />
 
-      {status.required && !status.enabled && (
+      {status.required && !status.enabled && status.passkeySession && (
+        <Banner tone="info" icon="passkey" className="mb-4" title="Your passkey counts as two-step sign-in">
+          {status.deadline !== null && status.deadline > Date.now()
+            ? `You signed in with a passkey, so you’re covered. Set up codes too by ${due}, or password sign-ins will be paused after that.`
+            : "You signed in with a passkey, so you’re covered. Set up codes too, so signing in with your password works again."}
+        </Banner>
+      )}
+
+      {status.exempt && !status.enabled && (
+        <Banner tone="neutral" className="mb-4">
+          The owner exempted you from the two-step policy, so it’s up to you. It still keeps your account safer.
+        </Banner>
+      )}
+
+      {status.required && !status.enabled && !status.passkeySession && (
         <Banner tone={status.blocked ? "bad" : "warn"} className="mb-4" title={status.blocked ? "Two-step sign-in is required now" : "Two-step sign-in is required"}>
           {status.blocked
             ? "Set it up below to keep using your files and shares."
@@ -325,21 +347,35 @@ export function TwoStepCard({ email, dreyName }: { email: string; dreyName: stri
               <li className="flex gap-3">
                 <StepNumber n={2} />
                 <div className="min-w-0 flex-1">
-                  <p className="text-body text-ink">Type in this setup secret. Choose a time-based code if the app asks.</p>
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <code className="min-w-0 rounded-sm bg-sunken px-3 py-2 font-mono text-body font-semibold tracking-[0.04em] break-all text-ink select-all">
-                      {groups(setup.secret)}
-                    </code>
-                    <Button size="sm" type="button" icon="copy" onClick={() => void copy(setup.secret, "Setup secret copied")}>
-                      Copy secret
-                    </Button>
+                  {scannable ? (
+                    <p className="text-body text-ink">
+                      <span className="pointer-coarse:hidden">Scan this QR code with the app, or type in the setup secret. </span>
+                      <span className="pointer-fine:hidden">Open it in your app with the button below, scan the QR code from another device, or type in the setup secret. </span>
+                      Choose a time-based code if the app asks.
+                    </p>
+                  ) : (
+                    <p className="text-body text-ink">Type in this setup secret. Choose a time-based code if the app asks.</p>
+                  )}
+                  <div className="mt-3 flex flex-wrap items-start gap-x-5 gap-y-3">
+                    <QrCode text={setup.uri} label={`QR code to add ${dreyName} to your authenticator app`} />
+                    <div className="min-w-0 flex-1 basis-56">
+                      <p className="text-small font-semibold text-ink">Setup secret</p>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                        <code className="min-w-0 rounded-sm bg-sunken px-3 py-2 font-mono text-body font-semibold tracking-[0.04em] break-all text-ink select-all">
+                          {groups(setup.secret)}
+                        </code>
+                        <Button size="sm" type="button" icon="copy" onClick={() => void copy(setup.secret, "Setup secret copied")}>
+                          Copy secret
+                        </Button>
+                      </div>
+                      <p className="mt-2 text-small text-muted">
+                        Account: {email} · Issuer: {dreyName}
+                      </p>
+                      <Button size="sm" variant="ghost" href={setup.uri} icon="external" className="mt-2 pointer-fine:hidden">
+                        Open in my authenticator app
+                      </Button>
+                    </div>
                   </div>
-                  <p className="mt-2 text-small text-muted">
-                    Account: {email} · Issuer: {dreyName}
-                  </p>
-                  <Button size="sm" variant="ghost" href={setup.uri} icon="external" className="mt-2 pointer-fine:hidden">
-                    Open in my authenticator app
-                  </Button>
                 </div>
               </li>
               <li className="flex gap-3">
@@ -394,6 +430,9 @@ export function TwoStepCard({ email, dreyName }: { email: string; dreyName: stri
               <Button type="button" icon="download" onClick={() => download(codesText(fresh, email, dreyName))}>
                 Download .txt
               </Button>
+              <Button type="button" icon="doc" onClick={() => setPrinting((n) => n + 1)}>
+                Print
+              </Button>
               <Button type="button" variant="ghost" onClick={() => setFresh(null)}>
                 I saved them
               </Button>
@@ -407,6 +446,7 @@ export function TwoStepCard({ email, dreyName }: { email: string; dreyName: stri
               </li>
             ))}
           </ul>
+          {printing > 0 && <PrintCodes key={printing} codes={fresh} email={email} dreyName={dreyName} onDone={donePrinting} />}
         </InlinePanel>
       )}
 

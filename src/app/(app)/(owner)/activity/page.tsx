@@ -21,6 +21,8 @@ const LABELS: Record<string, string> = {
   "two-step.off": "turned off two-step sign-in",
   "two-step.codes": "made new recovery codes",
   "two-step.reset": "turned off two-step sign-in for someone",
+  "two-step.exempt": "exempted someone from the two-step policy",
+  "two-step.exempt-end": "put someone back under the two-step policy",
   "settings.two-step": "changed the two-step policy",
   "bucket.connect": "connected storage",
   "bucket.disconnect": "disconnected storage",

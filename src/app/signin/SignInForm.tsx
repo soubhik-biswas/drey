@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { startAuthentication } from "@simplewebauthn/browser";
 import { api, ApiError, errorText } from "@/client/api";
 import { formatTime } from "@/client/format";
@@ -21,6 +21,9 @@ export function SignInForm({ dreyName, host, next, emailLinks = false }: { dreyN
   const [showReset, setShowReset] = useState(false);
   const [ticket, setTicket] = useState("");
   const [sent, setSent] = useState<{ to: string; until: number } | null>(null);
+  const [recoveryNext, setRecoveryNext] = useState(false);
+  const emailRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
 
   const go = () => {
     location.href = safeNext(next, location.origin);
@@ -96,6 +99,7 @@ export function SignInForm({ dreyName, host, next, emailLinks = false }: { dreyN
               else location.href = "/account#two-step";
             }}
             onRestart={() => setTicket("")}
+            initialMode={recoveryNext ? "recovery" : "code"}
           />
         </AuthCard>
         <p className="mt-6 text-center text-caption text-muted">Drey · open source drive</p>
@@ -170,11 +174,16 @@ export function SignInForm({ dreyName, host, next, emailLinks = false }: { dreyN
           </form>
         ) : (
           <form onSubmit={submit} className="flex flex-col gap-3">
+            {recoveryNext && (
+              <Banner tone="info" icon="key-lock" title="Lost your phone?" onDismiss={() => setRecoveryNext(false)}>
+                Sign in with your password first. Then enter a recovery code in place of the code from your app.
+              </Banner>
+            )}
             <Field label="Email">
-              <Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username webauthn" />
+              <Input ref={emailRef} type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username webauthn" />
             </Field>
             <Field label="Password">
-              <Input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+              <Input ref={passwordRef} type="password" required value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
             </Field>
             {error && (
               <Banner
@@ -215,6 +224,23 @@ export function SignInForm({ dreyName, host, next, emailLinks = false }: { dreyN
             <button type="button" onClick={() => setShowReset(!showReset)} aria-expanded={showReset} className={textLink}>
               Forgot your password?
             </button>
+          )}
+          {!(mode === "password" && recoveryNext) && (
+            <>
+              <span aria-hidden="true">·</span>
+              <button
+                type="button"
+                onClick={() => {
+                  switchMode("password");
+                  setRecoveryNext(true);
+                  // The link disappears once the password form shows, so move focus into the form.
+                  requestAnimationFrame(() => (email ? passwordRef : emailRef).current?.focus());
+                }}
+                className={textLink}
+              >
+                Use a recovery code
+              </button>
+            </>
           )}
         </p>
 
