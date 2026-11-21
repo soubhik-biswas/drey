@@ -7,5 +7,6 @@ import "./routes/two-step";
 import "./routes/email-link";
 import "./routes/tags";
 import "./routes/notifications";
+import "./routes/albums";
 
 export { handle } from "./http";

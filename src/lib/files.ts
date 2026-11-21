@@ -20,6 +20,7 @@ import { folderExists, getObjectRow, indexFolder, indexObject, unindexKeys, unin
 import { pool } from "./pool";
 import { dropStars, moveStars } from "./stars";
 import { dropFileTags, dropFolderTags, moveFileTags, moveFolderTags } from "./tags";
+import { albumsDropKeys, albumsFollowMove } from "./albums";
 
 export const ARCHIVED = new Set(["GLACIER", "DEEP_ARCHIVE"]);
 // Restored Archive files come back ready to use when copied or moved; every other class stays as it was.
@@ -195,6 +196,7 @@ export async function moveItems(bucket: BucketRow, items: Item[], destPrefix: st
         unindexKeys(bucket.id, [plan.src]);
         await syncObject(bucket, plan.dest);
         moveStars(bucket.id, plan.src, plan.dest);
+        albumsFollowMove(bucket.id, plan.src, plan.dest);
         moved++;
         continue;
       }
@@ -215,6 +217,7 @@ export async function moveItems(bucket: BucketRow, items: Item[], destPrefix: st
         else indexObject(bucket.id, { ...o, Key: k });
       }
       moveStars(bucket.id, plan.src, plan.dest);
+      albumsFollowMove(bucket.id, plan.src, plan.dest);
       moved += objects.length;
     }
   } catch (err) {
@@ -235,6 +238,7 @@ export async function deleteItems(bucket: BucketRow, items: Item[]): Promise<{ d
       dropFileTags(bucket.id, files);
       unindexKeys(bucket.id, files);
       dropStars(bucket.id, files);
+      albumsDropKeys(bucket.id, files);
       deleted += files.length;
     }
     for (const prefix of folders) {
@@ -243,6 +247,7 @@ export async function deleteItems(bucket: BucketRow, items: Item[]): Promise<{ d
       dropFolderTags(bucket.id, prefix);
       unindexPrefix(bucket.id, prefix);
       dropStars(bucket.id, [prefix]);
+      albumsDropKeys(bucket.id, [prefix]);
       deleted += objects.filter((o) => !o.Key!.endsWith("/")).length;
     }
   } catch (err) {

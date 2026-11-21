@@ -24,6 +24,7 @@ export function navItems(role: Role): NavItem[] {
       : { href: "/shared", label: "Shared with you", short: "Shared", icon: "shared", group: "main" },
     { href: "/photos", label: "Photos", short: "Photos", icon: "photos", group: "main" },
     { href: "/starred", label: "Starred", short: "Starred", icon: "star", group: "main" },
+    { href: "/albums", label: "Albums", short: "Albums", icon: "album", group: "main" },
     owner && { href: "/shares", label: "Sharing", short: "Sharing", icon: "share", group: "main" },
     { href: "/search", label: "Search", short: "Search", icon: "search", group: "main" },
     { href: "/tags", label: "Tags and smart folders", short: "Tags", icon: "tag", group: "main" },

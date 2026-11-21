@@ -301,6 +301,45 @@ export const MIGRATIONS: string[] = [
   ) without rowid;
   create index file_opens_recent on file_opens(user_id, opened_at);
   `,
+  `
+  create table albums (
+    id integer primary key,
+    user_id integer not null references users(id) on delete cascade,
+    name text not null,
+    cover_bucket_id integer,
+    cover_key text,
+    created_at integer not null,
+    updated_at integer not null
+  );
+  create index albums_user on albums(user_id, updated_at);
+  create table album_items (
+    id integer primary key,
+    album_id integer not null references albums(id) on delete cascade,
+    bucket_id integer not null references buckets(id) on delete cascade,
+    key text not null,
+    position integer not null,
+    added_by integer references users(id) on delete set null,
+    added_at integer not null,
+    unique (album_id, bucket_id, key)
+  );
+  create index album_items_key on album_items(bucket_id, key);
+  create index album_items_order on album_items(album_id, position);
+  create table album_links (
+    id integer primary key,
+    album_id integer not null references albums(id) on delete cascade,
+    token text not null unique,
+    password_hash text,
+    allow_download integer not null default 1,
+    ends_at integer not null,
+    paused_at integer,
+    stopped_at integer,
+    opens integer not null default 0,
+    last_used_at integer,
+    created_by integer not null references users(id) on delete cascade,
+    created_at integer not null
+  );
+  create index album_links_album on album_links(album_id);
+  `,
 ];
 
 let db: DatabaseSync | null = null;

@@ -1,0 +1,227 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { api, errorText } from "@/client/api";
+import { formatDay, formatEnds } from "@/client/format";
+import { Banner, Button, EmptyState, Field, IconButton, Input, Lockup, Mascot, Skeleton, type MascotPose } from "@/components/ui";
+import { AlbumViewer } from "./AlbumViewer";
+import { MEDIA_GRID, MediaTile } from "./MediaTile";
+import { countLabel, rangeLabel, type ViewerItem } from "./types";
+
+type Info = {
+  state: "active" | "paused" | "ended" | "stopped" | "unknown";
+  albumName?: string;
+  ownerName?: string | null;
+  endsAt?: number;
+  needsPassword?: boolean;
+  unlocked?: boolean;
+  allowDownload?: boolean;
+  from?: number | null;
+  to?: number | null;
+  items?: ViewerItem[];
+};
+
+function Note({ pose, title, children }: { pose: MascotPose; title: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div className="paper-dots min-h-dvh">
+      <header className="flex h-[72px] items-center px-8 pt-safe max-sm:px-4">
+        <Lockup height={30} />
+      </header>
+      <main className="mx-auto max-w-[480px] px-6 pt-12 pb-16 max-sm:px-4 max-sm:pt-6">
+        <div className="rounded-lg border border-line bg-surface p-7 shadow-md motion-safe:animate-rise-in max-sm:p-5">
+          <div className="flex flex-col items-center text-center">
+            <Mascot pose={pose} size={96} drawKey={`album-link-${pose}`} />
+            <h1 className="mt-2 text-h2 text-ink">{title}</h1>
+          </div>
+          {children}
+        </div>
+      </main>
+    </div>
+  );
+}
+
+export function SharedAlbumView({ token }: { token: string }) {
+  const [info, setInfo] = useState<Info | null>(null);
+  const [error, setError] = useState("");
+  const [password, setPassword] = useState("");
+  const [show, setShow] = useState(false);
+  const [unlocking, setUnlocking] = useState(false);
+  const [pwError, setPwError] = useState("");
+  const [view, setView] = useState<number | null>(null);
+  const [playing, setPlaying] = useState(false);
+
+  const base = `/album-links/${encodeURIComponent(token)}`;
+  const load = useCallback(() => {
+    setError("");
+    return api<Info>(base).then(setInfo, (e) => setError(errorText(e)));
+  }, [base]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const items = useMemo(() => info?.items ?? [], [info]);
+  const url = useCallback((i: ViewerItem, what: "thumb" | "preview" | "file", download = false) => `/api/v1${base}/items/${i.id}/${what}${download ? "?download=1" : ""}`, [base]);
+  const closeViewer = useCallback(() => (setView(null), setPlaying(false)), []);
+
+  if (error && !info) {
+    return (
+      <Note pose="confused" title="Couldn’t open this album">
+        <p className="mt-2 text-center text-body-lg text-muted">{error}</p>
+        <Button variant="primary" size="lg" block icon="refresh" className="mt-5" onClick={() => void load()}>
+          Try again
+        </Button>
+      </Note>
+    );
+  }
+
+  if (!info) {
+    return (
+      <div className="min-h-dvh" role="status" aria-label="Opening the album">
+        <header className="flex h-16 items-center border-b border-line bg-surface px-8 max-sm:px-4">
+          <Lockup height={26} />
+        </header>
+        <main className="mx-auto max-w-[1312px] px-16 py-8 max-lg:px-8 max-sm:px-4">
+          <Skeleton className="h-8 w-72" />
+          <Skeleton className="mt-3 mb-6 h-3.5 w-96 max-sm:w-full" />
+          <div className={MEDIA_GRID}>
+            {Array.from({ length: 18 }, (_, n) => (
+              <span key={n} aria-hidden="true" className="block aspect-square rounded-xs bg-sunken sm:rounded-sm" />
+            ))}
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  const owner = info.ownerName ?? "The owner";
+
+  if (info.state !== "active") {
+    const unknown = info.state === "unknown";
+    const title = unknown
+      ? "This link doesn’t work"
+      : info.state === "paused"
+        ? "This album is paused"
+        : info.state === "stopped"
+          ? "This album isn’t shared any more"
+          : `This link ended on ${formatDay(info.endsAt!)}`;
+    const body = unknown
+      ? "Check that you copied the whole address."
+      : info.state === "paused"
+        ? `${owner} paused sharing “${info.albumName}” for now. Try again later, or ask them about it.`
+        : `${owner} shared “${info.albumName}” with this link. Ask them for a new one.`;
+    return (
+      <Note pose={unknown ? "confused" : info.state === "paused" ? "sleeping" : "goodbye"} title={title}>
+        <p className="mt-2 text-center text-body-lg text-muted">{body}</p>
+        {info.state === "paused" && (
+          <Button size="lg" block icon="refresh" className="mt-5" onClick={() => void load()}>
+            Check again
+          </Button>
+        )}
+      </Note>
+    );
+  }
+
+  if (!info.unlocked) {
+    return (
+      <Note pose="locked" title="This album has a password">
+        <p className="mt-1.5 text-center text-body-lg text-muted">
+          {owner} shared <b className="font-semibold text-ink">{info.albumName}</b> with a password. They can tell you what it is.
+        </p>
+        <p className="mt-2 text-center text-small text-muted">{formatEnds(info.endsAt!)}</p>
+        <form
+          className="mt-5 flex flex-col"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setPwError("");
+            setUnlocking(true);
+            try {
+              await api(`${base}/unlock`, { body: { password } });
+              await load();
+            } catch (err) {
+              setPwError(errorText(err));
+            } finally {
+              setUnlocking(false);
+            }
+          }}
+        >
+          <Field label="Password" error={pwError || undefined}>
+            <Input
+              type={show ? "text" : "password"}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+              autoFocus
+              autoComplete="off"
+              end={<IconButton dense variant="ghost" icon={show ? "eye-off" : "eye"} label={show ? "Hide password" : "Show password"} onClick={() => setShow(!show)} />}
+            />
+          </Field>
+          <Button type="submit" variant="primary" size="lg" block loading={unlocking} className="mt-4">
+            {unlocking ? "Opening" : "Open album"}
+          </Button>
+        </form>
+      </Note>
+    );
+  }
+
+  const photos = items.filter((i) => i.kind === "image").length;
+  const range = rangeLabel(info.from ?? null, info.to ?? null);
+  const facts = [countLabel({ photos, videos: items.length - photos }), range].filter(Boolean).join(" · ");
+  const viewing = view !== null ? items.findIndex((i) => i.id === view) : -1;
+
+  return (
+    <div className="min-h-dvh bg-paper">
+      <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-line bg-surface px-8 pt-safe max-sm:px-4">
+        <Lockup height={26} />
+        <span className="ellipsis text-small text-muted max-sm:hidden">Shared by {owner}</span>
+        <span className="flex-1" />
+        <span className="text-caption text-muted">{formatEnds(info.endsAt!)}</span>
+      </header>
+      <main className="mx-auto max-w-[1312px] px-16 py-8 max-lg:px-8 max-sm:px-4 max-sm:py-5 pb-safe">
+        <div className="mb-5 flex flex-wrap items-end gap-4">
+          <div className="min-w-0 flex-1">
+            <p className="text-small text-muted sm:hidden">Shared by {owner}</p>
+            <h1 className="text-h1 tracking-[-0.02em] break-words text-ink max-sm:text-[22px] max-sm:leading-7">{info.albumName}</h1>
+            <p className="mt-1 text-body text-muted">{facts}</p>
+          </div>
+          {items.length > 1 && (
+            <Button variant="primary" icon="play" onClick={() => (setView(items[0].id), setPlaying(true))}>
+              Slideshow
+            </Button>
+          )}
+        </div>
+        {!info.allowDownload && (
+          <Banner tone="info" title="View only" className="mb-4">
+            {owner} turned off downloads for this album, so you can look but not save the originals.
+          </Banner>
+        )}
+        {!items.length ? (
+          <EmptyState pose="sleeping" drawKey="album-link-empty" title="Nothing here yet" description={`${owner} hasn’t added photos to this album yet. Check back later.`} />
+        ) : (
+          <ul className={MEDIA_GRID} aria-label={`${info.albumName}, ${facts}`}>
+            {items.map((i) => (
+              <li key={i.id}>
+                <MediaTile item={i} thumbSrc={url(i, "thumb")} onOpen={() => (setView(i.id), setPlaying(false))} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </main>
+      {viewing >= 0 && (
+        <AlbumViewer
+          title={info.albumName ?? "Album"}
+          items={items}
+          index={viewing}
+          playing={playing}
+          onPlayingChange={setPlaying}
+          onIndex={(n) => setView(items[n]?.id ?? null)}
+          onClose={closeViewer}
+          fileUrl={(i) => url(i, "file")}
+          previewUrl={(i) => url(i, "preview")}
+          downloadUrl={info.allowDownload ? (i) => url(i, "file", true) : undefined}
+          archivedHint={`${owner} needs to bring it back from Archive before it opens.`}
+        />
+      )}
+    </div>
+  );
+}

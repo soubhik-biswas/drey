@@ -9,7 +9,7 @@ import { UploadButton } from "./UploadButton";
 import { isActive, isViewerPath, navItems, type Me, type StorageItem } from "./nav";
 
 // These pages place their own floating button in the same spot.
-const OWN_FAB = (p: string) => p.startsWith("/b/") || p === "/people" || p === "/settings/storage";
+const OWN_FAB = (p: string) => p.startsWith("/b/") || p === "/people" || p === "/settings/storage" || p === "/albums" || p.startsWith("/albums/");
 
 const BAR_HREFS = { owner: ["/library", "/photos", "/shares"], guest: ["/shared", "/photos", "/backup"] };
 

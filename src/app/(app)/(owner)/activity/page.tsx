@@ -52,6 +52,12 @@ const LABELS: Record<string, string> = {
   "link.open": "opened",
   "link.unlock": "unlocked",
   "link.download": "downloaded from",
+  "album.link": "made a link to an album",
+  "album.link-update": "changed an album link",
+  "album.link-stop": "stopped an album link",
+  "album.unlock": "unlocked a shared album",
+  "album.download": "downloaded from a shared album",
+  "album.delete": "deleted an album",
   "people.reset-link": "made a password reset link",
   "people.remove": "removed a guest",
   "settings.update": "changed settings",
@@ -65,6 +71,7 @@ const ACTIONS: [string, string][] = [
   ["file.", "Files"],
   ["share.", "Sharing"],
   ["link.", "Links"],
+  ["album.", "Albums"],
   ["auth.", "Sign-ins"],
   ["bucket.", "Storage"],
   ["scan.", "Scans"],
@@ -120,6 +127,7 @@ function describe(r: Row): string {
   if (typeof d.added === "number") bits.push(`${d.added} added, ${d.removed} removed`);
   if (d.role) bits.push(ROLE_LABEL[String(d.role)] ?? String(d.role));
   if (d.email) bits.push(`with ${d.email}`);
+  if (typeof d.album === "string") bits.push(`“${d.album}”`);
   if (d.code) bits.push(String(d.code));
   if (typeof d.device === "string") bits.push(d.device);
   if (typeof d.devices === "number") bits.push(`${d.devices} device${d.devices === 1 ? "" : "s"}`);

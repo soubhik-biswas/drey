@@ -26,6 +26,7 @@ import {
   type MenuEntry,
 } from "@/components/ui";
 import { ShareDialog } from "./ShareDialog";
+import { AddToAlbumDialog } from "./albums/AddToAlbumDialog";
 import type { BrowserLinks } from "./Browser";
 import { type Detail, clock, parentOf, previewMode, whereLabel } from "./viewer/detail";
 import { ArchivedState, AudioPlayer, ImagePreview, NoPreview, PdfPreview, TEXT_LIMIT, TextPreview, VideoPreview } from "./viewer/previews";
@@ -99,6 +100,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
   const [actionError, setActionError] = useState("");
   const [failed, setFailed] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
+  const [albumOpen, setAlbumOpen] = useState(false);
   const wide = useMediaQuery("(min-width: 1024px)");
   const stageRef = useRef<HTMLDivElement>(null);
   const chromeRef = useRef<HTMLElement>(null);
@@ -285,13 +287,17 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
     d.media?.duration ? clock(d.media.duration) : null,
   ].filter(Boolean);
 
-  const editItems: MenuEntry[] = d.can.modify
-    ? [
-        { label: "Rename", icon: "rename", onSelect: () => (setPanel("rename"), setInput(d.name)) },
-        { label: "Move", icon: "move", onSelect: () => (setPanel("move"), setInput(parent)) },
-      ]
-    : [];
-  const desktopItems: MenuEntry[] = d.can.modify ? [...editItems, "separator", { label: "Delete", icon: "trash", danger: true, onSelect: () => setPanel("delete") }] : [];
+  const albumItems: MenuEntry[] = !embedded && (d.kind === "image" || d.kind === "video") ? [{ label: "Add to album", icon: "album", onSelect: () => setAlbumOpen(true) }] : [];
+  const editItems: MenuEntry[] = [
+    ...albumItems,
+    ...(d.can.modify
+      ? ([
+          { label: "Rename", icon: "rename", onSelect: () => (setPanel("rename"), setInput(d.name)) },
+          { label: "Move", icon: "move", onSelect: () => (setPanel("move"), setInput(parent)) },
+        ] as MenuEntry[])
+      : []),
+  ];
+  const desktopItems: MenuEntry[] = d.can.modify ? [...editItems, "separator", { label: "Delete", icon: "trash", danger: true, onSelect: () => setPanel("delete") }] : albumItems;
 
   const restore = (tier: "Standard" | "Bulk") =>
     act(async () => (await api("/files/restore-archive", { body: { bucket: bucketId, key: d.key, tier } }), await load()));
@@ -533,6 +539,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
         </Sheet>
       )}
       {panel === "share" && <ShareDialog bucketId={bucketId} target={d.key} targetName={d.name} onClose={() => setPanel(null)} />}
+      {albumItems.length > 0 && <AddToAlbumDialog open={albumOpen} onOpenChange={setAlbumOpen} items={[{ bucket: d.bucket.id, key: d.key }]} what={d.name} />}
     </div>
   );
 }

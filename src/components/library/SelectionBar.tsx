@@ -46,6 +46,7 @@ export function SelectionBar({
   busy,
   onShare,
   onDownload,
+  onAddToAlbum,
   onMove,
   onCopy,
   onRename,
@@ -59,6 +60,7 @@ export function SelectionBar({
   busy: boolean;
   onShare?: () => void;
   onDownload?: () => void;
+  onAddToAlbum?: () => void;
   onMove?: () => void;
   onCopy?: () => void;
   onRename?: () => void;
@@ -71,6 +73,7 @@ export function SelectionBar({
   const options: (BarAction | undefined)[] = [
     onShare && { key: "share", label: "Share", icon: "share", onClick: onShare },
     onDownload && { key: "download", label: "Download", icon: "download", onClick: onDownload, disabled: busy, busy },
+    onAddToAlbum && { key: "album", label: "Add to album", icon: "album", onClick: onAddToAlbum, spare: true },
     onMove && { key: "move", label: "Move", icon: "move", onClick: onMove },
     onCopy && { key: "copy", label: "Copy", icon: "copy", onClick: onCopy, spare: true },
     onRename && { key: "rename", label: "Rename", icon: "rename", onClick: onRename, spare: true },

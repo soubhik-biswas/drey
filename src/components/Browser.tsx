@@ -24,6 +24,7 @@ import { SelectionBar } from "./library/SelectionBar";
 import { DeletePanel, MoveDialog, NewFolderPanel, RenamePanel } from "./library/ActionPanels";
 import { DetailsPanel } from "./library/DetailsPanel";
 import type { TagInfo } from "./tags/TagParts";
+import { AddToAlbumDialog } from "./albums/AddToAlbumDialog";
 
 export type { BrowserLinks } from "./library/types";
 
@@ -70,6 +71,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
   const wide = useMediaQuery("(min-width: 1024px)");
   const [tagIndex, setTagIndex] = useState<{ tags: Map<number, TagInfo>; files: Record<string, number[]> } | null>(null);
   const [tagsFor, setTagsFor] = useState<string | null>(null);
+  const [albumPicker, setAlbumPicker] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
   const itemsRef = useRef<HTMLDivElement>(null);
@@ -231,6 +233,8 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
   const single = selectedKeys.length === 1 ? selectedKeys[0] : null;
   const showDetails = !!detailsKey && single === detailsKey;
   if (showDetails) sheetKey.current = detailsKey;
+  const albumRefs =
+    links === appLinks ? selectedKeys.filter((k) => data?.files.some((f) => f.key === k && (f.kind === "image" || f.kind === "video"))).map((key) => ({ bucket: bucketId, key })) : [];
 
   useEffect(() => {
     if (detailsKey && single !== detailsKey) setDetailsKey(null);
@@ -802,6 +806,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
           busy={busy}
           onShare={data.can.share && single ? () => openPanel("share", single) : undefined}
           onDownload={data.can.download ? () => void downloadKeys(selectedKeys) : undefined}
+          onAddToAlbum={albumRefs.length ? () => setAlbumPicker(true) : undefined}
           onMove={data.can.modify ? () => openPanel("move", firstSelected) : undefined}
           onCopy={data.can.upload ? () => openPanel("copy", firstSelected) : undefined}
           onRename={data.can.modify && single ? () => openPanel("rename", single) : undefined}
@@ -817,6 +822,15 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
       )}
 
       {showFab && <Fab icon="upload" label="Upload files" onClick={pickFiles} />}
+      {albumRefs.length > 0 && (
+        <AddToAlbumDialog
+          open={albumPicker}
+          onOpenChange={setAlbumPicker}
+          onAdded={() => setSelected(new Set())}
+          items={albumRefs}
+          what={albumRefs.length === 1 ? nameOfKey(albumRefs[0].key) : `${albumRefs.length.toLocaleString("en-GB")} photos and videos`}
+        />
+      )}
     </div>
   );
 }

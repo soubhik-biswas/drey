@@ -1,0 +1,231 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { formatWhen } from "@/client/format";
+import { Button, EmptyState, Icon, IconButton, Menu, cn, type IconName, type MenuEntry } from "@/components/ui";
+import { useSingleDialog } from "@/components/ui/dialog-stack";
+import type { ViewerItem } from "./types";
+
+const SLIDE_MS = 5000;
+const PREVIEW_LIMIT = 60 * 1024 ** 2;
+
+export type AlbumViewerProps = {
+  title: string;
+  items: ViewerItem[];
+  index: number;
+  playing?: boolean;
+  onIndex: (i: number) => void;
+  onClose: () => void;
+  onPlayingChange?: (on: boolean) => void;
+  fileUrl: (item: ViewerItem) => string;
+  previewUrl: (item: ViewerItem) => string;
+  downloadUrl?: (item: ViewerItem) => string | null;
+  menu?: (item: ViewerItem) => MenuEntry[];
+  archivedHint?: React.ReactNode;
+};
+
+function BarButton({ icon, label, onClick, href, disabled, pressed }: { icon: IconName; label: string; onClick?: () => void; href?: string; disabled?: boolean; pressed?: boolean }) {
+  const cls =
+    "inline-flex min-h-11 min-w-14 flex-col items-center justify-center gap-1 rounded-md px-2 text-[11px]/[14px] font-semibold text-ink hover:bg-sunken disabled:opacity-45 aria-pressed:text-link";
+  const inner = (
+    <>
+      <Icon name={icon} size={22} />
+      {label}
+    </>
+  );
+  if (href)
+    return (
+      <a href={href} className={cls}>
+        {inner}
+      </a>
+    );
+  return (
+    <button type="button" onClick={onClick} disabled={disabled} aria-pressed={pressed} className={cls}>
+      {inner}
+    </button>
+  );
+}
+
+function Stage({ item, fileUrl, previewUrl, downloadUrl, archivedHint }: Pick<AlbumViewerProps, "fileUrl" | "previewUrl" | "downloadUrl" | "archivedHint"> & { item: ViewerItem }) {
+  const first = item.kind === "image" && item.size <= PREVIEW_LIMIT ? previewUrl(item) : fileUrl(item);
+  const [src, setSrc] = useState(first);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setSrc(first);
+    setFailed(false);
+  }, [first]);
+
+  if (item.archived) {
+    return (
+      <EmptyState
+        pose="frozen"
+        size="compact"
+        drawKey="album-archived"
+        title="This one is in Archive"
+        description={archivedHint ?? "Files in Archive or Deep freeze need to be brought back before they open."}
+      />
+    );
+  }
+  if (failed) {
+    const dl = downloadUrl?.(item);
+    return (
+      <EmptyState
+        pose="confused"
+        size="compact"
+        drawKey="album-fail"
+        title="Can’t show this one here"
+        description={item.kind === "video" ? "This browser can’t play this video format." : "This browser can’t show this photo format."}
+        actions={
+          dl ? (
+            <Button size="sm" icon="download" href={dl}>
+              Download it
+            </Button>
+          ) : undefined
+        }
+      />
+    );
+  }
+  if (item.kind === "video") {
+    return (
+      <video
+        key={item.id}
+        className="max-h-full min-h-0 max-w-full rounded-lg bg-[#0F131A] motion-safe:animate-fade-in max-md:rounded-none"
+        src={src}
+        controls
+        playsInline
+        preload="metadata"
+        onError={() => setFailed(true)}
+      >
+        This browser can’t play this video.
+      </video>
+    );
+  }
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      key={src}
+      src={src}
+      alt={item.name}
+      className="max-h-full min-h-0 max-w-full rounded-sm object-contain motion-safe:animate-fade-in max-md:rounded-none"
+      onError={() => (src !== fileUrl(item) ? setSrc(fileUrl(item)) : setFailed(true))}
+    />
+  );
+}
+
+export function AlbumViewer(props: AlbumViewerProps) {
+  const { title, items, index, playing = false, onIndex, onClose, onPlayingChange, fileUrl, previewUrl, downloadUrl, menu } = props;
+  const item = items[Math.min(index, items.length - 1)];
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const swipe = useRef<{ x: number; y: number } | null>(null);
+  const hasPrev = index > 0;
+  const hasNext = index < items.length - 1;
+
+  useSingleDialog(true, onClose);
+
+  useEffect(() => {
+    const back = document.activeElement as HTMLElement | null;
+    closeRef.current?.focus();
+    const html = document.documentElement;
+    const overflow = html.style.overflow;
+    html.style.overflow = "hidden";
+    return () => {
+      html.style.overflow = overflow;
+      back?.focus?.({ preventScroll: true });
+    };
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement)?.closest("input, textarea, select, [role=menu]")) return;
+      if (e.key === "Escape") onClose();
+      if (e.key === "ArrowLeft" && hasPrev) onIndex(index - 1);
+      if (e.key === "ArrowRight" && hasNext) onIndex(index + 1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [index, hasPrev, hasNext, onIndex, onClose]);
+
+  useEffect(() => {
+    if (!playing) return;
+    if (!hasNext) {
+      onPlayingChange?.(false);
+      return;
+    }
+    const t = setTimeout(() => onIndex(index + 1), item?.kind === "video" ? SLIDE_MS * 2 : SLIDE_MS);
+    return () => clearTimeout(t);
+  }, [playing, index, hasNext, item?.kind, onIndex, onPlayingChange]);
+
+  useEffect(() => {
+    const next = items[index + 1];
+    if (next && next.kind === "image" && !next.archived) {
+      const img = new Image();
+      img.src = next.size <= PREVIEW_LIMIT ? previewUrl(next) : fileUrl(next);
+    }
+  }, [index, items, previewUrl, fileUrl]);
+
+  if (!item) return null;
+  const dl = downloadUrl?.(item) ?? null;
+  const entries = menu?.(item) ?? [];
+
+  return (
+    <div role="dialog" aria-modal="true" aria-label={`${title}: ${item.name}`} className="fixed inset-0 z-40 flex flex-col bg-paper pt-safe px-safe motion-safe:animate-fade-in">
+      <header className="flex h-(--topbar-height) shrink-0 items-center gap-2 border-b border-line px-4 max-md:px-2">
+        <IconButton ref={closeRef} icon="arrow-l" label={`Back to ${title}`} onClick={onClose} />
+        <div className="min-w-0 flex-1 px-1">
+          <h2 className="m-0 ellipsis text-body font-semibold text-ink" title={item.name}>
+            {item.name}
+          </h2>
+          <p className="ellipsis text-caption text-muted">
+            {index + 1} of {items.length.toLocaleString("en-GB")} · {formatWhen(item.at)}
+          </p>
+        </div>
+        <p className="sr-only" aria-live="polite">
+          {playing ? "Slideshow playing" : ""}
+        </p>
+        <div className="flex items-center gap-1 max-md:hidden">
+          {items.length > 1 && (
+            <IconButton icon={playing ? "pause" : "play"} label={playing ? "Pause slideshow" : "Play slideshow"} aria-pressed={playing} onClick={() => onPlayingChange?.(!playing)} />
+          )}
+          {dl && <IconButton icon="download" label="Download" href={dl} />}
+          {entries.length > 0 && <Menu trigger={<IconButton icon="more" label="More options" />} items={entries} align="end" />}
+        </div>
+        {entries.length > 0 && (
+          <div className="md:hidden">
+            <Menu trigger={<IconButton icon="more" label="More options" />} items={entries} align="end" />
+          </div>
+        )}
+      </header>
+
+      <div
+        className="flex min-h-0 flex-1 items-center justify-center gap-6 p-6 max-md:p-0"
+        onTouchStart={(e) => {
+          if (e.touches.length !== 1) return;
+          swipe.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+        }}
+        onTouchEnd={(e) => {
+          const start = swipe.current;
+          swipe.current = null;
+          if (!start) return;
+          const dx = e.changedTouches[0].clientX - start.x;
+          const dy = e.changedTouches[0].clientY - start.y;
+          if (Math.abs(dx) < 60 || Math.abs(dy) > Math.abs(dx)) return;
+          if (dx > 0 && hasPrev) onIndex(index - 1);
+          if (dx < 0 && hasNext) onIndex(index + 1);
+        }}
+      >
+        <IconButton icon="chev-l" label="Previous" shortcut="←" variant="outline" disabled={!hasPrev} onClick={() => onIndex(index - 1)} className={cn("shrink-0 max-md:hidden", !hasPrev && "invisible")} />
+        <div className="flex h-full min-h-0 min-w-0 flex-1 items-center justify-center">
+          <Stage item={item} fileUrl={fileUrl} previewUrl={previewUrl} downloadUrl={downloadUrl} archivedHint={props.archivedHint} />
+        </div>
+        <IconButton icon="chev-r" label="Next" shortcut="→" variant="outline" disabled={!hasNext} onClick={() => onIndex(index + 1)} className={cn("shrink-0 max-md:hidden", !hasNext && "invisible")} />
+      </div>
+
+      <nav aria-label="Photo actions" className="flex shrink-0 justify-around border-t border-line bg-surface px-6 pt-2 pb-[calc(12px+var(--safe-bottom))] md:hidden">
+        <BarButton icon="chev-l" label="Previous" disabled={!hasPrev} onClick={() => onIndex(index - 1)} />
+        {items.length > 1 && <BarButton icon={playing ? "pause" : "play"} label={playing ? "Pause" : "Slideshow"} pressed={playing} onClick={() => onPlayingChange?.(!playing)} />}
+        {dl && <BarButton icon="download" label="Save" href={dl} />}
+        <BarButton icon="chev-r" label="Next" disabled={!hasNext} onClick={() => onIndex(index + 1)} />
+      </nav>
+    </div>
+  );
+}
