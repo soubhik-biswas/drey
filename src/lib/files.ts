@@ -157,7 +157,7 @@ async function deleteBatch(bucket: BucketRow, keys: string[], target?: (key: str
       if (markers && target && d.Key && d.DeleteMarker && d.DeleteMarkerVersionId) markers.push({ target: target(d.Key), key: d.Key, marker: d.DeleteMarkerVersionId });
     }
     if (r.Errors?.length) {
-      throw new HttpError(502, `S3 couldn't delete ${r.Errors.length} file(s): ${r.Errors[0].Message ?? r.Errors[0].Code}`, "s3_error");
+      throw new HttpError(502, `Your storage couldn't delete ${r.Errors.length} file(s): ${r.Errors[0].Message ?? r.Errors[0].Code}`, "s3_error");
     }
   }
 }

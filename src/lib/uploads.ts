@@ -154,7 +154,7 @@ export async function listUploadedParts(bucket: BucketRow, upload: UploadRow): P
       marker = r.IsTruncated ? r.NextPartNumberMarker : undefined;
     } while (marker);
   } catch (err) {
-    if ((err as { name?: string }).name === "NoSuchUpload") throw notFound("S3 no longer has this upload. Start it again.");
+    if ((err as { name?: string }).name === "NoSuchUpload") throw notFound("Your storage no longer has this upload. Start it again.");
     throw new HttpError(502, s3ErrorMessage(err), "s3_error");
   }
   return out;
@@ -183,7 +183,7 @@ export async function completeUpload(bucket: BucketRow, upload: UploadRow, parts
     throw new HttpError(502, s3ErrorMessage(err), "s3_error");
   }
   const head = await syncObject(bucket, upload.key);
-  if (!head) throw badRequest("S3 doesn't have the file. The upload didn't finish.");
+  if (!head) throw badRequest("Your storage doesn't have the file. The upload didn't finish.");
   getDb().prepare("update uploads set completed_at = ? where id = ?").run(now(), upload.id);
   if (by) getDb().prepare("update objects set uploaded_by = ?, uploaded_via = ? where bucket_id = ? and key = ?").run(by.label, by.via, bucket.id, upload.key);
   return head;

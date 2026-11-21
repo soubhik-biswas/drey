@@ -140,7 +140,7 @@ async function restoreEarly(bucket: BucketRow, id: number): Promise<number> {
       const r = await s3(bucket).send(
         new DeleteObjectsCommand({ Bucket: bucket.name, Delete: { Objects: chunk.map((m) => ({ Key: m.key, VersionId: m.marker })), Quiet: true } }),
       );
-      if (r.Errors?.length) throw new HttpError(502, `S3 couldn't bring back ${r.Errors.length} file(s): ${r.Errors[0].Message ?? r.Errors[0].Code}`, "s3_error");
+      if (r.Errors?.length) throw new HttpError(502, `Your storage couldn't bring back ${r.Errors.length} file(s): ${r.Errors[0].Message ?? r.Errors[0].Code}`, "s3_error");
     }
   } catch (err) {
     if (err instanceof HttpError) throw err;

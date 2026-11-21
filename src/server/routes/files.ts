@@ -264,7 +264,7 @@ route("GET", "/download", async (ctx) => {
   const row = getObjectRow(bucket.id, key);
   if (row && ARCHIVED.has(row.storage_class ?? "")) {
     const head = await headObject(bucket, key);
-    if (restoreStateOf(head?.storageClass ?? null, head?.restore ?? null) !== "restored") throw conflict("This file is archived. Restore it from S3 first.", "archived");
+    if (restoreStateOf(head?.storageClass ?? null, head?.restore ?? null) !== "restored") throw conflict("This file is resting in Archive. Restore it to download it.", "archived");
   }
   const inline = ctx.query.get("inline") === "1";
   const size = row?.size ?? 0;

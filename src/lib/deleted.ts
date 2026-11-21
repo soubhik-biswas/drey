@@ -269,7 +269,7 @@ export async function undoDeletes(bucket: BucketRow, actor: string, targets: str
       );
       const failed = new Set((r.Errors ?? []).map((e: { Key?: string; VersionId?: string }) => `${e.Key}\n${e.VersionId}`));
       for (const m of chunk) if (!failed.has(`${m.key}\n${m.marker}`)) done.add(m.id);
-      if (r.Errors?.length) throw new HttpError(502, `S3 couldn't bring back ${r.Errors.length} file(s): ${r.Errors[0].Message ?? r.Errors[0].Code}`, "s3_error");
+      if (r.Errors?.length) throw new HttpError(502, `Your storage couldn't bring back ${r.Errors.length} file(s): ${r.Errors[0].Message ?? r.Errors[0].Code}`, "s3_error");
     }
   } catch (err) {
     const left = rows.filter((r) => !done.has(r.id));
