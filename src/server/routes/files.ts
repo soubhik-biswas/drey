@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { route, str, strList, json, num, type Ctx } from "../http";
-import { allowsDownload, covers, principalKey, principalLabel, principalUser, requireOwner, requireRole, roleAt, scopesOf, can, type Principal } from "@/lib/access";
+import { allowsDownload, covers, principalKey, principalLabel, principalUser, requireLinkLive, requireOwner, requireRole, roleAt, scopesOf, can, type Principal } from "@/lib/access";
 import { getBucket } from "@/lib/buckets";
 import { s3ErrorMessage, type BucketRow } from "@/lib/s3";
 import { badRequest, conflict, notFound, type HttpError } from "@/lib/errors";
@@ -392,6 +392,7 @@ route("POST", "/files/restore-archive", async (ctx) => {
 });
 
 route("GET", "/photos", (ctx) => {
+  requireLinkLive(ctx.principal);
   const scopes = scopesOf(ctx.principal);
   if (ctx.principal.type === "anon") throw notFound();
   const before = Number(ctx.query.get("before")) || Number.MAX_SAFE_INTEGER;
@@ -433,6 +434,7 @@ route("GET", "/photos", (ctx) => {
 
 route("GET", "/search", (ctx) => {
   if (ctx.principal.type === "anon") throw notFound();
+  requireLinkLive(ctx.principal);
   const started = performance.now();
   const q = str(ctx.query.get("q"));
   const sinceParam = ctx.query.get("since");

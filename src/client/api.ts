@@ -10,6 +10,8 @@ export function getLinkToken() {
   return linkToken;
 }
 
+export const LINK_PAUSED_EVENT = "drey:link-paused";
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -51,6 +53,7 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   }
   if (!res.ok) {
     const err = data?.error ?? {};
+    if (err.code === "link_paused" && typeof window !== "undefined") window.dispatchEvent(new Event(LINK_PAUSED_EVENT));
     throw new ApiError(res.status, err.message ?? `Request failed (${res.status}).`, err.code, err);
   }
   return data as T;

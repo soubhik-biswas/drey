@@ -1,8 +1,8 @@
 import { getDb, now, tx } from "./db";
 import { hashPassword, randomToken, sha256, sign, verifyPassword } from "./crypto";
-import { badRequest, conflict, forbidden, notFound, unauthorized } from "./errors";
+import { badRequest, conflict, forbidden, linkPaused, notFound, unauthorized } from "./errors";
 import { createGuest, dreyName, getOwner, getUser, getUserByEmail, validateEmail, type User } from "./auth";
-import { isActive, linkUnlockValue, shareByLinkToken, type Role, type ShareRow } from "./access";
+import { isActive, isPaused, linkUnlockValue, shareByLinkToken, type Role, type ShareRow } from "./access";
 import { getBucket } from "./buckets";
 import { folderExists, folderStats, getObjectRow } from "./indexer";
 import { nameOf } from "./paths";
@@ -136,17 +136,18 @@ export function getShare(id: number): ShareRow {
   return s;
 }
 
-export type ShareStatus = "active" | "pending" | "ending" | "ended" | "stopped";
+export type ShareStatus = "active" | "pending" | "ending" | "paused" | "ended" | "stopped";
 
 const ENDING_SOON_MS = 7 * 86400_000;
 
 export function isEndingSoon(s: ShareRow, at = now()): boolean {
-  return !s.stopped_at && s.ends_at > at && s.ends_at - at < ENDING_SOON_MS;
+  return !s.stopped_at && !isPaused(s) && s.ends_at > at && s.ends_at - at < ENDING_SOON_MS;
 }
 
 export function shareStatus(s: ShareRow, at = now()): ShareStatus {
   if (s.stopped_at) return "stopped";
   if (s.ends_at <= at) return "ended";
+  if (isPaused(s)) return "paused";
   if (s.kind === "user" && !s.user_id) return "pending";
   if (isEndingSoon(s, at)) return "ending";
   return "active";
@@ -165,6 +166,7 @@ export function publicShare(s: ShareRow & { bucket_name?: string; user_name?: st
     endsAt: s.ends_at,
     createdAt: s.created_at,
     stoppedAt: s.stopped_at,
+    pausedAt: isPaused(s) ? s.paused_at! : null,
     status: shareStatus(s),
     endingSoon: isEndingSoon(s),
     hasPassword: !!s.password_hash,
@@ -194,26 +196,32 @@ export function listShares(filter: { bucketId?: number; target?: string; userId?
 
 export function endingSoonCount(): number {
   const r = getDb()
-    .prepare("select count(*) as n from shares where stopped_at is null and ends_at > ? and ends_at < ?")
+    .prepare("select count(*) as n from shares where stopped_at is null and paused_at is null and ends_at > ? and ends_at < ?")
     .get(now(), now() + ENDING_SOON_MS) as { n: number };
   return r.n;
 }
 
-export function updateShare(id: number, patch: { endsAt?: number; role?: string; password?: string | null; allowDownload?: boolean }) {
+export function updateShare(id: number, patch: { endsAt?: number; role?: string; password?: string | null; allowDownload?: boolean; paused?: boolean }) {
   const s = getShare(id);
   if (s.stopped_at) throw badRequest("This share was stopped. Make a new one instead.");
+  if (patch.paused !== undefined && s.kind !== "link") throw badRequest("Only links can be paused. Change the end date or stop sharing instead.");
+  if (patch.paused && !s.paused_at && s.ends_at <= now() && patch.endsAt === undefined) throw badRequest("This link has already ended. Extend it first.");
   const d = getDb();
-  if (patch.endsAt !== undefined) d.prepare("update shares set ends_at = ?, reminded_at = null where id = ?").run(validateEndsAt(patch.endsAt), id);
-  if (patch.role !== undefined) {
-    const role = validateRole(patch.role);
-    if (role === "uploader" && s.target_type === "file") throw badRequest("Uploader is for folders only.");
-    d.prepare("update shares set role = ? where id = ?").run(role, id);
-  }
-  if (patch.allowDownload !== undefined) d.prepare("update shares set allow_download = ? where id = ?").run(patch.allowDownload ? 1 : 0, id);
-  if (patch.password !== undefined && s.kind === "link") {
-    d.prepare("update shares set password_hash = ? where id = ?").run(patch.password ? hashPassword(patch.password) : null, id);
-  }
-  return getShare(id);
+  return tx(() => {
+    if (patch.paused === true && !s.paused_at) d.prepare("update shares set paused_at = ? where id = ?").run(now(), id);
+    if (patch.paused === false && s.paused_at) d.prepare("update shares set paused_at = null where id = ?").run(id);
+    if (patch.endsAt !== undefined) d.prepare("update shares set ends_at = ?, reminded_at = null where id = ?").run(validateEndsAt(patch.endsAt), id);
+    if (patch.role !== undefined) {
+      const role = validateRole(patch.role);
+      if (role === "uploader" && s.target_type === "file") throw badRequest("Uploader is for folders only.");
+      d.prepare("update shares set role = ? where id = ?").run(role, id);
+    }
+    if (patch.allowDownload !== undefined) d.prepare("update shares set allow_download = ? where id = ?").run(patch.allowDownload ? 1 : 0, id);
+    if (patch.password !== undefined && s.kind === "link") {
+      d.prepare("update shares set password_hash = ? where id = ?").run(patch.password ? hashPassword(patch.password) : null, id);
+    }
+    return getShare(id);
+  });
 }
 
 export function stopShare(id: number) {
@@ -276,10 +284,11 @@ export function linkPublicInfo(token: string) {
   const share = shareByLinkToken(token);
   const owner = getOwner();
   if (!share) return { state: "unknown" as const, dreyName: dreyName(), ownerName: owner?.name ?? null };
-  const state = share.stopped_at ? "stopped" : share.ends_at <= now() ? "ended" : "ok";
+  const state = share.stopped_at ? "stopped" : share.ends_at <= now() ? "ended" : isPaused(share) ? "paused" : "ok";
   const bucket = getBucket(share.bucket_id);
   return {
     state,
+    ...(state === "paused" ? { pausedAt: share.paused_at, ownerEmail: owner?.email ?? null } : {}),
     dreyName: dreyName(),
     ownerName: owner?.name ?? null,
     shareId: share.id,
@@ -298,6 +307,7 @@ export function linkPublicInfo(token: string) {
 export function unlockLink(token: string, password: string): { cookieName: string; value: string; share: ShareRow } {
   const share = shareByLinkToken(token);
   if (!share || !isActive(share)) throw forbidden("This link has ended.");
+  if (isPaused(share)) throw linkPaused();
   if (share.password_hash && !verifyPassword(String(password ?? ""), share.password_hash)) throw unauthorized("That password isn't right.");
   return { cookieName: `drey_link_${share.id}`, value: sign(linkUnlockValue(share)), share };
 }

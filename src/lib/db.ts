@@ -198,6 +198,9 @@ const MIGRATIONS: string[] = [
   );
   create index recent_deletes_lookup on recent_deletes(bucket_id, actor, target, at);
   `,
+  `
+  alter table shares add column paused_at integer;
+  `,
 ];
 
 let db: DatabaseSync | null = null;

@@ -1,7 +1,7 @@
 import { getDb, now } from "./db";
 import { sha256, unsign } from "./crypto";
 import { getUser, SESSION_COOKIE, userFromSession, type User } from "./auth";
-import { forbidden, unauthorized } from "./errors";
+import { forbidden, linkPaused, unauthorized } from "./errors";
 
 export type Role = "viewer" | "uploader" | "editor" | "owner";
 export type Action = "read" | "upload" | "modify" | "share" | "admin";
@@ -30,6 +30,7 @@ export type ShareRow = {
   last_used_at?: number | null;
   allow_download?: number;
   reminded_at?: number | null;
+  paused_at?: number | null;
 };
 
 export type TokenRow = {
@@ -57,6 +58,14 @@ export const linkCookieName = (shareId: number) => `drey_link_${shareId}`;
 
 export function isActive(share: ShareRow, at = now()): boolean {
   return !share.stopped_at && share.ends_at > at;
+}
+
+export function isPaused(share: Pick<ShareRow, "kind" | "paused_at">): boolean {
+  return share.kind === "link" && !!share.paused_at;
+}
+
+export function requireLinkLive(p: Principal) {
+  if (p.type === "link" && isPaused(p.share)) throw linkPaused();
 }
 
 export function activeSharesForUser(userId: number): ShareRow[] {
@@ -141,7 +150,7 @@ export function covers(share: Pick<ShareRow, "target" | "target_type">, key: str
 
 export function sharesOf(p: Principal): ShareRow[] {
   if (p.type === "guest" || p.type === "token") return p.shares;
-  if (p.type === "link") return p.unlocked ? [p.share] : [];
+  if (p.type === "link") return p.unlocked && !isPaused(p.share) ? [p.share] : [];
   return [];
 }
 
@@ -161,6 +170,7 @@ export function can(role: Role | null, action: Action): boolean {
 
 export function requireRole(p: Principal, bucketId: number, key: string, action: Action): Role {
   if (p.type === "anon") throw unauthorized();
+  requireLinkLive(p);
   if (p.type === "link" && !p.unlocked) throw unauthorized("Enter the link's password first.");
   const role = roleAt(p, bucketId, key);
   if (!can(role, action)) throw forbidden(action === "read" ? "You don't have access to this." : "Your role doesn't allow this.");

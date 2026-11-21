@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { api, errorText } from "@/client/api";
-import { formatEnds, fromDateInput, ROLE_LABEL, ROLE_TEXT, toDateInput } from "@/client/format";
+import { formatEnds, formatWhen, fromDateInput, ROLE_LABEL, ROLE_TEXT, toDateInput } from "@/client/format";
 import { Banner, Button, Field, InlinePanel, Input, Select, Switch, toast } from "@/components/ui";
 import type { Share } from "@/components/ShareDialog";
 import { CopyLink } from "./CopyLink";
@@ -50,6 +50,10 @@ export function useShareActions(share: Share, onChange: () => void) {
     extend: async () => {
       const next = extendTarget(share);
       if (await save({ endsAt: next }, "extend")) toast.ok("Extended", { description: formatEnds(next) });
+    },
+    setPaused: async (on: boolean) => {
+      if (await save({ paused: on }, on ? "pause" : "resume"))
+        toast.ok(on ? "Link paused" : "Link is back on", { description: on ? "People see a paused page until you resume it." : "The same address works again." });
     },
     stop: () =>
       run("stop", async () => {
@@ -117,6 +121,7 @@ export function ShareManage({
     setEnds(toDateInput(share.endsAt));
   }
   const stopped = share.status === "stopped";
+  const paused = share.status === "paused" && !!share.pausedAt;
   const who = whoOf(share);
   const next = extendTarget(share);
   const dateChanged = ends !== toDateInput(share.endsAt);
@@ -146,10 +151,34 @@ export function ShareManage({
           </Banner>
         ))}
 
+      {paused && (
+        <Banner
+          tone="neutral"
+          icon="pause"
+          title={`Paused since ${formatWhen(share.pausedAt!, { style: "sentence" })}`}
+          action={
+            <Button size="sm" type="button" icon="play" loading={actions.busy === "resume"} onClick={() => void actions.setPaused(false)}>
+              Resume link
+            </Button>
+          }
+        >
+          People who open it see a paused page. Resume to turn the same address back on.
+        </Banner>
+      )}
+
       {showLink && !stopped && share.url && <CopyLink url={share.url} title={share.targetName} />}
 
       {!stopped && (
         <>
+          {share.kind === "link" && !isOver(share) && !paused && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <Button type="button" icon="pause" loading={actions.busy === "pause"} onClick={() => void actions.setPaused(true)}>
+                Pause link
+              </Button>
+              <span className="text-small text-muted">Turns it off for now; the address stays the same.</span>
+            </div>
+          )}
+
           {share.kind === "link" && (
             <Switch
               checked={share.allowDownload}

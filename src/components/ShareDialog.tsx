@@ -26,6 +26,7 @@ import {
 } from "@/components/ui";
 import { PathText } from "@/components/admin/PathText";
 import { CopyLink } from "@/components/sharing/CopyLink";
+import { PausedMark } from "@/components/sharing/PausedMark";
 import { RoleSelect, ShareManage, useShareActions } from "@/components/sharing/ShareManage";
 import { DAY, endsPhrase, isOver, lastUsed, lastUsedTitle, roleOf, whoOf } from "@/components/sharing/text";
 
@@ -40,6 +41,7 @@ export type Share = {
   role: string;
   endsAt: number;
   createdAt: number;
+  pausedAt?: number | null;
   status: string;
   endingSoon?: boolean;
   hasPassword: boolean;
@@ -80,6 +82,7 @@ export function ShareRow({ share, onChange }: { share: Share; onChange: () => vo
           <p className="flex flex-wrap items-center gap-x-2 font-semibold text-ink">
             <span className="ellipsis">{who}</span>
             {share.status === "pending" && <Badge tone="warn">Invite pending</Badge>}
+            {share.status === "paused" && <PausedMark />}
             {isOver(share) && <Badge tone="trash">{stopped ? "Stopped" : "Ended"}</Badge>}
           </p>
           <p className="text-caption font-normal text-muted">

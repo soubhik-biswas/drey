@@ -37,6 +37,8 @@ const LABELS: Record<string, string> = {
   "share.link": "made a link to",
   "share.update": "changed a share on",
   "share.stop": "stopped sharing",
+  "share.pause": "paused the link to",
+  "share.resume": "resumed the link to",
   "share.resend": "resent an invite to",
   "invite.accept": "accepted an invite to",
   "link.open": "opened",

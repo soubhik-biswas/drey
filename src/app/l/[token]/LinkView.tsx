@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { api, errorText, setLinkToken } from "@/client/api";
+import { api, errorText, LINK_PAUSED_EVENT, setLinkToken } from "@/client/api";
 import { formatDateTime, formatDay, formatEnds, formatShortDate, formatWhen, ROLE_TEXT } from "@/client/format";
 import { Badge, Button, Field, IconButton, Input, Lockup, Mascot, Spinner, type MascotPose } from "@/components/ui";
 import { Browser, type BrowserLinks } from "@/components/Browser";
@@ -11,9 +11,11 @@ import { UploadPanel } from "@/components/UploadPanel";
 import { roleOf } from "@/components/sharing/text";
 
 type Info = {
-  state: "ok" | "ended" | "stopped" | "unknown";
+  state: "ok" | "paused" | "ended" | "stopped" | "unknown";
   dreyName: string;
   ownerName: string | null;
+  ownerEmail?: string | null;
+  pausedAt?: number;
   bucketId?: number;
   target?: string | null;
   targetName?: string;
@@ -52,6 +54,7 @@ export function LinkView({ token }: { token: string }) {
   const [showPassword, setShowPassword] = useState(false);
   const [unlocking, setUnlocking] = useState(false);
   const [error, setError] = useState("");
+  const [checking, setChecking] = useState(false);
 
   const valid = /^[A-Za-z0-9_-]{1,128}$/.test(token);
   const safe = encodeURIComponent(token);
@@ -63,6 +66,13 @@ export function LinkView({ token }: { token: string }) {
 
   useEffect(() => {
     if (valid) void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token]);
+
+  useEffect(() => {
+    const onPaused = () => void load();
+    window.addEventListener(LINK_PAUSED_EVENT, onPaused);
+    return () => window.removeEventListener(LINK_PAUSED_EVENT, onPaused);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
@@ -100,6 +110,47 @@ export function LinkView({ token }: { token: string }) {
   }
 
   const owner = info.ownerName ?? "The owner";
+
+  if (info.state === "paused") {
+    const mail = info.ownerEmail
+      ? `mailto:${info.ownerEmail}?subject=${encodeURIComponent(`The paused link to “${info.targetName}”`)}`
+      : null;
+    return (
+      <NoteCard pose="sleeping" title="This link is paused for now">
+        <p className="mt-2 text-center text-body-lg text-muted">
+          {owner} paused it{info.pausedAt ? ` on ${formatDay(info.pausedAt)}` : ""}. It may come back; you’ll be able to use the same link.
+        </p>
+        {mail ? (
+          <Button variant="primary" size="lg" block icon="mail" href={mail} className="mt-5">
+            Ask {owner}
+          </Button>
+        ) : (
+          <Button
+            variant="primary"
+            size="lg"
+            block
+            icon="refresh"
+            className="mt-5"
+            type="button"
+            loading={checking}
+            onClick={() => {
+              setError("");
+              setChecking(true);
+              void load().finally(() => setChecking(false));
+            }}
+          >
+            Check again
+          </Button>
+        )}
+        {error && (
+          <p role="alert" className="mt-3 text-center text-small text-bad">
+            {error}
+          </p>
+        )}
+        <p className="mt-5 text-center text-small text-muted">{info.dreyName}</p>
+      </NoteCard>
+    );
+  }
 
   if (info.state !== "ok") {
     const unknown = info.state === "unknown";

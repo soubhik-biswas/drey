@@ -4,15 +4,16 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { fileHref, folderHref, formatDateTime, formatEnds } from "@/client/format";
-import { Avatar, Badge, Banner, Button, EmptyState, FileIcon, fileKind, Icon, IconButton, PageHeader, SkeletonRows, Tabs, Tooltip } from "@/components/ui";
+import { Avatar, Badge, Banner, Button, EmptyState, FileIcon, fileKind, Icon, IconButton, Menu, PageHeader, SkeletonRows, Tabs, toast, Tooltip } from "@/components/ui";
 import type { Share } from "@/components/ShareDialog";
-import { ShareManage, ShareError, useShareActions } from "@/components/sharing/ShareManage";
+import { ShareManage, ShareError, useShareActions, type ShareActions } from "@/components/sharing/ShareManage";
+import { PausedMark } from "@/components/sharing/PausedMark";
 import { endsShort, extendTarget, isOver, lastUsed, lastUsedTitle, roleOf, whoOf } from "@/components/sharing/text";
 
 type Tab = "active" | "ending" | "ended";
 
 const GRID =
-  "grid items-center gap-3 px-4 grid-cols-[minmax(0,1fr)_40px] md:grid-cols-[minmax(0,1fr)_110px_120px_188px] xl:grid-cols-[minmax(0,1fr)_180px_100px_120px_110px_188px]";
+  "grid items-center gap-3 px-4 grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_110px_120px_224px] xl:grid-cols-[minmax(0,1fr)_180px_100px_120px_110px_224px]";
 
 function hrefOf(s: Share) {
   return s.targetType === "file" ? fileHref(s.bucketName!, s.target) : folderHref(s.bucketName!, s.target);
@@ -40,6 +41,30 @@ function With({ share }: { share: Share }) {
   );
 }
 
+async function copyLink(url: string) {
+  try {
+    await navigator.clipboard.writeText(url);
+    toast.ok("Link copied");
+  } catch {
+    toast.error("Couldn't copy the link", { description: "Open the row's settings and copy it from there." });
+  }
+}
+
+function LinkMenu({ share, actions }: { share: Share; actions: ShareActions }) {
+  const paused = share.status === "paused";
+  return (
+    <Menu
+      trigger={<IconButton dense icon="more" label={`More for the link to ${share.targetName}`} loading={actions.busy === "pause" || actions.busy === "resume"} />}
+      items={[
+        paused
+          ? { label: "Resume link", icon: "play", onSelect: () => void actions.setPaused(false) }
+          : { label: "Pause link", icon: "pause", onSelect: () => void actions.setPaused(true) },
+        ...(share.url ? [{ label: "Copy link", icon: "copy" as const, onSelect: () => void copyLink(share.url!) }] : []),
+      ]}
+    />
+  );
+}
+
 function SharesTableRow({ share, onChange }: { share: Share; onChange: () => void }) {
   const actions = useShareActions(share, onChange);
   const [open, setOpen] = useState(false);
@@ -56,9 +81,12 @@ function SharesTableRow({ share, onChange }: { share: Share; onChange: () => voi
         <div role="cell" className="flex min-w-0 items-center gap-3">
           <FileIcon kind={share.targetType === "file" ? fileKind(share.targetName) : "folder"} size="sm" />
           <div className="min-w-0">
-            <Link href={hrefOf(share)} className="block font-medium text-ink no-underline ellipsis hover:underline">
-              {share.targetName}
-            </Link>
+            <span className="flex min-w-0 items-center gap-2">
+              <Link href={hrefOf(share)} className="min-w-0 font-medium text-ink no-underline ellipsis hover:underline">
+                {share.targetName}
+              </Link>
+              {share.status === "paused" && <PausedMark />}
+            </span>
             <p className="font-mono text-caption font-normal text-muted ellipsis [direction:rtl] text-left" title={path}>
               <bdi>{path}</bdi>
             </p>
@@ -110,6 +138,7 @@ function SharesTableRow({ share, onChange }: { share: Share; onChange: () => voi
               )}
             </>
           )}
+          {share.kind === "link" && !isOver(share) && <LinkMenu share={share} actions={actions} />}
           {canManage && (
             <IconButton
               dense
@@ -155,7 +184,7 @@ export default function SharesPage() {
   }, []);
   const all = shares ?? [];
   const groups: Record<Tab, Share[]> = {
-    active: all.filter((s) => ["active", "pending", "ending"].includes(s.status)),
+    active: all.filter((s) => ["active", "pending", "ending", "paused"].includes(s.status)),
     ending: all.filter((s) => s.endingSoon ?? s.status === "ending"),
     ended: all.filter((s) => s.status === "ended" || s.status === "stopped"),
   };

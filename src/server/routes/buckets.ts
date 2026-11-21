@@ -1,5 +1,5 @@
 import { route, str, type Ctx } from "../http";
-import { requireOwner, requireRole } from "@/lib/access";
+import { requireLinkLive, requireOwner, requireRole } from "@/lib/access";
 import {
   addBucket,
   applyCors,
@@ -43,6 +43,7 @@ route("POST", "/buckets", async (ctx) => {
 
 route("GET", "/buckets", (ctx) => {
   if (ctx.principal.type === "owner") return { buckets: listBuckets().map(publicBucket) };
+  requireLinkLive(ctx.principal);
   const ids = new Set<number>();
   if (ctx.principal.type === "guest") ctx.principal.shares.forEach((s) => ids.add(s.bucket_id));
   if (ctx.principal.type === "link") ids.add(ctx.principal.share.bucket_id);

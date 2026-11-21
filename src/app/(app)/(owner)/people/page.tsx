@@ -211,7 +211,7 @@ export default function PeoplePage() {
           {[
             ["Guests", data.people.length],
             ["Waiting to accept", data.pending.length],
-            ["Active links", data.links.length],
+            ["Active links", data.links.filter((l) => l.status !== "paused").length],
           ].map(([label, n]) => (
             <div key={label} className="flex items-baseline gap-1.5">
               <dt>{label}</dt>

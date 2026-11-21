@@ -75,13 +75,18 @@ route("POST", "/shares", async (ctx) => {
 route("PATCH", "/shares/:id", (ctx) => {
   requireOwner(ctx.principal);
   const id = Number(ctx.params.id);
+  const paused = ctx.body.paused;
+  if (paused !== undefined && typeof paused !== "boolean") throw badRequest("Send paused as true or false.");
+  const wasPaused = !!getShare(id).paused_at;
   const s = updateShare(id, {
+    paused,
     endsAt: ctx.body.endsAt === undefined ? undefined : num(ctx.body.endsAt),
     role: ctx.body.role === undefined ? undefined : str(ctx.body.role),
     password: ctx.body.password === undefined ? undefined : ctx.body.password === null ? null : str(ctx.body.password),
     allowDownload: ctx.body.allowDownload === undefined ? undefined : ctx.body.allowDownload === true,
   });
-  logActivity(ctx.principal, "share.update", s.bucket_id, s.target, { endsAt: s.ends_at, role: s.role });
+  if (paused !== undefined && paused !== wasPaused) logActivity(ctx.principal, paused ? "share.pause" : "share.resume", s.bucket_id, s.target);
+  if (paused === undefined || Object.keys(ctx.body).some((k) => k !== "paused")) logActivity(ctx.principal, "share.update", s.bucket_id, s.target, { endsAt: s.ends_at, role: s.role });
   return { share: publicShare({ ...s, bucket_name: getBucket(s.bucket_id).name }, ctx.origin) };
 });
 
