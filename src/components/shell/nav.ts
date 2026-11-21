@@ -31,6 +31,7 @@ export function navItems(role: Role): NavItem[] {
     { href: "/search", label: "Search", short: "Search", icon: "search", group: "main" },
     { href: "/tags", label: "Tags and smart folders", short: "Tags", icon: "tag", group: "main" },
     owner && { href: "/deleted", label: "Recently deleted", short: "Deleted", icon: "trash", group: "main" },
+    owner && { href: "/vault", label: "Vault", short: "Vault", icon: "vault", group: "main" },
     { href: "/backup", label: "Phone backup", short: "Backup", icon: "backup", group: "main" },
     { href: "/notifications", label: "Notifications", short: "Alerts", icon: "bell", group: "main" },
     owner && { href: "/cleanup", label: "Clean up", short: "Clean up", icon: "broom", group: "owner" },

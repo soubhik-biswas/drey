@@ -84,6 +84,13 @@ const LABELS: Record<string, string> = {
   "backup.settings": "changed backup settings",
   "drill.start": "started a rebuild drill",
   "drill.run": "finished a rebuild drill",
+  "vault.create": "made the vault",
+  "vault.rename": "renamed the vault",
+  "vault.delete": "deleted the vault",
+  "vault.add": "added a file to the vault",
+  "vault.remove": "removed a file from the vault",
+  "vault.passphrase": "changed the passphrase of the vault",
+  "vault.recovery": "made a new recovery kit for the vault",
 };
 
 const ACTIONS: [string, string][] = [
@@ -98,6 +105,7 @@ const ACTIONS: [string, string][] = [
   ["scan.", "Scans"],
   ["people.", "People"],
   ["access.", "Access"],
+  ["vault.", "Vault"],
 ];
 
 type Range = "today" | "7d" | "30d" | "all";

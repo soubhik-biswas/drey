@@ -183,6 +183,7 @@ export function requireRole(p: Principal, bucketId: number, key: string, action:
   if (p.type === "anon") throw unauthorized();
   requireLinkLive(p);
   if (p.type === "link" && !p.unlocked) throw unauthorized("Enter the link's password first.");
+  if (p.type !== "owner" && isHidden(key)) throw forbidden("You don't have access to this.");
   const role = roleAt(p, bucketId, key);
   if (!can(role, action)) throw forbidden(action === "read" ? "You don't have access to this." : "Your role doesn't allow this.");
   touchShares(p, bucketId, key);

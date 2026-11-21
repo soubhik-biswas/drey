@@ -19,6 +19,7 @@ import { badRequest } from "@/lib/errors";
 import { folderStats, isScanning, startScan } from "@/lib/indexer";
 import { logActivity } from "@/lib/activity";
 import { getDb } from "@/lib/db";
+import { refuseIfVaults } from "@/lib/vault";
 
 const bucketId = (ctx: Ctx) => Number(ctx.params.id);
 
@@ -71,6 +72,7 @@ route("DELETE", "/buckets/:id", (ctx) => {
   requireOwner(ctx.principal);
   const b = getBucket(bucketId(ctx));
   if (str(ctx.body.confirm) !== b.name) throw badRequest("Type the storage name to disconnect it.");
+  refuseIfVaults(b.id);
   removeBucket(b.id);
   logActivity(ctx.principal, "bucket.disconnect", null, b.name);
   return { ok: true };

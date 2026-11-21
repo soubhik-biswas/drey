@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Client, freshEnv, scan, setupOwner } from "./helpers";
 import type { FakeS3 } from "./fake-s3";
 import { getDb } from "@/lib/db";
@@ -8,6 +8,9 @@ import { base32Decode, base32Encode, hotp, STEP_MS, totpCode } from "@/lib/two-s
 let fake: FakeS3;
 beforeEach(() => {
   ({ fake } = freshEnv());
+});
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 const DAY = 86400_000;
@@ -103,6 +106,9 @@ describe("two-step sign-in", () => {
   });
 
   it("refuses the same code twice in its time step", async () => {
+    // A slow run could cross into the next time step between the two tries.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Math.floor(Date.now() / STEP_MS) * STEP_MS + 1000);
     const { owner } = await setupOwner(fake);
     const { secret } = await enrol(owner);
     const a = new Client();

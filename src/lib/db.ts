@@ -529,6 +529,40 @@ export const MIGRATIONS: string[] = [
   create index shares_group on shares(group_id);
   alter table shares add column ended_sent_at integer;
   `,
+  `
+  create table vaults (
+    id integer primary key,
+    bucket_id integer not null references buckets(id) on delete cascade,
+    name text not null,
+    kdf text not null,
+    iterations integer not null,
+    salt text not null,
+    wrapped_key text not null,
+    recovery_salt text not null,
+    recovery_wrapped_key text not null,
+    recovery_made_at integer not null,
+    recovery_saved_at integer,
+    created_by integer not null references users(id),
+    created_at integer not null,
+    updated_at integer not null
+  );
+  create table vault_files (
+    id text primary key,
+    vault_id integer not null references vaults(id) on delete cascade,
+    key text not null,
+    meta text not null,
+    wrapped_key text not null,
+    chunk_size integer not null,
+    size integer not null,
+    cipher_size integer not null,
+    upload_id text,
+    part_size integer,
+    state text not null check (state in ('pending', 'ready')),
+    created_at integer not null,
+    completed_at integer
+  );
+  create index vault_files_vault on vault_files(vault_id, state, created_at);
+  `,
 ];
 
 let db: DatabaseSync | null = null;
