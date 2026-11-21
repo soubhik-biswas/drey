@@ -55,7 +55,7 @@ async function exists(bucket: BucketRow, key: string): Promise<{ size: number; l
   return h ? { size: h.size, lastModified: h.lastModified } : null;
 }
 
-export type StartInput = { prefix: string; path: string; size: number; type?: string; onConflict?: OnConflict };
+export type StartInput = { prefix: string; path: string; size: number; type?: string; onConflict?: OnConflict; exactLength?: boolean };
 
 export type StartResult =
   | { skipped: true; key: string }
@@ -96,7 +96,7 @@ export async function startUpload(bucket: BucketRow, role: Role, principal: stri
   try {
     if (size <= SINGLE_PUT_LIMIT) {
       const url = await client.presign(
-        new PutObjectCommand({ Bucket: bucket.name, Key: key, ContentType: contentType, IfNoneMatch: allowReplace ? undefined : "*" }),
+        new PutObjectCommand({ Bucket: bucket.name, Key: key, ContentType: contentType, ContentLength: input.exactLength ? size : undefined, IfNoneMatch: allowReplace ? undefined : "*" }),
         6 * 3600,
       );
       insertRow({ id, bucket_id: bucket.id, key, upload_id: null, size, part_size: null, principal, allow_replace: allowReplace ? 1 : 0 });

@@ -358,6 +358,42 @@ export const MIGRATIONS: string[] = [
   );
   update objects set meta_state = null where kind = 'image';
   `,
+  `
+  create table file_requests (
+    id integer primary key,
+    bucket_id integer not null references buckets(id) on delete cascade,
+    target text not null,
+    token text not null unique,
+    title text not null,
+    message text,
+    password_hash text,
+    ask_name integer not null default 1,
+    ask_email integer not null default 0,
+    per_person_folder integer not null default 0,
+    max_file_bytes integer,
+    ends_at integer not null,
+    paused_at integer,
+    stopped_at integer,
+    created_by integer not null references users(id),
+    created_at integer not null,
+    last_upload_at integer,
+    file_count integer not null default 0,
+    byte_count integer not null default 0
+  );
+  create index file_requests_target on file_requests(bucket_id, target);
+  create table file_request_visits (
+    id text primary key,
+    request_id integer not null references file_requests(id) on delete cascade,
+    name text,
+    email text,
+    created_at integer not null,
+    file_count integer not null default 0,
+    byte_count integer not null default 0,
+    notified_files integer not null default 0,
+    finished_at integer
+  );
+  create index file_request_visits_request on file_request_visits(request_id);
+  `,
 ];
 
 let db: DatabaseSync | null = null;

@@ -64,6 +64,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
   const [dropping, setDropping] = useState(false);
   const [panel, setPanel] = useState<Panel>(null);
   const [detailsKey, setDetailsKey] = useState<string | null>(null);
+  const [shareKind, setShareKind] = useState<"user" | "request">("user");
   const [actionError, setActionError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -348,7 +349,8 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
         entries.push({ label: starred ? "Unstar" : "Star", icon: "star", shortcut: "S", onSelect: () => void handlers.current.star(key) });
       }
       if (data.can.modify && !folder) entries.push({ label: "Tags", icon: "tag", onSelect: () => (only(key), setDetailsKey(key), setTagsFor(key)) });
-      if (data.can.share) entries.push({ label: "Share", icon: "share", onSelect: () => (only(key), openPanel("share", key)) });
+      if (data.can.share) entries.push({ label: "Share", icon: "share", onSelect: () => (only(key), setShareKind("user"), openPanel("share", key)) });
+      if (data.can.share && folder) entries.push({ label: "Ask for files", icon: "inbox-in", onSelect: () => (only(key), setShareKind("request"), openPanel("share", key)) });
       if (data.can.download) entries.push({ label: "Download", icon: "download", disabled: busy, onSelect: () => void handlers.current.download([key]) });
       if (data.can.upload && !data.can.modify) entries.push({ label: "Copy", icon: "copy", onSelect: () => (only(key), openPanel("copy", key)) });
       if (data.can.modify) {
@@ -580,7 +582,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
           onUploadFiles={pickFiles}
           onUploadFolder={pickFolder}
           onNewFolder={() => openPanel("folder")}
-          onShare={() => openPanel("share")}
+          onShare={() => (setShareKind("user"), openPanel("share"))}
           onDownloadAll={downloadAll}
           showRole={data.role !== "owner" && links === appLinks}
           headingRef={headingRef}
@@ -697,8 +699,10 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
               bucketId={bucketId}
               target={single ?? prefix}
               targetName={single ? nameOfKey(single) : prefix ? nameOfKey(prefix) : bucketName}
+              initialKind={shareKind}
               onClose={() => {
                 setPanel(null);
+                setShareKind("user");
                 restoreFocus();
                 void load();
               }}

@@ -10,5 +10,6 @@ import "./routes/notifications";
 import "./routes/albums";
 import "./routes/photo-tools";
 import "./routes/places";
+import "./routes/file-requests";
 
 export { handle } from "./http";

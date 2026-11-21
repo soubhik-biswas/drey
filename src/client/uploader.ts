@@ -32,23 +32,24 @@ type Saved = { id: string; key: string; partSize: number; partCount: number; par
 const FILES_AT_ONCE = 2;
 const PARTS_AT_ONCE = 4;
 
-function fingerprint(j: UploadJob) {
-  return `drey-upload:${j.bucketId}:${j.prefix}${j.path}:${j.file.size}:${j.file.lastModified}`;
+function fingerprint(j: UploadJob, base = "") {
+  const head = base ? `drey-request-upload:${base}` : "drey-upload";
+  return `${head}:${j.bucketId}:${j.prefix}${j.path}:${j.file.size}:${j.file.lastModified}`;
 }
 
-function loadSaved(j: UploadJob): Saved | null {
+function loadSaved(j: UploadJob, base: string): Saved | null {
   try {
-    const raw = localStorage.getItem(fingerprint(j));
+    const raw = localStorage.getItem(fingerprint(j, base));
     return raw ? (JSON.parse(raw) as Saved) : null;
   } catch {
     return null;
   }
 }
 
-function save(j: UploadJob, s: Saved | null) {
+function save(j: UploadJob, s: Saved | null, base: string) {
   try {
-    if (s) localStorage.setItem(fingerprint(j), JSON.stringify(s));
-    else localStorage.removeItem(fingerprint(j));
+    if (s) localStorage.setItem(fingerprint(j, base), JSON.stringify(s));
+    else localStorage.removeItem(fingerprint(j, base));
   } catch {}
 }
 
@@ -111,6 +112,8 @@ export class UploadManager {
   private onFinished = new Set<(job: UploadJob) => void>();
   private running = 0;
   private bulkChoice: ConflictChoice | null = null;
+
+  constructor(private base = "") {}
 
   subscribe(fn: () => void) {
     this.listeners.add(fn);
@@ -231,22 +234,22 @@ export class UploadManager {
 
   private async run(j: UploadJob) {
     try {
-      const saved = loadSaved(j);
+      const saved = loadSaved(j, this.base);
       if (saved) {
         try {
-          const r = await api<{ parts: { PartNumber: number; ETag: string }[] }>(`/uploads/${saved.id}/parts`);
+          const r = await api<{ parts: { PartNumber: number; ETag: string }[] }>(`${this.base}/uploads/${saved.id}/parts`);
           saved.parts = Object.fromEntries(r.parts.map((p) => [p.PartNumber, p.ETag]));
           j.key = saved.key;
           await this.multipart(j, saved);
           return this.finish(j);
         } catch {
-          save(j, null);
+          save(j, null, this.base);
         }
       }
       const choice = j.choice ?? this.bulkChoice ?? "ask";
       let start: StartResponse;
       try {
-        start = await api<StartResponse>("/uploads/start", {
+        start = await api<StartResponse>(`${this.base}/uploads/start`, {
           body: { bucket: j.bucketId, prefix: j.prefix, path: j.path, size: j.file.size, type: j.file.type, onConflict: choice },
         });
       } catch (err) {
@@ -272,10 +275,10 @@ export class UploadManager {
       this.emit();
       if (s.mode === "single") {
         await retry(() => put(j, s.url, j.file, s.headers, (n) => ((j.loaded = n), this.emitProgress())));
-        await api(`/uploads/${s.id}/complete`, { body: {} });
+        await api(`${this.base}/uploads/${s.id}/complete`, { body: {} });
       } else {
         const st: Saved = { id: s.id, key: s.key, partSize: s.partSize, partCount: s.partCount, parts: {} };
-        save(j, st);
+        save(j, st, this.base);
         await this.multipart(j, st);
       }
       this.finish(j);
@@ -298,7 +301,7 @@ export class UploadManager {
   private finish(j: UploadJob) {
     j.status = "done";
     j.loaded = j.file.size;
-    save(j, null);
+    save(j, null, this.base);
     this.onFinished.forEach((f) => f(j));
   }
 
@@ -316,7 +319,7 @@ export class UploadManager {
     const todo = Array.from({ length: st.partCount }, (_, i) => i + 1).filter((n) => !st.parts[n]);
     const urls: Record<number, string> = {};
     const sign = async (nums: number[]) => {
-      const r = await api<{ urls: Record<number, string> }>(`/uploads/${st.id}/sign`, { body: { partNumbers: nums } });
+      const r = await api<{ urls: Record<number, string> }>(`${this.base}/uploads/${st.id}/sign`, { body: { partNumbers: nums } });
       Object.assign(urls, r.urls);
     };
     let cursor = 0;
@@ -338,12 +341,12 @@ export class UploadManager {
         if (!etag) throw new Error("Your storage didn't confirm part of the upload. Run Check storage in Settings and apply the browser upload fix.");
         st.parts[n] = etag;
         progress[n] = blob.size;
-        save(j, st);
+        save(j, st, this.base);
         update();
       }
     };
     await Promise.all(Array.from({ length: Math.min(PARTS_AT_ONCE, todo.length) }, worker));
-    await api(`/uploads/${st.id}/complete`, {
+    await api(`${this.base}/uploads/${st.id}/complete`, {
       body: { parts: Object.entries(st.parts).map(([n, ETag]) => ({ PartNumber: Number(n), ETag })) },
     });
   }

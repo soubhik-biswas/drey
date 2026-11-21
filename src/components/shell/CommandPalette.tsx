@@ -116,6 +116,7 @@ export function CommandPalette({ role, storage }: { role: Role; storage: { id: n
             ...storage.map((s) => ({ id: `storage:${s.id}`, section: "Go to", label: s.name, hint: "Storage", icon: "drive" as IconName, href: folderHref(s.name, "") })),
             { id: "go:connect", section: "Go to", label: "Connect storage", icon: "plus" as IconName, href: CONNECT_HREF },
             { id: "go:two-step-policy", section: "Go to", label: "Two-step policy", icon: "shield-check" as IconName, href: "/settings#two-step" },
+            { id: "go:requests", section: "Go to", label: "File requests", hint: "Sharing", icon: "inbox-in" as IconName, href: "/shares?tab=requests" },
           ]
         : []),
     ].filter((c) => !term || c.label.toLowerCase().includes(term));

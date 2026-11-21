@@ -29,6 +29,7 @@ import { CopyLink } from "@/components/sharing/CopyLink";
 import { PausedMark } from "@/components/sharing/PausedMark";
 import { RoleSelect, ShareManage, useShareActions } from "@/components/sharing/ShareManage";
 import { DAY, endsPhrase, isOver, lastUsed, lastUsedTitle, linkCounts, roleOf, whoOf } from "@/components/sharing/text";
+import { RequestForm } from "@/components/requests/RequestForm";
 
 export type Share = {
   id: number;
@@ -130,13 +131,26 @@ export function ShareRow({ share, onChange }: { share: Share; onChange: () => vo
   );
 }
 
-export function ShareDialog({ bucketId, target, targetName, onClose }: { bucketId: number; target: string; targetName: string; onClose: () => void }) {
+export function ShareDialog({
+  bucketId,
+  target,
+  targetName,
+  onClose,
+  initialKind = "user",
+}: {
+  bucketId: number;
+  target: string;
+  targetName: string;
+  onClose: () => void;
+  initialKind?: "user" | "link" | "request";
+}) {
   const isFile = target !== "" && !target.endsWith("/");
   const formId = useId();
   const wide = useMediaQuery("(min-width: 768px)");
   const [shares, setShares] = useState<Share[] | null>(null);
   const [loadError, setLoadError] = useState("");
-  const [kind, setKind] = useState<"user" | "link">("user");
+  const [kind, setKind] = useState<"user" | "link" | "request">(isFile && initialKind === "request" ? "user" : initialKind);
+  const [requestBusy, setRequestBusy] = useState(false);
   const [email, setEmail] = useState("");
   const [role, setRole] = useState("viewer");
   const [ends, setEnds] = useState(toDateInput(Date.now() + 30 * DAY));
@@ -184,22 +198,34 @@ export function ShareDialog({ bucketId, target, targetName, onClose }: { bucketI
   const presetOn = (days: number) => ends === toDateInput(Date.now() + days * DAY);
   const custom = picking || !PRESETS.some(presetOn);
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const title = `Share “${targetName}”`;
+  const title = kind === "request" ? `Ask for files in “${targetName}”` : `Share “${targetName}”`;
   const description = target ? <PathText path={target} className="text-small" /> : "Everything in this drive";
 
-  const body = (
+  const modes = (
+    <Segmented
+      aria-label="How to share"
+      value={kind}
+      onValueChange={(v) => (setKind(v), setResult(null))}
+      options={[
+        { value: "user", label: wide || isFile ? "Invite people" : "Invite", icon: "user-plus" },
+        { value: "link", label: wide || isFile ? "Make a link" : "Link", icon: "link" },
+        ...(isFile ? [] : [{ value: "request" as const, label: "Ask for files", icon: "inbox-in" as const }]),
+      ]}
+      className="self-start max-sm:self-stretch"
+    />
+  );
+
+  const body = kind === "request" ? (
+    <div className="flex flex-col gap-4">
+      {modes}
+      <div>
+        <RequestForm formId={formId} bucketId={bucketId} target={target} targetName={targetName} onBusy={setRequestBusy} />
+      </div>
+    </div>
+  ) : (
     <>
       <form id={formId} onSubmit={submit} className="flex flex-col gap-4">
-        <Segmented
-          aria-label="How to share"
-          value={kind}
-          onValueChange={(v) => (setKind(v), setResult(null))}
-          options={[
-            { value: "user", label: "Invite people", icon: "user-plus" },
-            { value: "link", label: "Make a link", icon: "link" },
-          ]}
-          className="self-start max-sm:self-stretch"
-        />
+        {modes}
 
         <div className="flex items-start gap-2 max-sm:flex-col max-sm:items-stretch">
           {kind === "user" && (
@@ -347,9 +373,15 @@ export function ShareDialog({ bucketId, target, targetName, onClose }: { bucketI
   const footer = (
     <>
       <DialogClose>Done</DialogClose>
-      <Button type="submit" form={formId} variant="primary" icon={kind === "user" ? "send" : "link"} loading={busy} disabled={busy}>
-        {kind === "user" ? (busy ? "Sending invite" : "Send invite") : busy ? "Making link" : "Make link"}
-      </Button>
+      {kind === "request" ? (
+        <Button type="submit" form={formId} variant="primary" icon="inbox-in" loading={requestBusy} disabled={requestBusy}>
+          {requestBusy ? "Making request link" : "Make request link"}
+        </Button>
+      ) : (
+        <Button type="submit" form={formId} variant="primary" icon={kind === "user" ? "send" : "link"} loading={busy} disabled={busy}>
+          {kind === "user" ? (busy ? "Sending invite" : "Send invite") : busy ? "Making link" : "Make link"}
+        </Button>
+      )}
     </>
   );
 

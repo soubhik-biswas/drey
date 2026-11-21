@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { api, errorText } from "@/client/api";
 import { fileHref, folderHref, formatDateTime, formatEnds } from "@/client/format";
 import { Avatar, Badge, Banner, Button, EmptyState, FileIcon, fileKind, Icon, IconButton, Menu, PageHeader, SkeletonRows, Tabs, toast, Tooltip } from "@/components/ui";
@@ -9,8 +10,11 @@ import type { Share } from "@/components/ShareDialog";
 import { ShareManage, ShareError, useShareActions, type ShareActions } from "@/components/sharing/ShareManage";
 import { PausedMark } from "@/components/sharing/PausedMark";
 import { endsShort, extendTarget, isOver, lastUsed, lastUsedTitle, linkCounts, roleOf, whoOf } from "@/components/sharing/text";
+import { RequestsTable } from "@/components/requests/RequestsTable";
+import type { FileRequest } from "@/components/requests/RequestManage";
 
-type Tab = "active" | "ending" | "ended";
+type Tab = "active" | "ending" | "ended" | "requests";
+type ShareTab = Exclude<Tab, "requests">;
 
 const GRID =
   "grid items-center gap-3 px-4 grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_110px_120px_224px] xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_84px_112px_136px_216px]";
@@ -180,26 +184,47 @@ export default function SharesPage() {
   const [shares, setShares] = useState<Share[] | null>(null);
   const [tab, setTab] = useState<Tab>("active");
   const [error, setError] = useState("");
+  const params = useSearchParams();
+  const [requests, setRequests] = useState<FileRequest[] | null>(null);
+  const [requestsError, setRequestsError] = useState("");
   const load = () => {
     setError("");
     return api<{ shares: Share[] }>("/shares?all=1").then((r) => setShares(r.shares), (e) => setError(errorText(e)));
   };
+  const loadRequests = () => {
+    setRequestsError("");
+    return api<{ requests: FileRequest[] }>("/file-requests").then((r) => setRequests(r.requests), (e) => setRequestsError(errorText(e)));
+  };
   useEffect(() => {
     void load();
+    void loadRequests();
   }, []);
+  const wantsRequests = params.get("tab") === "requests";
+  useEffect(() => {
+    if (wantsRequests) setTab("requests");
+  }, [wantsRequests]);
+  const changeTab = (t: Tab) => {
+    setTab(t);
+    const url = new URL(location.href);
+    if (t === "requests") url.searchParams.set("tab", "requests");
+    else url.searchParams.delete("tab");
+    history.replaceState(history.state, "", url);
+  };
   const all = shares ?? [];
-  const groups: Record<Tab, Share[]> = {
+  const groups: Record<ShareTab, Share[]> = {
     active: all.filter((s) => ["active", "pending", "ending", "paused"].includes(s.status)),
     ending: all.filter((s) => s.endingSoon ?? s.status === "ending"),
     ended: all.filter((s) => s.status === "ended" || s.status === "stopped"),
   };
-  const labels: Record<Tab, string> = { active: "Active", ending: "Ending this week", ended: "Ended" };
-  const empty: Record<Tab, { title: string; description: string }> = {
+  const labels: Record<Tab, string> = { active: "Active", ending: "Ending this week", ended: "Ended", requests: "File requests" };
+  const openRequests = requests?.filter((r) => r.status !== "ended" && r.status !== "stopped").length;
+  const empty: Record<ShareTab, { title: string; description: string }> = {
     active: { title: "Nothing is shared right now", description: "Open a folder or file and choose Share." },
     ending: { title: "Nothing ends this week", description: "Shares that end in the next few days show up here." },
     ended: { title: "Nothing has ended yet", description: "Shares that end or that you stop are listed here." },
   };
-  const list = groups[tab];
+  const shareTab: ShareTab = tab === "requests" ? "active" : tab;
+  const list = groups[shareTab];
 
   return (
     <div className="flex flex-col gap-5">
@@ -207,10 +232,15 @@ export default function SharesPage() {
       <Tabs<Tab>
         aria-label="Shares"
         value={tab}
-        onValueChange={setTab}
-        items={(Object.keys(labels) as Tab[]).map((t) => ({ value: t, label: labels[t], count: shares ? groups[t].length : undefined }))}
+        onValueChange={changeTab}
+        items={(Object.keys(labels) as Tab[]).map((t) => ({
+          value: t,
+          label: labels[t],
+          count: t === "requests" ? openRequests : shares ? groups[t].length : undefined,
+        }))}
       />
-      {error && (
+      {tab === "requests" && <RequestsTable requests={requests} error={requestsError} onRetry={() => void loadRequests()} onChange={() => void loadRequests()} />}
+      {tab !== "requests" && error && (
         <Banner
           tone="bad"
           action={
@@ -222,12 +252,12 @@ export default function SharesPage() {
           {error}
         </Banner>
       )}
-      {shares === null && !error ? (
+      {tab === "requests" ? null : shares === null && !error ? (
         <SkeletonRows rows={5} label="Loading shares" />
       ) : shares && !list.length ? (
-        <EmptyState pose={tab === "active" ? "hello" : "sleeping"} size="compact" title={empty[tab].title} description={empty[tab].description} drawKey={`shares-${tab}`} />
+        <EmptyState pose={tab === "active" ? "hello" : "sleeping"} size="compact" title={empty[shareTab].title} description={empty[shareTab].description} drawKey={`shares-${tab}`} />
       ) : list.length ? (
-        <div role="table" aria-label={labels[tab]} className="overflow-hidden rounded-lg border border-line bg-surface">
+        <div role="table" aria-label={labels[shareTab]} className="overflow-hidden rounded-lg border border-line bg-surface">
           <div role="rowgroup">
             <div role="row" className={`${GRID} min-h-10 bg-paper text-caption font-semibold tracking-[0.06em] text-muted uppercase`}>
               <span role="columnheader">What</span>
@@ -253,7 +283,11 @@ export default function SharesPage() {
           ))}
         </div>
       ) : null}
-      <p className="text-small text-muted">When a share ends, access stops straight away. Anything people added stays in your storage.</p>
+      <p className="text-small text-muted">
+        {tab === "requests"
+          ? "Request links only add files. Nobody who uses one sees what’s in the folder, and everything sent stays in your storage."
+          : "When a share ends, access stops straight away. Anything people added stays in your storage."}
+      </p>
     </div>
   );
 }
