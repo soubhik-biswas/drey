@@ -108,10 +108,12 @@ export function CommandPalette({ role, storage }: { role: Role; storage: { id: n
     const pages: Command[] = [
       ...navItems(role).map((n) => ({ id: `go:${n.href}`, section: "Go to", label: n.label, icon: n.icon, href: n.href })),
       { id: "go:account", section: "Go to", label: "Your account", icon: "user" as IconName, href: ACCOUNT_HREF },
+      { id: "go:two-step", section: "Go to", label: "Two-step sign-in", icon: "shield-check" as IconName, href: `${ACCOUNT_HREF}#two-step` },
       ...(role === "owner"
         ? [
             ...storage.map((s) => ({ id: `storage:${s.id}`, section: "Go to", label: s.name, hint: "Storage", icon: "drive" as IconName, href: folderHref(s.name, "") })),
             { id: "go:connect", section: "Go to", label: "Connect storage", icon: "plus" as IconName, href: CONNECT_HREF },
+            { id: "go:two-step-policy", section: "Go to", label: "Two-step policy", icon: "shield-check" as IconName, href: "/settings#two-step" },
           ]
         : []),
     ].filter((c) => !term || c.label.toLowerCase().includes(term));

@@ -1,5 +1,6 @@
 import { HttpError, badRequest, forbidden } from "@/lib/errors";
-import { principalFrom, type Principal, type RequestLike } from "@/lib/access";
+import { principalFrom, principalUser, type Principal, type RequestLike } from "@/lib/access";
+import { enforceTwoStep } from "@/lib/two-step";
 import { publicUrl } from "@/lib/config";
 import { requestContext, sourceOf } from "@/lib/activity";
 
@@ -136,6 +137,7 @@ export async function handle(req: Request, path: string[]): Promise<Response> {
       setCookie: (name, value, opts = {}) => setCookies.push(serializeCookie(name, value, opts, secure)),
       clearCookie: (name) => setCookies.push(serializeCookie(name, "", { maxAge: 0 }, secure)),
     };
+    enforceTwoStep(principalUser(ctx.principal), path);
     const result = await requestContext.run({ source: sourceOf(ctx.principal, req.headers.get("user-agent")) }, () => found.handler(ctx));
     const res = result instanceof Response ? result : json(result);
     for (const c of setCookies) res.headers.append("Set-Cookie", c);

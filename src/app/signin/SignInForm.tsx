@@ -6,6 +6,7 @@ import { api, errorText } from "@/client/api";
 import { safeNext } from "@/client/redirect";
 import { Banner, Button, Field, InlinePanel, Input, Logo } from "@/components/ui";
 import { AuthCard, AuthShell } from "@/components/auth/AuthShell";
+import { TwoStepForm } from "@/components/auth/TwoStepForm";
 
 export function SignInForm({ dreyName, host, next }: { dreyName: string; host: string; next?: string }) {
   const [email, setEmail] = useState("");
@@ -13,6 +14,7 @@ export function SignInForm({ dreyName, host, next }: { dreyName: string; host: s
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<"" | "password" | "passkey">("");
   const [showReset, setShowReset] = useState(false);
+  const [ticket, setTicket] = useState("");
 
   const go = () => {
     location.href = safeNext(next, location.origin);
@@ -23,7 +25,13 @@ export function SignInForm({ dreyName, host, next }: { dreyName: string; host: s
     setBusy("password");
     setError("");
     try {
-      await api("/auth/signin", { body: { email, password } });
+      const r = await api<{ twoStep?: { ticket: string } }>("/auth/signin", { body: { email, password } });
+      if (r.twoStep) {
+        setTicket(r.twoStep.ticket);
+        setPassword("");
+        setBusy("");
+        return;
+      }
       go();
     } catch (err) {
       setError(errorText(err));
@@ -44,6 +52,24 @@ export function SignInForm({ dreyName, host, next }: { dreyName: string; host: s
       setBusy("");
     }
   }
+
+  if (ticket)
+    return (
+      <AuthShell>
+        <AuthCard>
+          <TwoStepForm
+            ticket={ticket}
+            dreyName={dreyName}
+            onSignedIn={({ recoveryLeft }) => {
+              if (recoveryLeft === undefined) go();
+              else location.href = "/account#two-step";
+            }}
+            onRestart={() => setTicket("")}
+          />
+        </AuthCard>
+        <p className="mt-6 text-center text-caption text-muted">Drey · open source drive</p>
+      </AuthShell>
+    );
 
   return (
     <AuthShell>

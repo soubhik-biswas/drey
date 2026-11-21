@@ -21,7 +21,7 @@ export default async function ResetPage({ params }: { params: Promise<{ token: s
               For <span className="font-semibold text-ink">{user.email}</span>
             </p>
           </div>
-          <ResetForm token={token} />
+          <ResetForm token={token} dreyName={name} />
         </AuthCard>
       ) : (
         <AuthProblem

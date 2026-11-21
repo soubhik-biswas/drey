@@ -9,6 +9,7 @@ type NavItem = { href: string; label: string; icon: IconName; page?: boolean };
 const ITEMS: NavItem[] = [
   { href: "/settings", label: "General", icon: "settings", page: true },
   { href: "/settings#sign-in", label: "Sign-in methods", icon: "passkey" },
+  { href: "/settings#two-step", label: "Two-step policy", icon: "shield-check" },
   { href: "/settings#email", label: "Email", icon: "mail" },
   { href: "/settings#tokens", label: "Access tokens", icon: "token" },
   { href: "/settings/storage", label: "Storage", icon: "drive", page: true },

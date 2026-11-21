@@ -32,6 +32,7 @@ import {
 } from "@/components/ui";
 import { PathText } from "@/components/admin/PathText";
 import { CheckRow, SwitchRows, TileIcon } from "@/components/settings/parts";
+import { TwoStepPolicy } from "@/components/settings/TwoStepPolicy";
 import { SettingsFrame } from "./SettingsNav";
 
 type Token = { id: number; name: string; role: string; bucket_name: string | null; prefix: string; created_at: number; last_used_at: number | null };
@@ -259,6 +260,8 @@ export default function SettingsGeneral() {
             </div>
           </SwitchRows>
         </Card>
+
+        <TwoStepPolicy timeZone={data.settings.timeZone} />
 
         <form
           id="email"

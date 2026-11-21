@@ -24,6 +24,7 @@ import { endingSoonCount } from "@/lib/shares";
 import { logActivity } from "@/lib/activity";
 import { listDevices, revokeDevice, revokeOtherDevices } from "@/lib/devices";
 import { authenticationOptions, deletePasskey, listPasskeys, registrationOptions, verifyAuthentication, verifyRegistration } from "@/lib/passkeys";
+import { secondStep } from "./two-step";
 
 export function startSession(ctx: Ctx, user: User) {
   const token = createSession(user.id, ctx.ip, ctx.req.headers.get("user-agent") ?? undefined);
@@ -73,6 +74,8 @@ route("POST", "/setup/done", (ctx) => {
 
 route("POST", "/auth/signin", (ctx) => {
   const user = signInWithPassword(str(ctx.body.email), str(ctx.body.password), ctx.ip);
+  const pending = secondStep(ctx, user);
+  if (pending) return pending;
   startSession(ctx, user);
   logActivity(principalForUser(user), "auth.signin", null, null, { method: "password" });
   return { user: publicUser(user) };
@@ -166,6 +169,8 @@ route("GET", "/reset/:token", (ctx) => {
 
 route("POST", "/reset/:token", (ctx) => {
   const user = useResetLink(ctx.params.token, str(ctx.body.password));
+  const pending = secondStep(ctx, user);
+  if (pending) return pending;
   startSession(ctx, user);
   return { user: publicUser(user) };
 });

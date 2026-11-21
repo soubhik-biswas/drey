@@ -24,6 +24,7 @@ import {
 } from "@/components/ui";
 import { InstallApp } from "@/components/auth/InstallApp";
 import { Devices } from "@/components/account/Devices";
+import { TwoStepCard } from "@/components/account/TwoStepCard";
 
 type Me = { name: string; email: string; role: string };
 type Passkey = { id: string; name: string | null; createdAt: number; lastUsedAt: number | null };
@@ -43,6 +44,7 @@ function MethodIcon({ name }: { name: IconName }) {
 
 export default function AccountPage() {
   const [me, setMe] = useState<Me | null>(null);
+  const [dreyName, setDreyName] = useState("Drey");
   const [loadError, setLoadError] = useState("");
   const [signedOut, setSignedOut] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -93,12 +95,13 @@ export default function AccountPage() {
     setSignedOut(false);
     loadPasskeys();
     try {
-      const s = await api<{ me: Me | null }>("/state");
+      const s = await api<{ me: Me | null; dreyName?: string }>("/state");
       if (!s.me) {
         setSignedOut(true);
         setLoadError("You’re signed out. Sign in again to see your account.");
       } else {
         setMe(s.me);
+        setDreyName(s.dreyName ?? "Drey");
         setName(s.me.name);
         setEmail(s.me.email);
       }
@@ -407,6 +410,8 @@ export default function AccountPage() {
             <InstallApp />
           </div>
         </div>
+
+        <TwoStepCard email={me.email} dreyName={dreyName} />
 
         <Devices />
 

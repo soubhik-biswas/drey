@@ -215,6 +215,27 @@ export const MIGRATIONS: string[] = [
   create unique index sessions_public_id on sessions(public_id);
   create index sessions_user on sessions(user_id);
   `,
+  `
+  create table two_step (
+    user_id integer primary key references users(id) on delete cascade,
+    secret_enc text not null,
+    enabled_at integer,
+    created_at integer not null,
+    last_step integer not null default 0,
+    failed_count integer not null default 0,
+    failed_until integer
+  );
+  create table recovery_codes (
+    id integer primary key,
+    user_id integer not null references users(id) on delete cascade,
+    code_hash text not null,
+    created_at integer not null,
+    used_at integer,
+    used_ip text,
+    used_agent text
+  );
+  create index recovery_codes_user on recovery_codes(user_id);
+  `,
 ];
 
 let db: DatabaseSync | null = null;
