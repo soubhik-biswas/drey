@@ -26,6 +26,7 @@ import { DeletePanel, MoveDialog, NewFolderPanel, RenamePanel } from "./library/
 import { DetailsPanel } from "./library/DetailsPanel";
 import type { TagInfo } from "./tags/TagParts";
 import { AddToAlbumDialog } from "./albums/AddToAlbumDialog";
+import { AskAccessCard } from "./access/AskAccess";
 
 export type { BrowserLinks } from "./library/types";
 
@@ -440,6 +441,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
   const home = links === appLinks ? { href: "/library", label: "Back to your files" } : prefix !== rootPrefix ? { href: links.folder("", rootPrefix), label: "Back to the shared folder" } : undefined;
 
   if (loading && !data && !loadError) return <LoadingFolder />;
+  if (loadError?.status === 403 && !data && links === appLinks) return <AskAccessCard bucketId={bucketId} target={prefix} targetName={nameOfKey(prefix) || "this storage"} />;
   if (loadError && !data) return <LoadErrorState status={loadError.status} message={loadError.message} onRetry={() => load(true)} home={home} />;
   if (!data) return null;
 

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { api, errorText, LINK_PAUSED_EVENT, setLinkToken } from "@/client/api";
@@ -9,6 +10,7 @@ import { Browser, type BrowserLinks } from "@/components/Browser";
 import { Viewer } from "@/components/Viewer";
 import { UploadPanel } from "@/components/UploadPanel";
 import { roleOf } from "@/components/sharing/text";
+import { AskAccessForm } from "@/components/access/AskAccess";
 
 type Info = {
   state: "ok" | "paused" | "ended" | "stopped" | "unknown";
@@ -112,36 +114,27 @@ export function LinkView({ token }: { token: string }) {
   const owner = info.ownerName ?? "The owner";
 
   if (info.state === "paused") {
-    const mail = info.ownerEmail
-      ? `mailto:${info.ownerEmail}?subject=${encodeURIComponent(`The paused link to “${info.targetName}”`)}`
-      : null;
     return (
       <NoteCard pose="sleeping" title="This link is paused for now">
         <p className="mt-2 text-center text-body-lg text-muted">
-          {owner} paused it{info.pausedAt ? ` on ${formatDay(info.pausedAt)}` : ""}. It may come back; you’ll be able to use the same link.
+          {owner} paused it{info.pausedAt ? ` on ${formatDay(info.pausedAt)}` : ""}. It may come back; you’ll be able to use the same link. You can ask them for access below.
         </p>
-        {mail ? (
-          <Button variant="primary" size="lg" block icon="mail" href={mail} className="mt-5">
-            Ask {owner}
-          </Button>
-        ) : (
-          <Button
-            variant="primary"
-            size="lg"
-            block
-            icon="refresh"
-            className="mt-5"
-            type="button"
-            loading={checking}
-            onClick={() => {
-              setError("");
-              setChecking(true);
-              void load().finally(() => setChecking(false));
-            }}
-          >
-            Check again
-          </Button>
-        )}
+        <AskAccessForm mode="link" linkToken={token} targetName={info.targetName ?? "this"} ownerName={info.ownerName} />
+        <Button
+          variant="ghost"
+          block
+          icon="refresh"
+          className="mt-3"
+          type="button"
+          loading={checking}
+          onClick={() => {
+            setError("");
+            setChecking(true);
+            void load().finally(() => setChecking(false));
+          }}
+        >
+          Check again
+        </Button>
         {error && (
           <p role="alert" className="mt-3 text-center text-small text-bad">
             {error}
@@ -167,8 +160,9 @@ export function LinkView({ token }: { token: string }) {
         <p className="mt-2 text-center text-body-lg text-muted">
           {unknown
             ? "Check that you copied the whole address."
-            : `${owner} ${stopped ? "stopped sharing" : "shared"} “${info.targetName}”${info.endsAt && !stopped ? " until then" : ""}. Ask them for a new link.`}
+            : `${owner} ${stopped ? "stopped sharing" : "shared"} “${info.targetName}”${info.endsAt && !stopped ? " until then" : ""}. You can ask them for access below.`}
         </p>
+        {!unknown && <AskAccessForm mode="link" linkToken={token} targetName={info.targetName ?? "this"} ownerName={info.ownerName} />}
         <p className="mt-5 text-center text-small text-muted">{info.dreyName}</p>
       </NoteCard>
     );
@@ -225,6 +219,11 @@ export function LinkView({ token }: { token: string }) {
             {unlocking ? "Opening" : "Open"}
           </Button>
         </form>
+        <p className="mt-4 text-center text-small">
+          <Link href={`/l/${token}/report`} className="text-muted underline underline-offset-3">
+            Report this link
+          </Link>
+        </p>
       </NoteCard>
     );
   }
@@ -272,6 +271,11 @@ export function LinkView({ token }: { token: string }) {
           ) : (
             info.targetType !== "file" && <p>Download all saves each file, full size, into a folder you pick on your computer. Nothing is zipped or resized.</p>
           )}
+          <p>
+            <Link href={`/l/${token}/report`} className="text-link underline underline-offset-3">
+              Report this link
+            </Link>
+          </p>
         </div>
       </main>
     </div>

@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { api, errorText, getLinkToken } from "@/client/api";
+import { api, ApiError, errorText, getLinkToken } from "@/client/api";
 import { fileHref, folderHref, formatBytes } from "@/client/format";
 import { duration, gsap, reducedMotion } from "@/client/motion";
 import { isStarShortcut, setStarred, starPending } from "@/client/stars";
@@ -27,6 +27,7 @@ import {
 } from "@/components/ui";
 import { ShareDialog } from "./ShareDialog";
 import { AddToAlbumDialog } from "./albums/AddToAlbumDialog";
+import { AskAccessCard } from "./access/AskAccess";
 import type { BrowserLinks } from "./Browser";
 import { type Detail, clock, parentOf, previewMode, whereLabel } from "./viewer/detail";
 import { ArchivedState, AudioPlayer, ImagePreview, NoPreview, PdfPreview, TEXT_LIMIT, TextPreview, VideoPreview } from "./viewer/previews";
@@ -94,6 +95,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
   const embedded = !!links;
   const [d, setD] = useState<Detail | null>(null);
   const [error, setError] = useState("");
+  const [denied, setDenied] = useState(false);
   const [panel, setPanel] = useState<null | "share" | "rename" | "delete" | "move">(null);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -112,8 +114,8 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
 
   const load = () =>
     api<Detail>(`/object?bucket=${bucketId}&key=${encodeURIComponent(fileKey)}`).then(
-      (r) => (setD(r), setError("")),
-      (err) => setError(errorText(err)),
+      (r) => (setD(r), setError(""), setDenied(false)),
+      (err) => (setError(errorText(err)), setDenied(err instanceof ApiError && err.status === 403)),
     );
 
   useEffect(() => {
@@ -231,6 +233,11 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
             />
           </header>
         )}
+        {denied && !embedded ? (
+          <div className="flex flex-1 items-start justify-center overflow-y-auto p-6 max-sm:p-4">
+            <AskAccessCard bucketId={bucketId} target={fileKey} targetName={fileKey.split("/").pop() || fileKey} />
+          </div>
+        ) : (
         <div className="flex flex-1 items-center justify-center overflow-y-auto p-6" role="alert">
           <EmptyState
             pose="confused"
@@ -244,6 +251,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
             }
           />
         </div>
+        )}
       </div>
     );
   }

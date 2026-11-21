@@ -9,6 +9,7 @@ import { Avatar, Badge, Banner, Button, EmptyState, FileIcon, fileKind, Icon, Ic
 import type { Share } from "@/components/ShareDialog";
 import { ShareManage, ShareError, useShareActions, type ShareActions } from "@/components/sharing/ShareManage";
 import { PausedMark } from "@/components/sharing/PausedMark";
+import { AccessInbox } from "@/components/access/AccessInbox";
 import { endsShort, extendTarget, isOver, lastUsed, lastUsedTitle, linkCounts, roleOf, whoOf } from "@/components/sharing/text";
 import { RequestsTable } from "@/components/requests/RequestsTable";
 import type { FileRequest } from "@/components/requests/RequestManage";
@@ -229,6 +230,7 @@ export default function SharesPage() {
   return (
     <div className="flex flex-col gap-5">
       <PageHeader title="Sharing" description="Everything you’ve shared, and when each one ends." />
+      <AccessInbox />
       <Tabs<Tab>
         aria-label="Shares"
         value={tab}

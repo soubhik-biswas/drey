@@ -394,6 +394,45 @@ export const MIGRATIONS: string[] = [
   );
   create index file_request_visits_request on file_request_visits(request_id);
   `,
+  `
+  create table access_requests (
+    id integer primary key,
+    bucket_id integer not null references buckets(id) on delete cascade,
+    target text not null,
+    target_type text not null check (target_type in ('bucket', 'folder', 'file')),
+    user_id integer references users(id) on delete cascade,
+    via_share_id integer references shares(id) on delete set null,
+    name text not null,
+    email text not null collate nocase,
+    message text,
+    ip_hash text,
+    status text not null default 'open' check (status in ('open', 'approved', 'declined')),
+    created_at integer not null,
+    decided_at integer,
+    share_id integer references shares(id) on delete set null,
+    seen_at integer
+  );
+  create index access_requests_status on access_requests(status, created_at);
+  create index access_requests_user on access_requests(user_id, created_at);
+  create table abuse_reports (
+    id integer primary key,
+    share_id integer not null references shares(id) on delete cascade,
+    reason text not null check (reason in ('private', 'harmful', 'other')),
+    details text,
+    email text,
+    ip_hash text,
+    status text not null default 'open' check (status in ('open', 'dismissed', 'paused', 'ended')),
+    created_at integer not null,
+    handled_at integer
+  );
+  create index abuse_reports_status on abuse_reports(status, created_at);
+  create index abuse_reports_ip on abuse_reports(ip_hash, created_at);
+  create table access_review_marks (
+    item text primary key,
+    action text not null check (action in ('keep', 'end')),
+    at integer not null
+  );
+  `,
 ];
 
 let db: DatabaseSync | null = null;

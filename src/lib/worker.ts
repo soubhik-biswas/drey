@@ -4,6 +4,7 @@ import { isScanning, startScan } from "./indexer";
 import { scanEveryMs, thumbnailsEnabled } from "./config";
 import { makeThumb, metaOnly, pendingMeta, pendingThumbs } from "./thumbs";
 import { sendShareReminders } from "./shares";
+import { sendReviewReminder } from "./access-review";
 import { contentCandidates, extractContent } from "./content";
 import { getSettings } from "./settings";
 import { abortStaleUploads } from "./uploads";
@@ -39,6 +40,7 @@ export async function tick() {
       await abortStaleUploads();
       await sendShareReminders();
       notifyEndingShares();
+      await sendReviewReminder();
       if (state) state.lastCleanup = now();
     }
     for (const b of listBuckets()) {

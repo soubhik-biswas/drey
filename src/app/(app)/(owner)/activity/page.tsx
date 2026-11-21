@@ -69,6 +69,12 @@ const LABELS: Record<string, string> = {
   "settings.clear-thumbnails": "cleared thumbnails",
   "token.create": "made an API token",
   "token.revoke": "revoked an API token",
+  "link.report": "reported a link to",
+  "access.request": "asked for access to",
+  "access.approve": "said yes to a request for",
+  "access.decline": "said no to a request for",
+  "access.review": "finished an access review",
+  "access.end-unused": "ended unused shares",
 };
 
 const ACTIONS: [string, string][] = [
@@ -82,6 +88,7 @@ const ACTIONS: [string, string][] = [
   ["bucket.", "Storage"],
   ["scan.", "Scans"],
   ["people.", "People"],
+  ["access.", "Access"],
 ];
 
 type Range = "today" | "7d" | "30d" | "all";
