@@ -9,6 +9,7 @@ type BucketState = {
   multipart: Map<string, { key: string; parts: Map<number, Buffer>; contentType?: string; storageClass?: string }>;
   restores: Map<string, { ongoing: boolean; days: number; tier: string; expiry?: Date }>;
   objectLock: boolean;
+  lifecycle: any[] | null;
 };
 
 const ARCHIVE_CLASSES = new Set(["GLACIER", "DEEP_ARCHIVE"]);
@@ -31,6 +32,7 @@ export class FakeS3 {
       multipart: new Map(),
       restores: new Map(),
       objectLock: !!opts.objectLock,
+      lifecycle: null,
     });
     return this;
   }
@@ -41,6 +43,14 @@ export class FakeS3 {
     r.ongoing = false;
     r.expiry = new Date(Date.now() + r.days * 86400_000);
     b.restores.set(key, r);
+  }
+
+  lifecycleOf(bucket: string) {
+    return this.b(bucket).lifecycle;
+  }
+
+  setLifecycle(bucket: string, rules: any[] | null) {
+    this.b(bucket).lifecycle = rules;
   }
 
   restoreOf(bucket: string, key: string) {
@@ -232,7 +242,26 @@ export class FakeS3 {
         return { Versions, DeleteMarkers, IsTruncated: false };
       }
       case "GetBucketLifecycleConfiguration":
-        throw err("NoSuchLifecycleConfiguration", 404);
+        if (!b.lifecycle) throw err("NoSuchLifecycleConfiguration", 404);
+        return { Rules: structuredClone(b.lifecycle) };
+      case "PutBucketLifecycleConfiguration": {
+        const rules = i.LifecycleConfiguration?.Rules ?? [];
+        if (!rules.length || rules.length > 1000) throw err("MalformedXML", 400);
+        const ids = new Set<string>();
+        for (const r of rules) {
+          if (!r.ID || ids.has(r.ID) || r.ID.length > 255) throw err("InvalidArgument", 400);
+          ids.add(r.ID);
+          for (const t of r.Transitions ?? []) if (!(t.Days >= 0) || !["GLACIER", "DEEP_ARCHIVE", "STANDARD_IA", "ONEZONE_IA", "GLACIER_IR", "INTELLIGENT_TIERING"].includes(t.StorageClass)) throw err("InvalidArgument", 400);
+        }
+        b.lifecycle = structuredClone(rules);
+        return {};
+      }
+      case "DeleteBucketLifecycle":
+        b.lifecycle = null;
+        return {};
+      case "GetObjectLockConfiguration":
+        if (!b.objectLock) throw err("ObjectLockConfigurationNotFoundError", 404);
+        return { ObjectLockConfiguration: { ObjectLockEnabled: "Enabled" } };
       case "RestoreObject": {
         const v = this.current(i.Bucket, i.Key);
         if (!v) throw err("NoSuchKey", 404);

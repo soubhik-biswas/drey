@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import { route, str, json, parseCookies, type Ctx } from "../http";
 import { requireOwner, requireUser, type Principal, type ShareRow } from "@/lib/access";
-import { badRequest, conflict, notFound } from "@/lib/errors";
+import { badRequest, conflict, HttpError, notFound } from "@/lib/errors";
+import { bigDownloadPaused, recordSent } from "@/lib/usage";
 import { getBucket } from "@/lib/buckets";
 import { getObjectRow } from "@/lib/indexer";
 import { ARCHIVED, presignGet } from "@/lib/files";
@@ -176,7 +177,12 @@ route("GET", "/album-links/:token/items/:item/file", async (ctx) => {
   const download = ctx.query.get("download") === "1";
   if (download && !link.allow_download) throw notFound("Downloads are turned off for this link.");
   if (ARCHIVED.has(row.storage_class ?? "")) throw conflict("This file is in Archive, so it can't open right now.", "archived");
-  if (download) logActivity(visitor(link.token), "album.download", bucket.id, row.key, { album: album.name });
+  if (download) {
+    const paused = bigDownloadPaused(row.size ?? 0);
+    if (paused) throw new HttpError(403, paused, "link_download_paused");
+    logActivity(visitor(link.token), "album.download", bucket.id, row.key, { album: album.name });
+  }
   const url = await presignGet(bucket, row.key, { download, expiresIn: row.kind === "video" ? 6 * 3600 : 3600 });
+  if (download) recordSent(bucket.region, 1, row.size ?? 0);
   return new Response(null, { status: 302, headers: { Location: url, "Cache-Control": "no-store" } });
 });

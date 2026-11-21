@@ -36,7 +36,7 @@ route("POST", "/storage/bring-back", async (ctx) => {
   requireOwner(ctx.principal);
   const { bucket, key } = target(ctx, "body");
   const days = ctx.body.days === undefined ? 7 : Number(ctx.body.days);
-  const r = await bringBack(bucket, key, tierFrom(ctx.body.tier), days, principalLabel(ctx.principal));
+  const r = await bringBack(bucket, key, tierFrom(ctx.body.tier), days, principalLabel(ctx.principal), { confirmCost: ctx.body.confirmCost === true });
   logActivity(ctx.principal, "file.restore-archive", bucket.id, key, { tier: ctx.body.tier, days, count: r.requested });
   return r;
 });
@@ -74,6 +74,6 @@ route("POST", "/storage/lock", async (ctx) => {
   const { bucket, key } = target(ctx, "body");
   const until = Number(ctx.body.until);
   const r = await lockFile(bucket, key, until, owner.name);
-  logActivity(ctx.principal, "file.lock", bucket.id, key, { until });
+  logActivity(ctx.principal, "file.lock", bucket.id, key, { until, ...("locked" in r ? { count: r.locked } : {}) });
   return r;
 });

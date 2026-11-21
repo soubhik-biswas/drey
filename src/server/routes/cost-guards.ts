@@ -6,7 +6,9 @@ import { badRequest } from "@/lib/errors";
 import { logActivity } from "@/lib/activity";
 import { isScanning } from "@/lib/indexer";
 import { mailEnabled } from "@/lib/mail";
-import { budgetStatus, costHistory, estimate, getProtection, measureDelete, monthKey, monthProgress, PRICES_AS_OF, recordMonth, updateProtection } from "@/lib/cost";
+import { budgetStatus, costHistory, estimate, getProtection, measureDelete, monthKey, monthProgress, PRICES_AS_OF, priceTable, recordMonth, updateProtection } from "@/lib/cost";
+import { measuredUsage } from "@/lib/usage";
+import { getCurrency } from "@/lib/currency";
 import {
   BACKUP_PREFIX,
   backupPath,
@@ -41,7 +43,10 @@ route("GET", "/cost", (ctx) => {
     neverScanned: buckets.filter((b) => !b.last_good_scan_at).map((b) => b.name),
     history: costHistory(6),
     budget: budgetStatus(est),
-    measured: { requests: false, transfer: false },
+    measured: { requests: true, transfer: true },
+    usage: measuredUsage(),
+    prices: priceTable(),
+    displayCurrency: getCurrency(),
   };
 });
 
@@ -52,14 +57,14 @@ route("GET", "/cost/status", (ctx) => {
 
 route("GET", "/protection", (ctx) => {
   requireOwner(ctx.principal);
-  return { protection: getProtection(), budget: budgetStatus(), mailEnabled: mailEnabled() };
+  return { protection: getProtection(), budget: budgetStatus(), mailEnabled: mailEnabled(), currency: getCurrency() };
 });
 
 route("PATCH", "/protection", (ctx) => {
   requireOwner(ctx.principal);
   const protection = updateProtection(ctx.body);
   logActivity(ctx.principal, "protection.update", null, null, { fields: Object.keys(ctx.body).slice(0, 10) });
-  return { protection, budget: budgetStatus(), mailEnabled: mailEnabled() };
+  return { protection, budget: budgetStatus(), mailEnabled: mailEnabled(), currency: getCurrency() };
 });
 
 route("POST", "/files/delete-check", (ctx) => {

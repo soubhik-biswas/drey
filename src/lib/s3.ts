@@ -84,8 +84,27 @@ export function connectionOf(bucket: BucketRow): BucketConnection {
   };
 }
 
+type RequestListener = (region: string, op: string) => void;
+let onRequest: RequestListener | null = null;
+
+export function onS3Request(fn: RequestListener | null) {
+  onRequest = fn;
+}
+
+function heard(region: string, command: { constructor: { name: string } }) {
+  try {
+    onRequest?.(region, command.constructor.name.replace(/Command$/, ""));
+  } catch {}
+}
+
 export function s3(conn: BucketConnection | BucketRow): S3Port {
-  return factory("secret_enc" in conn ? connectionOf(conn) : conn);
+  const c = "secret_enc" in conn ? connectionOf(conn) : conn;
+  const port = factory(c);
+  if (!onRequest) return port;
+  return {
+    send: (command) => (heard(c.region, command), port.send(command)),
+    presign: (command, expiresIn) => (heard(c.region, command), port.presign(command, expiresIn)),
+  };
 }
 
 export function s3ErrorMessage(err: unknown): string {

@@ -14,7 +14,6 @@ import {
   listForDownload,
   moveItems,
   presignGet,
-  restoreArchived,
   restoreStateOf,
   syncObject,
 } from "@/lib/files";
@@ -28,13 +27,16 @@ import { search, searchCounts } from "@/lib/search";
 import { photoTagCounts, withTags } from "@/lib/tags";
 import { listDeleted, purgeDeleted, rememberDeletes, restoreDeleted, UNDO_MAX_KEYS, undoDeletes, versionsOf } from "@/lib/deleted";
 import { previewFor } from "@/lib/thumbs";
-import { checkUploadBudget, requireDeleteConfirm } from "@/lib/cost";
+import { checkUploadBudget, measureDelete, requireDeleteConfirm } from "@/lib/cost";
 import { notifyBigDeletePaused } from "@/lib/notifications";
 import { requestContext } from "@/lib/activity";
 import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { s3 } from "@/lib/s3";
 import { isStarred, starredKeys } from "@/lib/stars";
 import { assertUnlocked, lockedUntil } from "@/lib/storage-classes";
+import { assertLinkDownload, checkGuestUpload, linkDownloadPaused, recordGuestUpload, recordSent } from "@/lib/usage";
+import { pauseDelete, shouldPause } from "@/lib/paused-deletes";
+import { getOwner } from "@/lib/auth";
 
 function bucketFrom(ctx: Ctx, source: "query" | "body" = "query"): BucketRow {
   const raw = source === "query" ? ctx.query.get("bucket") : ctx.body.bucket;
@@ -71,6 +73,7 @@ const UNAVAILABLE = "These files can't be opened right now. Try again in a littl
 async function downloadUrlFor(ctx: Ctx, bucket: BucketRow, key: string) {
   const p = ctx.principal;
   if (p.type !== "link" || !p.share.link_token) return presignGet(bucket, key, { download: true });
+  if (linkDownloadPaused(p, getObjectRow(bucket.id, key)?.size ?? 0)) return null;
   const q = new URLSearchParams({ bucket: String(bucket.id), key, link: p.share.link_token });
   return `${ctx.origin}/api/v1/download?${q}`;
 }
@@ -255,10 +258,13 @@ route("GET", "/download", async (ctx) => {
     if (restoreStateOf(head?.storageClass ?? null, head?.restore ?? null) !== "restored") throw conflict("This file is archived. Restore it from S3 first.", "archived");
   }
   const inline = ctx.query.get("inline") === "1";
+  const size = row?.size ?? 0;
+  if (!inline) assertLinkDownload(ctx.principal, [size]);
   const location = await presignGet(bucket, key, { download: !inline });
   if (!inline && ctx.principal.type === "link") {
     countLinkDownload(ctx.principal);
     logActivity(ctx.principal, "link.download", bucket.id, key, { count: 1 });
+    if (!ctx.principal.byOwner) recordSent(bucket.region, 1, size);
   }
   return new Response(null, { status: 302, headers: { Location: location } });
 });
@@ -290,6 +296,7 @@ route("POST", "/uploads/start", async (ctx) => {
   const onConflict = (["ask", "replace", "keepBoth", "skip", "skipSame"].includes(str(ctx.body.onConflict)) ? str(ctx.body.onConflict) : "ask") as OnConflict;
   if (prefix && !folderExists(bucket.id, prefix)) throw notFound("The destination folder doesn't exist.");
   checkUploadBudget(ctx.principal, Number(ctx.body.size) || 0);
+  checkGuestUpload(ctx.principal, Number(ctx.body.size) || 0);
   return startUpload(bucket, role, principalKey(ctx.principal), {
     prefix,
     path: str(ctx.body.path),
@@ -324,6 +331,7 @@ route("POST", "/uploads/:id/complete", async (ctx) => {
     : undefined;
   const head = await completeUpload(bucket, upload, parts, { label: principalLabel(ctx.principal), via: requestContext.getStore()?.source ?? "web" });
   logActivity(ctx.principal, "file.upload", bucket.id, upload.key, { size: head.size });
+  recordGuestUpload(ctx.principal, head.size);
   return { key: upload.key, size: head.size };
 });
 
@@ -382,6 +390,11 @@ route("POST", "/files/delete", async (ctx) => {
   if (!keys.length) throw badRequest("Pick something to delete.");
   for (const k of keys) requireRole(ctx.principal, bucket.id, k, "modify");
   assertUnlocked(bucket.id, keys);
+  const measured = measureDelete(bucket.id, keys);
+  if (shouldPause(ctx.principal, measured)) {
+    const paused = pauseDelete(ctx.principal, bucket, keys, measured);
+    return { deleted: 0, recoverable: bucket.versioning === "Enabled", undo: false, paused: { ...paused, owner: (ctx.principal.type === "guest" && getOwner()?.name) || "the owner", told: ctx.principal.type === "guest" } };
+  }
   let size: ReturnType<typeof requireDeleteConfirm>;
   try {
     size = requireDeleteConfirm(bucket.id, keys, ctx.body.confirm);
@@ -404,24 +417,16 @@ route("POST", "/files/download-list", async (ctx) => {
     if (!allowsDownload(ctx.principal, bucket.id, k)) throw notFound("Downloads are turned off for this link.");
     const base = parentOf(k);
     const entries = isFolderKey(k) ? await listForDownload(bucket, k) : [{ key: k, size: getObjectRow(bucket.id, k)?.size ?? 0 }];
+    assertLinkDownload(ctx.principal, entries.map((e) => e.size));
     for (const e of entries) out.push({ key: e.key, path: e.key.slice(base.length), size: e.size, url: await presignGet(bucket, e.key, { download: true, expiresIn: 6 * 3600 }) });
     if (out.length > 5000) throw badRequest("Download up to 5,000 files at a time.");
   }
   if (ctx.principal.type === "link" && out.length) {
     countLinkDownload(ctx.principal);
     logActivity(ctx.principal, "link.download", bucket.id, keys.length === 1 ? keys[0] : null, { count: out.length });
+    if (!ctx.principal.byOwner) recordSent(bucket.region, out.length, out.reduce((a, f) => a + f.size, 0));
   }
   return { files: out };
-});
-
-route("POST", "/files/restore-archive", async (ctx) => {
-  requireOwner(ctx.principal);
-  const bucket = bucketFrom(ctx, "body");
-  const key = str(ctx.body.key);
-  const tier = (["Standard", "Bulk", "Expedited"].includes(str(ctx.body.tier)) ? str(ctx.body.tier) : "Standard") as "Standard";
-  await restoreArchived(bucket, key, Math.min(Math.max(Number(ctx.body.days) || 7, 1), 30), tier);
-  logActivity(ctx.principal, "file.restore-archive", bucket.id, key, { tier });
-  return { ok: true, restore: "restoring" };
 });
 
 route("GET", "/photos", (ctx) => {

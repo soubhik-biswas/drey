@@ -1,4 +1,4 @@
-import { GetObjectRetentionCommand, ListObjectsV2Command, PutObjectRetentionCommand, RestoreObjectCommand, type StorageClass, type _Object } from "@aws-sdk/client-s3";
+import { GetObjectLockConfigurationCommand, GetObjectRetentionCommand, ListObjectsV2Command, PutObjectRetentionCommand, RestoreObjectCommand, type StorageClass, type _Object } from "@aws-sdk/client-s3";
 import { formatDay, formatWhen } from "@/client/format";
 import { getDb, now } from "./db";
 import { s3, s3ErrorMessage, type BucketRow } from "./s3";
@@ -10,6 +10,9 @@ import { pool } from "./pool";
 import { getSettings } from "./settings";
 import { mailEnabled, sendMail } from "./mail";
 import { publicUrl } from "./config";
+import { getProtection, pricesFor } from "./cost";
+import { ruleFor } from "./storage-rules";
+import { recordUsage } from "./usage";
 
 export type Place = "ready" | "archive" | "freeze";
 export type Tier = "Expedited" | "Standard" | "Bulk";
@@ -17,13 +20,24 @@ export type Tier = "Expedited" | "Standard" | "Bulk";
 export const CLASS_OF: Record<Place, StorageClass> = { ready: "STANDARD", archive: "GLACIER", freeze: "DEEP_ARCHIVE" };
 export const PLACE_NAME: Record<Place, string> = { ready: "Ready", archive: "Archive", freeze: "Deep freeze" };
 
-// Amazon's US East list prices in dollars; the interface shows them as rough estimates.
-const STORAGE_PER_GB: Record<string, number> = { STANDARD: 0.023, GLACIER: 0.0036, DEEP_ARCHIVE: 0.00099 };
 const MIN_DAYS: Record<string, number> = { GLACIER: 90, DEEP_ARCHIVE: 180 };
-const SPEEDS: Record<string, Partial<Record<Tier, { hours: number; perGb: number }>>> = {
-  GLACIER: { Expedited: { hours: 5 / 60, perGb: 0.03 }, Standard: { hours: 5, perGb: 0.01 }, Bulk: { hours: 12, perGb: 0 } },
-  DEEP_ARCHIVE: { Standard: { hours: 12, perGb: 0.02 }, Bulk: { hours: 48, perGb: 0.0025 } },
+const SPEEDS: Record<string, Partial<Record<Tier, { hours: number; perGb: number; per1000: number }>>> = {
+  GLACIER: { Expedited: { hours: 5 / 60, perGb: 0.03, per1000: 10 }, Standard: { hours: 5, perGb: 0.01, per1000: 0.05 }, Bulk: { hours: 12, perGb: 0, per1000: 0.025 } },
+  DEEP_ARCHIVE: { Standard: { hours: 12, perGb: 0.02, per1000: 0.1 }, Bulk: { hours: 48, perGb: 0.0025, per1000: 0.025 } },
 };
+
+function speedOf(storageClass: string, tier: Tier) {
+  const table = SPEEDS[storageClass];
+  const useTier: Tier = table?.[tier] ? tier : "Standard";
+  return { tier: useTier, speed: table?.[useTier] ?? SPEEDS.GLACIER.Standard! };
+}
+
+function bringBackUsd(storageClass: string, tier: Tier, bytes: number, files = 1) {
+  const { speed } = speedOf(storageClass, tier);
+  return (bytes / GB) * speed.perGb + (files / 1000) * speed.per1000;
+}
+
+const cents = (n: number) => Math.round(n * 100) / 100;
 const GB = 1024 ** 3;
 const MAX_FILES = 1000;
 const LOCK_MAX_YEARS = 100;
@@ -46,13 +60,13 @@ export function tierFrom(v: unknown): Tier {
   throw badRequest("Pick how fast it should come back.");
 }
 
-const monthly = (bytes: number, cls: string) => Math.round((bytes / GB) * (STORAGE_PER_GB[cls] ?? STORAGE_PER_GB.STANDARD) * 100) / 100;
+const monthly = (region: string, bytes: number, cls: "STANDARD" | "GLACIER" | "DEEP_ARCHIVE") => cents((bytes / GB) * pricesFor(region).prices[cls]);
 
 export function speedsFor(storageClass: string, bytes: number) {
   const table = SPEEDS[storageClass] ?? {};
   return (Object.keys(table) as Tier[]).map((tier) => {
     const s = table[tier]!;
-    return { tier, hours: s.hours, cost: Math.round((bytes / GB) * s.perGb * 100) / 100, readyBy: now() + s.hours * 3600_000 };
+    return { tier, hours: s.hours, cost: cents(bringBackUsd(storageClass, tier, bytes)), readyBy: now() + s.hours * 3600_000 };
   });
 }
 
@@ -133,7 +147,9 @@ export function summary(bucket: BucketRow, key: string) {
     lastModified: targets.reduce((a, t) => Math.max(a, t.lastModified), 0) || null,
     current,
     by,
-    monthly: { ready: monthly(bytes, "STANDARD"), archive: monthly(bytes, "GLACIER"), freeze: monthly(bytes, "DEEP_ARCHIVE") },
+    monthly: { ready: monthly(bucket.region, bytes, "STANDARD"), archive: monthly(bucket.region, bytes, "GLACIER"), freeze: monthly(bucket.region, bytes, "DEEP_ARCHIVE") },
+    pricedAs: pricesFor(bucket.region).place,
+    rule: isFolderKey(key) ? ruleFor(bucket.id, key) : null,
     minDays: { archive: MIN_DAYS.GLACIER, freeze: MIN_DAYS.DEEP_ARCHIVE },
     speeds: { archive: speedsFor("GLACIER", bytes), freeze: speedsFor("DEEP_ARCHIVE", bytes) },
     locked: isFolderKey(key) ? locksIn(bucket.id, key).length : lockedUntil(bucket.id, key) ? 1 : 0,
@@ -215,19 +231,29 @@ function restoreJson(r: RestoreRow) {
   };
 }
 
-export async function bringBack(bucket: BucketRow, key: string, tier: Tier, days: number, by: string) {
+export async function bringBack(bucket: BucketRow, key: string, tier: Tier, days: number, by: string, opts: { confirmCost?: boolean } = {}) {
   validateKey(key);
   if (!Number.isInteger(days) || days < 1 || days > 30) throw badRequest("Keep the copy out for 1 to 30 days.");
   const folder = isFolderKey(key);
   const targets = (await liveTargets(bucket, key)).filter((t) => ARCHIVED.has(t.storageClass));
   if (!targets.length) throw conflict(folder ? "Nothing in this folder is in Archive or Deep freeze." : "This file is already ready to open.", "not_archived");
   if (!folder && !SPEEDS[targets[0].storageClass]?.[tier]) throw badRequest("Deep freeze can’t bring files back that fast. Pick 12 or 48 hours.");
+  const prot = getProtection();
+  const onTheWay = comingBackUnder(bucket.id, key);
+  const frozen = targets.filter((t) => t.storageClass === "DEEP_ARCHIVE" && !onTheWay.has(t.key));
+  const frozenUsd = frozen.reduce((a, t) => a + bringBackUsd(t.storageClass, tier, t.size), 0);
+  if (prot.askFreeze && frozenUsd > prot.askFreezeUsd && !opts.confirmCost) {
+    throw conflict(
+      `Bringing this back from Deep freeze costs about $${frozenUsd.toFixed(2)}, more than the $${prot.askFreezeUsd.toFixed(2)} you asked to check first. Confirm to go ahead.`,
+      "confirm_cost",
+      { usd: cents(frozenUsd), limitUsd: prot.askFreezeUsd, files: frozen.length },
+    );
+  }
   let requested = 0;
   let already = 0;
   let readyBy = 0;
   for (const t of targets) {
-    const speed = SPEEDS[t.storageClass]?.[tier] ?? SPEEDS[t.storageClass]?.Standard;
-    const useTier = SPEEDS[t.storageClass]?.[tier] ? tier : "Standard";
+    const { tier: useTier, speed } = speedOf(t.storageClass, tier);
     try {
       await s3(bucket).send(new RestoreObjectCommand({ Bucket: bucket.name, Key: t.key, RestoreRequest: { Days: days, GlacierJobParameters: { Tier: useTier } } }));
     } catch (err) {
@@ -239,8 +265,9 @@ export async function bringBack(bucket: BucketRow, key: string, tier: Tier, days
       if (name === "GlacierExpeditedRetrievalNotAvailable") throw new HttpError(503, "The fastest speed isn’t available right now. Pick a slower one.", "speed_unavailable");
       throw new HttpError(502, s3ErrorMessage(err), "s3_error");
     }
-    const ready = now() + (speed?.hours ?? 12) * 3600_000;
+    const ready = now() + speed.hours * 3600_000;
     readyBy = Math.max(readyBy, ready);
+    recordUsage(bucket.region, "restore", 1, t.size, bringBackUsd(t.storageClass, useTier, t.size));
     getDb()
       .prepare(
         `insert into restore_requests (bucket_id, key, storage_class, tier, days, requested_at, ready_by, requested_by)
@@ -253,6 +280,64 @@ export async function bringBack(bucket: BucketRow, key: string, tier: Tier, days
     requested++;
   }
   return { requested, already, readyBy: readyBy || null, days };
+}
+
+function comingBackUnder(bucketId: number, key: string): Set<string> {
+  const rows = getDb().prepare("select key from restore_requests where bucket_id = ? and key >= ? and key < ? and done_at is null").all(bucketId, key, rangeEnd(key)) as { key: string }[];
+  return new Set(rows.map((r) => r.key));
+}
+
+export function bringBackPlan(bucket: BucketRow, key: string) {
+  validateKey(key);
+  if (!isFolderKey(key)) throw badRequest("Pick a folder.");
+  const targets = indexedTargets(bucket, key);
+  const archive = targets.filter((t) => t.storageClass === "GLACIER");
+  const freeze = targets.filter((t) => t.storageClass === "DEEP_ARCHIVE");
+  const sum = (list: Target[]) => ({ files: list.length, bytes: list.reduce((a, t) => a + t.size, 0) });
+  const onTheWay = comingBackUnder(bucket.id, key);
+  const restoring = { n: onTheWay.size };
+  const tiers: Tier[] = archive.length ? ["Expedited", "Standard", "Bulk"] : ["Standard", "Bulk"];
+  const options = tiers.map((tier) => {
+    const all = [...archive, ...freeze];
+    const asked = all.filter((t) => !onTheWay.has(t.key));
+    const hours = Math.max(0, ...all.map((t) => speedOf(t.storageClass, tier).speed.hours));
+    const usd = asked.reduce((a, t) => a + bringBackUsd(t.storageClass, tier, t.size), 0);
+    const freezeUsd = asked.filter((t) => t.storageClass === "DEEP_ARCHIVE").reduce((a, t) => a + bringBackUsd(t.storageClass, tier, t.size), 0);
+    return { tier, hours, cost: cents(usd), freezeCost: cents(freezeUsd), readyBy: now() + hours * 3600_000 };
+  });
+  const prot = getProtection();
+  return {
+    key,
+    name: nameOf(key),
+    files: targets.length,
+    archive: sum(archive),
+    freeze: sum(freeze),
+    restoring: restoring.n,
+    options,
+    askOverUsd: prot.askFreeze ? prot.askFreezeUsd : null,
+    tooMany: targets.length > MAX_FILES,
+    maxFiles: MAX_FILES,
+    canNotify: mailEnabled(),
+  };
+}
+
+export async function pendingBringBacks(getBucketById: (id: number) => BucketRow | null) {
+  const rows = getDb()
+    .prepare("select * from restore_requests where done_at is null or expires_at is null or expires_at > ? order by requested_at desc limit 200")
+    .all(now()) as RestoreRow[];
+  const out: (ReturnType<typeof restoreJson> & { bucketId: number })[] = [];
+  let checks = 0;
+  for (const r of rows) {
+    let next: RestoreRow | null = r;
+    const bucket = getBucketById(r.bucket_id);
+    if (!bucket) continue;
+    if (!r.done_at && (r.checked_at ?? 0) < now() - 60_000 && checks < 10) {
+      checks++;
+      next = await refreshRow(bucket, r).catch(() => r);
+    }
+    if (next) out.push({ ...restoreJson(next), bucketId: r.bucket_id });
+  }
+  return out;
 }
 
 function rowFor(bucketId: number, key: string): RestoreRow | null {
@@ -358,9 +443,69 @@ function lockUnavailable(err: unknown) {
   return e.name === "ObjectLockConfigurationNotFoundError" || (e.name === "InvalidRequest" && /object lock/i.test(e.message ?? ""));
 }
 
+async function lockAvailable(bucket: BucketRow): Promise<boolean> {
+  try {
+    const r = await s3(bucket).send(new GetObjectLockConfigurationCommand({ Bucket: bucket.name }));
+    return r.ObjectLockConfiguration?.ObjectLockEnabled === "Enabled";
+  } catch (err) {
+    if (lockUnavailable(err)) return false;
+    throw new HttpError(502, s3ErrorMessage(err), "s3_error");
+  }
+}
+
+function lockPlan(bucket: BucketRow, prefix: string) {
+  const targets = indexedTargets(bucket, prefix);
+  const locks = new Map(locksIn(bucket.id, prefix).map((l) => [l.key, l.until]));
+  const locked = targets.filter((t) => locks.has(t.key));
+  return {
+    files: targets.length,
+    bytes: targets.reduce((a, t) => a + t.size, 0),
+    locked: locked.length,
+    lockedUntil: locked.length ? Math.max(...locked.map((t) => locks.get(t.key)!)) : null,
+    tooMany: targets.length > MAX_FILES,
+    maxFiles: MAX_FILES,
+  };
+}
+
+export async function lockFolderStatus(bucket: BucketRow, prefix: string) {
+  const available = await lockAvailable(bucket);
+  return { available, until: null, mode: null, reason: available ? null : LOCK_UNAVAILABLE, folder: true as const, ...lockPlan(bucket, prefix) };
+}
+
+export async function lockFolder(bucket: BucketRow, prefix: string, until: number, by: string) {
+  if (!Number.isFinite(until) || until < now() + 3600_000) throw badRequest("Pick a date after today.");
+  if (until > now() + LOCK_MAX_YEARS * 365.25 * 86400_000) throw badRequest(`Pick a date within ${LOCK_MAX_YEARS} years.`);
+  if (!(await lockAvailable(bucket))) throw conflict(LOCK_UNAVAILABLE, "lock_unavailable");
+  const targets = await liveTargets(bucket, prefix);
+  if (!targets.length) throw conflict("This folder has no files to lock yet.", "empty_folder");
+  let locked = 0;
+  let longer = 0;
+  let bytes = 0;
+  const todo = targets.filter((t) => {
+    const existing = lockedUntil(bucket.id, t.key);
+    if (existing && existing >= until) {
+      longer++;
+      return false;
+    }
+    return true;
+  });
+  try {
+    await pool(todo, 4, async (t) => {
+      await s3(bucket).send(new PutObjectRetentionCommand({ Bucket: bucket.name, Key: t.key, Retention: { Mode: "COMPLIANCE", RetainUntilDate: new Date(until) } }));
+      saveLock(bucket.id, t.key, "COMPLIANCE", until, by);
+      locked++;
+      bytes += t.size;
+    });
+  } catch (err) {
+    if (lockUnavailable(err)) throw conflict(LOCK_UNAVAILABLE, "lock_unavailable");
+    throw new HttpError(502, `${s3ErrorMessage(err)}${locked ? ` ${locked.toLocaleString("en-GB")} file(s) were locked before it stopped.` : ""}`, "s3_error", { locked });
+  }
+  return { until, locked, longer, files: targets.length, bytes };
+}
+
 export async function lockStatus(bucket: BucketRow, key: string) {
   validateKey(key);
-  if (isFolderKey(key)) throw badRequest("Lock files one at a time.");
+  if (isFolderKey(key)) return lockFolderStatus(bucket, key);
   try {
     const r = await s3(bucket).send(new GetObjectRetentionCommand({ Bucket: bucket.name, Key: key }));
     const until = r.Retention?.RetainUntilDate ? new Date(r.Retention.RetainUntilDate).getTime() : null;
@@ -386,7 +531,7 @@ function saveLock(bucketId: number, key: string, mode: string, until: number, by
 
 export async function lockFile(bucket: BucketRow, key: string, until: number, by: string) {
   validateKey(key);
-  if (isFolderKey(key)) throw badRequest("Lock files one at a time.");
+  if (isFolderKey(key)) return lockFolder(bucket, key, until, by);
   if (!Number.isFinite(until) || until < now() + 3600_000) throw badRequest("Pick a date after today.");
   if (until > now() + LOCK_MAX_YEARS * 365.25 * 86400_000) throw badRequest(`Pick a date within ${LOCK_MAX_YEARS} years.`);
   const existing = lockedUntil(bucket.id, key);

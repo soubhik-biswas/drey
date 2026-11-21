@@ -127,6 +127,11 @@ export function CommandPalette({ role, storage }: { role: Role; storage: { id: n
             { id: "go:screenshots", section: "Go to", label: "Screenshots", hint: "Clean up", icon: "phone" as IconName, href: "/cleanup?view=screens" },
             { id: "go:groups", section: "Go to", label: "Groups", icon: "group" as IconName, href: "/people#groups" },
             { id: "go:webhooks", section: "Go to", label: "Webhooks", icon: "webhook" as IconName, href: "/settings/webhooks" },
+            { id: "go:guards", section: "Go to", label: "Budget and cost guards", hint: "Storage", icon: "pause-shield" as IconName, href: "/settings/protection" },
+            { id: "go:waiting", section: "Go to", label: "Waiting for your OK", hint: "Storage", icon: "pause-shield" as IconName, href: "/settings/protection#waiting" },
+            { id: "go:pending-moves", section: "Go to", label: "Pending moves", hint: "Storage", icon: "hourglass" as IconName, href: "/settings/safety#pending-moves" },
+            { id: "go:currency", section: "Go to", label: "Change currency", hint: "Cost", icon: "coin" as IconName, href: "/cost#currency" },
+            { id: "go:prices", section: "Go to", label: "Prices by region", hint: "Cost", icon: "globe" as IconName, href: "/cost#prices" },
             { id: "go:status", section: "Go to", label: "Status", icon: "health" as IconName, href: "/settings/status" },
             { id: "go:about", section: "Go to", label: "About and update", icon: "update" as IconName, href: "/settings/about" },
           ]

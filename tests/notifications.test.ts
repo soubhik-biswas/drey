@@ -130,10 +130,10 @@ describe("notification preferences", () => {
   it("lists only the kinds that apply to each person and stops new ones when turned off", async () => {
     const { owner, guest, bucketId } = await withGuest();
     const ownerPrefs = (await owner.get("/notifications/preferences")).data.preferences;
-    expect(ownerPrefs.map((p: { type: string }) => p.type)).toEqual(["upload", "invite_accepted", "share_ending", "access_request", "storage", "budget", "big_delete"]);
+    expect(ownerPrefs.map((p: { type: string }) => p.type)).toEqual(["upload", "invite_accepted", "share_ending", "access_request", "storage", "budget", "big_delete", "guard"]);
     expect(ownerPrefs.every((p: { inApp: boolean }) => p.inApp)).toBe(true);
     const guestPrefs = (await guest.get("/notifications/preferences")).data.preferences;
-    expect(guestPrefs.map((p: { type: string }) => p.type)).toEqual(["share_received", "share_ending"]);
+    expect(guestPrefs.map((p: { type: string }) => p.type)).toEqual(["share_received", "share_ending", "guard"]);
 
     expect((await guest.patch("/notifications/preferences", { type: "upload", inApp: false })).status).toBe(400);
     expect((await owner.patch("/notifications/preferences", { type: "nope", inApp: false })).status).toBe(400);

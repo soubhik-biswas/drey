@@ -43,13 +43,13 @@ describe("cost estimate", () => {
     expect(r.data.usd).toBeCloseTo(expected, 6);
     expect(r.data.allReadyUsd).toBeCloseTo(1300 * mumbai.STANDARD, 6);
     expect(r.data.soFarUsd).toBeLessThanOrEqual(r.data.usd);
-    expect(r.data.measured).toEqual({ requests: false, transfer: false });
+    expect(r.data.measured).toEqual({ requests: true, transfer: true });
     expect(r.data.history).toHaveLength(1);
     expect(r.data.history[0].usd).toBeCloseTo(expected, 6);
   });
 
   it("falls back to US East prices for regions without a price list", () => {
-    expect(pricesFor("af-south-1")).toMatchObject({ region: "us-east-1", fallback: true });
+    expect(pricesFor("xx-nowhere-1")).toMatchObject({ region: "us-east-1", fallback: true });
   });
 
   it("is owner only", async () => {

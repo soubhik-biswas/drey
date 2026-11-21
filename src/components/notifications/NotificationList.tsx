@@ -11,7 +11,7 @@ import { markNotificationRead, refreshUnread, setRequests, setUnread, useUnread 
 
 export type NotificationItem = {
   id: number;
-  type: "upload" | "invite_accepted" | "share_received" | "share_ending" | "storage" | "access_request" | "budget" | "big_delete";
+  type: "upload" | "invite_accepted" | "share_received" | "share_ending" | "storage" | "access_request" | "budget" | "big_delete" | "guard";
   createdAt: number;
   readAt: number | null;
   bucketId?: number;
@@ -26,7 +26,6 @@ export type NotificationItem = {
   folder?: string;
   role?: string;
   endsAt?: number;
-  kind?: "user" | "link";
   who?: string | null;
   audience?: "owner" | "guest";
   reason?: "unreachable" | "scan";
@@ -42,6 +41,10 @@ export type NotificationItem = {
   budget?: number;
   files?: number;
   bytes?: number;
+  kind?: "user" | "link" | "paused_delete" | "delete_approved" | "delete_declined" | "upload_limit";
+  pausedId?: number;
+  place?: string;
+  limitGb?: number;
 };
 
 type ListResponse = { notifications: NotificationItem[]; unread: number; requests?: number | null };
@@ -186,6 +189,52 @@ function describe(n: NotificationItem): Described {
         sub: `${formatBytes(n.bytes ?? 0)}. Drey paused it until they type the confirmation.`,
         href: "/activity",
       };
+    case "guard": {
+      const files = `${(n.files ?? 0).toLocaleString("en-GB")} ${n.files === 1 ? "file" : "files"}`;
+      if (n.kind === "upload_limit") {
+        return {
+          avatar: n.actor ?? undefined,
+          icon: "pause-shield",
+          tone: "warn",
+          body: (
+            <>
+              <b className="font-semibold">{n.actor}</b> reached the {n.limitGb?.toLocaleString("en-GB")} GB monthly upload limit for guests
+            </>
+          ),
+          sub: "Raise or turn off the limit in Settings › Protection.",
+          href: "/settings/protection#guests",
+        };
+      }
+      if (n.kind === "delete_approved" || n.kind === "delete_declined") {
+        const ok = n.kind === "delete_approved";
+        return {
+          icon: ok ? "trash" : "shield-check",
+          tone: ok ? "muted" : undefined,
+          body: ok ? (
+            <>
+              The owner let your deletion go ahead: {files} from <b className="font-semibold">{n.place}</b>
+            </>
+          ) : (
+            <>
+              The owner kept the {files} you asked to delete from <b className="font-semibold">{n.place}</b>
+            </>
+          ),
+          href: "/shared",
+        };
+      }
+      return {
+        avatar: n.actor ?? undefined,
+        icon: "pause-shield",
+        tone: "warn",
+        body: (
+          <>
+            <b className="font-semibold">{n.actor}</b> wants to delete {files} from <b className="font-semibold">{n.place}</b>. Drey paused it for you.
+          </>
+        ),
+        sub: "Nothing is deleted until you choose.",
+        href: `/paused/${n.pausedId}`,
+      };
+    }
   }
 }
 

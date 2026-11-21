@@ -3,11 +3,16 @@
 import { useEffect, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { formatBytes } from "@/client/format";
-import { Banner, Button, Card, CardHeader, EmptyState, Meter, PageHeader, SkeletonRows, cn } from "@/components/ui";
-import { formatUsd, monthName, pricesDate, type BudgetStatus } from "@/components/cost/money";
+import { useScrollToHash } from "@/client/hash";
+import { setDisplayCurrency, useCurrency, type DisplayCurrency } from "@/client/currency";
+import { Badge, Banner, Button, Card, CardHeader, EmptyState, IconButton, Menu, Meter, PageHeader, SkeletonRows, cn } from "@/components/ui";
+import { monthName, pricesDate, type BudgetStatus } from "@/components/cost/money";
+import { CurrencyPanel, rateWords } from "@/components/cost/CurrencyPanel";
 
 type Row = { storageClass: string; label: string; files: number; bytes: number; pricePerGb: number; usd: number };
 type BucketCost = { id: number; name: string; region: string; place: string; fallback: boolean; rows: Row[]; usd: number; allReadyUsd: number; bytes: number };
+type Measured = { kind: "sent" | "restore" | "requests"; label: string; count: number; bytes: number; usd: number };
+type RegionPrice = { region: string; place: string; ready: number; archive: number; freeze: number; sentPerGb: number; getPer1000: number; putPer1000: number };
 type CostData = {
   asOf: string;
   month: string;
@@ -22,11 +27,15 @@ type CostData = {
   neverScanned: string[];
   history: { month: string; usd: number; bytes: number }[];
   budget: BudgetStatus;
+  usage: { month: string; rows: Measured[]; usd: number };
+  prices: RegionPrice[];
+  displayCurrency: DisplayCurrency;
 };
 
 const COLS = "grid grid-cols-[minmax(0,1fr)_auto_88px] items-center gap-x-4 sm:grid-cols-[minmax(0,1fr)_140px_110px]";
 
 function CostRows({ bucket, showName }: { bucket: BucketCost; showName: boolean }) {
+  const { money, price } = useCurrency();
   return (
     <div className="mt-3">
       {showName && <p className="mb-1 text-small font-semibold text-muted">{bucket.name}</p>}
@@ -39,11 +48,11 @@ function CostRows({ bucket, showName }: { bucket: BucketCost; showName: boolean 
               <span className="min-w-0">
                 <span className="block ellipsis text-ink">{r.label}</span>
                 <span className="block text-caption text-muted tnum">
-                  {r.files.toLocaleString("en-GB")} {r.files === 1 ? "file" : "files"} · ${r.pricePerGb} per GB
+                  {r.files.toLocaleString("en-GB")} {r.files === 1 ? "file" : "files"} · {price(r.pricePerGb)} per GB
                 </span>
               </span>
               <span className="text-right text-muted tnum">{formatBytes(r.bytes)}</span>
-              <b className="text-right font-semibold text-ink tnum">{formatUsd(r.usd)}</b>
+              <b className="text-right font-semibold text-ink tnum">{money(r.usd)}</b>
             </li>
           ))}
         </ul>
@@ -52,14 +61,99 @@ function CostRows({ bucket, showName }: { bucket: BucketCost; showName: boolean 
   );
 }
 
+function measuredAmount(r: Measured) {
+  if (r.kind === "requests") return r.count >= 1_000_000 ? `${(r.count / 1_000_000).toLocaleString("en-GB", { maximumFractionDigits: 1 })} million` : r.count.toLocaleString("en-GB");
+  if (r.kind === "restore") return `${r.count.toLocaleString("en-GB")} ${r.count === 1 ? "file" : "files"}`;
+  return formatBytes(r.bytes);
+}
+
+function MeasuredCard({ usage, month }: { usage: CostData["usage"]; month: string }) {
+  const { money } = useCurrency();
+  const quiet = usage.rows.every((r) => r.count === 0);
+  return (
+    <Card as="section" padding="md">
+      <CardHeader title={`Counted so far in ${monthName(month).long}`} description="Data sent out, bring-backs and requests, from Drey's own counts." />
+      <ul className="mt-3">
+        {usage.rows.map((r) => (
+          <li key={r.kind} className={cn(COLS, "min-h-11 border-t border-line py-2")}>
+            <span className="min-w-0 ellipsis text-ink">{r.label}</span>
+            <span className="text-right text-muted tnum">{measuredAmount(r)}</span>
+            <b className="text-right font-semibold text-ink tnum">{money(r.usd)}</b>
+          </li>
+        ))}
+        <li className={cn(COLS, "min-h-11 border-t border-line-strong py-2")}>
+          <span className="font-semibold text-ink">Together</span>
+          <span />
+          <b className="text-right font-semibold text-ink tnum">{money(usage.usd)}</b>
+        </li>
+      </ul>
+      <p className="mt-3 text-caption text-muted">
+        {quiet ? "Nothing counted yet this month. " : ""}An estimate: Drey counts what goes through it, like link downloads and the requests it makes. Amazon lets some data out free each month, and
+        anything done outside Drey isn&apos;t counted. Your Amazon bill is the final word.
+      </p>
+    </Card>
+  );
+}
+
+function PriceTable({ prices, mine, asOf }: { prices: RegionPrice[]; mine: Set<string>; asOf: string }) {
+  const { price } = useCurrency();
+  const sorted = [...prices].sort((a, b) => Number(mine.has(b.region)) - Number(mine.has(a.region)) || a.place.localeCompare(b.place));
+  const cols = "grid grid-cols-[minmax(0,1fr)_repeat(3,72px)] items-center gap-x-3 sm:grid-cols-[minmax(0,1fr)_repeat(4,96px)]";
+  return (
+    <Card as="section" padding="md" className="mt-4" id="prices">
+      <CardHeader title="Prices by region" description={`Amazon's list prices per GB, checked ${pricesDate(asOf)}. An estimate: prices change, and big amounts cost less per GB.`} />
+      <div role="table" aria-label="Prices by region" className="mt-3">
+        <div role="row" className={cn(cols, "border-b border-line pb-2 text-label tracking-[0.06em] text-muted uppercase")}>
+          <span role="columnheader">Region</span>
+          <span role="columnheader" className="text-right">
+            Ready
+          </span>
+          <span role="columnheader" className="text-right">
+            Archive
+          </span>
+          <span role="columnheader" className="text-right">
+            Deep freeze
+          </span>
+          <span role="columnheader" className="text-right max-sm:hidden">
+            Sent out
+          </span>
+        </div>
+        {sorted.map((p) => (
+          <div role="row" key={p.region} className={cn(cols, "min-h-11 border-b border-line py-2 last:border-b-0", mine.has(p.region) && "bg-selected/50")}>
+            <span role="cell" className="flex min-w-0 flex-wrap items-center gap-x-2">
+              <span className="ellipsis text-ink">{p.place}</span>
+              <span className="font-mono text-caption text-muted">{p.region}</span>
+              {mine.has(p.region) && <Badge tone="link">Yours</Badge>}
+            </span>
+            <span role="cell" className="text-right text-ink tnum">
+              {price(p.ready)}
+            </span>
+            <span role="cell" className="text-right text-ink tnum">
+              {price(p.archive)}
+            </span>
+            <span role="cell" className="text-right text-ink tnum">
+              {price(p.freeze)}
+            </span>
+            <span role="cell" className="text-right text-muted tnum max-sm:hidden">
+              {price(p.sentPerGb)}
+            </span>
+          </div>
+        ))}
+      </div>
+      <p className="mt-3 text-caption text-muted">Storage is per GB each month. Sent out is per GB downloaded through links or the app. Requests cost a fraction of a cent per thousand.</p>
+    </Card>
+  );
+}
+
 function History({ history, month }: { history: CostData["history"]; month: string }) {
+  const { money } = useCurrency();
   const max = Math.max(...history.map((h) => h.usd), 0.0001);
   return (
     <>
       <ul className="mt-4 flex h-36 items-end gap-2 border-b border-line" aria-label="Estimated cost by month">
         {history.map((h) => (
           <li key={h.month} className="flex h-full flex-1 flex-col items-center justify-end gap-1">
-            <span className="text-caption text-muted tnum">{formatUsd(h.usd)}</span>
+            <span className="text-caption text-muted tnum">{money(h.usd)}</span>
             <span
               aria-hidden
               className={cn("w-[70%] max-w-14 rounded-t-xs motion-safe:animate-rise-in", h.month === month ? "bg-action" : "bg-line-strong")}
@@ -84,15 +178,20 @@ function History({ history, month }: { history: CostData["history"]; month: stri
 }
 
 export default function CostPage() {
+  const { money, currency } = useCurrency();
   const [data, setData] = useState<CostData | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [currencyOpen, setCurrencyOpen] = useState(false);
+  useScrollToHash(!!data);
 
   async function load() {
     setLoading(true);
     setError("");
     try {
-      setData(await api<CostData>("/cost"));
+      const d = await api<CostData>("/cost");
+      setDisplayCurrency(d.displayCurrency);
+      setData(d);
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -102,6 +201,7 @@ export default function CostPage() {
 
   useEffect(() => {
     void load();
+    if (location.hash === "#currency") setCurrencyOpen(true);
   }, []);
 
   const empty = data && data.buckets.length === 0;
@@ -109,12 +209,23 @@ export default function CostPage() {
   const header = (
     <PageHeader
       title="Cost"
-      description="What your storage costs at Amazon each month, estimated from the files Drey has indexed."
+      description={`What your storage costs at Amazon each month${currency.code === "USD" ? "" : `, shown in ${currency.name} (${currency.code})`}, estimated from the files Drey has indexed.`}
       actions={
         !empty && (
-          <Button variant="primary" icon="budget" href="/settings/protection">
-            {budgetSet ? "Change budget" : "Set a budget"}
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button variant="primary" icon="budget" href="/settings/protection">
+              {budgetSet ? "Change budget" : "Set a budget"}
+            </Button>
+            <Menu
+              trigger={<IconButton icon="more" label="More options" variant="outline" />}
+              align="end"
+              items={[
+                { label: "Change currency", icon: "coin", onSelect: () => setCurrencyOpen(true) },
+                { label: "Prices by region", icon: "globe", href: "#prices" },
+                { label: "Cost guards", icon: "pause-shield", href: "/settings/protection#guards" },
+              ]}
+            />
+          </div>
         )
       }
     />
@@ -165,6 +276,7 @@ export default function CostPage() {
   const saved = data.allReadyUsd - data.usd;
   const places = [...new Set(data.buckets.map((b) => b.place))];
   const fallbacks = data.buckets.filter((b) => b.fallback);
+  const mine = new Set(data.buckets.map((b) => b.region));
   const { budget } = data;
   const meterTone = budget.level === "over" ? "bad" : budget.level === "near" ? "warn" : "ok";
 
@@ -173,6 +285,7 @@ export default function CostPage() {
       {header}
 
       <div className="flex flex-col gap-3 empty:hidden">
+        {currencyOpen && <CurrencyPanel onClose={() => setCurrencyOpen(false)} />}
         {error && (
           <Banner tone="bad" action={<Button size="sm" type="button" icon="refresh" loading={loading} onClick={() => void load()}>Try again</Button>}>
             {error}
@@ -184,7 +297,7 @@ export default function CostPage() {
             title={budget.level === "over" ? "Over your monthly budget" : "Close to your monthly budget"}
             action={<Button size="sm" href="/settings/protection">Change budget</Button>}
           >
-            About {formatUsd(budget.usd)} a month, {Math.round((budget.ratio ?? 0) * 100)}% of your {formatUsd(budget.budgetUsd)} budget.
+            About {money(budget.usd)} a month, {Math.round((budget.ratio ?? 0) * 100)}% of your {money(budget.budgetUsd)} budget.
           </Banner>
         )}
         {(data.scanning || data.neverScanned.length > 0) && (
@@ -193,23 +306,24 @@ export default function CostPage() {
           </Banner>
         )}
       </div>
+      {currency.code !== "USD" && !currencyOpen && <p className="mt-3 text-small text-muted">{rateWords(currency)}</p>}
 
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <Card as="section" padding="md">
           <CardHeader title="Each month at today's size" />
           <p className="mt-3 text-[40px] leading-tight font-semibold tracking-[-0.02em] text-ink tnum max-sm:text-[32px]">
-            {formatUsd(data.usd)}
+            {money(data.usd)}
             <span className="ml-2 text-body-lg font-normal tracking-normal text-muted">a month</span>
           </p>
           <p className="mt-1 text-small text-muted tnum">
-            About {formatUsd(data.soFarUsd)} so far in {monthName(data.month).long}, day {data.monthDay} of {data.monthDays}.
+            About {money(data.soFarUsd)} so far in {monthName(data.month).long}, day {data.monthDay} of {data.monthDays}.
           </p>
           {data.buckets.map((b) => (
             <CostRows key={b.id} bucket={b} showName={data.buckets.length > 1} />
           ))}
           <p className="mt-3 text-caption text-muted">
-            An estimate from Amazon&apos;s list prices for {places.join(" and ")}, checked {pricesDate(data.asOf)}. Requests and data sent out of storage aren&apos;t measured by Drey, so they&apos;re
-            left out. Your Amazon bill is the final word.
+            An estimate from Amazon&apos;s list prices for {places.join(" and ")}, checked {pricesDate(data.asOf)}. Data sent out and requests are counted separately below. Your Amazon bill is the
+            final word.
           </p>
           {fallbacks.length > 0 && (
             <p className="mt-2 text-caption text-muted">
@@ -225,7 +339,7 @@ export default function CostPage() {
               <div>
                 <div className="flex items-baseline gap-3">
                   <span className="flex-1">Everything kept ready</span>
-                  <b className="font-semibold tnum">≈ {formatUsd(data.allReadyUsd)}/mo</b>
+                  <b className="font-semibold tnum">≈ {money(data.allReadyUsd)}/mo</b>
                 </div>
                 <div className="mt-2 h-3.5 overflow-hidden rounded-full bg-sunken">
                   <div className="h-full w-full rounded-full bg-muted" />
@@ -234,7 +348,7 @@ export default function CostPage() {
               <div>
                 <div className="flex items-baseline gap-3">
                   <span className="flex-1">As stored now</span>
-                  <b className="font-semibold tnum">≈ {formatUsd(data.usd)}/mo</b>
+                  <b className="font-semibold tnum">≈ {money(data.usd)}/mo</b>
                 </div>
                 <div className="mt-2 h-3.5 overflow-hidden rounded-full bg-sunken">
                   <div className="h-full rounded-full bg-action" style={{ width: `${data.allReadyUsd > 0 ? Math.max(2, (data.usd / data.allReadyUsd) * 100) : 0}%` }} />
@@ -244,7 +358,7 @@ export default function CostPage() {
             <p className="mt-4 text-body-lg text-ink">
               {saved >= 0.01 ? (
                 <>
-                  You save about <span className="marker font-semibold">{formatUsd(saved)}</span> a month.
+                  You save about <span className="marker font-semibold">{money(saved)}</span> a month.
                 </>
               ) : (
                 "Everything is in ready storage. Moving files you rarely open to Archive or Deep freeze would lower this."
@@ -257,14 +371,14 @@ export default function CostPage() {
             {budgetSet ? (
               <>
                 <p className="mt-3 text-ink tnum">
-                  {formatUsd(budget.usd)} of {formatUsd(budget.budgetUsd)}
+                  {money(budget.usd)} of {money(budget.budgetUsd)}
                 </p>
                 <Meter
                   className="mt-2"
                   label="Budget used"
                   max={Math.max(budget.budgetUsd ?? 0, budget.usd)}
                   legend={false}
-                  segments={[{ value: budget.usd, tone: meterTone, label: "Estimate", display: formatUsd(budget.usd) }]}
+                  segments={[{ value: budget.usd, tone: meterTone, label: "Estimate", display: money(budget.usd) }]}
                 />
                 <p className="mt-2 text-small text-muted">
                   {budget.level === "over" ? "Over budget." : budget.level === "near" ? "Past the 80% heads-up." : "Under the 80% heads-up."} Change the limit and guards in Settings › Protection.
@@ -277,10 +391,16 @@ export default function CostPage() {
         </div>
       </div>
 
+      <div className="mt-4">
+        <MeasuredCard usage={data.usage} month={data.month} />
+      </div>
+
       <Card as="section" padding="md" className="mt-4">
-        <CardHeader title="Recent months" description="The estimate Drey recorded for each month." />
+        <CardHeader title="Recent months" description="The storage estimate Drey recorded for each month." />
         <History history={data.history} month={data.month} />
       </Card>
+
+      <PriceTable prices={data.prices} mine={mine} asOf={data.asOf} />
     </div>
   );
 }

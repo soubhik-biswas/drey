@@ -31,6 +31,7 @@ import { ComingBackBanners, useFolderStorage } from "./storage/ComingBack";
 import { StorageSheet } from "./storage/StorageSheet";
 import { BringBackDialog } from "./storage/BringBackDialog";
 import { LockDialog } from "./storage/LockDialog";
+import { FolderBringBackDialog } from "./storage/FolderBringBackDialog";
 
 export type { BrowserLinks } from "./library/types";
 
@@ -375,6 +376,13 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
       }
       if (data.role === "owner" && file?.archived && !file.comingBack) entries.push({ label: "Bring back", icon: "restore", onSelect: () => (only(key), openPanel("bring-back", key)) });
       if (data.role === "owner" && file) entries.push({ label: locked ? "Lock for longer" : "Lock until a date", icon: "locked", onSelect: () => (only(key), openPanel("lock", key)) });
+      if (data.role === "owner" && folder) {
+        entries.push(
+          { label: "Set a rule for this folder", icon: "clock", onSelect: () => (only(key), openPanel("rule", key)) },
+          { label: "Bring back the whole folder", icon: "restore", onSelect: () => (only(key), openPanel("bring-back", key)) },
+          { label: "Lock a whole folder", icon: "locked", onSelect: () => (only(key), openPanel("lock", key)) },
+        );
+      }
       if (data.can.modify && !locked) entries.push("separator", { label: "Delete", icon: "trash", danger: true, onSelect: () => (only(key), openPanel("delete", key)) });
       return entries;
     },
@@ -692,7 +700,13 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
                 act(async () => {
                   const next = neighbourOf(selectedKeys);
                   const keys = selectedKeys;
-                  const r = await api<{ deleted: number; recoverable: boolean; undo?: boolean }>("/files/delete", { body: { bucket: bucketId, keys, confirm } });
+                  const r = await api<{ deleted: number; recoverable: boolean; undo?: boolean; paused?: { files: number; owner: string; told?: boolean } }>("/files/delete", { body: { bucket: bucketId, keys, confirm } });
+                  if (r.paused) {
+                    return {
+                      notice: `That’s more than usual, so Drey paused it for ${r.paused.owner} to OK. Nothing has been deleted yet: the ${plural(r.paused.files, "file")} stay until ${r.paused.owner} decides${r.paused.told ? ", and you’ll get a notification" : ""}.`,
+                      focus: keys[0],
+                    };
+                  }
                   await animateOut(keys);
                   if (!r.undo) return { notice: `Deleted ${r.deleted} file(s).${r.recoverable ? " You can bring them back from Recently deleted." : ""}`, focus: next };
                   const label = keys.length === 1 ? nameOfKey(keys[0]) : plural(keys.length, "item");
@@ -725,8 +739,9 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
               }}
             />
           )}
-          {panel === "storage" && single && (
+          {(panel === "storage" || panel === "rule") && single && (
             <StorageSheet
+              initialView={panel === "rule" ? "rule" : "move"}
               bucketId={bucketId}
               itemKey={single}
               onClose={closePanel}
@@ -734,8 +749,11 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
               onBringBack={single.endsWith("/") ? undefined : () => setPanel("bring-back")}
             />
           )}
-          {panel === "bring-back" && single && (
+          {panel === "bring-back" && single && !single.endsWith("/") && (
             <BringBackDialog bucketId={bucketId} fileKey={single} where={where} onClose={closePanel} onDone={() => (void load(), void reloadCold())} />
+          )}
+          {panel === "bring-back" && single?.endsWith("/") && (
+            <FolderBringBackDialog bucketId={bucketId} folderKey={single} onClose={closePanel} onDone={() => (void load(), void reloadCold())} />
           )}
           {panel === "lock" && single && (
             <LockDialog bucketId={bucketId} fileKey={single} name={nameOfKey(single)} onClose={closePanel} onDone={() => (void load(), void reloadCold())} />

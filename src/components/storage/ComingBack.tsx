@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { Banner, Button, Mascot, toast } from "@/components/ui";
 import { placeLabel, readyWords, type ComingBack, type FolderStatus } from "./words";
+import { FrostLines } from "./FrostLines";
 
 const POLL_MS = 60_000;
 
@@ -65,7 +66,10 @@ function Row({ r, bucketId, canNotify, onChanged, openHref }: { r: ComingBack; b
           </Button>
         }
       >
-        {r.expiresAt ? `You can open it until ${readyWords(r.expiresAt)}, then it goes back to ${place}.` : `You can open it now. It goes back to ${place} in a few days.`}
+        <span className="flex items-center gap-2">
+          {r.place === "freeze" && <FrostLines state="melting" size={22} className="shrink-0" />}
+          <span>{r.expiresAt ? `You can open it until ${readyWords(r.expiresAt)}, then it goes back to ${place}.` : `You can open it now. It goes back to ${place} in a few days.`}</span>
+        </span>
       </Banner>
     );
   }

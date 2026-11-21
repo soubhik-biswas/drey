@@ -11,6 +11,7 @@ import { validateEndsAt } from "./shares";
 import { mailEnabled, sendMail } from "./mail";
 import { formatInZone } from "./settings";
 import { publicUrl } from "./config";
+import { checkUploadCap, recordUploadCap } from "./usage";
 import { abortUpload, cleanRelativePath, completeUpload, getUpload, listUploadedParts, signParts, startUpload, type StartResult, type UploadRow } from "./uploads";
 
 export type FileRequestRow = {
@@ -373,6 +374,7 @@ export async function startRequestUpload(token: string, cookies: RequestCookies,
   const bucket = getBucket(r.bucket_id);
   if (r.target && !folderExists(bucket.id, r.target)) throw notFound("The folder for this request is gone. Ask the owner for a new link.");
   const path = cleanRelativePath(String(input.path ?? ""));
+  checkUploadCap(`request:${r.id}`, `File request “${r.title}”`, size, `request:${r.id}:%`);
   const result = await startUpload(bucket, "uploader", principalOf(r, visit), { prefix: destinationOf(r, visit), path, size, onConflict: "keepBoth", exactLength: true });
   return { ...result, key: path };
 }
@@ -432,6 +434,7 @@ export async function completeRequestUpload(token: string, cookies: RequestCooki
   }
   d.prepare("update file_request_visits set file_count = file_count + 1, byte_count = byte_count + ? where id = ?").run(head.size, visit.id);
   logRequestActivity(visit, "request.upload", r.bucket_id, upload.key, { size: head.size, request: r.id });
+  recordUploadCap(`request:${r.id}`, head.size);
   return { size: head.size };
 }
 

@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { api } from "@/client/api";
 import { Banner, Button } from "@/components/ui";
-import { formatUsd, type BudgetStatus } from "./money";
+import { useCurrency } from "@/client/currency";
+import type { BudgetStatus } from "./money";
 
 const HOME = /^\/b\/[^/]+\/?$/;
 const DISMISS_KEY = "drey-budget-banner";
@@ -14,6 +15,7 @@ export function BudgetBanner() {
   const onHome = HOME.test(path);
   const [status, setStatus] = useState<BudgetStatus | null>(null);
   const [dismissed, setDismissed] = useState<string | null>(null);
+  const { money } = useCurrency();
 
   useEffect(() => {
     try {
@@ -52,7 +54,7 @@ export function BudgetBanner() {
           } catch {}
         }}
       >
-        Storage is about {formatUsd(status.usd)} a month, {Math.round((status.ratio ?? 0) * 100)}% of your {formatUsd(status.budgetUsd)} budget.
+        Storage is about {money(status.usd)} a month, {Math.round((status.ratio ?? 0) * 100)}% of your {money(status.budgetUsd)} budget.
       </Banner>
     </div>
   );

@@ -37,16 +37,6 @@ export type ComingBack = {
 
 export type FolderStatus = { restores: ComingBack[]; locks: { key: string; until: number }[]; canNotify: boolean };
 
-export function money(n: number): string {
-  if (n <= 0) return "free";
-  if (n < 0.01) return "under $0.01";
-  return `$${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-}
-
-export function perMonth(n: number): string {
-  return n < 0.01 ? "under $0.01 a month" : `about ${money(n)} a month`;
-}
-
 export function waitWords(hours: number): string {
   if (hours < 1) return "In a few minutes";
   return `In about ${hours} hours`;

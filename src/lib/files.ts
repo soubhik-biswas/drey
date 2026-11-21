@@ -8,7 +8,6 @@ import {
   HeadObjectCommand,
   ListObjectsV2Command,
   PutObjectCommand,
-  RestoreObjectCommand,
   UploadPartCopyCommand,
   type _Object,
   type StorageClass,
@@ -270,16 +269,6 @@ export function restoreStateOf(storageClass: string | null, restoreHeader: strin
   if (!restoreHeader) return "archived";
   if (restoreHeader.includes('ongoing-request="true"')) return "restoring";
   return "restored";
-}
-
-export async function restoreArchived(bucket: BucketRow, key: string, days = 7, tier: "Standard" | "Bulk" | "Expedited" = "Standard") {
-  try {
-    await s3(bucket).send(new RestoreObjectCommand({ Bucket: bucket.name, Key: key, RestoreRequest: { Days: days, GlacierJobParameters: { Tier: tier } } }));
-  } catch (err) {
-    const name = (err as { name?: string }).name;
-    if (name === "RestoreAlreadyInProgress") return;
-    throw new HttpError(502, s3ErrorMessage(err), "s3_error");
-  }
 }
 
 export async function listForDownload(bucket: BucketRow, prefix: string, limit = 5000): Promise<{ key: string; size: number }[]> {

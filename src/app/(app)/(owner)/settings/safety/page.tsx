@@ -5,6 +5,8 @@ import { api, errorText } from "@/client/api";
 import { formatBytes, formatTime, formatWhen } from "@/client/format";
 import { Badge, Banner, Button, Card, CardHeader, Field, Input, PageHeader, Select, SkeletonRows, Spinner, StatusDot, Switch, toast } from "@/components/ui";
 import { SettingsFrame } from "../SettingsNav";
+import { PendingMoves } from "@/components/storage/PendingMoves";
+import { useScrollToHash } from "@/client/hash";
 
 type Backup = { file: string; size: number; createdAt: number; reason: "scheduled" | "manual"; stored: { bucketId: number; path: string } | null; storeError: string | null };
 type Counts = { files: number; folders: number; bytes: number };
@@ -79,6 +81,7 @@ export default function SafetyPage() {
   const [error, setError] = useState<{ message: string; retry: () => void } | null>(null);
   const [busy, setBusy] = useState<"save" | "backup" | "drill" | null>(null);
   const poll = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useScrollToHash(!!data && !!form);
 
   function apply(d: Data) {
     setData(d);
@@ -279,6 +282,8 @@ export default function SafetyPage() {
             </Button>
           </div>
         </Card>
+
+        <PendingMoves />
       </div>
     </SettingsFrame>
   );

@@ -19,6 +19,7 @@ export const NOTIFICATION_TYPES = {
   storage: { label: "Storage needs attention", description: "Your storage can't be reached or a scan stops.", for: ["owner"] },
   budget: { label: "Budget warning", description: "This month's storage estimate gets near or goes over your budget.", for: ["owner"] },
   big_delete: { label: "Big deletion paused", description: "Someone tries to delete more than your limit, so Drey stops to check.", for: ["owner"] },
+  guard: { label: "A guard steps in", description: "A big deletion or upload waits for an OK, or the owner decides on one.", for: ["owner", "guest"] },
 } as const satisfies Record<string, { label: string; description: string; for: readonly Audience[] }>;
 
 export type NotificationType = keyof typeof NOTIFICATION_TYPES;

@@ -3,9 +3,12 @@
 import { useEffect, useState } from "react";
 import { api, ApiError, errorText } from "@/client/api";
 import { formatBytes, formatDay } from "@/client/format";
-import { Banner, Button, FileIcon, Sheet, Skeleton, StatusMark, toast } from "@/components/ui";
+import { useCurrency } from "@/client/currency";
+import { Banner, Button, FileIcon, Menu, Sheet, Skeleton, StatusMark, fileKind, toast } from "@/components/ui";
 import { ChoiceCards } from "./ChoiceCards";
-import { PLACE_NAME, perMonth, type Place, type Speed } from "./words";
+import { FrostLines } from "./FrostLines";
+import { RuleView, type Rule } from "./RuleView";
+import { PLACE_NAME, type Place, type Speed } from "./words";
 
 type Summary = {
   key: string;
@@ -17,9 +20,11 @@ type Summary = {
   current: Place | "other" | null;
   by: Record<Place | "other", { files: number; bytes: number }>;
   monthly: Record<Place, number>;
+  pricedAs?: string;
   minDays: { archive: number; freeze: number };
   speeds: { archive: Speed[]; freeze: Speed[] };
   locked: number;
+  rule?: Rule | null;
 };
 
 type Result = { changed: number; skipped: { already: number; needsBringBack: number; locked: number }; place: Place };
@@ -32,18 +37,23 @@ export function StorageSheet({
   onClose,
   onDone,
   onBringBack,
+  initialView = "move",
 }: {
   bucketId: number;
   itemKey: string;
   onClose: () => void;
   onDone: () => void;
   onBringBack?: () => void;
+  initialView?: "move" | "rule";
 }) {
+  const { perMonth } = useCurrency();
   const [s, setS] = useState<Summary | null>(null);
   const [loadError, setLoadError] = useState("");
   const [choice, setChoice] = useState<Place>("archive");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
+  const [view, setView] = useState<"move" | "rule">(itemKey.endsWith("/") ? initialView : "move");
+  const [ruleFooter, setRuleFooter] = useState<React.ReactNode>(null);
 
   const load = () => {
     setLoadError("");
@@ -84,6 +94,7 @@ export function StorageSheet({
   const facts = s
     ? [formatBytes(s.bytes), s.folder ? plural(s.files, "file") : null, s.lastModified ? `last changed ${formatDay(s.lastModified)}` : null].filter(Boolean).join(" · ")
     : undefined;
+  const priced = s?.pricedAs ? `Amazon’s ${s.pricedAs} prices` : "Amazon’s prices";
 
   const note =
     choice === "ready"
@@ -94,22 +105,26 @@ export function StorageSheet({
         ? `Files keep their names and folders and stay in search. Opening one means bringing it back first, which takes from a few minutes to 12 hours. Amazon charges for at least ${s?.minDays.archive ?? 90} days in Archive, even if you move it sooner.`
         : `Files keep their names and folders and stay in search. Bringing one back takes 12 to 48 hours. Amazon charges for at least ${s?.minDays.freeze ?? 180} days in Deep freeze, even if you move it sooner.`;
 
+  const moveFooter = (
+    <>
+      <Button type="button" onClick={onClose}>
+        Cancel
+      </Button>
+      <Button type="button" variant="primary" loading={busy} disabled={!s || unchanged} onClick={submit}>
+        {unchanged ? `Already ${choice === "ready" ? "ready" : `in ${PLACE_NAME[choice]}`}` : busy ? "Moving" : action}
+      </Button>
+    </>
+  );
+
+  const inRule = view === "rule" && !!s?.folder;
+
   return (
     <Sheet
       open
       onOpenChange={(o) => !o && onClose()}
-      title={s ? `Store ${s.name} for less` : "Store for less"}
+      title={s ? (inRule ? `A rule for ${s.name}` : `Store ${s.name} for less`) : "Store for less"}
       description={facts}
-      footer={
-        <>
-          <Button type="button" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="button" variant="primary" loading={busy} disabled={!s || unchanged} onClick={submit}>
-            {unchanged ? `Already ${choice === "ready" ? "ready" : `in ${PLACE_NAME[choice]}`}` : busy ? "Moving" : action}
-          </Button>
-        </>
-      }
+      footer={inRule ? ruleFooter : moveFooter}
     >
       {loadError ? (
         <Banner
@@ -129,8 +144,29 @@ export function StorageSheet({
           <Skeleton className="h-[72px] w-full rounded-lg" />
           <Skeleton className="h-[72px] w-full rounded-lg" />
         </div>
+      ) : inRule ? (
+        <RuleView
+          bucketId={bucketId}
+          folderKey={s.key}
+          name={s.name}
+          monthly={s.monthly}
+          priced={priced}
+          minDays={s.minDays}
+          setFooter={setRuleFooter}
+          onBack={() => setView("move")}
+          onDone={onDone}
+        />
       ) : (
         <div className="flex flex-col gap-4">
+          <div className="flex items-center gap-3">
+            <span className="relative inline-flex shrink-0">
+              <FileIcon kind={s.folder ? "folder" : fileKind(s.name)} />
+              {choice === "freeze" && <FrostLines state="frozen" size={40} className="absolute -inset-0.5" />}
+            </span>
+            <span className="min-w-0 flex-1 text-small text-muted">
+              {choice === "freeze" ? "Deep freeze is the cheapest place, and the slowest to open." : choice === "archive" ? "Archive costs less and opens after a short wait." : "Ready storage opens straight away."}
+            </span>
+          </div>
           <ChoiceCards<Place>
             label="Where to keep it"
             value={choice}
@@ -147,7 +183,25 @@ export function StorageSheet({
               {s.folder ? `${plural(s.locked, "locked file")} will stay where ${s.locked === 1 ? "it is" : "they are"}.` : "This file is locked, so it can’t move until the lock ends."}
             </p>
           )}
-          <p className="text-caption text-muted">Costs are estimates from Amazon’s US East prices and may differ a little in your region.</p>
+          {s.folder && s.rule && (
+            <p className="text-small text-muted">
+              This folder has a rule: files move to {PLACE_NAME[s.rule.place]} {plural(s.rule.days, "day")} after they’re added or changed.
+            </p>
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-caption text-muted">Costs are estimates from {priced}.</p>
+            {s.folder && (
+              <Menu
+                trigger={
+                  <Button type="button" variant="ghost" size="sm" icon="more">
+                    More options
+                  </Button>
+                }
+                align="end"
+                items={[{ label: s.rule ? "Change the rule for this folder" : "Set a rule for this folder", icon: "clock", onSelect: () => setView("rule") }]}
+              />
+            )}
+          </div>
           {error && (
             <Banner
               tone="bad"

@@ -50,6 +50,8 @@ What each optional permission is for:
 | `s3:ListBucketVersions`, `s3:GetObjectVersion`, `s3:DeleteObjectVersion` | Recently deleted: list, restore and delete forever | Deleted files can't be listed or restored from Drey |
 | `s3:RestoreObject` | Restoring Glacier and Deep Archive files | Restore them in the S3 console |
 | `s3:GetEncryptionConfiguration` | Showing the encryption check in setup | The check shows a warning |
+| `s3:GetLifecycleConfiguration`, `s3:PutLifecycleConfiguration` (bucket) | Folder rules ("Set a rule for this folder") that move files to Glacier or Deep Archive after a number of days. Drey only adds or removes its own rules, whose IDs start with `drey-folder-`, and keeps every other rule as it is | Folder rules can't be set; move files by hand from their menu |
+| `s3:GetBucketObjectLockConfiguration` (bucket), `s3:GetObjectRetention`, `s3:PutObjectRetention` | Locking a file or a whole folder until a date | Locking isn't offered |
 
 ## The CORS rule
 

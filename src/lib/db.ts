@@ -694,6 +694,51 @@ export const MIGRATIONS: string[] = [
     check ((ip_hash is null) <> (network is null))
   );
   `,
+  `
+  create table storage_rules (
+    id integer primary key,
+    bucket_id integer not null references buckets(id) on delete cascade,
+    prefix text not null,
+    place text not null check (place in ('archive', 'freeze')),
+    days integer not null,
+    created_at integer not null,
+    created_by text,
+    unique (bucket_id, prefix)
+  );
+  create table usage_counts (
+    month text not null,
+    region text not null,
+    kind text not null,
+    count integer not null default 0,
+    bytes integer not null default 0,
+    usd real not null default 0,
+    primary key (month, region, kind)
+  ) without rowid;
+  create table upload_usage (
+    month text not null,
+    principal text not null,
+    bytes integer not null default 0,
+    primary key (month, principal)
+  ) without rowid;
+  create table paused_deletes (
+    id integer primary key,
+    bucket_id integer not null references buckets(id) on delete cascade,
+    user_id integer references users(id) on delete set null,
+    actor text not null,
+    principal text not null,
+    keys text not null,
+    groups text not null,
+    place text not null,
+    files integer not null,
+    bytes integer not null,
+    created_at integer not null,
+    decided_at integer,
+    decision text check (decision in ('approved', 'declined')),
+    decided_by text,
+    deleted integer
+  );
+  create index paused_deletes_open on paused_deletes(decided_at, created_at);
+  `,
 ];
 
 let db: DatabaseSync | null = null;

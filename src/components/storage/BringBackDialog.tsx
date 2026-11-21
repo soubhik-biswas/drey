@@ -1,11 +1,19 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { api, errorText } from "@/client/api";
+import { api, ApiError, errorText } from "@/client/api";
 import { formatBytes } from "@/client/format";
+import { useCurrency } from "@/client/currency";
 import { Banner, Button, Checkbox, Dialog, Field, FileIcon, Icon, Select, Skeleton, StatusMark, fileKind, toast } from "@/components/ui";
 import { ChoiceCards } from "./ChoiceCards";
-import { money, placeLabel, readyWords, waitWords, type RestoreStatus, type Tier } from "./words";
+import { placeLabel, readyWords, waitWords, type RestoreStatus, type Tier } from "./words";
+
+export type CostCheck = { usd: number; limitUsd: number };
+
+export function costCheckOf(err: unknown): CostCheck | null {
+  if (!(err instanceof ApiError) || err.code !== "confirm_cost") return null;
+  return { usd: Number(err.data?.usd ?? 0), limitUsd: Number(err.data?.limitUsd ?? 0) };
+}
 
 const DAYS = [1, 3, 7, 14, 30];
 
@@ -29,6 +37,8 @@ export function BringBackDialog({
   const [notify, setNotify] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [costCheck, setCostCheck] = useState<CostCheck | null>(null);
+  const { money } = useCurrency();
 
   const load = () => {
     setLoadError("");
@@ -43,18 +53,20 @@ export function BringBackDialog({
 
   useEffect(load, [bucketId, fileKey]);
 
-  async function submit() {
+  async function submit(confirmCost = false) {
     setBusy(true);
     setError("");
     try {
-      const r = await api<{ requested: number; already: number; readyBy: number | null }>("/storage/bring-back", { body: { bucket: bucketId, key: fileKey, tier, days } });
+      const r = await api<{ requested: number; already: number; readyBy: number | null }>("/storage/bring-back", { body: { bucket: bucketId, key: fileKey, tier, days, confirmCost } });
       const reminded = notify && s?.canNotify ? await api("/storage/notify", { body: { bucket: bucketId, key: fileKey } }).then(() => true, () => false) : true;
       toast.ok(r.readyBy ? `On its way back. Ready by ${readyWords(r.readyBy)}` : "It’s already on its way back");
       if (!reminded) toast.error("Couldn’t set the email reminder", { description: "Use Notify me on the file to try again." });
       onDone();
       onClose();
     } catch (err) {
-      setError(errorText(err));
+      const check = costCheckOf(err);
+      if (check) setCostCheck(check);
+      else setError(errorText(err));
     } finally {
       setBusy(false);
     }
@@ -76,8 +88,8 @@ export function BringBackDialog({
             {canSubmit ? "Cancel" : "Close"}
           </Button>
           {canSubmit && (
-            <Button type="button" variant="primary" icon="restore" loading={busy} onClick={submit}>
-              {busy ? "Asking Amazon" : "Bring back"}
+            <Button type="button" variant="primary" icon="restore" loading={busy} onClick={() => void submit(!!costCheck)}>
+              {busy ? "Asking Amazon" : costCheck ? `Bring back for about ${money(costCheck.usd)}` : "Bring back"}
             </Button>
           )}
         </>
@@ -131,7 +143,7 @@ export function BringBackDialog({
               <ChoiceCards<Tier>
                 label="How fast"
                 value={tier}
-                onChange={setTier}
+                onChange={(t) => (setTier(t), setCostCheck(null))}
                 options={s.speeds.map((sp) => ({
                   value: sp.tier,
                   title: waitWords(sp.hours),
@@ -151,11 +163,16 @@ export function BringBackDialog({
               {s.canNotify && <Checkbox checked={notify} onCheckedChange={setNotify} label="Email me when it’s ready" />}
             </>
           )}
+          {costCheck && (
+            <Banner tone="warn" title={`About ${money(costCheck.usd)} to bring back`}>
+              That’s more than the {money(costCheck.limitUsd)} you asked Drey to check first. Pick a slower speed to pay less, or bring it back anyway. The limit is in Settings › Protection.
+            </Banner>
+          )}
           {error && (
             <Banner
               tone="bad"
               action={
-                <Button type="button" size="sm" icon="refresh" onClick={submit}>
+                <Button type="button" size="sm" icon="refresh" onClick={() => void submit(!!costCheck)}>
                   Try again
                 </Button>
               }

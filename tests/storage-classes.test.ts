@@ -160,7 +160,7 @@ describe("locking until a date", () => {
     const until = Date.now() + 365 * DAY;
 
     expect((await owner.post("/storage/lock", { bucket: bucketId, key: "Docs/contract.pdf", until: Date.now() - DAY })).status).toBe(400);
-    expect((await owner.post("/storage/lock", { bucket: bucketId, key: "Docs/", until })).status).toBe(400);
+    expect((await owner.post("/storage/lock", { bucket: bucketId, key: "Docs/", until: Date.now() - DAY })).status).toBe(400);
     const editor = await tokenClient(owner, bucketId, "editor");
     expect((await editor.post("/storage/lock", { bucket: bucketId, key: "Docs/contract.pdf", until })).status).toBe(403);
 

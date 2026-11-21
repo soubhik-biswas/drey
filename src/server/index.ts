@@ -23,5 +23,8 @@ import "./routes/admin";
 import "./routes/editors";
 import "./routes/vault";
 import "./routes/home";
+import "./routes/storage-rules";
+import "./routes/paused-deletes";
+import "./routes/currency";
 
 export { handle } from "./http";

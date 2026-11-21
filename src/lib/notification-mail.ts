@@ -25,6 +25,7 @@ const EMAIL_DEFAULTS: Record<string, boolean> = {
   storage: true,
   budget: true,
   big_delete: true,
+  guard: true,
 };
 
 const PLURAL: Record<string, string> = {
@@ -35,9 +36,10 @@ const PLURAL: Record<string, string> = {
   storage: "storage alerts",
   budget: "budget warnings",
   big_delete: "big deletions paused",
+  guard: "deletions and uploads waiting for you",
 };
 
-export const URGENT_TYPES: readonly string[] = ["storage", "big_delete"];
+export const URGENT_TYPES: readonly string[] = ["storage", "big_delete", "guard"];
 const GATHERED: readonly string[] = ["upload", "invite_accepted", "share_ending"];
 
 type Payload = Record<string, unknown>;
@@ -194,6 +196,11 @@ export function emailLine(type: string, p: Payload, timeZone: string): { text: s
         text: `${s(p.actor, "Someone")} tried to delete ${n(p.files).toLocaleString("en-GB")} files (${formatBytes(n(p.bytes))}) from “${target}”. Drey paused it until they type the confirmation.`,
         href: "/activity",
       };
+    case "guard": {
+      const files = `${n(p.files).toLocaleString("en-GB")} ${n(p.files) === 1 ? "file" : "files"}`;
+      if (p.kind === "upload_limit") return { text: `${s(p.actor, "A guest")} reached the ${n(p.limitGb).toLocaleString("en-GB")} GB monthly upload limit for guests`, href: "/settings/protection#guests" };
+      return { text: `${s(p.actor, "Someone")} wants to delete ${files} from “${s(p.place, "a folder")}”. Drey paused it until you choose.`, href: `/paused/${n(p.pausedId)}` };
+    }
     default:
       return { text: "Something in Drey needs a look", href: "/notifications" };
   }

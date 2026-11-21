@@ -70,7 +70,7 @@ describe("notification preferences with email", () => {
     const r = await owner.get("/notifications/preferences");
     expect(r.status).toBe(200);
     const prefs = r.data.preferences as Pref[];
-    expect(prefs.map((p) => p.type)).toEqual(["upload", "invite_accepted", "share_ending", "access_request", "storage", "budget", "big_delete"]);
+    expect(prefs.map((p) => p.type)).toEqual(["upload", "invite_accepted", "share_ending", "access_request", "storage", "budget", "big_delete", "guard"]);
     expect(Object.fromEntries(prefs.map((p) => [p.type, p.email]))).toEqual({
       upload: false,
       invite_accepted: false,
@@ -79,8 +79,10 @@ describe("notification preferences with email", () => {
       storage: true,
       budget: true,
       big_delete: true,
+      guard: true,
     });
     expect(prefs.find((p) => p.type === "storage")?.urgent).toBe(true);
+    expect(prefs.find((p) => p.type === "guard")?.urgent).toBe(true);
     expect(r.data.email).toMatchObject({ available: true, quiet: { on: false, start: 22 * 60, end: 7 * 60 } });
 
     const g = await guest.get("/notifications/preferences");
