@@ -83,6 +83,22 @@ function DetailsWithTags({ d }: { d: Detail }) {
 }
 
 function Versions({ d }: { d: Detail }) {
+  if (d.versions.length === 0)
+    return (
+      <div className="flex flex-col items-start gap-3 py-2">
+        <p className="text-body text-muted">Your storage isn’t keeping earlier versions, so there’s no history for this file. Turn on versions to keep one from now on.</p>
+        <Button size="sm" icon="settings" href="/settings/storage">
+          Storage settings
+        </Button>
+      </div>
+    );
+  if (d.versions.length === 1)
+    return (
+      <div className="py-2">
+        <p className="text-body text-muted">Only this version so far. Each time the file changes, the one before it is kept here.</p>
+        <p className="mt-2 text-small text-muted">Saved {formatWhen(d.versions[0].lastModified, { style: "sentence" })}.</p>
+      </div>
+    );
   return (
     <ul className="m-0 list-none p-0">
       {d.versions.map((v) => (
@@ -111,9 +127,14 @@ function Versions({ d }: { d: Detail }) {
   );
 }
 
-export function InfoPanel({ d, onShare }: { d: Detail; onShare?: () => void }) {
-  const [tab, setTab] = useState<InfoTab>(readTab);
-  const hasVersions = d.versions.length > 1;
+export function InfoPanel({ d, onShare, showHistory = 0 }: { d: Detail; onShare?: () => void; showHistory?: number }) {
+  const [tab, setTab] = useState<InfoTab>(() => (showHistory ? "versions" : readTab()));
+  const [asked, setAsked] = useState(showHistory);
+  if (showHistory !== asked) {
+    setAsked(showHistory);
+    if (showHistory) setTab("versions");
+  }
+  const hasVersions = d.versions.length > 1 || (!!showHistory && d.role === "owner");
   const shares = d.can.share ? d.shares : undefined;
   const shown = (tab === "versions" && hasVersions) || (tab === "access" && shares) ? tab : "details";
   const choose = (t: InfoTab) => {
@@ -132,7 +153,7 @@ export function InfoPanel({ d, onShare }: { d: Detail; onShare?: () => void }) {
       panelClassName="pt-3"
       items={[
         { value: "details", label: "Details", icon: "info", content: <DetailsWithTags d={d} /> },
-        ...(hasVersions ? [{ value: "versions" as const, label: "Versions", icon: "versions" as const, count: d.versions.length, content: <Versions d={d} /> }] : []),
+        ...(hasVersions ? [{ value: "versions" as const, label: "Versions", icon: "versions" as const, count: d.versions.length || undefined, content: <Versions d={d} /> }] : []),
         ...(shares
           ? [{ value: "access" as const, label: "Access", icon: "group" as const, count: shares.length || undefined, content: <AccessList shares={shares} onShare={onShare} /> }]
           : []),

@@ -739,6 +739,44 @@ export const MIGRATIONS: string[] = [
   );
   create index paused_deletes_open on paused_deletes(decided_at, created_at);
   `,
+  `
+  alter table vault_files add column format integer not null default 1;
+  alter table vault_files add column header_size integer not null default 0;
+  alter table vault_files add column renamed_at integer;
+  create table zip_unpacks (
+    id text primary key,
+    bucket_id integer not null references buckets(id) on delete cascade,
+    zip_key text not null,
+    dest text not null,
+    on_clash text not null check (on_clash in ('keepBoth', 'skip', 'replace')),
+    state text not null check (state in ('running', 'done', 'failed', 'cancelled', 'stopped')),
+    total_files integer not null,
+    total_bytes integer not null,
+    done_files integer not null default 0,
+    done_bytes integer not null default 0,
+    skipped integer not null default 0,
+    renamed integer not null default 0,
+    skipped_list text not null default '[]',
+    current text,
+    error text,
+    started_by text not null,
+    created_at integer not null,
+    finished_at integer
+  );
+  create index zip_unpacks_bucket on zip_unpacks(bucket_id, created_at);
+  create table update_runs (
+    id integer primary key,
+    state text not null check (state in ('scheduled', 'running', 'done', 'failed', 'cancelled', 'restarted')),
+    run_at integer not null,
+    started_at integer,
+    finished_at integer,
+    exit_code integer,
+    output text not null default '',
+    requested_by integer references users(id) on delete set null,
+    created_at integer not null
+  );
+  create index update_runs_state on update_runs(state, run_at);
+  `,
 ];
 
 let db: DatabaseSync | null = null;

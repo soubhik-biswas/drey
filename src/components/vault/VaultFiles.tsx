@@ -13,10 +13,12 @@ import {
   ConfirmDialog,
   EmptyState,
   Fab,
+  Field,
   FileName,
   Icon,
   IconButton,
   InlinePanel,
+  Input,
   Menu,
   PageHeader,
   Progress,
@@ -32,7 +34,19 @@ import {
 } from "@/components/ui";
 import { RecoveryKit } from "./RecoveryKit";
 import { NewPassphrase } from "./UnlockCard";
-import { addToVault, MAX_VAULT_FILE, openFiles, readFromVault, saveBlob, type OpenFile, type Phase, type SealedFile, type VaultDetail } from "./vault-client";
+import {
+  addToVault,
+  MAX_VAULT_FILE,
+  openFiles,
+  readFromVault,
+  renameInVault,
+  saveBlob,
+  type OpenFile,
+  type Phase,
+  type SealedFile,
+  type VaultDetail,
+  type VaultSummary,
+} from "./vault-client";
 
 const COLUMNS = "minmax(0,1fr) 110px 130px 88px";
 const PHONE_COLUMNS = "minmax(0,1fr) 48px";
@@ -40,7 +54,7 @@ const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en
 
 type Job = { id: string; file: File; phase: Phase["phase"] | "error"; done: number; total: number; error?: string; ctrl: AbortController };
 type Preview = { file: OpenFile; url: string | null; blob: Blob | null; done: number; error: string | null; text?: string };
-type Panel = "passphrase" | "recovery" | "delete" | null;
+type Panel = "passphrase" | "recovery" | "delete" | "rename" | null;
 
 function previewKind(f: OpenFile): "image" | "video" | "audio" | "pdf" | "text" | null {
   const t = f.type;
@@ -63,12 +77,15 @@ export function VaultFiles({ vault, vaultKey, onChange }: { vault: VaultDetail; 
   const [kit, setKit] = useState<string | null>(null);
   const [remove, setRemove] = useState<OpenFile | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<{ file: OpenFile; name: string; error: string | null } | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const previewCtrl = useRef<AbortController | null>(null);
 
+  // The list carries the counts without the vault's locks, so a refresh never spends a key fetch.
   const refreshVault = async () => {
     try {
-      onChange((await api<{ vault: VaultDetail }>(`/vaults/${vault.id}`)).vault);
+      const fresh = (await api<{ vaults: VaultSummary[] }>("/vaults")).vaults.find((v) => v.id === vault.id);
+      if (fresh) onChange({ ...vault, ...fresh });
     } catch {}
   };
 
@@ -114,7 +131,7 @@ export function VaultFiles({ vault, vaultKey, onChange }: { vault: VaultDetail; 
 
   const runJob = async (job: Job) => {
     try {
-      const sealed = await addToVault(vault.id, vaultKey, job.file, (p) => patchJob(job.id, { phase: p.phase, done: p.done, total: p.total }), job.ctrl.signal);
+      const sealed = await addToVault(vault.id, vaultKey, vault.locks.recovery, job.file, (p) => patchJob(job.id, { phase: p.phase, done: p.done, total: p.total }), job.ctrl.signal);
       const [opened] = await openFiles(vaultKey, [sealed]);
       setFiles((all) => [opened, ...(all ?? [])]);
       setJobs((all) => all.filter((j) => j.id !== job.id));
@@ -185,6 +202,39 @@ export function VaultFiles({ vault, vaultKey, onChange }: { vault: VaultDetail; 
     if (preview?.file.id === file.id) setPreview(null);
     toast.ok(`Removed ${file.name} from ${vault.name}`);
     void refreshVault();
+  };
+
+  const startRename = (file: OpenFile) => {
+    setRenaming({ file, name: file.name, error: null });
+    setPanel("rename");
+  };
+
+  const saveRename = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!renaming) return;
+    const name = renaming.name.trim();
+    if (!name) {
+      setRenaming({ ...renaming, error: "Give the file a name." });
+      return;
+    }
+    if (name === renaming.file.name) {
+      setPanel(null);
+      return;
+    }
+    setBusy("rename");
+    try {
+      touchVault(vault.id);
+      const next = await renameInVault(vault.id, vaultKey, renaming.file, name);
+      setFiles((all) => (all ?? []).map((f) => (f.id === next.id ? next : f)));
+      setPreview((p) => (p && p.file.id === next.id ? { ...p, file: next } : p));
+      setPanel(null);
+      setRenaming(null);
+      toast.ok(`Renamed to ${next.name}`);
+    } catch (err) {
+      setRenaming((r) => (r ? { ...r, error: errorText(err) } : r));
+    } finally {
+      setBusy(null);
+    }
   };
 
   const changePassphrase = async (passphrase: string) => {
@@ -298,6 +348,28 @@ export function VaultFiles({ vault, vaultKey, onChange }: { vault: VaultDetail; 
             {error}
           </Banner>
         )}
+        {panel === "rename" && renaming && (
+          <InlinePanel
+            title={`Rename ${renaming.file.name}`}
+            description="The new name is encrypted on this device before it’s saved. A copy opened with only the recovery kit keeps the name it was added with."
+            icon="rename"
+            onClose={() => setPanel(null)}
+          >
+            <form onSubmit={saveRename} className="flex max-w-[440px] flex-col gap-4" noValidate>
+              <Field label="New name" error={renaming.error ?? undefined}>
+                <Input autoFocus value={renaming.name} onChange={(e) => setRenaming({ ...renaming, name: e.target.value, error: null })} />
+              </Field>
+              <div className="flex justify-end gap-2 max-sm:flex-col-reverse max-sm:items-stretch">
+                <Button type="button" onClick={() => setPanel(null)}>
+                  Cancel
+                </Button>
+                <Button type="submit" icon="rename" loading={busy === "rename"}>
+                  {busy === "rename" ? "Renaming" : "Rename"}
+                </Button>
+              </div>
+            </form>
+          </InlinePanel>
+        )}
         {panel === "passphrase" && (
           <InlinePanel title="Change the passphrase" description="Files stay as they are. Only the lock on this vault changes, and the old passphrase stops working." icon="key-lock" onClose={() => setPanel(null)}>
             <div className="max-w-[440px]">
@@ -308,7 +380,7 @@ export function VaultFiles({ vault, vaultKey, onChange }: { vault: VaultDetail; 
         {panel === "recovery" && (
           <InlinePanel
             title="Make a new recovery kit?"
-            description="You’ll get a new recovery code to print or download. Any older kit for this vault stops working."
+            description="You’ll get a new recovery code to print or download. Older kits stop unlocking this vault. Files added before now still open with the older kit on their own, so keep it if you may need that."
             icon="shield-check"
             onClose={() => setPanel(null)}
             footer={
@@ -442,6 +514,7 @@ export function VaultFiles({ vault, vaultKey, onChange }: { vault: VaultDetail; 
                       : [
                           { label: "Open", icon: "eye" as const, onSelect: () => void openPreview(f) },
                           { label: "Download", icon: "download" as const, onSelect: () => void download(f) },
+                          { label: "Rename", icon: "rename" as const, onSelect: () => startRename(f) },
                           "separator" as const,
                         ]),
                     { label: "Remove from vault…", icon: "trash", danger: true, onSelect: () => setRemove(f) },

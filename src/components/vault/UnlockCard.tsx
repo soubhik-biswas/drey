@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, errorText } from "@/client/api";
-import { gsap, reducedMotion } from "@/client/motion";
+import { duration, gsap, reducedMotion } from "@/client/motion";
 import {
   lockWithPassphrase,
   MIN_PASSPHRASE,
@@ -13,8 +13,50 @@ import {
   WrongSecretError,
 } from "@/client/vault-crypto";
 import { unlockVault } from "@/client/vault-store";
-import { Banner, Button, Card, Checkbox, Field, IconButton, Input, Mascot, Textarea, toast } from "@/components/ui";
+import { Banner, Button, Card, Checkbox, Field, Icon, IconButton, Input, Mascot, Textarea, toast } from "@/components/ui";
 import type { VaultDetail } from "./vault-client";
+
+function ShieldDoors({ onOpen }: { onOpen: () => void }) {
+  const root = useRef<HTMLDivElement>(null);
+  const opened = useRef(onOpen);
+  opened.current = onOpen;
+
+  useLayoutEffect(() => {
+    const el = root.current;
+    if (!el || reducedMotion()) {
+      opened.current();
+      return;
+    }
+    const left = el.querySelector("[data-door=left]");
+    const right = el.querySelector("[data-door=right]");
+    const tl = gsap
+      .timeline({ onComplete: () => opened.current() })
+      .fromTo(el, { autoAlpha: 0 }, { autoAlpha: 1, duration: duration.instant, ease: "drey" })
+      .to(left, { rotateY: -100, duration: duration.sheet + 0.07, ease: "move" }, `+=${duration.instant / 2}`)
+      .to(right, { rotateY: 100, duration: duration.sheet + 0.07, ease: "move" }, "<")
+      .to(el, { autoAlpha: 0, duration: duration.instant, ease: "exit" }, `-=${duration.instant}`);
+    return () => {
+      tl.kill();
+    };
+  }, []);
+
+  const half = "relative h-full w-1/2 overflow-hidden bg-vault-tint [backface-visibility:hidden]";
+  const shield = "absolute top-1/2 size-[88px] -translate-y-1/2 rounded-full border-[1.5px] border-current bg-surface p-4 text-vault";
+  return (
+    <div ref={root} aria-hidden="true" className="invisible pointer-events-none absolute inset-0 z-10 flex overflow-hidden rounded-lg opacity-0 [perspective:1000px]">
+      <span data-door="left" className={`${half} origin-left border-r border-vault/40`}>
+        <span className={`${shield} -right-11`}>
+          <Icon name="shield-check" size={54} />
+        </span>
+      </span>
+      <span data-door="right" className={`${half} origin-right`}>
+        <span className={`${shield} -left-11`}>
+          <Icon name="shield-check" size={54} />
+        </span>
+      </span>
+    </div>
+  );
+}
 
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en-GB")} ${n === 1 ? one : many}`;
 
@@ -88,6 +130,7 @@ export function UnlockCard({ vault, onUnlocked, onUpdated }: { vault: VaultDetai
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [recovered, setRecovered] = useState<CryptoKey | null>(null);
+  const [opening, setOpening] = useState<(() => void) | null>(null);
   const card = useRef<HTMLDivElement>(null);
   const passRef = useRef<HTMLInputElement>(null);
 
@@ -110,9 +153,11 @@ export function UnlockCard({ vault, onUnlocked, onUpdated }: { vault: VaultDetai
     setError(null);
     try {
       const key = await unlockWithPassphrase(vault.locks, pass);
-      unlockVault(vault.id, key, keep);
       setPass("");
-      onUnlocked();
+      setOpening(() => () => {
+        unlockVault(vault.id, key, keep);
+        onUnlocked();
+      });
     } catch (err) {
       setError(err instanceof WrongSecretError ? `That passphrase doesn’t open ${vault.name}. Check caps lock and try again.` : errorText(err));
       shake();
@@ -150,16 +195,24 @@ export function UnlockCard({ vault, onUnlocked, onUpdated }: { vault: VaultDetai
     if (!recovered) return;
     const lock = await lockWithPassphrase(recovered, passphrase);
     const r = await api<{ vault: VaultDetail }>(`/vaults/${vault.id}/passphrase`, { body: lock });
-    unlockVault(vault.id, recovered, keep);
-    onUpdated(r.vault);
     toast.ok(`New passphrase saved for ${vault.name}`);
-    onUnlocked();
+    setOpening(() => () => {
+      unlockVault(vault.id, recovered, keep);
+      onUpdated(r.vault);
+      onUnlocked();
+    });
   };
 
   return (
     <div className="paper-dots -mx-4 rounded-none px-4 py-8 md:mx-0 md:rounded-xl md:py-12">
       <div ref={card} className="mx-auto w-full max-w-[480px]">
-        <Card padding="lg" className="shadow-md">
+        <Card padding="lg" className="relative shadow-md">
+          {opening && <ShieldDoors onOpen={opening} />}
+          {opening && (
+            <p role="status" className="sr-only">
+              Unlocked {vault.name}
+            </p>
+          )}
           <div className="flex flex-col items-center text-center">
             <Mascot pose={mode === "passphrase" ? "guarding" : "locked"} size={90} drawKey={`vault-${vault.id}`} />
             <h1 className="mt-1.5 text-h2 text-ink">{mode === "reset" ? "Set a new passphrase" : `Unlock ${vault.name}`}</h1>
@@ -186,8 +239,8 @@ export function UnlockCard({ vault, onUnlocked, onUpdated }: { vault: VaultDetai
               <div className="mt-3">
                 <Checkbox checked={keep} onCheckedChange={setKeep} label="Keep it open for 15 minutes" description="Otherwise it locks after 5 minutes without activity, or when you leave the vault." />
               </div>
-              <Button variant="primary" size="lg" block loading={busy} className="mt-4" icon="unlock">
-                {busy ? "Unlocking" : "Unlock"}
+              <Button variant="primary" size="lg" block loading={busy || !!opening} className="mt-4" icon="unlock">
+                {busy || opening ? "Unlocking" : "Unlock"}
               </Button>
               <p className="mt-3 text-center text-small">
                 <button type="button" className="hit-area relative rounded-xs text-link underline underline-offset-3" onClick={() => setMode("recovery")}>

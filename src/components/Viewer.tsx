@@ -111,6 +111,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
   const [actionError, setActionError] = useState("");
   const [failed, setFailed] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
+  const [historyAt, setHistoryAt] = useState(0);
   const [albumOpen, setAlbumOpen] = useState(false);
   const deleteGuard = useDeleteCheck(panel === "delete" ? bucketId : undefined, [fileKey]);
   const [editing, setEditing] = useState(false);
@@ -300,6 +301,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
     (mode === "archived" && d.restore === "archived" && d.role === "owner") ||
     panel === "rename" ||
     panel === "move" ||
+    mode === "zip" ||
     editingImage;
   const folderName = parent ? parent.replace(/\/$/, "").split("/").pop() : d.bucket.name;
   const backHref = d.parentAccessible ? l.folder(d.bucket.name, parent) : !links ? "/shared" : null;
@@ -328,7 +330,19 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
       ? [{ label: "Edit picture", icon: "crop", onSelect: () => (setPanel(null), setEditing(true)) }]
       : [];
   const albumItems: MenuEntry[] = !embedded && (d.kind === "image" || d.kind === "video") ? [{ label: "Add to album", icon: "album", onSelect: () => setAlbumOpen(true) }] : [];
-  const editItems: MenuEntry[] = [
+  const copyPath = async () => {
+    try {
+      await navigator.clipboard.writeText(d.key);
+      toast.ok("Path copied", { description: d.key });
+    } catch {
+      toast.error("Couldn’t copy the path", { description: "Open Details to select it by hand." });
+    }
+  };
+  const pathItems: MenuEntry[] = [
+    { label: "Copy path", icon: "copy", onSelect: () => void copyPath() },
+    ...(d.role === "owner" ? [{ label: "History", icon: "versions" as const, onSelect: () => (setHistoryAt(Date.now()), setInfoOpen(true)) }] : []),
+  ];
+  const fileItems: MenuEntry[] = [
     ...albumItems,
     ...(d.can.modify && !lockedUntil
       ? ([
@@ -339,6 +353,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
       : []),
     ...storageItems,
   ];
+  const editItems: MenuEntry[] = fileItems.length ? [...pathItems, "separator", ...fileItems] : pathItems;
   const desktopItems: MenuEntry[] =
     d.can.modify && !lockedUntil ? [...editItems, "separator", { label: "Delete", icon: "trash", danger: true, onSelect: () => setPanel("delete") }] : editItems;
 
@@ -381,7 +396,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
         <TextEditor d={d} readOnly={!d.can.modify || !!lockedUntil} />
       )
     ) : mode === "zip" ? (
-      <ZipPreview d={d} />
+      <ZipPreview d={d} folderLink={l.folder} />
     ) : (
       <NoPreview d={d} primary={panel !== "rename" && panel !== "move"} />
     );
@@ -588,7 +603,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
               <p className="min-w-0 flex-1 pt-1.5 font-semibold break-words text-ink">{d.name}</p>
               <IconButton icon="close" label="Close details" dense onClick={() => setInfoOpen(false)} />
             </div>
-            <InfoPanel d={d} onShare={d.can.share ? () => setPanel("share") : undefined} />
+            <InfoPanel d={d} showHistory={historyAt} onShare={d.can.share ? () => setPanel("share") : undefined} />
           </aside>
         )}
       </div>
@@ -621,7 +636,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
 
       {!wide && (
         <Sheet open={infoOpen} onOpenChange={setInfoOpen} title={d.name} description="Details">
-          <InfoPanel d={d} onShare={d.can.share ? () => (setInfoOpen(false), setPanel("share")) : undefined} />
+          <InfoPanel d={d} showHistory={historyAt} onShare={d.can.share ? () => (setInfoOpen(false), setPanel("share")) : undefined} />
         </Sheet>
       )}
       {panel === "storage" && (

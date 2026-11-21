@@ -23,6 +23,24 @@ export function compareVersions(a: string, b: string): number {
   return x.pre < y.pre ? -1 : 1;
 }
 
+const HOSTS: Record<string, string> = { github: "github.com", gitlab: "gitlab.com", bitbucket: "bitbucket.org" };
+
+export function sourceUrl(raw: unknown = (pkg as { repository?: unknown }).repository): string | null {
+  const value = typeof raw === "string" ? raw : raw && typeof raw === "object" ? (raw as { url?: unknown }).url : null;
+  if (typeof value !== "string" || !value.trim()) return null;
+  let url = value.trim().replace(/^git\+/, "").replace(/\.git$/, "");
+  const short = /^(github|gitlab|bitbucket):(.+)$/.exec(url);
+  if (short) url = `https://${HOSTS[short[1]]}/${short[2]}`;
+  else if (/^[\w.-]+\/[\w.-]+$/.test(url)) url = `https://github.com/${url}`;
+  url = url.replace(/^git:\/\//, "https://").replace(/^ssh:\/\/[^@/]+@/, "https://").replace(/^[\w.-]+@([^:/]+):/, "https://$1/");
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" || u.protocol === "http:" ? u.toString().replace(/\/$/, "") : null;
+  } catch {
+    return null;
+  }
+}
+
 export function aboutInfo(origin?: string) {
   const schema = getDb().prepare("select version from schema_version").get() as { version: number } | undefined;
   const commit = process.env.DREY_BUILD_COMMIT || process.env.SOURCE_COMMIT || null;
@@ -43,6 +61,8 @@ export function aboutInfo(origin?: string) {
     startedAt,
     instance: publicUrl(origin),
     updateFeed: !!process.env.DREY_UPDATE_URL,
+    updateCommand: !!process.env.DREY_UPDATE_COMMAND?.trim(),
+    source: sourceUrl(),
   };
 }
 

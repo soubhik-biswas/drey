@@ -26,5 +26,7 @@ import "./routes/home";
 import "./routes/storage-rules";
 import "./routes/paused-deletes";
 import "./routes/currency";
+import "./routes/zip-unpack";
+import "./routes/updater";
 
 export { handle } from "./http";

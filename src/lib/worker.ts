@@ -17,6 +17,8 @@ import { runScheduledBackup } from "./backups";
 import { deliverDue } from "./webhooks";
 import { sendTwoStepReminders } from "./two-step-reminders";
 import { flushEmails } from "./notification-mail";
+import { sweepAbandonedUploads } from "./vault";
+import { runDueUpdate } from "./updater";
 
 type WorkerState = { timer: NodeJS.Timeout | null; busy: boolean; lastCleanup: number; startedAt: number; lastTickAt: number | null; lastError: { at: number; message: string } | null };
 
@@ -53,6 +55,7 @@ export async function tick() {
     if (!state || now() - state.lastCleanup > 3600_000) {
       cleanup();
       await abortStaleUploads();
+      await sweepAbandonedUploads();
       await sendShareReminders();
       notifyEndingShares();
       await sendReviewReminder();
@@ -61,6 +64,7 @@ export async function tick() {
       if (state) state.lastCleanup = now();
     }
     await runScheduledBackup().catch((err) => console.error("[drey] backup:", (err as Error).message));
+    runDueUpdate();
     for (const b of listBuckets()) {
       const every = b.scan_every_min ? b.scan_every_min * 60_000 : scanEveryMs();
       if (every && b.scan_state !== "running" && !isScanning(b.id) && (b.scan_finished_at ?? 0) < now() - every) void startScan(b.id);

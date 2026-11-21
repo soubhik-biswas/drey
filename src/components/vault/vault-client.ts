@@ -1,7 +1,7 @@
 "use client";
 
 import { api } from "@/client/api";
-import { decryptFile, encryptFile, openMeta, sealMeta, type FileMeta, type VaultLocks } from "@/client/vault-crypto";
+import { decryptFile, encryptSelfDescribing, openMeta, sealMeta, type FileMeta, type RecoveryLock, type VaultLocks } from "@/client/vault-crypto";
 
 export type VaultSummary = {
   id: number;
@@ -17,7 +17,18 @@ export type VaultSummary = {
 
 export type VaultDetail = VaultSummary & { locks: VaultLocks; dreyName: string };
 
-export type SealedFile = { id: string; meta: string; wrappedKey: string; chunkSize: number; size: number; cipherSize: number; createdAt: number };
+export type SealedFile = {
+  id: string;
+  meta: string;
+  wrappedKey: string;
+  chunkSize: number;
+  size: number;
+  cipherSize: number;
+  createdAt: number;
+  format?: number;
+  headerSize?: number;
+  renamedAt?: number | null;
+};
 export type OpenFile = SealedFile & FileMeta & { unreadable?: boolean };
 
 type Start =
@@ -62,13 +73,20 @@ function put(url: string, body: Blob, headers: Record<string, string>, onProgres
 
 export type Phase = { phase: "encrypting" | "uploading"; done: number; total: number };
 
-export async function addToVault(vaultId: number, key: CryptoKey, file: File, onPhase: (p: Phase) => void, signal: AbortSignal): Promise<SealedFile> {
+export async function addToVault(
+  vaultId: number,
+  key: CryptoKey,
+  recovery: RecoveryLock,
+  file: File,
+  onPhase: (p: Phase) => void,
+  signal: AbortSignal,
+): Promise<SealedFile> {
   if (file.size > MAX_VAULT_FILE) throw new Error("Vault files can be up to 2 GB each.");
   onPhase({ phase: "encrypting", done: 0, total: file.size });
   const meta = await sealMeta(key, { name: file.name, type: file.type });
-  const enc = await encryptFile(key, file, { signal, onProgress: (done) => onPhase({ phase: "encrypting", done, total: file.size }) });
+  const enc = await encryptSelfDescribing(key, file, { recovery, meta, signal, onProgress: (done) => onPhase({ phase: "encrypting", done, total: file.size }) });
   const r = await api<{ file: SealedFile; upload: Start }>(`/vaults/${vaultId}/files`, {
-    body: { meta, wrappedKey: enc.wrappedKey, chunkSize: enc.chunkSize, size: file.size },
+    body: { meta, wrappedKey: enc.wrappedKey, chunkSize: enc.chunkSize, size: file.size, format: enc.format, headerSize: enc.headerSize },
   });
   const total = enc.body.size;
   try {
@@ -118,6 +136,14 @@ export async function readFromVault(vaultId: number, key: CryptoKey, file: OpenF
   }
   if (!res.ok || !res.body) throw new Error(`Your storage refused to send the file (${res.status}).`);
   return decryptFile(key, file, res.body, { type: file.type, onProgress });
+}
+
+export async function renameInVault(vaultId: number, key: CryptoKey, file: OpenFile, name: string): Promise<OpenFile> {
+  const clean = name.trim().replace(/[\\/]/g, "-");
+  if (!clean) throw new Error("Give the file a name.");
+  const meta = await sealMeta(key, { name: clean, type: file.type });
+  const r = await api<{ file: SealedFile }>(`/vaults/${vaultId}/files/${file.id}`, { method: "PATCH", body: { meta } });
+  return { ...file, ...r.file, name: clean };
 }
 
 export function saveBlob(blob: Blob, name: string) {

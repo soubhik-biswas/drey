@@ -24,6 +24,9 @@ function kitText(vaultName: string, dreyName: string, code: string, madeAt: numb
     `Keep it offline, like a printed copy in a drawer. Anyone with this code and access to your Drey can open the vault.`,
     ``,
     `To use it: open the vault in Drey, choose "Use the vault recovery kit", type the code, then set a new passphrase.`,
+    ``,
+    `Each file you add from now on also carries its own lock in your storage, under .drey/vault/.`,
+    `If Drey's records are ever lost, download that file, go to Vault in Drey, choose "Open a file with only the recovery kit" and type this code.`,
   ].join("\n");
 }
 

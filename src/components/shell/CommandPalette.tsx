@@ -134,6 +134,8 @@ export function CommandPalette({ role, storage }: { role: Role; storage: { id: n
             { id: "go:prices", section: "Go to", label: "Prices by region", hint: "Cost", icon: "globe" as IconName, href: "/cost#prices" },
             { id: "go:status", section: "Go to", label: "Status", icon: "health" as IconName, href: "/settings/status" },
             { id: "go:about", section: "Go to", label: "About and update", icon: "update" as IconName, href: "/settings/about" },
+            { id: "go:update", section: "Go to", label: "Update Drey", hint: "About and update", icon: "update" as IconName, href: "/settings/about" },
+            { id: "go:vault-kit", section: "Go to", label: "Open a vault file with the recovery kit", hint: "Vault", icon: "key-lock" as IconName, href: "/vault#recovery-kit" },
           ]
         : []),
     ].filter((c) => !term || c.label.toLowerCase().includes(term));

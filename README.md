@@ -89,6 +89,9 @@ Caddy gets an HTTPS certificate for your domain. Open the address, create the ow
 | `DREY_SECRET` | generated | Encrypts stored AWS secrets and signs link unlocks. Keep it if you move servers |
 | `SMTP_URL`, `SMTP_FROM` | off | Send invites, resets, sign-in links, reminders, budget warnings and "ready" emails, for example `smtps://user:pass@smtp.example.com:465`. Without them, Drey shows links to copy and hides email sign-in. A mail server saved in Settings → Email takes over from these |
 | `DREY_UPDATE_URL` | off | A release address that returns JSON with `version` or `tag_name` (GitHub's releases API works). About then says when a newer version is out |
+| `DREY_UPDATE_COMMAND` | off | A shell command that updates this install, for example `git pull && npm install && npm run build && systemctl restart drey`. About then offers Update now and Tonight at 2:00 AM (in Drey's time zone). Only the owner can start it, one run at a time, with the output shown and logged in Activity. It runs for up to 30 minutes |
+| `DREY_UNPACK_MAX_GB` | `100` | The most a zip may unpack into, in total, when someone uses Unpack into a folder. Zips over 20,000 files, or built to expand far beyond their size, are refused |
+| `DREY_VAULT_LOCK_FETCHES`, `DREY_VAULT_FILE_FETCHES` | `30`, `600` | How many times in 10 minutes one vault's lock and its file list or file links can be fetched before Drey asks to wait |
 | `DREY_ALLOW_PRIVATE_WEBHOOKS` | off | `1` lets webhooks send to addresses inside your own network |
 | `DREY_BUILD_COMMIT`, `DREY_BUILD_TIME` | none | Shown on About so you know which build is running |
 | `DREY_THUMBNAILS` | `on` | `off` stops thumbnail work on small machines |

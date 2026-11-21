@@ -58,7 +58,14 @@ export type VaultFileRow = {
   state: "pending" | "ready";
   created_at: number;
   completed_at: number | null;
+  format: number;
+  header_size: number;
+  renamed_at: number | null;
 };
+
+export const FILE_FORMATS = [1, 2] as const;
+export const MIN_HEADER = 16;
+export const MAX_HEADER = 16 * 1024;
 
 const B64URL = /^[A-Za-z0-9_-]+$/;
 
@@ -115,6 +122,22 @@ export const STALE_UPLOAD_MS = 24 * 3600_000;
 export async function sweepStaleUploads(v: VaultRow) {
   const rows = getDb().prepare("select * from vault_files where vault_id = ? and state = 'pending' and created_at < ?").all(v.id, now() - STALE_UPLOAD_MS) as VaultFileRow[];
   for (const f of rows) await abortFile(v, f).catch(() => {});
+}
+
+export async function sweepAbandonedUploads(at = now()): Promise<number> {
+  const rows = getDb().prepare("select * from vault_files where state = 'pending' and created_at < ? order by created_at limit 500").all(at - STALE_UPLOAD_MS) as VaultFileRow[];
+  let removed = 0;
+  for (const f of rows) {
+    const v = getDb().prepare("select * from vaults where id = ?").get(f.vault_id) as VaultRow | undefined;
+    if (!v) continue;
+    try {
+      await dropPending(v, f);
+      removed++;
+    } catch (err) {
+      console.error("[drey] vault upload cleanup:", (err as Error).message);
+    }
+  }
+  return removed;
 }
 
 export function getVault(id: number): VaultRow {
@@ -201,7 +224,36 @@ export function markRecoverySaved(v: VaultRow): VaultRow {
 }
 
 export function publicFile(f: VaultFileRow) {
-  return { id: f.id, meta: f.meta, wrappedKey: f.wrapped_key, chunkSize: f.chunk_size, size: f.size, cipherSize: f.cipher_size, createdAt: f.created_at };
+  return {
+    id: f.id,
+    meta: f.meta,
+    wrappedKey: f.wrapped_key,
+    chunkSize: f.chunk_size,
+    size: f.size,
+    cipherSize: f.cipher_size,
+    createdAt: f.created_at,
+    format: f.format ?? 1,
+    headerSize: f.header_size ?? 0,
+    renamedAt: f.renamed_at ?? null,
+  };
+}
+
+export function renameFile(v: VaultRow, f: VaultFileRow, meta: unknown): VaultFileRow {
+  const sealedMeta = sealed(meta, "file name", { min: 24, max: 4096 });
+  if (sealedMeta === f.meta) return f;
+  const at = now();
+  getDb().prepare("update vault_files set meta = ?, renamed_at = ? where id = ?").run(sealedMeta, at, f.id);
+  getDb().prepare("update vaults set updated_at = ? where id = ?").run(at, v.id);
+  return getFile(v, f.id);
+}
+
+function formatOf(input: { format?: unknown; headerSize?: unknown }): { format: number; headerSize: number } {
+  const format = input.format === undefined ? 1 : Number(input.format);
+  if (!(FILE_FORMATS as readonly number[]).includes(format)) throw badRequest("This browser encrypts files in a format this Drey doesn't know. Reload the page.", "vault_format");
+  if (format === 1) return { format, headerSize: 0 };
+  const headerSize = Number(input.headerSize);
+  if (!Number.isInteger(headerSize) || headerSize < MIN_HEADER || headerSize > MAX_HEADER) throw badRequest("The encrypted file header is out of range.", "vault_format");
+  return { format, headerSize };
 }
 
 export function listFiles(v: VaultRow): VaultFileRow[] {
@@ -218,7 +270,10 @@ export type FileStart =
   | { mode: "single"; url: string; headers: Record<string, string> }
   | { mode: "multipart"; partSize: number; partCount: number };
 
-export async function startFile(v: VaultRow, input: { meta: unknown; wrappedKey: unknown; chunkSize: unknown; size: unknown }): Promise<{ file: VaultFileRow; upload: FileStart }> {
+export async function startFile(
+  v: VaultRow,
+  input: { meta: unknown; wrappedKey: unknown; chunkSize: unknown; size: unknown; format?: unknown; headerSize?: unknown },
+): Promise<{ file: VaultFileRow; upload: FileStart }> {
   const meta = sealed(input.meta, "file name", { min: 24, max: 4096 });
   const wrappedKey = sealed(input.wrappedKey, "file lock", { min: 40, max: 200 });
   const chunkSize = Number(input.chunkSize);
@@ -226,11 +281,12 @@ export async function startFile(v: VaultRow, input: { meta: unknown; wrappedKey:
   const size = Number(input.size);
   if (!Number.isInteger(size) || size < 0) throw badRequest("Unknown file size.");
   if (size > MAX_VAULT_FILE) throw badRequest("Vault files can be up to 2 GB each.", "vault_too_big");
+  const { format, headerSize } = formatOf(input);
   const bucket = getBucket(v.bucket_id);
   await sweepStaleUploads(v);
   const id = randomToken(18);
   const key = `${VAULT_PREFIX}${v.id}/${id}`;
-  const cipherSize = cipherSizeOf(size, chunkSize);
+  const cipherSize = headerSize + cipherSizeOf(size, chunkSize);
   const client = s3(bucket);
   let upload: FileStart;
   let uploadId: string | null = null;
@@ -252,9 +308,9 @@ export async function startFile(v: VaultRow, input: { meta: unknown; wrappedKey:
   }
   getDb()
     .prepare(
-      "insert into vault_files (id, vault_id, key, meta, wrapped_key, chunk_size, size, cipher_size, upload_id, part_size, state, created_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)",
+      "insert into vault_files (id, vault_id, key, meta, wrapped_key, chunk_size, size, cipher_size, upload_id, part_size, state, created_at, format, header_size) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)",
     )
-    .run(id, v.id, key, meta, wrappedKey, chunkSize, size, cipherSize, uploadId, partSize, now());
+    .run(id, v.id, key, meta, wrappedKey, chunkSize, size, cipherSize, uploadId, partSize, now(), format, headerSize);
   return { file: getFile(v, id, "pending"), upload };
 }
 
@@ -316,6 +372,20 @@ export async function abortFile(v: VaultRow, f: VaultFileRow) {
   }
   await purgeKey(bucket, f.key).catch(() => {});
   getDb().prepare("delete from vault_files where id = ?").run(f.id);
+}
+
+// Unlike abortFile, the record stays until storage confirms, so storage that can't be reached is tried again next hour.
+async function dropPending(v: VaultRow, f: VaultFileRow) {
+  const bucket = getBucket(v.bucket_id);
+  if (f.upload_id) {
+    await s3(bucket)
+      .send(new AbortMultipartUploadCommand({ Bucket: bucket.name, Key: f.key, UploadId: f.upload_id }))
+      .catch((err) => {
+        if ((err as { name?: string }).name !== "NoSuchUpload") throw err;
+      });
+  }
+  await purgeKey(bucket, f.key);
+  getDb().prepare("delete from vault_files where id = ? and state = 'pending'").run(f.id);
 }
 
 export async function fileUrl(v: VaultRow, f: VaultFileRow): Promise<string> {

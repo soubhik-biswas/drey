@@ -119,6 +119,14 @@ const LABELS: Record<string, string> = {
   "place.hide": "hid a place",
   "place.show": "showed a place again",
   "place.remove-location": "removed the location from photos at a place",
+  "vault.file-rename": "renamed a file in the vault",
+  "zip.unpack": "unpacked",
+  "drey.update": "started updating Drey",
+  "drey.update-schedule": "scheduled a Drey update",
+  "drey.update-cancel": "cancelled the scheduled Drey update",
+  "drey.update-start": "started the scheduled Drey update",
+  "drey.update-done": "finished updating Drey",
+  "drey.update-failed": "saw a Drey update fail",
 };
 
 const ACTIONS: [string, string][] = [

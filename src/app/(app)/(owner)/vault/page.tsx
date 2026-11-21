@@ -10,6 +10,7 @@ import { unlockVault, useOpenVaults } from "@/client/vault-store";
 import { Badge, Banner, Button, Card, EmptyState, Field, Icon, Input, PageHeader, Select, SkeletonRows, StatusMark } from "@/components/ui";
 import { CONNECT_HREF } from "@/components/shell/nav";
 import { RecoveryKit } from "@/components/vault/RecoveryKit";
+import { KitOpener } from "@/components/vault/KitOpener";
 import { NewPassphrase } from "@/components/vault/UnlockCard";
 import type { VaultDetail, VaultSummary } from "@/components/vault/vault-client";
 
@@ -211,6 +212,8 @@ export default function VaultsPage() {
           })}
         </ul>
       )}
+
+      {vaults && !creating && !noStorage && <KitOpener />}
     </div>
   );
 }

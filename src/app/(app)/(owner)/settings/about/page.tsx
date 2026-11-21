@@ -6,6 +6,7 @@ import { formatDay, formatWhen } from "@/client/format";
 import { Banner, Button, Card, CardHeader, Icon, PageHeader, Skeleton, SkeletonRows } from "@/components/ui";
 import { SettingRow } from "@/components/settings/parts";
 import { SettingsFrame } from "../SettingsNav";
+import { UpdateRunner } from "@/components/settings/UpdateRunner";
 
 type About = {
   name: string;
@@ -16,6 +17,8 @@ type About = {
   startedAt: number;
   instance: string;
   updateFeed: boolean;
+  updateCommand?: boolean;
+  source?: string | null;
 };
 
 type Update =
@@ -42,11 +45,15 @@ function HowToUpdate({ intro }: { intro: React.ReactNode }) {
         ))}
       </div>
       <p className="mt-3 text-small text-muted">Your database and settings stay in the data folder, so nothing is lost. The database updates itself the first time the new version starts. People see an error page for the minute or so it takes to restart.</p>
+      <p className="mt-2 text-small text-muted">
+        To update from this page instead, set <code className="font-mono">DREY_UPDATE_COMMAND</code> on the server to the command that updates it, such as the lines above joined with <code className="font-mono">&amp;&amp;</code>.
+      </p>
     </>
   );
 }
 
-function UpdateCard({ about }: { about: About }) {
+function UpdateCard({ about, onUpdated }: { about: About; onUpdated: () => void }) {
+  const runner = (offer: boolean) => (about.updateCommand ? <UpdateRunner offer={offer} version={about.version} onFinished={onUpdated} /> : null);
   const [update, setUpdate] = useState<Update | null>(about.updateFeed ? null : { state: "off" });
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState("");
@@ -93,13 +100,22 @@ function UpdateCard({ about }: { about: About }) {
     return (
       <Card>
         <CardHeader title={`You're on Drey ${about.version}`} />
-        <HowToUpdate
-          intro={
-            <>
-              Drey doesn't look for new versions by itself. To see them here, set <code className="font-mono">DREY_UPDATE_URL</code> on the server to your release feed. To update now:
-            </>
-          }
-        />
+        {about.updateCommand ? (
+          <>
+            <p className="mt-1 text-small text-muted">
+              Drey doesn't look for new versions by itself, so it can't tell whether one is out. To see them here, set <code className="font-mono">DREY_UPDATE_URL</code> on the server. Updating runs your update command either way.
+            </p>
+            {runner(true)}
+          </>
+        ) : (
+          <HowToUpdate
+            intro={
+              <>
+                Drey doesn't look for new versions by itself. To see them here, set <code className="font-mono">DREY_UPDATE_URL</code> on the server to your release feed. To update now:
+              </>
+            }
+          />
+        )}
       </Card>
     );
 
@@ -110,7 +126,7 @@ function UpdateCard({ about }: { about: About }) {
         <Banner tone="warn" className="mt-3" title="Couldn't reach the release feed">
           {update.error} Checked {formatWhen(update.checkedAt, { style: "sentence" })}.
         </Banner>
-        <HowToUpdate intro="You can still update by hand:" />
+        {about.updateCommand ? runner(true) : <HowToUpdate intro="You can still update by hand:" />}
       </Card>
     );
 
@@ -118,6 +134,7 @@ function UpdateCard({ about }: { about: About }) {
     return (
       <Card>
         <CardHeader title="You're up to date" description={`Drey ${about.version} is the newest release. Checked ${formatWhen(update.checkedAt, { style: "sentence" })}.`} actions={again} />
+        {runner(false)}
       </Card>
     );
 
@@ -145,10 +162,14 @@ function UpdateCard({ about }: { about: About }) {
           </Button>
         </div>
       )}
-      <div className="mt-5 border-t border-line pt-4">
-        <p className="font-semibold text-ink">How to update</p>
-        <HowToUpdate intro="Run these on the server where Drey lives:" />
-      </div>
+      {about.updateCommand ? (
+        runner(true)
+      ) : (
+        <div className="mt-5 border-t border-line pt-4">
+          <p className="font-semibold text-ink">How to update</p>
+          <HowToUpdate intro="Run these on the server where Drey lives:" />
+        </div>
+      )}
     </Card>
   );
 }
@@ -192,7 +213,7 @@ export default function AboutPage() {
       {!about && !error && <SkeletonRows rows={5} label="Loading version details" />}
       {about && (
         <div className="flex flex-col gap-4">
-          <UpdateCard about={about} />
+          <UpdateCard about={about} onUpdated={() => void load()} />
           <Card>
             <CardHeader title="About" />
             <div className="mt-2">
@@ -200,11 +221,22 @@ export default function AboutPage() {
                 [
                   ["Version", about.version],
                   ["Licence", about.licence],
+                  ...(about.source
+                    ? ([
+                        [
+                          "Source",
+                          <a key="source" href={about.source} target="_blank" rel="noreferrer" className="hit-area relative rounded-xs underline">
+                            {about.source.replace(/^https?:\/\//, "")}
+                          </a>,
+                        ],
+                      ] as const)
+                    : []),
                   ["Your data", "Your own Amazon S3 storage"],
                   ["Instance", host],
                   ["Running since", formatWhen(about.startedAt)],
                   ["Build", [about.build.commit ? `Commit ${about.build.commit}` : null, about.build.builtAt ? `built ${formatDay(about.build.builtAt)}` : null, about.build.mode === "production" ? "Production" : "Development"].filter(Boolean).join(" · ")],
                   ["Server", about.build.platform],
+                  ["Node.js", about.build.node],
                   ["Database version", String(about.build.schema)],
                 ] as const
               ).map(([k, v]) => (

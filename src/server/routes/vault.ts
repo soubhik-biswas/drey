@@ -17,6 +17,7 @@ import {
   publicFile,
   publicVault,
   removeFile,
+  renameFile,
   renameVault,
   setPassphrase,
   setRecovery,
@@ -26,6 +27,7 @@ import {
   type PassphraseInput,
   type RecoveryInput,
 } from "@/lib/vault";
+import { throttleKeyFetch } from "@/lib/vault-throttle";
 
 function vaultFrom(ctx: Ctx) {
   requireOwner(ctx.principal);
@@ -54,7 +56,11 @@ route("POST", "/vaults", (ctx) => {
   return detailed(v);
 });
 
-route("GET", "/vaults/:id", (ctx) => detailed(vaultFrom(ctx)));
+route("GET", "/vaults/:id", (ctx) => {
+  const v = vaultFrom(ctx);
+  throttleKeyFetch(v, "locks");
+  return detailed(v);
+});
 
 route("PATCH", "/vaults/:id", (ctx) => {
   const v = vaultFrom(ctx);
@@ -87,13 +93,14 @@ route("POST", "/vaults/:id/recovery/saved", (ctx) => detailed(markRecoverySaved(
 
 route("GET", "/vaults/:id/files", (ctx) => {
   const v = vaultFrom(ctx);
+  throttleKeyFetch(v, "files");
   return { files: listFiles(v).map(publicFile) };
 });
 
 route("POST", "/vaults/:id/files", async (ctx) => {
   const v = vaultFrom(ctx);
   const b = ctx.body;
-  const { file, upload } = await startFile(v, { meta: b.meta, wrappedKey: b.wrappedKey, chunkSize: b.chunkSize, size: b.size });
+  const { file, upload } = await startFile(v, { meta: b.meta, wrappedKey: b.wrappedKey, chunkSize: b.chunkSize, size: b.size, format: b.format, headerSize: b.headerSize });
   return { file: publicFile(file), upload };
 });
 
@@ -118,7 +125,16 @@ route("POST", "/vaults/:id/files/:file/abort", async (ctx) => {
 route("GET", "/vaults/:id/files/:file/url", async (ctx) => {
   const v = vaultFrom(ctx);
   const f = getFile(v, ctx.params.file);
+  throttleKeyFetch(v, "files");
   return { url: await fileUrl(v, f), file: publicFile(f) };
+});
+
+route("PATCH", "/vaults/:id/files/:file", (ctx) => {
+  const v = vaultFrom(ctx);
+  if (ctx.body.meta === undefined) throw badRequest("Nothing to change.");
+  const f = renameFile(v, getFile(v, ctx.params.file), ctx.body.meta);
+  logActivity(ctx.principal, "vault.file-rename", null, v.name);
+  return { file: publicFile(f) };
 });
 
 route("DELETE", "/vaults/:id/files/:file", async (ctx) => {

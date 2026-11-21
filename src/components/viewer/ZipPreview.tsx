@@ -21,6 +21,7 @@ import {
   iconButtonClass,
 } from "@/components/ui";
 import type { Detail } from "./detail";
+import { ZipUnpack } from "./ZipUnpack";
 
 type Entry = {
   index: number;
@@ -87,7 +88,7 @@ const KIND_LABEL: Record<string, string> = {
 
 const items = (n: number) => `${n.toLocaleString("en-GB")} ${n === 1 ? "item" : "items"}`;
 
-export function ZipPreview({ d }: { d: Detail }) {
+export function ZipPreview({ d, folderLink }: { d: Detail; folderLink?: (bucketName: string, prefix: string) => string }) {
   const [data, setData] = useState<Listing | null>(null);
   const [error, setError] = useState<ApiError | Error | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -196,11 +197,15 @@ export function ZipPreview({ d }: { d: Detail }) {
   return (
     <div className="mx-auto w-full max-w-[1040px] px-8 py-6 max-md:px-0 max-md:py-4">
       <div className="max-md:px-4">
-        <Banner tone="info">
-          {data.download
-            ? "You can look inside this zip without downloading all of it, and save any single file from the list."
-            : "You can look inside this zip. Downloads are turned off for this link, so files can’t be saved."}
-        </Banner>
+        <ZipUnpack
+          d={d}
+          folderLink={folderLink}
+          intro={
+            data.download
+              ? "You can look inside this zip without unpacking it, and save any single file from the list."
+              : "You can look inside this zip. Downloads are turned off for this link, so files can’t be saved."
+          }
+        />
         <p className="mt-4 mb-3 text-small text-muted">
           {items(tree.files)} · {formatBytes(tree.bytes)} unpacked · {formatBytes(data.size)} as a zip
         </p>
