@@ -6,7 +6,8 @@ export type Detail = {
   name: string;
   bucket: { id: number; name: string };
   role: string;
-  can: { modify: boolean; share: boolean };
+  can: { modify: boolean; share: boolean; star?: boolean };
+  starred?: boolean;
   kind: string;
   size: number;
   lastModified: number;

@@ -9,6 +9,7 @@ import { AccessList, type ShareSummary } from "@/components/viewer/AccessList";
 import { kindLabel } from "@/components/viewer/detail";
 import type { BrowserLinks } from "./types";
 import { nameOfKey, parentPath, plural, storageName, storageState } from "./util";
+import { StarToggle } from "./Star";
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -27,6 +28,8 @@ export function DetailsPanel({
   thumbUrl,
   onShare,
   bare,
+  starred = false,
+  onStar,
 }: {
   bucketId: number;
   itemKey: string;
@@ -35,6 +38,8 @@ export function DetailsPanel({
   thumbUrl?: string;
   onShare?: () => void;
   bare?: boolean;
+  starred?: boolean;
+  onStar?: () => void;
 }) {
   const [d, setD] = useState<Record<string, any> | null>(null);
   const [error, setError] = useState("");
@@ -150,6 +155,7 @@ export function DetailsPanel({
       <div className="mb-3 flex min-w-0 items-center gap-3">
         <FileIcon kind={isFolder ? "folder" : fileKind(name, d?.contentType)} />
         <h2 className="min-w-0 flex-1 text-h3 break-words text-ink">{name}</h2>
+        {onStar && <StarToggle starred={starred} onToggle={onStar} />}
       </div>
       {body}
     </Card>

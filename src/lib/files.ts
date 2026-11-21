@@ -17,6 +17,7 @@ import { badRequest, conflict, HttpError, notFound } from "./errors";
 import { isHidden, nameOf, parentOf, validateKey, validateName } from "./paths";
 import { folderExists, getObjectRow, indexFolder, indexObject, unindexKeys, unindexPrefix } from "./indexer";
 import { pool } from "./pool";
+import { dropStars, moveStars } from "./stars";
 
 export const ARCHIVED = new Set(["GLACIER", "DEEP_ARCHIVE"]);
 const GB = 1024 ** 3;
@@ -169,6 +170,7 @@ export async function moveItems(bucket: BucketRow, items: Item[], destPrefix: st
         await deleteBatch(bucket, [plan.src]);
         unindexKeys(bucket.id, [plan.src]);
         await syncObject(bucket, plan.dest);
+        moveStars(bucket.id, plan.src, plan.dest);
         moved++;
         continue;
       }
@@ -187,6 +189,7 @@ export async function moveItems(bucket: BucketRow, items: Item[], destPrefix: st
         if (k.endsWith("/")) indexFolder(bucket.id, k);
         else indexObject(bucket.id, { ...o, Key: k });
       }
+      moveStars(bucket.id, plan.src, plan.dest);
       moved += objects.length;
     }
   } catch (err) {
@@ -204,12 +207,14 @@ export async function deleteItems(bucket: BucketRow, items: Item[]): Promise<{ d
     if (files.length) {
       await deleteBatch(bucket, files);
       unindexKeys(bucket.id, files);
+      dropStars(bucket.id, files);
       deleted += files.length;
     }
     for (const prefix of folders) {
       const objects = await listAll(bucket, prefix);
       await deleteBatch(bucket, objects.map((o) => o.Key!));
       unindexPrefix(bucket.id, prefix);
+      dropStars(bucket.id, [prefix]);
       deleted += objects.filter((o) => !o.Key!.endsWith("/")).length;
     }
   } catch (err) {

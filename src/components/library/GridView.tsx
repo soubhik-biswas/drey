@@ -6,6 +6,7 @@ import { formatBytes } from "@/client/format";
 import { Checkbox, FileIcon, IconButton, Menu, MiddleEllipsis, SectionTitle, StatusMark, cn, fileKind } from "@/components/ui";
 import { selectBoxClass, type ItemsViewProps } from "./ListView";
 import { modifiedLabel, modifiedTitle, plural, storageState } from "./util";
+import { StarMark } from "./Star";
 
 export const GridView = memo(function GridView({ bucketName, links, folders, files, selected, onToggle, rowMenu, thumbUrl }: ItemsViewProps) {
   const any = selected.size > 0;
@@ -40,6 +41,7 @@ export const GridView = memo(function GridView({ bucketName, links, folders, fil
                       </span>
                     </span>
                   </Link>
+                  {f.starred && <StarMark />}
                   <Menu trigger={<IconButton icon="more" label={`More for ${f.name}`} variant="ghost" dense tooltip={false} />} items={rowMenu(f.key, f.name)} />
                 </li>
               );
@@ -81,7 +83,10 @@ export const GridView = memo(function GridView({ bucketName, links, folders, fil
                       {on && <span aria-hidden="true" className="absolute inset-0 rounded-md shadow-[inset_0_0_0_3px_var(--link)]" />}
                     </span>
                     <span className="mt-2 block px-0.5">
-                      <MiddleEllipsis text={f.name} className="text-small font-medium text-ink" />
+                      <span className="flex min-w-0 items-center gap-1">
+                        {f.starred && <StarMark size={12} />}
+                        <MiddleEllipsis text={f.name} className="min-w-0 text-small font-medium text-ink" />
+                      </span>
                       <span className="block text-caption text-muted ellipsis max-sm:sr-only" title={modifiedTitle(f.lastModified)}>
                         {formatBytes(f.size)} · {modifiedLabel(f.lastModified)}
                         {f.shared ? " · Shared" : ""}
@@ -90,6 +95,16 @@ export const GridView = memo(function GridView({ bucketName, links, folders, fil
                   </Link>
                   <span className={cn("absolute top-2 left-2 rounded-[5px] bg-surface/90", selectBoxClass(on, any))}>
                     <Checkbox checked={on} onCheckedChange={() => onToggle(f.key)} aria-label={`Select ${f.name}`} />
+                  </span>
+                  <span className="pointer-events-none absolute inset-x-0 top-0 flex aspect-[4/3] items-end justify-end p-1.5">
+                    <span
+                      className={cn(
+                        "pointer-events-auto rounded-[8px] bg-surface/90 shadow-xs transition-opacity duration-(--duration-instant) ease-drey",
+                        "opacity-0 group-hover:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100 pointer-coarse:opacity-100",
+                      )}
+                    >
+                      <Menu trigger={<IconButton icon="more" label={`More for ${f.name}`} variant="ghost" dense tooltip={false} />} items={rowMenu(f.key, f.name)} />
+                    </span>
                   </span>
                 </li>
               );

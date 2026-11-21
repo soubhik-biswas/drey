@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { route, str, strList, json, num, type Ctx } from "../http";
-import { allowsDownload, covers, principalKey, principalLabel, requireOwner, requireRole, roleAt, scopesOf, can, type Principal } from "@/lib/access";
+import { allowsDownload, covers, principalKey, principalLabel, principalUser, requireOwner, requireRole, roleAt, scopesOf, can, type Principal } from "@/lib/access";
 import { getBucket } from "@/lib/buckets";
 import { s3ErrorMessage, type BucketRow } from "@/lib/s3";
 import { badRequest, conflict, notFound } from "@/lib/errors";
@@ -29,6 +29,7 @@ import { previewFor } from "@/lib/thumbs";
 import { requestContext } from "@/lib/activity";
 import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { s3 } from "@/lib/s3";
+import { isStarred, starredKeys } from "@/lib/stars";
 
 function bucketFrom(ctx: Ctx, source: "query" | "body" = "query"): BucketRow {
   const raw = source === "query" ? ctx.query.get("bucket") : ctx.body.bucket;
@@ -37,7 +38,7 @@ function bucketFrom(ctx: Ctx, source: "query" | "body" = "query"): BucketRow {
   return getBucket(id);
 }
 
-function shareCounts(p: Principal, bucketId: number): Map<string, number> {
+export function shareCounts(p: Principal, bucketId: number): Map<string, number> {
   const out = new Map<string, number>();
   if (p.type !== "owner") return out;
   for (const s of listShares({ bucketId })) out.set(s.target, (out.get(s.target) ?? 0) + 1);
@@ -80,6 +81,8 @@ route("GET", "/list", async (ctx) => {
   }
   const { folders, files } = listChildren(bucket.id, prefix);
   const shares = shareCounts(ctx.principal, bucket.id);
+  const user = principalUser(ctx.principal);
+  const stars = user ? starredKeys(user.id, bucket.id, prefix) : new Set<string>();
   const fresh = getBucket(bucket.id);
   const isOwner = ctx.principal.type === "owner";
   return {
@@ -96,15 +99,29 @@ route("GET", "/list", async (ctx) => {
     },
     prefix,
     role,
-    can: { upload: can(role, "upload"), modify: can(role, "modify"), share: can(role, "share"), download: allowsDownload(ctx.principal, bucket.id, prefix) },
+    can: {
+      upload: can(role, "upload"),
+      modify: can(role, "modify"),
+      share: can(role, "share"),
+      download: allowsDownload(ctx.principal, bucket.id, prefix),
+      star: !!user,
+    },
     you: principalLabel(ctx.principal),
     crumbs: [{ name: fresh.name, prefix: "" }, ...ancestorsOf(prefix)].map((c) =>
       typeof c === "string"
         ? { name: nameOf(c), prefix: c, accessible: !!roleAt(ctx.principal, bucket.id, c) }
         : { ...c, accessible: !!roleAt(ctx.principal, bucket.id, "") },
     ),
-    folders: folders.map((f) => ({ key: f.prefix, name: f.name, items: f.items, bytes: f.bytes, lastModified: f.lastModified, shared: shares.get(f.prefix) ?? 0 })),
-    files: files.map((o) => fileJson(o, shares)),
+    folders: folders.map((f) => ({
+      key: f.prefix,
+      name: f.name,
+      items: f.items,
+      bytes: f.bytes,
+      lastModified: f.lastModified,
+      shared: shares.get(f.prefix) ?? 0,
+      starred: stars.has(f.prefix),
+    })),
+    files: files.map((o) => ({ ...fileJson(o, shares), starred: stars.has(o.key) })),
     error: error && !isOwner ? UNAVAILABLE : error,
     scanning: isScanning(bucket.id) || fresh.scan_state === "running",
     scan: { state: fresh.scan_state, listed: fresh.scan_listed, finishedAt: fresh.scan_finished_at },
@@ -117,10 +134,22 @@ route("GET", "/object", async (ctx) => {
   if (!key) throw badRequest("Pick a file.");
   const role = requireRole(ctx.principal, bucket.id, key, "read");
   const isOwner = ctx.principal.type === "owner";
+  const user = principalUser(ctx.principal);
+  const starred = user ? isStarred(user.id, bucket.id, key) : false;
   const sharesOnIt = isOwner ? listShares({ bucketId: bucket.id, target: key }).map((s) => publicShare(s, ctx.origin)) : [];
   if (isFolderKey(key)) {
     if (!folderExists(bucket.id, key)) throw notFound("This folder doesn't exist.");
-    return { type: "folder", key, name: nameOf(key), bucket: { id: bucket.id, name: bucket.name }, role, stats: folderStats(bucket.id, key), shares: sharesOnIt };
+    return {
+      type: "folder",
+      key,
+      name: nameOf(key),
+      bucket: { id: bucket.id, name: bucket.name },
+      role,
+      stats: folderStats(bucket.id, key),
+      shares: sharesOnIt,
+      starred,
+      can: { star: !!user },
+    };
   }
   const head = await headObject(bucket, key);
   if (!head) {
@@ -147,7 +176,8 @@ route("GET", "/object", async (ctx) => {
     name: nameOf(key),
     bucket: { id: bucket.id, name: bucket.name },
     role,
-    can: { modify: can(role, "modify"), share: can(role, "share") },
+    can: { modify: can(role, "modify"), share: can(role, "share"), star: !!user },
+    starred,
     kind,
     size: head.size,
     lastModified: head.lastModified,

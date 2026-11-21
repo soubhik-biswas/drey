@@ -176,6 +176,16 @@ const MIGRATIONS: string[] = [
     revoked_at integer
   );
   `,
+  `
+  create table stars (
+    user_id integer not null references users(id) on delete cascade,
+    bucket_id integer not null references buckets(id) on delete cascade,
+    key text not null,
+    created_at integer not null,
+    primary key (user_id, bucket_id, key)
+  ) without rowid;
+  create index stars_item on stars(bucket_id, key);
+  `,
 ];
 
 let db: DatabaseSync | null = null;

@@ -23,6 +23,7 @@ import {
 } from "@/components/ui";
 import type { BrowserLinks, FileItem, Folder } from "./types";
 import { modifiedLabel, modifiedTitle, plural, storageState } from "./util";
+import { StarMark } from "./Star";
 
 export type ItemsViewProps = {
   bucketName: string;
@@ -90,6 +91,7 @@ export const ListView = memo(function ListView({ bucketName, links, folders, fil
                   }
                 />
               </Link>
+              {f.starred && <StarMark />}
             </TableCell>
             <TableCell hideOnPhone className="text-small">
               <SharingCell shared={f.shared} />
@@ -134,6 +136,7 @@ export const ListView = memo(function ListView({ bucketName, links, folders, fil
                   }
                 />
               </Link>
+              {f.starred && <StarMark />}
               {mark && <StatusMark state={mark} />}
             </TableCell>
             <TableCell hideOnPhone className="text-small">

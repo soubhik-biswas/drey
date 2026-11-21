@@ -6,9 +6,10 @@ import { api, apiUrl, ApiError, errorText } from "@/client/api";
 import { uploads } from "@/client/uploader";
 import { filesFromDrop } from "@/client/uploader";
 import { downloadItems, saveToFolder } from "@/client/download";
+import { isStarShortcut, setStarred, starPending } from "@/client/stars";
 import { fileHref, folderHref } from "@/client/format";
 import { fadeSwap, reducedMotion, reflow, removeRows } from "@/client/motion";
-import { Banner, Button, Fab, Icon, Sheet, useMediaQuery, type MenuEntry } from "@/components/ui";
+import { Banner, Button, Fab, Icon, Sheet, toast, useMediaQuery, type MenuEntry } from "@/components/ui";
 import { ShareDialog } from "./ShareDialog";
 import type { BrowserLinks, FileItem, Listing, Panel, Sort, ViewMode } from "./library/types";
 import { nameOfKey } from "./library/util";
@@ -136,6 +137,48 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
     return () => clearTimeout(t);
   }, [panel]);
 
+  const starOf = (key: string) => (key.endsWith("/") ? data?.folders.find((f) => f.key === key) : data?.files.find((f) => f.key === key))?.starred ?? false;
+
+  const markStar = (key: string, on: boolean) =>
+    setData((d) =>
+      d
+        ? {
+            ...d,
+            folders: d.folders.map((f) => (f.key === key ? { ...f, starred: on } : f)),
+            files: d.files.map((f) => (f.key === key ? { ...f, starred: on } : f)),
+          }
+        : d,
+    );
+
+  async function toggleStar(key: string, announce = true) {
+    if (!data?.can.star || starPending(bucketId, key)) return;
+    const on = !starOf(key);
+    const name = nameOfKey(key);
+    markStar(key, on);
+    try {
+      await setStarred(bucketId, key, on);
+      if (announce) toast.ok(on ? `Starred ${name}` : `Unstarred ${name}`);
+    } catch (err) {
+      markStar(key, !on);
+      toast.error(on ? `Couldn’t star ${name}` : `Couldn’t unstar ${name}`, { description: errorText(err), action: { label: "Try again", onClick: () => void toggleStar(key, announce) } });
+    }
+  }
+
+  const starRef = useRef<(e: KeyboardEvent) => void>(() => {});
+  starRef.current = (e) => {
+    if (!data?.can.star || !isStarShortcut(e)) return;
+    const focused = document.activeElement instanceof HTMLElement ? document.activeElement.closest<HTMLElement>("[data-key]")?.dataset.key : undefined;
+    const key = focused ?? (selected.size === 1 ? [...selected][0] : undefined);
+    if (!key) return;
+    e.preventDefault();
+    void toggleStar(key);
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => starRef.current(e);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   const files = useMemo(() => {
     const list = [...(data?.files ?? [])].filter((f) => !mine || f.uploadedBy === data?.you);
     if (sort === "size") list.sort((a, b) => b.size - a.size);
@@ -247,9 +290,10 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
     });
   };
 
-  const handlers = useRef({ download: downloadKeys });
+  const handlers = useRef({ download: downloadKeys, star: toggleStar });
   useLayoutEffect(() => {
     handlers.current.download = downloadKeys;
+    handlers.current.star = toggleStar;
   });
 
   const rowMenu = useCallback(
@@ -261,6 +305,10 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
         { label: "Open", icon: folder ? "folder-open" : "eye", href: folder ? links.folder(bucketName, key) : links.file(bucketName, key) },
         { label: "Select and show details", icon: "info", onSelect: () => (only(key), setDetailsKey(key)) },
       ];
+      if (data.can.star) {
+        const starred = (folder ? data.folders.find((f) => f.key === key) : data.files.find((f) => f.key === key))?.starred;
+        entries.push({ label: starred ? "Unstar" : "Star", icon: "star", shortcut: "S", onSelect: () => void handlers.current.star(key) });
+      }
       if (data.can.share) entries.push({ label: "Share", icon: "share", onSelect: () => (only(key), openPanel("share", key)) });
       if (data.can.download) entries.push({ label: "Download", icon: "download", disabled: busy, onSelect: () => void handlers.current.download([key]) });
       if (data.can.modify) {
@@ -336,6 +384,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
   const showFab = data.can.upload && !isEmpty && !selectedKeys.length;
   const detailsFor = showDetails ? detailsKey : sheetKey.current;
   const detailsItem = detailsFor ? data.files.find((f) => f.key === detailsFor) : undefined;
+  const detailsFolder = detailsFor ? data.folders.find((f) => f.key === detailsFor) : undefined;
   const details = detailsFor ? (
     <DetailsPanel
       key={detailsFor}
@@ -345,6 +394,8 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
       links={links}
       bare={!wide}
       thumbUrl={detailsItem?.thumb ? thumbUrl(detailsFor) : undefined}
+      starred={(detailsItem ?? detailsFolder)?.starred ?? false}
+      onStar={data.can.star && (detailsItem || detailsFolder) ? () => void toggleStar(detailsFor, false) : undefined}
       onShare={
         data.can.share
           ? () => {

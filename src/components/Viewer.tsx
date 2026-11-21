@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { api, errorText } from "@/client/api";
 import { fileHref, folderHref, formatBytes } from "@/client/format";
 import { duration, gsap, reducedMotion } from "@/client/motion";
+import { isStarShortcut, setStarred, starPending } from "@/client/stars";
 import {
   Banner,
   Button,
@@ -19,6 +20,7 @@ import {
   Skeleton,
   Spinner,
   cn,
+  toast,
   useMediaQuery,
   type IconName,
   type MenuEntry,
@@ -29,6 +31,7 @@ import { type Detail, clock, parentOf, previewMode, whereLabel } from "./viewer/
 import { ArchivedState, AudioPlayer, ImagePreview, NoPreview, PdfPreview, TEXT_LIMIT, TextPreview, VideoPreview } from "./viewer/previews";
 import { InfoPanel } from "./viewer/InfoPanel";
 import { Filmstrip } from "./viewer/Filmstrip";
+import { StarGlyph, StarToggle } from "./library/Star";
 
 const KEY_OWNERS = "input, textarea, select, video, audio, [contenteditable], [role=dialog], [role=menu], [role=radiogroup], [role=tablist], [role=listbox], [role=slider]";
 
@@ -43,12 +46,30 @@ function canGoBackInApp() {
   }
 }
 
-function BarButton({ icon, label, onClick, href, pressed }: { icon: IconName; label: string; onClick?: () => void; href?: string; pressed?: boolean }) {
-  const cls =
-    "inline-flex min-h-11 min-w-14 flex-col items-center justify-center gap-1 rounded-md px-2 text-[11px]/[14px] font-semibold text-ink hover:bg-sunken aria-pressed:text-link";
+function BarButton({
+  icon,
+  glyph,
+  label,
+  onClick,
+  href,
+  pressed,
+  pressedClass = "aria-pressed:text-link",
+}: {
+  icon?: IconName;
+  glyph?: React.ReactNode;
+  label: string;
+  onClick?: () => void;
+  href?: string;
+  pressed?: boolean;
+  pressedClass?: string;
+}) {
+  const cls = cn(
+    "inline-flex min-h-11 min-w-14 flex-col items-center justify-center gap-1 rounded-md px-2 text-[11px]/[14px] font-semibold text-ink hover:bg-sunken",
+    pressedClass,
+  );
   const inner = (
     <>
-      <Icon name={icon} size={22} />
+      {glyph ?? (icon && <Icon name={icon} size={22} />)}
       {label}
     </>
   );
@@ -100,6 +121,32 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bucketId, fileKey]);
+
+  async function toggleStar(announce: boolean) {
+    if (!d?.can.star || starPending(bucketId, d.key)) return;
+    const on = !d.starred;
+    const key = d.key;
+    const mark = (v: boolean) => setD((cur) => (cur && cur.key === key ? { ...cur, starred: v } : cur));
+    mark(on);
+    try {
+      await setStarred(bucketId, key, on);
+      if (announce) toast.ok(on ? `Starred ${d.name}` : `Unstarred ${d.name}`);
+    } catch (err) {
+      mark(!on);
+      toast.error(on ? `Couldn’t star ${d.name}` : `Couldn’t unstar ${d.name}`, { description: errorText(err) });
+    }
+  }
+  const starKey = useRef<(e: KeyboardEvent) => void>(() => {});
+  starKey.current = (e) => {
+    if (!d?.can.star || panel || !isStarShortcut(e)) return;
+    e.preventDefault();
+    void toggleStar(true);
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => starKey.current(e);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   useEffect(() => {
     if (!d) return;
@@ -305,6 +352,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
           </div>
         )}
         <div className="flex items-center gap-1 max-md:hidden">
+          {d.can.star && <StarToggle starred={!!d.starred} onToggle={() => void toggleStar(false)} />}
           {d.downloadUrl && <IconButton icon="download" label="Download" href={d.downloadUrl} />}
           <IconButton icon="info" label="Details" aria-pressed={infoOpen} onClick={() => setInfoOpen((o) => !o)} />
           {desktopItems.length > 0 && <Menu trigger={<IconButton ref={moreDesk} icon="more" label="More options" />} items={desktopItems} />}
@@ -460,6 +508,15 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
         )}
       >
         {d.can.share && <BarButton icon="share" label="Share" onClick={() => setPanel("share")} />}
+        {d.can.star && (
+          <BarButton
+            glyph={<StarGlyph filled={!!d.starred} size={22} />}
+            label="Star"
+            pressed={!!d.starred}
+            pressedClass="aria-pressed:text-brass-text"
+            onClick={() => void toggleStar(false)}
+          />
+        )}
         {d.downloadUrl && <BarButton icon="download" label="Save" href={d.downloadUrl} />}
         <BarButton icon="info" label="Info" pressed={infoOpen} onClick={() => setInfoOpen((o) => !o)} />
         {d.can.modify && <BarButton icon="trash" label="Delete" onClick={() => setPanel("delete")} />}
