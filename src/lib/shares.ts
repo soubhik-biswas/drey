@@ -9,6 +9,7 @@ import { nameOf } from "./paths";
 import { mailEnabled, sendMail } from "./mail";
 import { formatInZone, getSettings } from "./settings";
 import { publicUrl } from "./config";
+import { emitActivity } from "./webhooks";
 
 export const SHARE_ROLES = ["viewer", "uploader", "editor"] as const;
 export type ShareRole = (typeof SHARE_ROLES)[number];
@@ -31,7 +32,7 @@ export type CreateShareInput = {
   allowDownload?: boolean;
 };
 
-function validateRole(role: string): ShareRole {
+export function validateRole(role: string): ShareRole {
   if (!SHARE_ROLES.includes(role as ShareRole)) throw badRequest("Pick Viewer, Uploader or Editor.");
   return role as ShareRole;
 }
@@ -44,7 +45,7 @@ export function validateEndsAt(endsAt: unknown): number {
   return Math.floor(t);
 }
 
-function targetTypeOf(bucketId: number, target: string): ShareRow["target_type"] {
+export function targetTypeOf(bucketId: number, target: string): ShareRow["target_type"] {
   if (target === "") return "bucket";
   if (target.endsWith("/")) {
     if (!folderExists(bucketId, target)) throw notFound("That folder isn't in the index yet.");
@@ -148,12 +149,12 @@ export function shareStatus(s: ShareRow, at = now()): ShareStatus {
   if (s.stopped_at) return "stopped";
   if (s.ends_at <= at) return "ended";
   if (isPaused(s)) return "paused";
-  if (s.kind === "user" && !s.user_id) return "pending";
+  if (s.kind === "user" && !s.user_id && !s.group_id) return "pending";
   if (isEndingSoon(s, at)) return "ending";
   return "active";
 }
 
-export function publicShare(s: ShareRow & { bucket_name?: string; user_name?: string | null; user_email?: string | null }, origin: string) {
+export function publicShare(s: ShareRow & { bucket_name?: string; user_name?: string | null; user_email?: string | null; group_name?: string | null }, origin: string) {
   return {
     id: s.id,
     bucketId: s.bucket_id,
@@ -178,7 +179,8 @@ export function publicShare(s: ShareRow & { bucket_name?: string; user_name?: st
     statsSince: s.kind === "link" ? (s.stats_since ?? s.created_at) : null,
     message: s.message,
     url: s.kind === "link" && s.link_token ? linkUrl(origin, s.link_token) : null,
-    person: s.kind === "user" ? { id: s.user_id, name: s.user_name ?? null, email: s.user_email ?? s.invite_email } : null,
+    person: s.kind !== "user" ? null : s.group_id ? { id: null, name: s.group_name ?? "Group", email: null } : { id: s.user_id, name: s.user_name ?? null, email: s.user_email ?? s.invite_email },
+    group: s.group_id ? { id: s.group_id, name: s.group_name ?? "Group" } : null,
   };
 }
 
@@ -187,15 +189,15 @@ export function listShares(filter: { bucketId?: number; target?: string; userId?
   const args: (string | number)[] = [];
   if (filter.bucketId) (where.push("s.bucket_id = ?"), args.push(filter.bucketId));
   if (filter.target !== undefined) (where.push("s.target = ?"), args.push(filter.target));
-  if (filter.userId) (where.push("s.user_id = ?"), args.push(filter.userId));
+  if (filter.userId) (where.push("(s.user_id = ? or s.group_id in (select group_id from people_group_members where user_id = ?))"), args.push(filter.userId, filter.userId));
   if (!filter.includeEnded) (where.push("s.stopped_at is null and s.ends_at > ?"), args.push(now()));
   return getDb()
     .prepare(
-      `select s.*, b.name as bucket_name, u.name as user_name, u.email as user_email from shares s
-       join buckets b on b.id = s.bucket_id left join users u on u.id = s.user_id
+      `select s.*, b.name as bucket_name, u.name as user_name, u.email as user_email, g.name as group_name from shares s
+       join buckets b on b.id = s.bucket_id left join users u on u.id = s.user_id left join people_groups g on g.id = s.group_id
        ${where.length ? "where " + where.join(" and ") : ""} order by s.ends_at`,
     )
-    .all(...args) as (ShareRow & { bucket_name: string; user_name: string | null; user_email: string | null })[];
+    .all(...args) as (ShareRow & { bucket_name: string; user_name: string | null; user_email: string | null; group_name: string | null })[];
 }
 
 export function endingSoonCount(): number {
@@ -214,7 +216,7 @@ export function updateShare(id: number, patch: { endsAt?: number; role?: string;
   return tx(() => {
     if (patch.paused === true && !s.paused_at) d.prepare("update shares set paused_at = ? where id = ?").run(now(), id);
     if (patch.paused === false && s.paused_at) d.prepare("update shares set paused_at = null where id = ?").run(id);
-    if (patch.endsAt !== undefined) d.prepare("update shares set ends_at = ?, reminded_at = null where id = ?").run(validateEndsAt(patch.endsAt), id);
+    if (patch.endsAt !== undefined) d.prepare("update shares set ends_at = ?, reminded_at = null, ended_sent_at = null where id = ?").run(validateEndsAt(patch.endsAt), id);
     if (patch.role !== undefined) {
       const role = validateRole(patch.role);
       if (role === "uploader" && s.target_type === "file") throw badRequest("Uploader is for folders only.");
@@ -226,6 +228,22 @@ export function updateShare(id: number, patch: { endsAt?: number; role?: string;
     }
     return getShare(id);
   });
+}
+
+export function announceEndedShares(): number {
+  const d = getDb();
+  const at = now();
+  const ended = d
+    .prepare(
+      `select s.*, b.name as bucket_name from shares s join buckets b on b.id = s.bucket_id
+       where s.stopped_at is null and s.ended_sent_at is null and s.ends_at <= ? and s.ends_at > ?`,
+    )
+    .all(at, at - 86400_000) as (ShareRow & { bucket_name: string })[];
+  for (const s of ended) {
+    d.prepare("update shares set ended_sent_at = ? where id = ?").run(at, s.id);
+    emitActivity("share.expire", { actor: "Worker", source: "worker", storage: s.bucket_name, path: s.target, detail: { reason: "ended", role: s.role, endedAt: s.ends_at } });
+  }
+  return ended.length;
 }
 
 export function stopShare(id: number) {
@@ -372,6 +390,26 @@ export async function sendShareReminders() {
       `Hi ${s.user_name},\n\nYour access to “${targetLabel(s.bucket_name, s.target)}” on ${dreyName()} ends ${formatInZone(s.ends_at)}.\nDownload anything you want to keep, or ask ${owner?.name ?? "the owner"} to extend it.\n\n${publicUrl()}/shared`,
     );
     if (ok) sent++;
+    getDb().prepare("update shares set reminded_at = ? where id = ?").run(now(), s.id);
+  }
+  const groupDue = getDb()
+    .prepare(
+      `select s.*, b.name as bucket_name from shares s join buckets b on b.id = s.bucket_id
+       where s.group_id is not null and s.stopped_at is null and s.reminded_at is null and s.ends_at > ? and s.ends_at < ?`,
+    )
+    .all(now(), now() + 3 * 86400_000) as (ShareRow & { bucket_name: string })[];
+  for (const s of groupDue) {
+    const members = getDb()
+      .prepare("select u.email, u.name from people_group_members m join users u on u.id = m.user_id where m.group_id = ?")
+      .all(s.group_id!) as { email: string; name: string }[];
+    for (const m of members) {
+      const ok = await sendMail(
+        m.email,
+        `Your access to “${targetLabel(s.bucket_name, s.target)}” ends soon`,
+        `Hi ${m.name},\n\nYour access to “${targetLabel(s.bucket_name, s.target)}” on ${dreyName()} ends ${formatInZone(s.ends_at)}.\nDownload anything you want to keep, or ask ${owner?.name ?? "the owner"} to extend it.\n\n${publicUrl()}/shared`,
+      );
+      if (ok) sent++;
+    }
     getDb().prepare("update shares set reminded_at = ? where id = ?").run(now(), s.id);
   }
   return sent;

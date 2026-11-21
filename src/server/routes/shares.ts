@@ -164,7 +164,7 @@ route("GET", "/people", (ctx) => {
     last_seen_at: number | null;
   }[];
   const shares = listShares({});
-  const pending = shares.filter((s) => s.kind === "user" && !s.user_id);
+  const pending = shares.filter((s) => s.kind === "user" && !s.user_id && !s.group_id);
   const signIn = (id: number) => (passkeyCount(id) ? "Passkey + password" : "Password");
   return {
     owner: { ...publicUser(owner), lastSeenAt: owner.last_seen_at, signIn: signIn(owner.id) },

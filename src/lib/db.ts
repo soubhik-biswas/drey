@@ -486,6 +486,49 @@ export const MIGRATIONS: string[] = [
     error text
   );
   `,
+  `
+  create table webhooks (
+    id integer primary key,
+    url text not null,
+    events text not null,
+    secret_enc text not null,
+    enabled integer not null default 1,
+    paused_reason text,
+    created_at integer not null,
+    updated_at integer
+  );
+  create table webhook_deliveries (
+    id integer primary key,
+    webhook_id integer not null references webhooks(id) on delete cascade,
+    event text not null,
+    payload text not null,
+    state text not null check (state in ('pending', 'ok', 'failed')),
+    attempts integer not null default 0,
+    next_at integer,
+    status_code integer,
+    error text,
+    duration_ms integer,
+    created_at integer not null,
+    last_attempt_at integer
+  );
+  create index webhook_deliveries_hook on webhook_deliveries(webhook_id, id);
+  create index webhook_deliveries_due on webhook_deliveries(state, next_at);
+  create table people_groups (
+    id integer primary key,
+    name text not null unique collate nocase,
+    created_at integer not null
+  );
+  create table people_group_members (
+    group_id integer not null references people_groups(id) on delete cascade,
+    user_id integer not null references users(id) on delete cascade,
+    added_at integer not null,
+    primary key (group_id, user_id)
+  ) without rowid;
+  create index people_group_members_user on people_group_members(user_id);
+  alter table shares add column group_id integer references people_groups(id) on delete cascade;
+  create index shares_group on shares(group_id);
+  alter table shares add column ended_sent_at integer;
+  `,
 ];
 
 let db: DatabaseSync | null = null;

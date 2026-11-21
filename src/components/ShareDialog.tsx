@@ -55,6 +55,7 @@ export type Share = {
   message: string | null;
   url: string | null;
   person: { id: number | null; name: string | null; email: string | null } | null;
+  group?: { id: number; name: string } | null;
 };
 
 const PRESETS = [1, 7, 30, 90];

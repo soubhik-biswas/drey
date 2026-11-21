@@ -3,7 +3,7 @@ import { listBuckets, getBucket } from "./buckets";
 import { isScanning, startScan } from "./indexer";
 import { scanEveryMs, thumbnailsEnabled } from "./config";
 import { makeThumb, metaOnly, pendingMeta, pendingThumbs } from "./thumbs";
-import { sendShareReminders } from "./shares";
+import { announceEndedShares, sendShareReminders } from "./shares";
 import { sendReviewReminder } from "./access-review";
 import { contentCandidates, extractContent } from "./content";
 import { getSettings } from "./settings";
@@ -13,14 +13,15 @@ import { assignPlaces } from "./places";
 import { checkRestores } from "./storage-classes";
 import { checkBudget } from "./cost";
 import { runScheduledBackup } from "./backups";
+import { deliverDue } from "./webhooks";
 
-type WorkerState = { timer: NodeJS.Timeout | null; busy: boolean; lastCleanup: number };
+type WorkerState = { timer: NodeJS.Timeout | null; busy: boolean; lastCleanup: number; startedAt: number; lastTickAt: number | null; lastError: { at: number; message: string } | null };
 
 const g = globalThis as typeof globalThis & { __dreyWorker?: WorkerState };
 
 export function startWorker() {
   if (g.__dreyWorker) return;
-  g.__dreyWorker = { timer: null, busy: false, lastCleanup: 0 };
+  g.__dreyWorker = { timer: null, busy: false, lastCleanup: 0, startedAt: now(), lastTickAt: null, lastError: null };
   for (const b of listBuckets()) {
     if (b.scan_state === "running") void startScan(b.id);
   }
@@ -33,11 +34,18 @@ export function stopWorker() {
   g.__dreyWorker = undefined;
 }
 
+export function workerInfo() {
+  const s = g.__dreyWorker;
+  return s ? { running: true, busy: s.busy, startedAt: s.startedAt, lastTickAt: s.lastTickAt, lastError: s.lastError } : { running: false, busy: false, startedAt: null, lastTickAt: null, lastError: null };
+}
+
 export async function tick() {
   const state = g.__dreyWorker;
   if (state?.busy) return;
   if (state) state.busy = true;
   try {
+    announceEndedShares();
+    await deliverDue();
     if (!state || now() - state.lastCleanup > 3600_000) {
       cleanup();
       await abortStaleUploads();
@@ -66,8 +74,9 @@ export async function tick() {
     }
   } catch (err) {
     console.error("[drey] worker:", (err as Error).message);
+    if (state) state.lastError = { at: now(), message: (err as Error).message };
   } finally {
-    if (state) state.busy = false;
+    if (state) (state.busy = false), (state.lastTickAt = now());
   }
 }
 

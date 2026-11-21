@@ -36,6 +36,8 @@ export type ShareRow = {
   download_count?: number;
   last_viewed_at?: number | null;
   stats_since?: number | null;
+  group_id?: number | null;
+  ended_sent_at?: number | null;
 };
 
 export type TokenRow = {
@@ -75,8 +77,10 @@ export function requireLinkLive(p: Principal) {
 
 export function activeSharesForUser(userId: number): ShareRow[] {
   return getDb()
-    .prepare("select * from shares where user_id = ? and stopped_at is null and ends_at > ? order by created_at")
-    .all(userId, now()) as ShareRow[];
+    .prepare(
+      "select * from shares where (user_id = ? or group_id in (select group_id from people_group_members where user_id = ?)) and stopped_at is null and ends_at > ? order by created_at",
+    )
+    .all(userId, userId, now()) as ShareRow[];
 }
 
 export function shareByLinkToken(token: string): ShareRow | null {

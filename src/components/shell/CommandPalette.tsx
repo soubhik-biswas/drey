@@ -117,6 +117,10 @@ export function CommandPalette({ role, storage }: { role: Role; storage: { id: n
             { id: "go:connect", section: "Go to", label: "Connect storage", icon: "plus" as IconName, href: CONNECT_HREF },
             { id: "go:two-step-policy", section: "Go to", label: "Two-step policy", icon: "shield-check" as IconName, href: "/settings#two-step" },
             { id: "go:requests", section: "Go to", label: "File requests", hint: "Sharing", icon: "inbox-in" as IconName, href: "/shares?tab=requests" },
+            { id: "go:groups", section: "Go to", label: "Groups", icon: "group" as IconName, href: "/people#groups" },
+            { id: "go:webhooks", section: "Go to", label: "Webhooks", icon: "webhook" as IconName, href: "/settings/webhooks" },
+            { id: "go:status", section: "Go to", label: "Status", icon: "health" as IconName, href: "/settings/status" },
+            { id: "go:about", section: "Go to", label: "About and update", icon: "update" as IconName, href: "/settings/about" },
           ]
         : []),
     ].filter((c) => !term || c.label.toLowerCase().includes(term));

@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { getDb, now } from "./db";
 import { principalLabel, principalUser, type Principal } from "./access";
 import { onActivity } from "./notifications";
+import { emitActivity } from "./webhooks";
 
 export const requestContext = new AsyncLocalStorage<{ source: string }>();
 
@@ -30,6 +31,12 @@ export function logActivity(p: Principal | null, action: string, bucketId?: numb
     onActivity(p, action, bucketId ?? null, key ?? null, detail);
   } catch (err) {
     console.error("[drey] notifications:", (err as Error).message);
+  }
+  try {
+    const bucket = bucketId ? (getDb().prepare("select name from buckets where id = ?").get(bucketId) as { name: string } | undefined) : undefined;
+    emitActivity(action, { actor: p ? principalLabel(p) : "Worker", source, storage: bucket?.name ?? null, path: key ?? null, detail: detail ?? null });
+  } catch (err) {
+    console.error("[drey] webhook queue:", (err as Error).message);
   }
 }
 

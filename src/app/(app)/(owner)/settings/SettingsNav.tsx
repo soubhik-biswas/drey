@@ -13,9 +13,13 @@ const ITEMS: NavItem[] = [
   { href: "/settings#email", label: "Email", icon: "mail" },
   { href: "/settings#tokens", label: "Access tokens", icon: "token" },
   { href: "/settings/storage", label: "Storage", icon: "drive", page: true },
+  { href: "/people#groups", label: "Groups", icon: "group" },
   { href: "/settings/addons", label: "Add-ons", icon: "sparkle", page: true },
   { href: "/settings/protection", label: "Protection", icon: "shield-check", page: true },
   { href: "/settings/safety", label: "Safety net", icon: "restore", page: true },
+  { href: "/settings/webhooks", label: "Webhooks", icon: "webhook", page: true },
+  { href: "/settings/status", label: "Status", icon: "health", page: true },
+  { href: "/settings/about", label: "About and update", icon: "update", page: true },
   { href: "/account", label: "Your account", icon: "user", page: true },
 ];
 

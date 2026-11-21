@@ -14,5 +14,6 @@ import "./routes/file-requests";
 import "./routes/access";
 import "./routes/storage-classes";
 import "./routes/cost-guards";
+import "./routes/admin";
 
 export { handle } from "./http";

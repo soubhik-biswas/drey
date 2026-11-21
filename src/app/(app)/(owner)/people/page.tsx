@@ -30,6 +30,7 @@ import {
 } from "@/components/ui";
 import { PathText } from "@/components/admin/PathText";
 import { exitRows, seenLabel } from "@/components/admin/rows";
+import { GroupsSection } from "@/components/admin/GroupsSection";
 
 type Person = { id: number; email: string; name: string; createdAt: number; lastSeenAt: number | null; signIn: string; status: string; shares: Share[] };
 type Data = { owner: { name: string; email: string; lastSeenAt: number | null; signIn: string }; people: Person[]; pending: Share[]; links: Share[] };
@@ -462,6 +463,8 @@ export default function PeoplePage() {
       )}
 
       <p className="mt-4 text-small text-muted">Removing a guest ends their shares and signs them out. Files they added stay in your storage.</p>
+
+      <GroupsSection version={data?.people.length ?? 0} />
     </div>
   );
 }
