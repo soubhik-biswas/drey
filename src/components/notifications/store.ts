@@ -4,6 +4,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { api } from "@/client/api";
 
 let unread = 0;
+let requests: number | null = null;
 const listeners = new Set<() => void>();
 
 function emit() {
@@ -16,10 +17,27 @@ export function setUnread(n: number) {
   emit();
 }
 
+export function setRequests(n: number | null | undefined) {
+  if (n === undefined) return;
+  const next = n === null ? null : Math.max(0, n);
+  if (next === requests) return;
+  requests = next;
+  emit();
+}
+
+export function useRequests(): number | null {
+  return useSyncExternalStore(
+    (cb) => (listeners.add(cb), () => listeners.delete(cb)),
+    () => requests,
+    () => null,
+  );
+}
+
 export async function refreshUnread() {
   try {
-    const r = await api<{ unread: number }>("/notifications/unread");
+    const r = await api<{ unread: number; requests?: number | null }>("/notifications/unread");
     setUnread(r.unread);
+    setRequests(r.requests);
   } catch {}
 }
 

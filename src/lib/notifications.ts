@@ -1,8 +1,12 @@
 import { getDb, now } from "./db";
 import { getOwner, getUserByEmail, type User } from "./auth";
 import { can, covers, principalUser, roleAt, sharesOf, type Principal, type ShareRow } from "./access";
-import { badRequest, notFound } from "./errors";
+import { badRequest, HttpError, notFound } from "./errors";
 import { nameOf, parentOf } from "./paths";
+import { getSettings } from "./settings";
+import { emailChoice, emailOffered, getQuietHours, inQuietHours, queueEmail, setEmailChoice, setQuietHours, URGENT_TYPES } from "./notification-mail";
+import { mailEnabled } from "./mail";
+import type { RequestRow } from "./access-review";
 
 type Audience = "owner" | "guest";
 
@@ -11,7 +15,10 @@ export const NOTIFICATION_TYPES = {
   upload: { label: "Someone adds to my folder", description: "People add files through something you shared.", for: ["owner"] },
   invite_accepted: { label: "Someone accepts my invite", description: "A person you invited sets up their account.", for: ["owner"] },
   share_ending: { label: "A share is ending soon", description: "A day before a share or link ends.", for: ["owner", "guest"] },
+  access_request: { label: "Someone asks for access", description: "A person asks to see a folder or file you haven't shared with them.", for: ["owner"] },
   storage: { label: "Storage needs attention", description: "Your storage can't be reached or a scan stops.", for: ["owner"] },
+  budget: { label: "Budget warning", description: "This month's storage estimate gets near or goes over your budget.", for: ["owner"] },
+  big_delete: { label: "Big deletion paused", description: "Someone tries to delete more than your limit, so Drey stops to check.", for: ["owner"] },
 } as const satisfies Record<string, { label: string; description: string; for: readonly Audience[] }>;
 
 export type NotificationType = keyof typeof NOTIFICATION_TYPES;
@@ -37,6 +44,11 @@ export function notify(
   payload: Payload,
   opts: { dedupe?: string; within?: number; merge?: (old: Payload) => Payload } = {},
 ): number | null {
+  try {
+    queueEmail(userId, type, payload, opts);
+  } catch (err) {
+    console.error("[drey] notification email:", (err as Error).message);
+  }
   if (!wantsInApp(userId, type)) return null;
   const d = getDb();
   if (opts.dedupe) {
@@ -133,9 +145,64 @@ export function notifyStorage(bucketId: number, reason: "unreachable" | "scan", 
   notify(owner.id, "storage", storagePayload(bucketId, reason, error), { dedupe: `storage:${bucketId}`, within: 6 * HOUR });
 }
 
+function notifyBudget(level: "near" | "over", detail: unknown) {
+  const owner = getOwner();
+  if (!owner) return;
+  const d = (detail ?? {}) as { usd?: unknown; budget?: unknown };
+  const usd = typeof d.usd === "number" ? d.usd : null;
+  const budget = typeof d.budget === "number" ? d.budget : null;
+  if (usd === null || budget === null) return;
+  notify(owner.id, "budget", { level, usd, budget });
+}
+
+export function notifyAccessRequest(req: RequestRow) {
+  const owner = getOwner();
+  if (!owner) return null;
+  return notify(owner.id, "access_request", {
+    ...targetInfo(req.bucket_id, req.target),
+    targetType: req.target_type,
+    requestId: req.id,
+    name: req.name,
+    email: req.email,
+    message: req.message,
+    guest: req.user_id !== null,
+    viaLink: req.via_share_id !== null,
+  });
+}
+
+export function notifyBigDeletePaused(p: Principal, bucketId: number, keys: string[], err: unknown) {
+  if (!(err instanceof HttpError) || err.code !== "confirm_mass_delete") return;
+  // The owner sees the check on their own screen; tell them when someone else trips it.
+  if (p.type === "owner" || (p.type === "link" && p.byOwner)) return;
+  const owner = getOwner();
+  if (!owner) return;
+  const unique = [...new Set(keys)];
+  const common = unique.length === 1 ? unique[0] : commonFolder(unique);
+  const actor = p.type === "guest" ? p.user.name : p.type === "token" ? p.token.name : p.type === "link" ? "Someone with a link" : "Someone";
+  const who = p.type === "guest" ? `user:${p.user.id}` : p.type === "token" ? `token:${p.token.id}` : p.type === "link" ? `link:${p.share.id}` : "anon";
+  notify(
+    owner.id,
+    "big_delete",
+    { ...targetInfo(bucketId, common), targetType: common === "" ? "bucket" : common.endsWith("/") ? "folder" : "file", actor, files: Number(err.extra?.files ?? 0), bytes: Number(err.extra?.bytes ?? 0), limitFiles: Number(err.extra?.limitFiles ?? 0) },
+    { dedupe: `bigdelete:${who}:${bucketId}:${common}`, within: HOUR },
+  );
+}
+
+function commonFolder(keys: string[]): string {
+  let prefix = parentOf(keys[0]);
+  for (const k of keys.slice(1)) {
+    while (prefix && !k.startsWith(prefix)) prefix = parentOf(prefix.slice(0, -1));
+  }
+  return prefix;
+}
+
 export function onActivity(p: Principal | null, action: string, bucketId: number | null, key: string | null, detail: unknown) {
   if (action === "bucket.unreachable" && bucketId) {
     notifyStorage(bucketId, "unreachable", (detail as { error?: string } | undefined)?.error ?? null);
+    return;
+  }
+  if (action === "budget.near" || action === "budget.over") {
+    notifyBudget(action === "budget.over" ? "over" : "near", detail);
     return;
   }
   if (!p || !bucketId || key === null) return;
@@ -164,11 +231,18 @@ export function notifyEndingShares(window = DAY): number {
 
 export type NotificationJson = Payload & { id: number; type: NotificationType; createdAt: number; readAt: number | null };
 
-export function listNotifications(userId: number, opts: { before?: number; limit?: number } = {}): NotificationJson[] {
+export function listNotifications(userId: number, opts: { before?: number; after?: number; limit?: number } = {}): NotificationJson[] {
   const limit = Math.min(Math.max(opts.limit ?? 30, 1), 100);
+  const where = ["user_id = ?"];
+  const args: number[] = [userId];
+  if (opts.before) (where.push("id < ?"), args.push(opts.before));
+  if (opts.after) (where.push("id > ?"), args.push(opts.after));
+  // Newer items come oldest first, so a client that falls behind catches up page by page without gaps.
   const rows = getDb()
-    .prepare(`select * from notifications where user_id = ? ${opts.before ? "and id < ?" : ""} order by id desc limit ?`)
-    .all(...(opts.before ? [userId, opts.before, limit] : [userId, limit])) as Row[];
+    .prepare(`select * from notifications where ${where.join(" and ")} order by id ${opts.after ? "asc" : "desc"} limit ?`)
+    .all(...args, limit) as Row[];
+  if (opts.after) rows.reverse();
+  const status = getDb().prepare("select status from access_requests where id = ?");
   return rows
     .filter((r) => isType(r.type))
     .map((r) => {
@@ -176,8 +250,21 @@ export function listNotifications(userId: number, opts: { before?: number; limit
       try {
         payload = JSON.parse(r.payload);
       } catch {}
-      return { ...payload, id: r.id, type: r.type as NotificationType, createdAt: r.created_at, readAt: r.read_at };
+      const out: NotificationJson = { ...payload, id: r.id, type: r.type as NotificationType, createdAt: r.created_at, readAt: r.read_at };
+      if (r.type === "access_request") out.status = (status.get(Number(payload.requestId)) as { status: string } | undefined)?.status ?? "gone";
+      return out;
     });
+}
+
+export function markRequestNotificationsRead(requestId: number) {
+  getDb()
+    .prepare("update notifications set read_at = coalesce(read_at, ?) where type = 'access_request' and json_extract(payload, '$.requestId') = ?")
+    .run(now(), requestId);
+}
+
+export function openRequestCount(user: User): number | null {
+  if (user.role !== "owner") return null;
+  return (getDb().prepare("select count(*) as n from access_requests where status = 'open'").get() as { n: number }).n;
 }
 
 export function unreadCount(userId: number): number {
@@ -194,15 +281,43 @@ export function markAllRead(userId: number): number {
 }
 
 export function notificationPrefs(user: User) {
-  return typesFor(user.role).map((type) => ({ type, label: NOTIFICATION_TYPES[type].label, description: NOTIFICATION_TYPES[type].description, inApp: wantsInApp(user.id, type) }));
+  return typesFor(user.role).map((type) => ({
+    type,
+    label: NOTIFICATION_TYPES[type].label,
+    description: NOTIFICATION_TYPES[type].description,
+    inApp: wantsInApp(user.id, type),
+    ...(emailOffered(user.role, type) ? { email: emailChoice(user.id, type), urgent: URGENT_TYPES.includes(type) } : {}),
+  }));
 }
 
-export function setNotificationPref(user: User, type: unknown, inApp: unknown) {
+export function emailSettings(user: User) {
+  if (user.role !== "owner") return null;
+  const quiet = getQuietHours();
+  const timeZone = getSettings().timeZone;
+  return { available: mailEnabled(), quiet, quietNow: inQuietHours(now(), quiet, timeZone), timeZone };
+}
+
+export function setNotificationPref(user: User, type: unknown, change: { inApp?: unknown; email?: unknown }) {
   if (!isType(type) || !typesFor(user.role).includes(type)) throw badRequest("That kind of notification doesn't exist.");
-  if (typeof inApp !== "boolean") throw badRequest("Say whether to show it: true or false.");
-  getDb()
-    .prepare("insert into notification_prefs (user_id, type, in_app) values (?, ?, ?) on conflict(user_id, type) do update set in_app = excluded.in_app")
-    .run(user.id, type, inApp ? 1 : 0);
+  const { inApp, email } = change;
+  if (inApp === undefined && email === undefined) throw badRequest("Say whether to show it: true or false.");
+  if (inApp !== undefined && typeof inApp !== "boolean") throw badRequest("Say whether to show it: true or false.");
+  if (email !== undefined) {
+    if (typeof email !== "boolean") throw badRequest("Say whether to email it: true or false.");
+    if (!emailOffered(user.role, type)) throw badRequest("Drey doesn't email this kind of notification.");
+  }
+  if (typeof inApp === "boolean") {
+    getDb()
+      .prepare("insert into notification_prefs (user_id, type, in_app) values (?, ?, ?) on conflict(user_id, type) do update set in_app = excluded.in_app")
+      .run(user.id, type, inApp ? 1 : 0);
+  }
+  if (typeof email === "boolean") setEmailChoice(user.id, type, email, wantsInApp(user.id, type));
+}
+
+export function setQuiet(user: User, input: unknown) {
+  if (user.role !== "owner") throw badRequest("Quiet hours are for the owner's emails.");
+  if (!input || typeof input !== "object" || Array.isArray(input)) throw badRequest("Send quiet hours as on, start and end.");
+  return setQuietHours(input as Record<string, unknown>);
 }
 
 const KEEP_OPENS = 50;

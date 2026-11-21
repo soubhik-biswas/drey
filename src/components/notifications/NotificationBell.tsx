@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import { Popover as BasePopover } from "@base-ui/react/popover";
 import { errorText } from "@/client/api";
 import { Button, Icon, Sheet, iconButtonClass, toast, useMediaQuery } from "@/components/ui";
-import { NotificationList } from "./NotificationList";
+import { NotificationCentre } from "./NotificationCentre";
 import { markAllNotificationsRead, useUnread, useUnreadPolling } from "./store";
 
 export const NOTIFICATIONS_HREF = "/notifications";
@@ -117,7 +117,7 @@ export function NotificationBell() {
             <div className="flex justify-end px-4 pb-1">
               <MarkAllRead unread={unread} />
             </div>
-            <NotificationList key={listKey} compact onNavigate={close} />
+            <NotificationCentre key={listKey} compact onNavigate={close} />
           </div>
         </Sheet>
       </>
@@ -136,9 +136,7 @@ export function NotificationBell() {
               <BasePopover.Title className="flex-1 text-body-lg font-semibold">Notifications</BasePopover.Title>
               <MarkAllRead unread={unread} />
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto border-t border-line">
-              <NotificationList key={listKey} compact onNavigate={close} />
-            </div>
+            <NotificationCentre key={listKey} compact onNavigate={close} bodyClassName="min-h-0 flex-1 overflow-y-auto" />
             <PanelFooter onNavigate={close} />
           </BasePopover.Popup>
         </BasePopover.Positioner>

@@ -4,13 +4,16 @@ import { getBucket } from "@/lib/buckets";
 import { badRequest } from "@/lib/errors";
 import { isFolderKey } from "@/lib/paths";
 import {
+  emailSettings,
   listNotifications,
+  openRequestCount,
   markAllRead,
   markRead,
   notificationPrefs,
   recentOpens,
   recordOpen,
   setNotificationPref,
+  setQuiet,
   unreadCount,
 } from "@/lib/notifications";
 
@@ -23,17 +26,24 @@ const positiveInt = (v: unknown, what: string): number => {
 route("GET", "/notifications", (ctx) => {
   const user = requireUser(ctx.principal);
   const before = ctx.query.get("before");
+  const after = ctx.query.get("after");
   const limit = ctx.query.get("limit");
+  if (before && after) throw badRequest("Ask for older or newer notifications, not both.");
   return {
     notifications: listNotifications(user.id, {
       before: before ? positiveInt(before, "position") : undefined,
+      after: after ? positiveInt(after, "position") : undefined,
       limit: limit ? positiveInt(limit, "limit") : undefined,
     }),
     unread: unreadCount(user.id),
+    requests: openRequestCount(user),
   };
 });
 
-route("GET", "/notifications/unread", (ctx) => ({ unread: unreadCount(requireUser(ctx.principal).id) }));
+route("GET", "/notifications/unread", (ctx) => {
+  const user = requireUser(ctx.principal);
+  return { unread: unreadCount(user.id), requests: openRequestCount(user) };
+});
 
 route("POST", "/notifications/read-all", (ctx) => {
   const user = requireUser(ctx.principal);
@@ -46,12 +56,20 @@ route("POST", "/notifications/:id/read", (ctx) => {
   return { unread: unreadCount(user.id) };
 });
 
-route("GET", "/notifications/preferences", (ctx) => ({ preferences: notificationPrefs(requireUser(ctx.principal)) }));
+function prefsJson(user: ReturnType<typeof requireUser>) {
+  return { preferences: notificationPrefs(user), email: emailSettings(user) };
+}
+
+route("GET", "/notifications/preferences", (ctx) => prefsJson(requireUser(ctx.principal)));
 
 route("PATCH", "/notifications/preferences", (ctx) => {
   const user = requireUser(ctx.principal);
-  setNotificationPref(user, ctx.body.type, ctx.body.inApp);
-  return { preferences: notificationPrefs(user) };
+  if (ctx.body.quiet !== undefined) {
+    setQuiet(user, ctx.body.quiet);
+    if (ctx.body.type === undefined) return prefsJson(user);
+  }
+  setNotificationPref(user, ctx.body.type, { inApp: ctx.body.inApp, email: ctx.body.email });
+  return prefsJson(user);
 });
 
 route("GET", "/opens", (ctx) => {

@@ -8,6 +8,7 @@ import { createShare, getShare, stopShare, targetLabel } from "./shares";
 import { mailEnabled, sendMail } from "./mail";
 import { publicUrl } from "./config";
 import { normalizePrefix } from "./paths";
+import { markRequestNotificationsRead, notifyAccessRequest } from "./notifications";
 
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
@@ -119,18 +120,9 @@ export function askForAccess(user: User | null, input: AskInput, ip: string): { 
 }
 
 export async function notifyOwnerOfRequest(req: RequestRow) {
-  const owner = getOwner();
-  if (!owner || !mailEnabled()) return false;
-  const what = targetLabel(getBucket(req.bucket_id).name, req.target);
-  return sendMail(
-    owner.email,
-    `${req.name} asked for access to “${what}”`,
-    [
-      `${req.name} (${req.email}) asked for access to “${what}” on ${dreyName()}.`,
-      req.message ? `\n“${req.message}”\n` : "",
-      `Say yes or no here: ${publicUrl()}/access/requests`,
-    ].join("\n"),
-  );
+  // The owner hears through the notification centre and, if they chose it, a batched email.
+  notifyAccessRequest(req);
+  return true;
 }
 
 export function getRequest(id: number): RequestRow {
@@ -201,6 +193,7 @@ export async function approveRequest(owner: User, id: number, input: { role: str
     throw err;
   }
   d.prepare("update access_requests set share_id = ? where id = ?").run(r.share.id, id);
+  markRequestNotificationsRead(id);
   return { request: getRequest(id), share: r.share, url: r.url, emailed: r.emailed };
 }
 
@@ -208,6 +201,7 @@ export async function declineRequest(owner: User, id: number) {
   const req = getRequest(id);
   if (!getDb().prepare("update access_requests set status = 'declined', decided_at = ? where id = ? and status = 'open'").run(now(), id).changes)
     throw badRequest("This request was already answered.");
+  markRequestNotificationsRead(id);
   const what = targetLabel(getBucket(req.bucket_id).name, req.target);
   const emailed = await sendMail(
     req.email,

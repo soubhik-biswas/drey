@@ -584,6 +584,28 @@ export const MIGRATIONS: string[] = [
     updated_at integer not null
   );
   `,
+  `
+  alter table notification_prefs add column email integer;
+  create table notification_mail (
+    id integer primary key,
+    user_id integer not null references users(id) on delete cascade,
+    type text not null,
+    payload text not null,
+    dedupe text,
+    created_at integer not null,
+    sent_at integer
+  );
+  create index notification_mail_pending on notification_mail(sent_at, user_id, type);
+  create index notification_mail_dedupe on notification_mail(user_id, dedupe, created_at);
+  create table notification_mail_state (
+    user_id integer not null references users(id) on delete cascade,
+    type text not null,
+    last_sent_at integer,
+    retry_at integer,
+    failures integer not null default 0,
+    primary key (user_id, type)
+  ) without rowid;
+  `,
 ];
 
 let db: DatabaseSync | null = null;

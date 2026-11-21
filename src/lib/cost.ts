@@ -1,8 +1,6 @@
 import { getDb, getMeta, now, setMeta } from "./db";
 import { badRequest, HttpError } from "./errors";
 import { logActivity } from "./activity";
-import { getOwner } from "./auth";
-import { sendMail, mailEnabled } from "./mail";
 import { getSettings } from "./settings";
 import { rangeEnd } from "./indexer";
 import { isFolderKey } from "./paths";
@@ -200,8 +198,6 @@ export function costHistory(limit = 6): { month: string; usd: number; bytes: num
   return rows.reverse();
 }
 
-const money = (usd: number) => `$${usd.toFixed(2)}`;
-
 export async function checkBudget(): Promise<BudgetLevel> {
   const est = estimate();
   recordMonth(est);
@@ -212,17 +208,8 @@ export async function checkBudget(): Promise<BudgetLevel> {
   const [sentMonth, sentLevel] = sent.split(":");
   if (sentMonth === month && (sentLevel === "over" || sentLevel === s.level)) return s.level;
   setMeta("budget_alerted", `${month}:${s.level}`);
+  // The activity entry raises the in-app warning and, when the budget email is on, the batched email.
   logActivity(null, s.level === "over" ? "budget.over" : "budget.near", null, null, { usd: Math.round(s.usd * 100) / 100, budget: s.budgetUsd });
-  const owner = getOwner();
-  if (owner && getProtection().budgetEmail && mailEnabled()) {
-    const pct = Math.round((s.ratio ?? 0) * 100);
-    const subject = s.level === "over" ? "Drey: storage estimate is over your budget" : "Drey: storage estimate is near your budget";
-    await sendMail(
-      owner.email,
-      subject,
-      `This month's storage estimate is about ${money(s.usd)}, ${pct}% of your ${money(s.budgetUsd!)} monthly budget.\n\nThe estimate comes from the sizes Drey has indexed and Amazon's list prices. Your Amazon bill is the final word.`,
-    );
-  }
   return s.level;
 }
 

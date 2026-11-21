@@ -1,16 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, errorText } from "@/client/api";
-import { calendarDayOffset, fileHref, folderHref, formatDateTime, formatEnds, formatTime, formatWhen, ROLE_LABEL } from "@/client/format";
+import { calendarDayOffset, fileHref, folderHref, formatBytes, formatDateTime, formatEnds, formatTime, formatWhen, ROLE_LABEL } from "@/client/format";
 import { riseIn } from "@/client/motion";
-import { Avatar, Banner, Button, EmptyState, Icon, SectionTitle, SkeletonRows, cn, type IconName } from "@/components/ui";
-import { markNotificationRead, setUnread, useUnread } from "./store";
+import { Avatar, Badge, Banner, Button, EmptyState, Icon, SectionTitle, SkeletonRows, cn, type IconName } from "@/components/ui";
+import { RequestActions, type RequestOutcome } from "./RequestActions";
+import { markNotificationRead, refreshUnread, setRequests, setUnread, useUnread } from "./store";
 
 export type NotificationItem = {
   id: number;
-  type: "upload" | "invite_accepted" | "share_received" | "share_ending" | "storage";
+  type: "upload" | "invite_accepted" | "share_received" | "share_ending" | "storage" | "access_request" | "budget" | "big_delete";
   createdAt: number;
   readAt: number | null;
   bucketId?: number;
@@ -30,11 +31,26 @@ export type NotificationItem = {
   audience?: "owner" | "guest";
   reason?: "unreachable" | "scan";
   error?: string | null;
+  requestId?: number;
+  name?: string;
+  email?: string;
+  message?: string | null;
+  guest?: boolean;
+  status?: "open" | "approved" | "declined" | "gone";
+  level?: "near" | "over";
+  usd?: number;
+  budget?: number;
+  files?: number;
+  bytes?: number;
 };
 
+type ListResponse = { notifications: NotificationItem[]; unread: number; requests?: number | null };
 type Described = { body: React.ReactNode; sub?: string; href: string; avatar?: string; icon?: IconName; tone?: "warn" | "bad" | "muted" };
 
 const DAY = 86400_000;
+const LIVE_MS = 15_000;
+
+const money = (usd: number) => `$${usd.toFixed(2)}`;
 
 function targetHref(n: NotificationItem): string {
   const bucket = n.bucketName ?? "";
@@ -126,6 +142,50 @@ function describe(n: NotificationItem): Described {
         sub: n.error ?? undefined,
         href: "/settings/storage",
       };
+    case "access_request":
+      return {
+        avatar: n.name,
+        body: (
+          <>
+            <b className="font-semibold">{n.name}</b> asked for access to {target}
+          </>
+        ),
+        sub: n.message ? `“${n.message}”` : n.email,
+        href: "/access/requests",
+      };
+    case "budget": {
+      const usd = n.usd ?? 0;
+      const budget = n.budget ?? 0;
+      const pct = budget ? Math.round((usd / budget) * 100) : 0;
+      return {
+        icon: "budget",
+        tone: n.level === "over" ? "bad" : "warn",
+        body:
+          n.level === "over" ? (
+            <>
+              This month’s storage estimate is <b className="font-semibold">over your budget</b>
+            </>
+          ) : (
+            <>
+              This month’s storage estimate is <b className="font-semibold">near your budget</b>
+            </>
+          ),
+        sub: `About ${money(usd)} of ${money(budget)} · ${pct}%`,
+        href: "/cost",
+      };
+    }
+    case "big_delete":
+      return {
+        icon: "pause-shield",
+        tone: "warn",
+        body: (
+          <>
+            <b className="font-semibold">{n.actor ?? "Someone"}</b> tried to delete {(n.files ?? 0).toLocaleString("en-GB")} files from {target}
+          </>
+        ),
+        sub: `${formatBytes(n.bytes ?? 0)}. Drey paused it until they type the confirmation.`,
+        href: "/activity",
+      };
   }
 }
 
@@ -155,12 +215,39 @@ function ExtendShare({ n, onDone }: { n: NotificationItem; onDone: (endsAt: numb
   );
 }
 
-function Row({ n, today, onOpen, onExtended }: { n: NotificationItem; today: boolean; onOpen: () => void; onExtended: (endsAt: number) => void }) {
+function RequestState({ status }: { status: NotificationItem["status"] }) {
+  if (status === "approved")
+    return (
+      <Badge tone="ok" icon="check">
+        You said yes
+      </Badge>
+    );
+  if (status === "declined") return <Badge>You said no</Badge>;
+  if (status === "gone") return <Badge>No longer waiting</Badge>;
+  return null;
+}
+
+function Row({
+  n,
+  today,
+  primary,
+  onOpen,
+  onExtended,
+  onAnswered,
+}: {
+  n: NotificationItem;
+  today: boolean;
+  primary: boolean;
+  onOpen: () => void;
+  onExtended: (endsAt: number) => void;
+  onAnswered: (outcome: RequestOutcome) => void;
+}) {
   const d = describe(n);
   const unread = !n.readAt;
   const canExtend = n.type === "share_ending" && n.audience === "owner" && !!n.shareId && (n.endsAt ?? 0) > Date.now();
+  const asking = n.type === "access_request" && n.status === "open" && !!n.requestId;
   return (
-    <li className={cn("relative flex items-start gap-3 border-t border-line px-4 py-3 first:border-t-0", unread ? "bg-selected" : "hover:bg-sunken")}>
+    <li data-id={n.id} className={cn("relative flex items-start gap-3 border-t border-line px-4 py-3 first:border-t-0", unread ? "bg-selected" : "hover:bg-sunken")}>
       {d.avatar ? (
         <Avatar name={d.avatar} size="md" decorative />
       ) : (
@@ -191,28 +278,56 @@ function Row({ n, today, onOpen, onExtended }: { n: NotificationItem; today: boo
             </Button>
           </div>
         )}
+        {asking && (
+          <div className="relative z-10">
+            <RequestActions
+              request={{ id: n.requestId!, name: n.name ?? "Someone", targetName: n.targetName ?? "", targetType: n.targetType ?? "folder", guest: n.guest }}
+              primary={primary}
+              onDone={onAnswered}
+            />
+          </div>
+        )}
+        {n.type === "access_request" && !asking && (
+          <div className="mt-2">
+            <RequestState status={n.status} />
+          </div>
+        )}
       </div>
       {unread && <span aria-hidden="true" className="mt-2 size-2 shrink-0 rounded-full bg-action" />}
     </li>
   );
 }
 
+// A merged upload burst comes back under a new id, so drop the older copy.
+function supersedes(a: NotificationItem, b: NotificationItem) {
+  return a.type === "upload" && b.type === "upload" && !b.readAt && a.shareId === b.shareId && (a.actor ?? null) === (b.actor ?? null);
+}
+
 export function NotificationList({ compact = false, onNavigate }: { compact?: boolean; onNavigate?: () => void }) {
   const [items, setItems] = useState<NotificationItem[] | null>(null);
   const [error, setError] = useState("");
   const [more, setMore] = useState<"idle" | "loading" | "done" | "error">("idle");
+  const [announce, setAnnounce] = useState("");
   const unread = useUnread();
   const seen = useRef(unread);
   const listRef = useRef<HTMLDivElement>(null);
   const animated = useRef(false);
+  const itemsRef = useRef<NotificationItem[] | null>(null);
+  const fresh = useRef<Set<number>>(new Set());
+  const fetching = useRef(false);
   const limit = compact ? 20 : 30;
+
+  useEffect(() => {
+    itemsRef.current = items;
+  }, [items]);
 
   const load = useCallback(() => {
     setError("");
-    api<{ notifications: NotificationItem[]; unread: number }>(`/notifications?limit=${limit}`).then(
+    api<ListResponse>(`/notifications?limit=${limit}`).then(
       (r) => {
         setItems(r.notifications);
         setUnread(r.unread);
+        setRequests(r.requests);
         seen.current = r.unread;
         setMore(r.notifications.length < limit ? "done" : "idle");
       },
@@ -220,17 +335,59 @@ export function NotificationList({ compact = false, onNavigate }: { compact?: bo
     );
   }, [limit]);
 
+  const fetchNewer = useCallback(async () => {
+    const current = itemsRef.current;
+    if (!current || fetching.current) return;
+    fetching.current = true;
+    try {
+      const top = current[0]?.id;
+      const r = await api<ListResponse>(`/notifications?limit=50${top ? `&after=${top}` : ""}`);
+      setUnread(r.unread);
+      setRequests(r.requests);
+      seen.current = r.unread;
+      const added = r.notifications.filter((n) => !itemsRef.current?.some((x) => x.id === n.id));
+      if (!added.length) return;
+      for (const n of added) fresh.current.add(n.id);
+      setItems((prev) => {
+        const next = [...added, ...(prev ?? []).filter((x) => !added.some((n) => supersedes(n, x)))];
+        itemsRef.current = next;
+        return next;
+      });
+      setAnnounce(added.length === 1 ? "1 new notification" : `${added.length} new notifications`);
+    } catch {
+    } finally {
+      fetching.current = false;
+    }
+  }, []);
+
   useEffect(load, [load]);
 
   useEffect(() => {
-    if (unread > seen.current) load();
+    const tick = () => {
+      if (document.visibilityState === "visible") void fetchNewer();
+    };
+    const timer = setInterval(tick, LIVE_MS);
+    return () => clearInterval(timer);
+  }, [fetchNewer]);
+
+  useEffect(() => {
+    if (unread > seen.current) void fetchNewer();
     seen.current = unread;
-  }, [unread, load]);
+  }, [unread, fetchNewer]);
 
   useEffect(() => {
     if (!items?.length || animated.current || !listRef.current) return;
     animated.current = true;
+    fresh.current.clear();
     const t = riseIn(listRef.current.querySelectorAll("li"), { max: 8 });
+    return () => void t?.progress(1).kill();
+  }, [items]);
+
+  useLayoutEffect(() => {
+    if (!fresh.current.size || !listRef.current || !animated.current) return;
+    const rows = [...listRef.current.querySelectorAll<HTMLElement>("li[data-id]")].filter((el) => fresh.current.has(Number(el.dataset.id)));
+    fresh.current.clear();
+    const t = riseIn(rows, { y: -10 });
     return () => void t?.progress(1).kill();
   }, [items]);
 
@@ -246,21 +403,27 @@ export function NotificationList({ compact = false, onNavigate }: { compact?: bo
     );
   }
 
+  function markRead(n: NotificationItem) {
+    if (n.readAt) return;
+    seen.current = Math.max(0, seen.current - 1);
+    void markNotificationRead(n.id);
+  }
+
   function open(n: NotificationItem) {
-    if (!n.readAt) {
-      setItems((prev) => prev?.map((x) => (x.id === n.id ? { ...x, readAt: Date.now() } : x)) ?? prev);
-      seen.current = Math.max(0, seen.current - 1);
-      void markNotificationRead(n.id);
-    }
+    if (!n.readAt) setItems((prev) => prev?.map((x) => (x.id === n.id ? { ...x, readAt: Date.now() } : x)) ?? prev);
+    markRead(n);
     onNavigate?.();
   }
 
   function extended(n: NotificationItem, endsAt: number) {
     setItems((prev) => prev?.map((x) => (x.id === n.id ? { ...x, endsAt, readAt: x.readAt ?? Date.now() } : x)) ?? prev);
-    if (!n.readAt) {
-      seen.current = Math.max(0, seen.current - 1);
-      void markNotificationRead(n.id);
-    }
+    markRead(n);
+  }
+
+  function answered(n: NotificationItem, outcome: RequestOutcome) {
+    setItems((prev) => prev?.map((x) => (x.requestId === n.requestId && x.type === "access_request" ? { ...x, status: outcome, readAt: x.readAt ?? Date.now() } : x)) ?? prev);
+    if (!n.readAt) seen.current = Math.max(0, seen.current - 1);
+    void refreshUnread();
   }
 
   if (error && !items) {
@@ -281,16 +444,26 @@ export function NotificationList({ compact = false, onNavigate }: { compact?: bo
     );
   }
   if (!items) return <SkeletonRows rows={compact ? 4 : 6} label="Loading notifications" />;
+
+  const live = (
+    <p aria-live="polite" className="sr-only">
+      {announce}
+    </p>
+  );
+
   if (!items.length) {
     return (
-      <EmptyState
-        pose="sleeping"
-        size="compact"
-        bare={compact}
-        title="All quiet"
-        description="When someone adds files, accepts an invite, or a share is about to end, you’ll see it here."
-        drawKey="notifications"
-      />
+      <>
+        {live}
+        <EmptyState
+          pose="sleeping"
+          size="compact"
+          bare={compact}
+          title="All quiet"
+          description="When someone adds files, asks for access, or a share is about to end, you’ll see it here."
+          drawKey="notifications"
+        />
+      </>
     );
   }
 
@@ -300,15 +473,25 @@ export function NotificationList({ compact = false, onNavigate }: { compact?: bo
     { label: "Today", list: today, today: true },
     { label: "Earlier", list: earlier, today: false },
   ].filter((g) => g.list.length);
+  const firstAsk = items.find((n) => n.type === "access_request" && n.status === "open")?.id;
 
   return (
     <div ref={listRef}>
+      {live}
       {groups.map((g) => (
         <section key={g.label} aria-label={g.label}>
           <SectionTitle className="px-4 pt-3 pb-1.5">{g.label}</SectionTitle>
           <ul className="m-0 list-none p-0">
             {g.list.map((n) => (
-              <Row key={n.id} n={n} today={g.today} onOpen={() => open(n)} onExtended={(endsAt) => extended(n, endsAt)} />
+              <Row
+                key={n.id}
+                n={n}
+                today={g.today}
+                primary={n.id === firstAsk}
+                onOpen={() => open(n)}
+                onExtended={(endsAt) => extended(n, endsAt)}
+                onAnswered={(outcome) => answered(n, outcome)}
+              />
             ))}
           </ul>
         </section>

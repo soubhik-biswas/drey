@@ -29,6 +29,7 @@ import { photoTagCounts, withTags } from "@/lib/tags";
 import { listDeleted, purgeDeleted, rememberDeletes, restoreDeleted, UNDO_MAX_KEYS, undoDeletes, versionsOf } from "@/lib/deleted";
 import { previewFor } from "@/lib/thumbs";
 import { checkUploadBudget, requireDeleteConfirm } from "@/lib/cost";
+import { notifyBigDeletePaused } from "@/lib/notifications";
 import { requestContext } from "@/lib/activity";
 import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { s3 } from "@/lib/s3";
@@ -381,7 +382,13 @@ route("POST", "/files/delete", async (ctx) => {
   if (!keys.length) throw badRequest("Pick something to delete.");
   for (const k of keys) requireRole(ctx.principal, bucket.id, k, "modify");
   assertUnlocked(bucket.id, keys);
-  const size = requireDeleteConfirm(bucket.id, keys, ctx.body.confirm);
+  let size: ReturnType<typeof requireDeleteConfirm>;
+  try {
+    size = requireDeleteConfirm(bucket.id, keys, ctx.body.confirm);
+  } catch (err) {
+    notifyBigDeletePaused(ctx.principal, bucket.id, keys, err);
+    throw err;
+  }
   const { deleted, markers } = await deleteItems(bucket, keys.map((key) => ({ key })));
   logActivity(ctx.principal, "file.delete", bucket.id, keys.length === 1 ? keys[0] : null, { keys: keys.slice(0, 50), count: deleted, ...(size.needsConfirm ? { confirmed: true } : {}) });
   const undo = new Set(keys).size <= UNDO_MAX_KEYS && rememberDeletes(bucket, principalKey(ctx.principal), markers);

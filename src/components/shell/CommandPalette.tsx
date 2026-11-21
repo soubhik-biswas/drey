@@ -119,6 +119,7 @@ export function CommandPalette({ role, storage }: { role: Role; storage: { id: n
             { id: "go:sign-in-methods", section: "Go to", label: "Sign-in methods", hint: "Settings", icon: "passkey" as IconName, href: "/settings#sign-in" },
             { id: "go:email-sign-in", section: "Go to", label: "Email sign-in links", hint: "Settings", icon: "mail" as IconName, href: "/settings#sign-in" },
             { id: "go:requests", section: "Go to", label: "File requests", hint: "Sharing", icon: "inbox-in" as IconName, href: "/shares?tab=requests" },
+            { id: "go:access-requests", section: "Go to", label: "Access requests", hint: "Notifications", icon: "hand" as IconName, href: "/notifications?tab=requests" },
             { id: "go:groups", section: "Go to", label: "Groups", icon: "group" as IconName, href: "/people#groups" },
             { id: "go:webhooks", section: "Go to", label: "Webhooks", icon: "webhook" as IconName, href: "/settings/webhooks" },
             { id: "go:status", section: "Go to", label: "Status", icon: "health" as IconName, href: "/settings/status" },

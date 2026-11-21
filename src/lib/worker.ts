@@ -15,6 +15,7 @@ import { checkBudget } from "./cost";
 import { runScheduledBackup } from "./backups";
 import { deliverDue } from "./webhooks";
 import { sendTwoStepReminders } from "./two-step-reminders";
+import { flushEmails } from "./notification-mail";
 
 type WorkerState = { timer: NodeJS.Timeout | null; busy: boolean; lastCleanup: number; startedAt: number; lastTickAt: number | null; lastError: { at: number; message: string } | null };
 
@@ -47,6 +48,7 @@ export async function tick() {
   try {
     announceEndedShares();
     await deliverDue();
+    await flushEmails().catch((err) => console.error("[drey] notification email:", (err as Error).message));
     if (!state || now() - state.lastCleanup > 3600_000) {
       cleanup();
       await abortStaleUploads();
