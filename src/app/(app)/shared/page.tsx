@@ -7,6 +7,7 @@ import { fileHref, folderHref, formatDateTime, ROLE_TEXT } from "@/client/format
 import { Badge, Banner, Button, cardClass, EmptyState, FileIcon, fileKind, Icon, PageHeader, SkeletonRows } from "@/components/ui";
 import type { Share } from "@/components/ShareDialog";
 import { endsLong, isOver, roleOf, targetLabel } from "@/components/sharing/text";
+import { ContinueRow } from "@/components/notifications/ContinueRow";
 
 export default function SharedWithMePage() {
   const [shares, setShares] = useState<Share[] | null>(null);
@@ -25,6 +26,7 @@ export default function SharedWithMePage() {
   return (
     <div className="flex max-w-[720px] flex-col gap-5">
       <PageHeader title="Shared with me" description="What people have shared with you, and when each one ends." />
+      <ContinueRow limit={4} />
       {error && (
         <Banner
           tone="bad"

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { IconButton, Logo } from "@/components/ui";
 import { AccountMenu } from "./AccountMenu";
+import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { openPalette } from "./palette-store";
 import { usePageTitle } from "./title-store";
 import { isViewerPath, type Me } from "./nav";
@@ -33,6 +34,7 @@ export function PhoneAppBar({ me }: { me: Me }) {
           </>
         )}
         <IconButton icon="search" label="Search" tooltip={false} onClick={openPalette} />
+        <NotificationBell />
         <AccountMenu me={me} size="md" />
       </div>
     </header>

@@ -274,6 +274,33 @@ export const MIGRATIONS: string[] = [
   );
   create index smart_folders_user on smart_folders(user_id);
   `,
+  `
+  create table notifications (
+    id integer primary key,
+    user_id integer not null references users(id) on delete cascade,
+    type text not null,
+    payload text not null,
+    dedupe text,
+    created_at integer not null,
+    read_at integer
+  );
+  create index notifications_user on notifications(user_id, id);
+  create index notifications_dedupe on notifications(user_id, dedupe, created_at);
+  create table notification_prefs (
+    user_id integer not null references users(id) on delete cascade,
+    type text not null,
+    in_app integer not null,
+    primary key (user_id, type)
+  ) without rowid;
+  create table file_opens (
+    user_id integer not null references users(id) on delete cascade,
+    bucket_id integer not null references buckets(id) on delete cascade,
+    key text not null,
+    opened_at integer not null,
+    primary key (user_id, bucket_id, key)
+  ) without rowid;
+  create index file_opens_recent on file_opens(user_id, opened_at);
+  `,
 ];
 
 let db: DatabaseSync | null = null;

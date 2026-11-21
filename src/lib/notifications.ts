@@ -1,0 +1,252 @@
+import { getDb, now } from "./db";
+import { getOwner, getUserByEmail, type User } from "./auth";
+import { can, covers, principalUser, roleAt, sharesOf, type Principal, type ShareRow } from "./access";
+import { badRequest, notFound } from "./errors";
+import { nameOf, parentOf } from "./paths";
+
+type Audience = "owner" | "guest";
+
+export const NOTIFICATION_TYPES = {
+  share_received: { label: "Someone shares with me", description: "A folder or file is shared with you.", for: ["guest"] },
+  upload: { label: "Someone adds to my folder", description: "People add files through something you shared.", for: ["owner"] },
+  invite_accepted: { label: "Someone accepts my invite", description: "A person you invited sets up their account.", for: ["owner"] },
+  share_ending: { label: "A share is ending soon", description: "A day before a share or link ends.", for: ["owner", "guest"] },
+  storage: { label: "Storage needs attention", description: "Your storage can't be reached or a scan stops.", for: ["owner"] },
+} as const satisfies Record<string, { label: string; description: string; for: readonly Audience[] }>;
+
+export type NotificationType = keyof typeof NOTIFICATION_TYPES;
+
+const isType = (t: unknown): t is NotificationType => typeof t === "string" && Object.hasOwn(NOTIFICATION_TYPES, t);
+const typesFor = (role: Audience) => (Object.keys(NOTIFICATION_TYPES) as NotificationType[]).filter((t) => (NOTIFICATION_TYPES[t].for as readonly Audience[]).includes(role));
+
+const KEEP_PER_USER = 300;
+const HOUR = 3600_000;
+const DAY = 24 * HOUR;
+
+type Row = { id: number; user_id: number; type: string; payload: string; dedupe: string | null; created_at: number; read_at: number | null };
+type Payload = Record<string, unknown>;
+
+export function wantsInApp(userId: number, type: NotificationType): boolean {
+  const row = getDb().prepare("select in_app from notification_prefs where user_id = ? and type = ?").get(userId, type) as { in_app: number } | undefined;
+  return row ? row.in_app === 1 : true;
+}
+
+export function notify(
+  userId: number,
+  type: NotificationType,
+  payload: Payload,
+  opts: { dedupe?: string; within?: number; merge?: (old: Payload) => Payload } = {},
+): number | null {
+  if (!wantsInApp(userId, type)) return null;
+  const d = getDb();
+  if (opts.dedupe) {
+    const since = now() - (opts.within ?? DAY);
+    const prior = d
+      .prepare(`select * from notifications where user_id = ? and dedupe = ? and created_at > ? ${opts.merge ? "and read_at is null" : ""} order by id desc limit 1`)
+      .get(userId, opts.dedupe, since) as Row | undefined;
+    if (prior && opts.merge) {
+      // Reinsert so the list, ordered and paged by id, puts the merged item back on top.
+      payload = opts.merge(JSON.parse(prior.payload));
+      d.prepare("delete from notifications where id = ?").run(prior.id);
+    } else if (prior) return null;
+  }
+  const r = d
+    .prepare("insert into notifications (user_id, type, payload, dedupe, created_at) values (?, ?, ?, ?, ?)")
+    .run(userId, type, JSON.stringify(payload), opts.dedupe ?? null, now());
+  d.prepare(
+    "delete from notifications where user_id = ? and id <= (select id from notifications where user_id = ? order by id desc limit 1 offset ?)",
+  ).run(userId, userId, KEEP_PER_USER);
+  return Number(r.lastInsertRowid);
+}
+
+function bucketName(bucketId: number): string {
+  const row = getDb().prepare("select name from buckets where id = ?").get(bucketId) as { name: string } | undefined;
+  return row?.name ?? "";
+}
+
+function targetInfo(bucketId: number, target: string) {
+  const name = bucketName(bucketId);
+  return { bucketId, bucketName: name, target, targetName: target === "" ? name : nameOf(target) };
+}
+
+function bestUploadShare(p: Principal, bucketId: number, key: string): ShareRow | null {
+  let best: ShareRow | null = null;
+  for (const s of sharesOf(p)) {
+    if (s.bucket_id !== bucketId || !covers(s, key) || !can(s.role, "upload")) continue;
+    if (!best || s.target.length > best.target.length) best = s;
+  }
+  return best;
+}
+
+function onUpload(p: Principal, bucketId: number, key: string) {
+  if (p.type !== "guest" && p.type !== "link") return;
+  const share = bestUploadShare(p, bucketId, key);
+  if (!share) return;
+  const uploader = principalUser(p);
+  if (uploader && uploader.id === share.created_by) return;
+  const actor = uploader?.name ?? null;
+  const fileName = nameOf(key);
+  notify(
+    share.created_by,
+    "upload",
+    { ...targetInfo(bucketId, share.target), shareId: share.id, actor, count: 1, lastKey: key, lastName: fileName, folder: parentOf(key) },
+    {
+      dedupe: `upload:${share.id}:${uploader ? `user:${uploader.id}` : "link"}`,
+      within: 2 * HOUR,
+      merge: (old) => ({ ...old, count: Number(old.count ?? 1) + 1, lastKey: key, lastName: fileName }),
+    },
+  );
+}
+
+function onInviteAccepted(p: Principal, bucketId: number, target: string) {
+  if (p.type !== "guest") return;
+  const share = p.shares.find((s) => s.bucket_id === bucketId && s.target === target);
+  if (!share) return;
+  notify(share.created_by, "invite_accepted", { ...targetInfo(bucketId, target), shareId: share.id, actor: p.user.name }, { dedupe: `accepted:${share.id}`, within: DAY });
+}
+
+function onInvite(p: Principal, bucketId: number, target: string, detail: unknown) {
+  const owner = principalUser(p);
+  const email = (detail as { email?: unknown } | undefined)?.email;
+  if (!owner || typeof email !== "string") return;
+  const guest = getUserByEmail(email);
+  if (!guest || guest.role !== "guest") return;
+  const share = getDb()
+    .prepare("select * from shares where kind = 'user' and user_id = ? and bucket_id = ? and target = ? and stopped_at is null order by id desc limit 1")
+    .get(guest.id, bucketId, target) as ShareRow | undefined;
+  if (!share) return;
+  notify(
+    guest.id,
+    "share_received",
+    { ...targetInfo(bucketId, target), targetType: share.target_type, shareId: share.id, actor: owner.name, role: share.role, endsAt: share.ends_at },
+    { dedupe: `received:${share.id}:${share.ends_at}:${share.role}`, within: 30 * DAY },
+  );
+}
+
+function storagePayload(bucketId: number, reason: "unreachable" | "scan", error: unknown) {
+  return { bucketId, bucketName: bucketName(bucketId), reason, error: typeof error === "string" ? error.slice(0, 300) : null };
+}
+
+export function notifyStorage(bucketId: number, reason: "unreachable" | "scan", error?: string | null) {
+  const owner = getOwner();
+  if (!owner) return;
+  notify(owner.id, "storage", storagePayload(bucketId, reason, error), { dedupe: `storage:${bucketId}`, within: 6 * HOUR });
+}
+
+export function onActivity(p: Principal | null, action: string, bucketId: number | null, key: string | null, detail: unknown) {
+  if (action === "bucket.unreachable" && bucketId) {
+    notifyStorage(bucketId, "unreachable", (detail as { error?: string } | undefined)?.error ?? null);
+    return;
+  }
+  if (!p || !bucketId || key === null) return;
+  if (action === "file.upload") onUpload(p, bucketId, key);
+  else if (action === "invite.accept") onInviteAccepted(p, bucketId, key);
+  else if (action === "share.invite") onInvite(p, bucketId, key, detail);
+}
+
+export function notifyEndingShares(window = DAY): number {
+  const due = getDb()
+    .prepare(
+      `select s.*, u.name as user_name from shares s left join users u on u.id = s.user_id
+       where s.stopped_at is null and s.ends_at > ? and s.ends_at <= ? and (s.kind = 'link' or s.user_id is not null or s.invite_email is not null)`,
+    )
+    .all(now(), now() + window) as (ShareRow & { user_name: string | null })[];
+  let sent = 0;
+  for (const s of due) {
+    const base = { ...targetInfo(s.bucket_id, s.target), targetType: s.target_type, shareId: s.id, kind: s.kind, endsAt: s.ends_at };
+    const dedupe = `ending:${s.id}:${s.ends_at}`;
+    const who = s.kind === "user" ? (s.user_name ?? s.invite_email) : null;
+    if (notify(s.created_by, "share_ending", { ...base, audience: "owner", who }, { dedupe, within: 60 * DAY })) sent++;
+    if (s.user_id && notify(s.user_id, "share_ending", { ...base, audience: "guest" }, { dedupe, within: 60 * DAY })) sent++;
+  }
+  return sent;
+}
+
+export type NotificationJson = Payload & { id: number; type: NotificationType; createdAt: number; readAt: number | null };
+
+export function listNotifications(userId: number, opts: { before?: number; limit?: number } = {}): NotificationJson[] {
+  const limit = Math.min(Math.max(opts.limit ?? 30, 1), 100);
+  const rows = getDb()
+    .prepare(`select * from notifications where user_id = ? ${opts.before ? "and id < ?" : ""} order by id desc limit ?`)
+    .all(...(opts.before ? [userId, opts.before, limit] : [userId, limit])) as Row[];
+  return rows
+    .filter((r) => isType(r.type))
+    .map((r) => {
+      let payload: Payload = {};
+      try {
+        payload = JSON.parse(r.payload);
+      } catch {}
+      return { ...payload, id: r.id, type: r.type as NotificationType, createdAt: r.created_at, readAt: r.read_at };
+    });
+}
+
+export function unreadCount(userId: number): number {
+  return (getDb().prepare("select count(*) as n from notifications where user_id = ? and read_at is null").get(userId) as { n: number }).n;
+}
+
+export function markRead(userId: number, id: number) {
+  const r = getDb().prepare("update notifications set read_at = coalesce(read_at, ?) where id = ? and user_id = ?").run(now(), id, userId);
+  if (!r.changes) throw notFound("That notification isn't here any more.");
+}
+
+export function markAllRead(userId: number): number {
+  return Number(getDb().prepare("update notifications set read_at = ? where user_id = ? and read_at is null").run(now(), userId).changes);
+}
+
+export function notificationPrefs(user: User) {
+  return typesFor(user.role).map((type) => ({ type, label: NOTIFICATION_TYPES[type].label, description: NOTIFICATION_TYPES[type].description, inApp: wantsInApp(user.id, type) }));
+}
+
+export function setNotificationPref(user: User, type: unknown, inApp: unknown) {
+  if (!isType(type) || !typesFor(user.role).includes(type)) throw badRequest("That kind of notification doesn't exist.");
+  if (typeof inApp !== "boolean") throw badRequest("Say whether to show it: true or false.");
+  getDb()
+    .prepare("insert into notification_prefs (user_id, type, in_app) values (?, ?, ?) on conflict(user_id, type) do update set in_app = excluded.in_app")
+    .run(user.id, type, inApp ? 1 : 0);
+}
+
+const KEEP_OPENS = 50;
+
+export function recordOpen(user: User, bucketId: number, key: string) {
+  const d = getDb();
+  const exists = d.prepare("select 1 from objects where bucket_id = ? and key = ?").get(bucketId, key);
+  if (!exists) throw notFound("This file isn't in your storage any more.");
+  const last = (d.prepare("select max(opened_at) as t from file_opens where user_id = ?").get(user.id) as { t: number | null }).t ?? 0;
+  // Two opens in the same millisecond still keep their order.
+  const at = Math.max(now(), last + 1);
+  d.prepare(
+    "insert into file_opens (user_id, bucket_id, key, opened_at) values (?, ?, ?, ?) on conflict(user_id, bucket_id, key) do update set opened_at = excluded.opened_at",
+  ).run(user.id, bucketId, key, at);
+  d.prepare(
+    `delete from file_opens where user_id = ? and opened_at < (
+       select opened_at from file_opens where user_id = ? order by opened_at desc limit 1 offset ?)`,
+  ).run(user.id, user.id, KEEP_OPENS - 1);
+}
+
+type OpenRow = { bucket_id: number; key: string; opened_at: number; name: string; size: number; kind: string; thumb: string | null; bucket_name: string };
+
+export function recentOpens(p: Principal, limit = 8) {
+  const user = principalUser(p);
+  if (!user) return [];
+  const rows = getDb()
+    .prepare(
+      `select f.bucket_id, f.key, f.opened_at, o.name, o.size, o.kind, o.thumb, b.name as bucket_name
+       from file_opens f join objects o on o.bucket_id = f.bucket_id and o.key = f.key join buckets b on b.id = f.bucket_id
+       where f.user_id = ? order by f.opened_at desc limit ?`,
+    )
+    .all(user.id, KEEP_OPENS) as OpenRow[];
+  return rows
+    .filter((r) => roleAt(p, r.bucket_id, r.key) !== null)
+    .slice(0, Math.min(Math.max(limit, 1), 24))
+    .map((r) => ({
+      bucketId: r.bucket_id,
+      bucketName: r.bucket_name,
+      key: r.key,
+      name: r.name,
+      size: r.size,
+      kind: r.kind,
+      folder: parentOf(r.key),
+      thumb: !!r.thumb && !["fail", "none"].includes(r.thumb),
+      openedAt: r.opened_at,
+    }));
+}

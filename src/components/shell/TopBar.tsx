@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import { Icon, Kbd } from "@/components/ui";
 import { AccountMenu } from "./AccountMenu";
+import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { UploadButton } from "./UploadButton";
 import { openPalette, useShortcutLabel } from "./palette-store";
 import { isViewerPath, type Me } from "./nav";
@@ -30,6 +31,7 @@ export function TopBar({ me }: { me: Me }) {
       <span className="max-lg:hidden">
         <UploadButton variant="bar" />
       </span>
+      <NotificationBell />
       <AccountMenu me={me} />
     </header>
   );

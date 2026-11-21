@@ -25,6 +25,7 @@ import {
 import { InstallApp } from "@/components/auth/InstallApp";
 import { Devices } from "@/components/account/Devices";
 import { TwoStepCard } from "@/components/account/TwoStepCard";
+import { NotificationPrefs } from "@/components/notifications/NotificationPrefs";
 
 type Me = { name: string; email: string; role: string };
 type Passkey = { id: string; name: string | null; createdAt: number; lastUsedAt: number | null };
@@ -412,6 +413,8 @@ export default function AccountPage() {
         </div>
 
         <TwoStepCard email={me.email} dreyName={dreyName} />
+
+        <NotificationPrefs />
 
         <Devices />
 

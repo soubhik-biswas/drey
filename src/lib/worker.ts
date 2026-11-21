@@ -7,6 +7,7 @@ import { sendShareReminders } from "./shares";
 import { contentCandidates, extractContent } from "./content";
 import { getSettings } from "./settings";
 import { abortStaleUploads } from "./uploads";
+import { notifyEndingShares } from "./notifications";
 
 type WorkerState = { timer: NodeJS.Timeout | null; busy: boolean; lastCleanup: number };
 
@@ -36,6 +37,7 @@ export async function tick() {
       cleanup();
       await abortStaleUploads();
       await sendShareReminders();
+      notifyEndingShares();
       if (state) state.lastCleanup = now();
     }
     for (const b of listBuckets()) {

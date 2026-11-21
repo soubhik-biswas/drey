@@ -4,6 +4,7 @@ import { s3, s3ErrorMessage, type BucketRow } from "./s3";
 import { ancestorsOf, isHidden, kindOf, nameOf, parentOf } from "./paths";
 import { errorCode, getBucket, markReachable } from "./buckets";
 import { logActivity } from "./activity";
+import { notifyStorage } from "./notifications";
 
 export const rangeEnd = (prefix: string) => prefix + "\u{10FFFF}";
 
@@ -173,6 +174,7 @@ async function fullScan(bucketId: number, opts: { rebuild?: boolean }) {
   } catch (err) {
     const msg = s3ErrorMessage(err);
     d.prepare("update buckets set scan_state = 'error', scan_error = ?, scan_finished_at = ? where id = ?").run(msg, now(), bucketId);
+    notifyStorage(bucketId, "scan", msg);
     markReachable(bucketId, false, msg, errorCode(err));
   }
 }

@@ -7,6 +7,7 @@ import { errorText } from "@/client/api";
 import { Avatar, Badge, Icon, Kbd, Meter, SectionTitle, cn, toast, type IconName } from "@/components/ui";
 import { ACCOUNT_HREF, CONNECT_HREF, isActive, navItems, roleLabel, signOut, type Me, type StorageItem } from "./nav";
 import { useShortcutLabel } from "./palette-store";
+import { useUnread } from "@/components/notifications/store";
 
 export const sideItemClass = (active: boolean) =>
   cn(
@@ -38,7 +39,9 @@ export function NavList({ me, storage, endingSoon }: { me: Me; storage: StorageI
   const shortcut = useShortcutLabel();
   const owner = me.role === "owner";
   const items = navItems(me.role);
+  const unread = useUnread();
   const end = (href: string) => {
+    if (href === "/notifications" && unread) return <Badge tone="link">{unread > 99 ? "99+" : unread} new</Badge>;
     if (href === "/shares" && endingSoon) return <Badge tone="warn">{endingSoon} ending</Badge>;
     if (href === "/search") return <Kbd className="pointer-coarse:hidden">{shortcut}</Kbd>;
     return null;

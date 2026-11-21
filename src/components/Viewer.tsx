@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { api, errorText } from "@/client/api";
+import { api, errorText, getLinkToken } from "@/client/api";
 import { fileHref, folderHref, formatBytes } from "@/client/format";
 import { duration, gsap, reducedMotion } from "@/client/motion";
 import { isStarShortcut, setStarred, starPending } from "@/client/stars";
@@ -147,6 +147,11 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+  const loadedKey = d?.key;
+  useEffect(() => {
+    if (!loadedKey || getLinkToken()) return;
+    api("/opens", { body: { bucket: bucketId, key: loadedKey } }).catch(() => undefined);
+  }, [bucketId, loadedKey]);
 
   useEffect(() => {
     if (!d) return;
