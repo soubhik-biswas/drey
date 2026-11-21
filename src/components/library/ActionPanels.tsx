@@ -304,6 +304,12 @@ export function MoveDialog({
           : "They're already here. Pick another folder."
         : "Drey copies each file, then removes the original.";
 
+  const copyButton = onCopy && (
+    <Button type="button" variant={copying || !canMove ? "primary" : "default"} icon="copy" disabled={busy || inside} onClick={() => onCopy(target)}>
+      Copy here
+    </Button>
+  );
+
   return (
     <Dialog
       open={open}
@@ -314,16 +320,13 @@ export function MoveDialog({
       footer={
         <>
           <DialogClose>Cancel</DialogClose>
-          {onCopy && (
-            <Button type="button" variant={copying || !canMove ? "primary" : "default"} icon="copy" disabled={busy || inside} onClick={() => onCopy(target)}>
-              Copy here
-            </Button>
-          )}
+          {!copying && copyButton}
           {canMove && (
             <Button type="button" variant={copying && onCopy ? "default" : "primary"} icon="move" loading={busy} disabled={same} onClick={() => onSubmit(target)}>
               {busy ? "Moving" : "Move here"}
             </Button>
           )}
+          {copying && copyButton}
         </>
       }
     >

@@ -1,7 +1,12 @@
 "use client";
 
 import { formatBytes } from "@/client/format";
-import { Icon, type IconName } from "@/components/ui";
+import { Icon, Menu, useMediaQuery, type IconName, type MenuAction } from "@/components/ui";
+
+const barButtonClass =
+  "hit-area inline-flex shrink-0 items-center gap-1.5 rounded-sm border border-paper/25 px-3 text-small font-medium text-paper transition-colors duration-(--duration-instant) ease-drey hover:bg-paper/10 disabled:opacity-45 aria-pressed:bg-paper/15 max-md:min-h-12 max-md:min-w-12 max-md:flex-col max-md:justify-center max-md:gap-0.5 max-md:border-0 max-md:px-1 max-md:text-caption md:h-8";
+
+const NARROW_SLOTS = 5;
 
 function BarButton({
   icon,
@@ -25,13 +30,15 @@ function BarButton({
       disabled={disabled}
       aria-busy={busy || undefined}
       aria-pressed={pressed}
-      className="hit-area inline-flex shrink-0 items-center gap-1.5 rounded-sm border border-paper/25 px-3 text-small font-medium text-paper transition-colors duration-(--duration-instant) ease-drey hover:bg-paper/10 disabled:opacity-45 aria-pressed:bg-paper/15 max-md:min-h-12 max-md:min-w-12 max-md:flex-col max-md:justify-center max-md:gap-0.5 max-md:border-0 max-md:px-1 max-md:text-caption md:h-8"
+      className={barButtonClass}
     >
       <Icon name={busy ? "loading" : icon} size={16} className={busy ? "motion-safe:animate-spin" : undefined} />
       {children}
     </button>
   );
 }
+
+type BarAction = { key: string; label: string; icon: IconName; onClick: () => void; disabled?: boolean; busy?: boolean; pressed?: boolean; spare?: boolean };
 
 export function SelectionBar({
   count,
@@ -60,50 +67,47 @@ export function SelectionBar({
   detailsOn?: boolean;
   onClear: () => void;
 }) {
+  const narrow = useMediaQuery("(max-width: 1023.98px)");
+  const options: (BarAction | undefined)[] = [
+    onShare && { key: "share", label: "Share", icon: "share", onClick: onShare },
+    onDownload && { key: "download", label: "Download", icon: "download", onClick: onDownload, disabled: busy, busy },
+    onMove && { key: "move", label: "Move", icon: "move", onClick: onMove },
+    onCopy && { key: "copy", label: "Copy", icon: "copy", onClick: onCopy, spare: true },
+    onRename && { key: "rename", label: "Rename", icon: "rename", onClick: onRename, spare: true },
+    onDelete && { key: "delete", label: "Delete", icon: "trash", onClick: onDelete },
+    onDetails && { key: "details", label: "Details", icon: "info", onClick: onDetails, pressed: !!detailsOn, spare: true },
+  ];
+  const actions = options.filter((a): a is BarAction => !!a);
+  const crowded = narrow && actions.length > NARROW_SLOTS;
+  const inline = crowded ? actions.filter((a) => !a.spare) : actions;
+  const overflow = crowded ? actions.filter((a) => a.spare) : [];
   return (
     <div
       role="region"
       aria-label="Selection"
-      className="fixed inset-x-3 bottom-[calc(var(--bottombar-height)+12px+var(--safe-bottom)+var(--tray-height,0px))] z-30 flex items-center gap-1.5 rounded-lg bg-ink p-2 pl-4 text-paper shadow-xl motion-safe:animate-rise-in max-md:flex-wrap md:inset-x-auto md:bottom-[calc(28px+var(--safe-bottom)+var(--tray-height,0px))] md:left-1/2 md:max-w-[calc(100vw-48px)] md:-translate-x-1/2"
+      className="fixed inset-x-3 bottom-[calc(var(--bottombar-height)+12px+var(--safe-bottom)+var(--tray-height,0px))] z-30 flex items-center gap-1.5 rounded-lg bg-ink p-2 pl-4 text-paper shadow-xl motion-safe:animate-rise-in max-md:flex-wrap md:inset-x-auto md:bottom-[calc(28px+var(--safe-bottom)+var(--tray-height,0px))] md:left-1/2 md:w-max md:max-w-[calc(100vw-48px)] md:-translate-x-1/2"
     >
       <p className="mr-2.5 shrink-0 font-semibold max-md:min-w-0 max-md:flex-1 max-md:text-small" aria-live="polite">
         {count.toLocaleString()} selected <span className="font-normal text-paper/70">· {formatBytes(bytes)}</span>
       </p>
       <div className="-m-1 flex min-w-0 items-center gap-1.5 overflow-x-auto p-1 max-md:order-last max-md:w-full max-md:justify-between max-md:gap-1 md:flex-1">
-        {onShare && (
-          <BarButton icon="share" onClick={onShare}>
-            Share
+        {inline.map((a) => (
+          <BarButton key={a.key} icon={a.icon} onClick={a.onClick} disabled={a.disabled} busy={a.busy} pressed={a.pressed}>
+            {a.label}
           </BarButton>
-        )}
-        {onDownload && (
-          <BarButton icon="download" onClick={onDownload} disabled={busy} busy={busy}>
-            Download
-          </BarButton>
-        )}
-        {onMove && (
-          <BarButton icon="move" onClick={onMove}>
-            Move
-          </BarButton>
-        )}
-        {onCopy && (
-          <BarButton icon="copy" onClick={onCopy}>
-            Copy
-          </BarButton>
-        )}
-        {onRename && (
-          <BarButton icon="rename" onClick={onRename}>
-            Rename
-          </BarButton>
-        )}
-        {onDelete && (
-          <BarButton icon="trash" onClick={onDelete}>
-            Delete
-          </BarButton>
-        )}
-        {onDetails && (
-          <BarButton icon="info" onClick={onDetails} pressed={!!detailsOn}>
-            Details
-          </BarButton>
+        ))}
+        {overflow.length > 0 && (
+          <Menu
+            side="top"
+            align="end"
+            trigger={
+              <button type="button" className={barButtonClass}>
+                <Icon name="more" size={16} />
+                More
+              </button>
+            }
+            items={overflow.map((a): MenuAction => ({ label: a.pressed ? "Hide details" : a.label, icon: a.icon, onSelect: a.onClick, disabled: a.disabled }))}
+          />
         )}
       </div>
       <button

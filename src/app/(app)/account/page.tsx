@@ -188,7 +188,7 @@ export default function AccountPage() {
           Loading your account
         </span>
         <Skeleton className="mb-5 h-9 w-48" />
-        <div className="grid gap-5 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
           <Skeleton className="h-64 rounded-lg" />
           <Skeleton className="h-40 rounded-lg" />
         </div>
@@ -222,7 +222,7 @@ export default function AccountPage() {
     <>
       <PageHeader title="My account" description="Your profile, how you sign in, and how Drey looks for you." />
       <div className="flex flex-col gap-5">
-        <div className="grid items-start gap-5 lg:grid-cols-2">
+        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
           <Card as="section" aria-labelledby="signin-title">
             <CardHeader title={<span id="signin-title">Sign-in methods</span>} />
 

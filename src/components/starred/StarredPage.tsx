@@ -136,7 +136,7 @@ export function StarredPage({ role }: { role: "owner" | "guest" }) {
         description={
           <>
             <span className="pointer-coarse:hidden">Press S on anything to star it.</span>
-            <span className="pointer-fine:hidden">Tap the star on anything to keep it here.</span>
+            <span className="pointer-fine:hidden">Choose Star from a file’s menu to keep it here.</span>
           </>
         }
         actions={

@@ -13,7 +13,7 @@ import { endsShort, extendTarget, isOver, lastUsed, lastUsedTitle, linkCounts, r
 type Tab = "active" | "ending" | "ended";
 
 const GRID =
-  "grid items-center gap-3 px-4 grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_110px_120px_224px] xl:grid-cols-[minmax(0,1fr)_180px_100px_120px_160px_224px]";
+  "grid items-center gap-3 px-4 grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_110px_120px_224px] xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_84px_112px_136px_216px]";
 
 function hrefOf(s: Share) {
   return s.targetType === "file" ? fileHref(s.bucketName!, s.target) : folderHref(s.bucketName!, s.target);
