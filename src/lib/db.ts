@@ -680,6 +680,20 @@ export const MIGRATIONS: string[] = [
       or lower(name) like '%.webp' or lower(name) like '%.tif' or lower(name) like '%.tiff' or size > 80 * 1024 * 1024))
   );
   `,
+  `
+  alter table file_requests add column max_total_bytes integer;
+  create table blocked_addresses (
+    id integer primary key,
+    ip_hash text unique,
+    network text unique,
+    note text,
+    report_id integer references abuse_reports(id) on delete set null,
+    created_at integer not null,
+    refused_count integer not null default 0,
+    last_refused_at integer,
+    check ((ip_hash is null) <> (network is null))
+  );
+  `,
 ];
 
 let db: DatabaseSync | null = null;

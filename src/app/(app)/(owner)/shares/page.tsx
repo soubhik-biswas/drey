@@ -202,7 +202,7 @@ export default function SharesPage() {
   }, []);
   const wantedTab = params.get("tab");
   useEffect(() => {
-    if (wantedTab === "requests" || wantedTab === "ending") setTab(wantedTab);
+    setTab((t) => (wantedTab === "requests" || wantedTab === "ending" ? wantedTab : t === "requests" ? "active" : t));
   }, [wantedTab]);
   const changeTab = (t: Tab) => {
     setTab(t);

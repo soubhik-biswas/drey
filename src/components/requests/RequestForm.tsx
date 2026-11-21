@@ -3,20 +3,13 @@
 import { useEffect, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { formatEnds, fromDateInput, toDateInput } from "@/client/format";
-import { Banner, Button, Chip, Field, Icon, IconButton, Input, SectionTitle, Select, SkeletonRows, Switch, Textarea } from "@/components/ui";
+import { Banner, Button, Chip, Field, Icon, IconButton, Input, SectionTitle, SkeletonRows, Switch, Textarea } from "@/components/ui";
 import { CopyLink } from "@/components/sharing/CopyLink";
 import { DAY } from "@/components/sharing/text";
 import { receivedText, requestEndsPhrase, RequestStatusBadge, type FileRequest } from "./RequestManage";
+import { LimitFields, totalProblem } from "./RequestRules";
 
 const PRESETS = [1, 7, 30, 90];
-const MB = 1024 ** 2;
-const LIMITS: [number, string][] = [
-  [0, "No limit"],
-  [100 * MB, "100 MB"],
-  [1024 * MB, "1 GB"],
-  [5 * 1024 * MB, "5 GB"],
-  [20 * 1024 * MB, "20 GB"],
-];
 
 export function RequestForm({
   formId,
@@ -42,6 +35,7 @@ export function RequestForm({
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [limit, setLimit] = useState(0);
+  const [total, setTotal] = useState(0);
   const [error, setError] = useState("");
   const [made, setMade] = useState<FileRequest | null>(null);
   const [existing, setExisting] = useState<FileRequest[] | null>(null);
@@ -64,10 +58,14 @@ export function RequestForm({
     e.preventDefault();
     setError("");
     setMade(null);
+    if (totalProblem(limit, total)) {
+      setMore(true);
+      return;
+    }
     onBusy(true);
     try {
       const r = await api<{ request: FileRequest }>("/file-requests", {
-        body: { bucket: bucketId, target, title, message, endsAt: fromDateInput(ends), askName: askName || perPerson, askEmail, perPersonFolder: perPerson, password, maxFileBytes: limit || null },
+        body: { bucket: bucketId, target, title, message, endsAt: fromDateInput(ends), askName: askName || perPerson, askEmail, perPersonFolder: perPerson, password, maxFileBytes: limit || null, maxTotalBytes: total || null },
       });
       setMade(r.request);
       setTitle("");
@@ -167,15 +165,7 @@ export function RequestForm({
                 }
               />
             </Field>
-            <Field label="Size limit for each file" hint={limit ? "Bigger files are refused before they upload." : "People can send files of any size."}>
-              <Select block value={String(limit)} onChange={(e) => setLimit(Number(e.target.value))}>
-                {LIMITS.map(([v, label]) => (
-                  <option key={v} value={v}>
-                    {label}
-                  </option>
-                ))}
-              </Select>
-            </Field>
+            <LimitFields fileLimit={limit} total={total} onFileLimit={setLimit} onTotal={setTotal} />
           </div>
         )}
 

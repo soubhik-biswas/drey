@@ -30,6 +30,8 @@ import {
   reviewItems,
   reviewSettings,
   setReviewEvery,
+  snoozeReview,
+  unsnoozeReview,
 } from "@/lib/access-review";
 
 route("POST", "/access/requests", async (ctx) => {
@@ -193,6 +195,19 @@ route("PATCH", "/access/review/settings", (ctx) => {
   requireOwner(ctx.principal);
   const settings = setReviewEvery(num(ctx.body.everyDays));
   return { settings };
+});
+
+route("POST", "/access/review/snooze", (ctx) => {
+  requireOwner(ctx.principal);
+  const settings = snoozeReview(num(ctx.body.days ?? 7));
+  logActivity(ctx.principal, "access.review-snooze", null, null, { until: settings.snoozedUntil });
+  return reviewPayload(ctx.origin);
+});
+
+route("DELETE", "/access/review/snooze", (ctx) => {
+  requireOwner(ctx.principal);
+  unsnoozeReview();
+  return reviewPayload(ctx.origin);
 });
 
 route("GET", "/access/summary", (ctx) => {

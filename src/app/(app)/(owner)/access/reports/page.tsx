@@ -5,6 +5,7 @@ import { api, errorText } from "@/client/api";
 import { formatDateTime, formatWhen } from "@/client/format";
 import { Badge, Banner, Button, EmptyState, FileIcon, fileKind, IconButton, Menu, PageHeader, SkeletonRows, cn, toast, type MenuEntry } from "@/components/ui";
 import { AccessTabs } from "@/components/access/AccessTabs";
+import { BlockedAddresses, type BlockedAddress } from "@/components/access/BlockedAddresses";
 
 type Report = {
   id: number;
@@ -18,6 +19,7 @@ type Report = {
   handledAt: number | null;
   targetName: string;
   targetType: string;
+  address?: { known: boolean; blocked: boolean };
   link: { url: string | null; state: "active" | "paused" | "stopped" | "ended"; endsAt: number };
 };
 
@@ -25,10 +27,15 @@ const GRID = "grid items-start gap-3 px-4 py-3 grid-cols-[minmax(0,1fr)] md:grid
 
 const OUTCOME: Record<Report["status"], string> = { open: "", dismissed: "Dismissed", paused: "Link paused", ended: "Link ended" };
 
-function ReportRow({ report, busy, run }: { report: Report; busy: string; run: (key: string, path: string, done: string) => void }) {
+type RunResult = { reports: Report[]; blocked?: BlockedAddress[]; dismissedIds?: number[] };
+type Run = (key: string, path: string, done: string, opts?: { body?: Record<string, unknown>; undo?: (r: RunResult) => void; description?: string }) => void;
+
+function ReportRow({ report, busy, run }: { report: Report; busy: string; run: Run }) {
   const open = report.status === "open";
   const live = report.link.state === "active";
   const paused = report.link.state === "paused";
+  const address = report.address;
+  const unblock = () => run(`unblock:${report.id}`, `/access/reports/${report.id}/unblock`, "Address unblocked");
   const more: MenuEntry[] = [
     ...(paused
       ? [{ label: "Resume link", icon: "play" as const, onSelect: () => run(`resume:${report.id}`, `/access/links/${report.shareId}/resume`, "Link resumed") }]
@@ -44,6 +51,25 @@ function ReportRow({ report, busy, run }: { report: Report; busy: string; run: (
             danger: true,
             onSelect: () => run(`end:${report.id}`, `/access/reports/${report.id}/end`, "Link ended. Nobody can open it now."),
           },
+        ]
+      : []),
+    ...(address?.known
+      ? [
+          "separator" as const,
+          address.blocked
+            ? { label: "Unblock address", icon: "unlock" as const, onSelect: unblock }
+            : {
+                label: "Block address",
+                icon: "shield-check" as const,
+                onSelect: () =>
+                  run(`block:${report.id}`, `/access/reports/${report.id}/block`, "Blocked the address this report came from", {
+                    undo: (r) =>
+                      run(`unblock:${report.id}`, `/access/reports/${report.id}/unblock`, "Address unblocked and its reports reopened", {
+                        body: { reopen: r.dismissedIds ?? [] },
+                      }),
+                    description: "Its open reports were dismissed. Visits and reports from there are turned away.",
+                  }),
+              },
         ]
       : []),
   ];
@@ -62,6 +88,11 @@ function ReportRow({ report, busy, run }: { report: Report; busy: string; run: (
               </Badge>
             )}
             {(report.link.state === "stopped" || report.link.state === "ended") && <Badge tone="trash">Ended</Badge>}
+            {address?.blocked && (
+              <Badge tone="bad" icon="shield-check">
+                Sender blocked
+              </Badge>
+            )}
             {!open && (
               <span>
                 {OUTCOME[report.status]}
@@ -115,6 +146,19 @@ export default function AccessReportsPage() {
   const [busy, setBusy] = useState("");
   const [actionError, setActionError] = useState<{ text: string; retry: () => void } | null>(null);
   const [version, setVersion] = useState(0);
+  const [blocked, setBlocked] = useState<BlockedAddress[] | null>(null);
+  const [blockedError, setBlockedError] = useState("");
+
+  const loadBlocked = () => {
+    setBlockedError("");
+    return api<{ blocked: BlockedAddress[] }>("/access/blocked").then(
+      (r) => setBlocked(r.blocked),
+      (e) => setBlockedError(errorText(e)),
+    );
+  };
+  useEffect(() => {
+    void loadBlocked();
+  }, []);
 
   const load = () => {
     setError("");
@@ -127,16 +171,19 @@ export default function AccessReportsPage() {
     void load();
   }, []);
 
-  const run = async (key: string, path: string, done: string) => {
+  const run: Run = async (key, path, done, opts) => {
     setBusy(key);
     setActionError(null);
     try {
-      const r = await api<{ reports: Report[] }>(path, { body: {} });
+      const r = await api<RunResult>(path, { body: opts?.body ?? {} });
       setReports(r.reports);
+      if (r.blocked) setBlocked(r.blocked);
       setVersion((v) => v + 1);
-      toast.ok(done);
+      const undo = opts?.undo;
+      if (undo) toast.undo(done, () => undo(r), { description: opts.description });
+      else toast.ok(done, opts?.description ? { description: opts.description } : undefined);
     } catch (err) {
-      setActionError({ text: errorText(err), retry: () => void run(key, path, done) });
+      setActionError({ text: errorText(err), retry: () => void run(key, path, done, opts) });
     } finally {
       setBusy("");
     }
@@ -196,12 +243,22 @@ export default function AccessReportsPage() {
           </div>
           <div role="rowgroup">
             {reports.map((r) => (
-              <ReportRow key={r.id} report={r} busy={busy} run={(k, p, d) => void run(k, p, d)} />
+              <ReportRow key={r.id} report={r} busy={busy} run={run} />
             ))}
           </div>
         </div>
       )}
       <p className="text-small text-muted">Pausing stops the link at once. You can resume or end it after you look.</p>
+      <BlockedAddresses
+        blocked={blocked}
+        error={blockedError}
+        onRetry={() => void loadBlocked()}
+        onChange={(list) => {
+          setBlocked(list);
+          // Blocking or unblocking from the list changes which reports show their sender as blocked.
+          void api<{ reports: Report[] }>("/access/reports").then((r) => setReports(r.reports), () => {});
+        }}
+      />
     </div>
   );
 }

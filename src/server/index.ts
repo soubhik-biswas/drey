@@ -16,6 +16,7 @@ import "./routes/photo-cleanup";
 import "./routes/memories";
 import "./routes/file-requests";
 import "./routes/access";
+import "./routes/blocked-addresses";
 import "./routes/storage-classes";
 import "./routes/cost-guards";
 import "./routes/admin";

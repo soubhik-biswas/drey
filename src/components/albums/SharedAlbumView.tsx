@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, errorText } from "@/client/api";
+import { api, ApiError, errorText } from "@/client/api";
 import { formatDay, formatEnds } from "@/client/format";
 import { Banner, Button, EmptyState, Fab, Field, IconButton, Input, Lockup, Mascot, Skeleton, cn, type MascotPose } from "@/components/ui";
 import { AlbumViewer } from "./AlbumViewer";
@@ -52,6 +52,7 @@ function Note({ pose, title, children }: { pose: MascotPose; title: React.ReactN
 export function SharedAlbumView({ token }: { token: string }) {
   const [info, setInfo] = useState<Info | null>(null);
   const [error, setError] = useState("");
+  const [blocked, setBlocked] = useState(false);
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
   const [unlocking, setUnlocking] = useState(false);
@@ -79,7 +80,11 @@ export function SharedAlbumView({ token }: { token: string }) {
           }
           setInfo(r);
         },
-        (e) => !silent && setError(errorText(e)),
+        (e) => {
+          if (silent) return;
+          setError(errorText(e));
+          setBlocked(e instanceof ApiError && e.code === "address_blocked");
+        },
       );
     },
     [base],
@@ -106,6 +111,14 @@ export function SharedAlbumView({ token }: { token: string }) {
   const items = useMemo(() => info?.items ?? [], [info]);
   const url = useCallback((i: ViewerItem, what: "thumb" | "preview" | "file", download = false) => `/api/v1${base}/items/${i.id}/${what}${download ? "?download=1" : ""}`, [base]);
   const closeViewer = useCallback(() => (setView(null), setPlaying(false)), []);
+
+  if (error && !info && blocked) {
+    return (
+      <Note pose="guarding" title="This album isn’t open to you">
+        <p className="mt-2 text-center text-body-lg text-muted">{error}</p>
+      </Note>
+    );
+  }
 
   if (error && !info) {
     return (

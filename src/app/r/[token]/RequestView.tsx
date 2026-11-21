@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { api, ApiError, errorText } from "@/client/api";
 import { filesFromDrop, UploadManager, type UploadJob } from "@/client/uploader";
 import { formatBytes, formatDay, formatWhen } from "@/client/format";
-import { Banner, Button, Field, FileName, fileKind, IconButton, Input, Lockup, Mascot, Progress, Spinner, cn, type MascotPose } from "@/components/ui";
+import { flyIn } from "@/client/motion-sharing";
+import { Banner, Button, Field, FileName, fileKind, IconButton, Input, Lockup, Mascot, Spinner, cn, type MascotPose } from "@/components/ui";
+import { PencilProgress } from "@/components/requests/PencilProgress";
 
 type Info = {
   state: "ok" | "paused" | "ended" | "stopped" | "unknown";
@@ -18,6 +20,8 @@ type Info = {
   askName?: boolean;
   askEmail?: boolean;
   maxFileBytes?: number | null;
+  maxTotalBytes?: number | null;
+  roomLeft?: number | null;
   visit?: { name: string | null; email: string | null; files: number; bytes: number } | null;
 };
 
@@ -74,6 +78,7 @@ function jobError(j: UploadJob) {
 export function RequestView({ token }: { token: string }) {
   const [info, setInfo] = useState<Info | null>(null);
   const [loadError, setLoadError] = useState("");
+  const [loadCode, setLoadCode] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [unlocking, setUnlocking] = useState(false);
@@ -88,6 +93,9 @@ export function RequestView({ token }: { token: string }) {
   const [dropping, setDropping] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const nameInput = useRef<HTMLInputElement>(null);
+  const pickList = useRef<HTMLUListElement>(null);
+  const chooseButton = useRef<HTMLButtonElement>(null);
+  const flight = useRef<{ ids: string[]; from: { x: number; y: number } | null } | null>(null);
   const manager = useMemo(() => new UploadManager(`/requests/${encodeURIComponent(token)}`), [token]);
   const jobs = useSyncExternalStore(
     (fn) => manager.subscribe(fn),
@@ -105,9 +113,24 @@ export function RequestView({ token }: { token: string }) {
           setEmail((e) => e || r.visit?.email || "");
         }
       },
-      (e) => setLoadError(errorText(e)),
+      (e) => {
+        setLoadError(errorText(e));
+        setLoadCode(e instanceof ApiError ? (e.code ?? "") : "");
+      },
     );
   };
+
+  useLayoutEffect(() => {
+    const f = flight.current;
+    const list = pickList.current;
+    if (!f || !list) return;
+    flight.current = null;
+    const rows = f.ids.map((id) => list.querySelector(`[data-pick="${id}"]`)).filter((el): el is Element => !!el);
+    const tl = flyIn(rows, f.from);
+    return () => {
+      tl?.progress(1).kill();
+    };
+  }, [picked]);
 
   useEffect(() => {
     void load();
@@ -147,6 +170,13 @@ export function RequestView({ token }: { token: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, jobs, active.length, failed.length]);
 
+  if (loadError && !info && loadCode === "address_blocked") {
+    return (
+      <Note pose="guarding" title="This request isn't open to you">
+        <p className="mt-2 text-body-lg text-muted">{loadError}</p>
+      </Note>
+    );
+  }
   if (loadError && !info) {
     return (
       <Note pose="confused" title="Couldn't open this request">
@@ -242,6 +272,20 @@ export function RequestView({ token }: { token: string }) {
     );
   }
 
+  if (phase === "pick" && info.roomLeft === 0) {
+    return (
+      <Note pose="sleeping" title="This request is full">
+        <p className="mt-2 text-body-lg text-muted">
+          {owner} has received all the files this request has room for. Ask them to make room if you still have files to send.
+        </p>
+        <Button size="lg" icon="refresh" className="mt-5" type="button" onClick={() => void load()}>
+          Check again
+        </Button>
+        <p className="mt-5 text-small text-muted">{info.dreyName}</p>
+      </Note>
+    );
+  }
+
   if (phase === "done") {
     const shown = name.trim() || info.visit?.name;
     return (
@@ -261,6 +305,7 @@ export function RequestView({ token }: { token: string }) {
               manager.clearFinished();
               setPicked([]);
               setPhase("pick");
+              void load();
             }}
           >
             Send more
@@ -271,23 +316,43 @@ export function RequestView({ token }: { token: string }) {
   }
 
   const limit = info.maxFileBytes ?? null;
+  const room = info.roomLeft ?? null;
   const overLimit = (f: File) => !!limit && f.size > limit;
-  const ready = picked.filter((p) => !overLimit(p.file));
+  const noRoom = new Set<string>();
+  let planned = 0;
+  for (const p of picked) {
+    if (overLimit(p.file)) continue;
+    if (room !== null && planned + p.file.size > room) noRoom.add(p.id);
+    else planned += p.file.size;
+  }
+  const ready = picked.filter((p) => !overLimit(p.file) && !noRoom.has(p.id));
   const tooBig = picked.length - ready.length;
 
-  const addPicked = (files: { file: File; path?: string }[]) => {
-    if (phase !== "pick") return;
+  const addPicked = (files: { file: File; path?: string }[], from: { x: number; y: number } | null) => {
+    if (phase !== "pick" || !files.length) return;
     setFieldError((e) => ({ ...e, form: undefined }));
-    setPicked((list) => [
-      ...list,
-      ...files.map((f) => ({ id: Math.random().toString(36).slice(2), file: f.file, path: f.path || f.file.name })),
-    ]);
+    const added = files.map((f) => ({ id: Math.random().toString(36).slice(2), file: f.file, path: f.path || f.file.name }));
+    flight.current = { ids: added.map((a) => a.id), from };
+    setPicked((list) => [...list, ...added]);
+  };
+
+  const buttonCentre = () => {
+    const b = chooseButton.current?.getBoundingClientRect();
+    return b ? { x: b.left + b.width / 2, y: b.top + b.height / 2 } : null;
   };
 
   async function send() {
     setFieldError({});
     if (!ready.length) {
-      setFieldError({ form: picked.length ? "Every file here is over the size limit. Remove them and add smaller ones." : "Add at least one file first." });
+      setFieldError({
+        form: !picked.length
+          ? "Add at least one file first."
+          : room !== null && noRoom.size
+            ? room > 0
+              ? `These files don't fit in the ${formatBytes(room)} of room left. Remove some, or add smaller ones.`
+              : `This request is full. Ask ${first} to make room for more.`
+            : "Every file here is over the size limit. Remove them and add smaller ones.",
+      });
       return;
     }
     if (info!.askName && !name.trim()) {
@@ -346,15 +411,19 @@ export function RequestView({ token }: { token: string }) {
           onDrop={async (e) => {
             e.preventDefault();
             setDropping(false);
-            addPicked(await filesFromDrop(e.dataTransfer));
+            const at = { x: e.clientX, y: e.clientY };
+            addPicked(await filesFromDrop(e.dataTransfer), at);
           }}
         >
           <div className="flex justify-center">
             <Mascot pose="carrying" size={90} drawKey="request-drop" />
           </div>
           <p className="text-h3 text-ink">Drop your photos and videos here</p>
-          <p className="mt-0.5 text-small text-muted">{limit ? `Any number, up to ${formatBytes(limit)} each. Full quality.` : "Any size, any number. Full quality."}</p>
-          <Button type="button" icon="upload" className="mt-3" onClick={() => fileInput.current?.click()}>
+          <p className="mt-0.5 text-small text-muted">
+            {limit ? `Any number, up to ${formatBytes(limit)} each. Full quality.` : "Any size, any number. Full quality."}
+            {room !== null && ` Room for ${formatBytes(room)} more.`}
+          </p>
+          <Button ref={chooseButton} type="button" icon="upload" className="mt-3" onClick={() => fileInput.current?.click()}>
             Choose files
           </Button>
           <input
@@ -363,7 +432,10 @@ export function RequestView({ token }: { token: string }) {
             multiple
             hidden
             onChange={(e) => {
-              addPicked([...(e.target.files ?? [])].map((file) => ({ file })));
+              addPicked(
+                [...(e.target.files ?? [])].map((file) => ({ file })),
+                buttonCentre(),
+              );
               e.target.value = "";
             }}
           />
@@ -371,12 +443,13 @@ export function RequestView({ token }: { token: string }) {
       )}
 
       {phase === "pick" && picked.length > 0 && (
-        <ul className="m-0 mt-4 flex list-none flex-col p-0" aria-label="Files to send">
+        <ul ref={pickList} className="m-0 mt-4 flex list-none flex-col p-0" aria-label="Files to send">
           {picked.map((p) => (
-            <li key={p.id} className="flex items-center gap-3 border-t border-line py-2 first:border-t-0 motion-safe:animate-rise-in">
+            <li key={p.id} data-pick={p.id} className="flex items-center gap-3 border-t border-line py-2 first:border-t-0">
               <div className="min-w-0 flex-1">
                 <FileName name={p.path} sub={formatBytes(p.file.size)} />
                 {overLimit(p.file) && <p className="mt-0.5 pl-12 text-small text-bad">Over the {formatBytes(limit)} limit, so it won&apos;t be sent.</p>}
+                {noRoom.has(p.id) && <p className="mt-0.5 pl-12 text-small text-bad">Doesn&apos;t fit in the room left, so it won&apos;t be sent.</p>}
               </div>
               <IconButton dense variant="ghost" icon="close" label={`Remove ${p.path}`} onClick={() => setPicked((l) => l.filter((x) => x.id !== p.id))} />
             </li>
@@ -394,7 +467,12 @@ export function RequestView({ token }: { token: string }) {
               {formatBytes(loadedBytes)} of {formatBytes(totalBytes)}
             </span>
           </div>
-          <Progress className="mt-2" value={totalBytes ? (loadedBytes / totalBytes) * 100 : 0} tone={failed.length && settled ? "bad" : "action"} label="Sending progress" />
+          <PencilProgress
+            className="mt-2"
+            value={totalBytes ? (loadedBytes / totalBytes) * 100 : 0}
+            tone={failed.length && settled ? "bad" : settled ? "ok" : "action"}
+            label="Sending progress"
+          />
           <ul className="m-0 mt-3 flex max-h-[360px] list-none flex-col overflow-y-auto p-0" aria-label="Files being sent">
             {jobs.map((j) => (
               <li key={j.id} className="border-t border-line py-2 first:border-t-0 motion-safe:animate-rise-in">
@@ -413,7 +491,7 @@ export function RequestView({ token }: { token: string }) {
                   {ACTIVE.includes(j.status) && <IconButton dense variant="ghost" icon="close" label={`Stop sending ${j.path}`} onClick={() => manager.cancel(j.id)} />}
                 </div>
                 {(j.status === "uploading" || j.status === "starting") && (
-                  <Progress className="mt-1.5 ml-12" value={j.file.size ? (j.loaded / j.file.size) * 100 : null} label={`Sending ${j.path}`} />
+                  <PencilProgress className="mt-1.5 ml-12" value={j.file.size ? (j.loaded / j.file.size) * 100 : null} label={`Sending ${j.path}`} />
                 )}
                 {j.status === "error" && <p className="mt-1 pl-12 text-small text-bad">{jobError(j)}</p>}
                 {j.status === "cancelled" && <p className="mt-1 pl-12 text-small text-muted">Stopped. Retry to send it after all.</p>}
@@ -482,7 +560,7 @@ export function RequestView({ token }: { token: string }) {
         )}
         <p className="mt-2.5 text-center text-caption font-normal text-muted">
           You won&apos;t see other people&apos;s files.{" "}
-          {phase === "pick" && tooBig > 0 ? `${plural(tooBig, "file")} over the limit will be left out. ` : ""}
+          {phase === "pick" && tooBig > 0 ? `${plural(tooBig, "file")} that ${tooBig === 1 ? "doesn't" : "don't"} fit will be left out. ` : ""}
           Open until {formatWhen(endsAt, { style: "sentence" })}.
         </p>
       </div>

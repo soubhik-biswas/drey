@@ -233,6 +233,7 @@ export class UploadManager {
   }
 
   private async run(j: UploadJob) {
+    let single: string | null = null;
     try {
       const saved = loadSaved(j, this.base);
       if (saved) {
@@ -274,8 +275,10 @@ export class UploadManager {
       j.status = "uploading";
       this.emit();
       if (s.mode === "single") {
+        single = s.id;
         await retry(() => put(j, s.url, j.file, s.headers, (n) => ((j.loaded = n), this.emitProgress())));
         await api(`${this.base}/uploads/${s.id}/complete`, { body: {} });
+        single = null;
       } else {
         const st: Saved = { id: s.id, key: s.key, partSize: s.partSize, partCount: s.partCount, parts: {} };
         save(j, st, this.base);
@@ -283,6 +286,8 @@ export class UploadManager {
       }
       this.finish(j);
     } catch (err) {
+      // A single upload starts over on retry, so the old one is let go and stops holding room.
+      if (single) void api(`${this.base}/uploads/${single}/abort`, { body: {} }).catch(() => {});
       if ((err as Error).message === "cancelled") {
         j.status = j.pausing ? "paused" : "cancelled";
         j.pausing = false;

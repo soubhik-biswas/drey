@@ -7,6 +7,7 @@ import { Icon, cn, useMediaQuery } from "@/components/ui";
 import { MoreSheet } from "./MoreSheet";
 import { UploadButton } from "./UploadButton";
 import { isActive, isViewerPath, navItems, type Me, type StorageItem } from "./nav";
+import { inboxCount, inboxLabel, useAccessSummaryValue } from "@/components/access/summary-store";
 
 // These pages place their own floating button in the same spot.
 const OWN_FAB = (p: string) => p.startsWith("/b/") || p === "/people" || p === "/settings/storage" || p === "/albums" || p.startsWith("/albums/");
@@ -21,6 +22,8 @@ export function PhoneBottomBar({ me, storage, endingSoon, dreyName }: { me: Me; 
   const items = navItems(me.role).filter((i) => hrefs.includes(i.href));
   const onBar = items.some((i) => isActive(i, path));
   const viewer = isViewerPath(path);
+  const access = useAccessSummaryValue();
+  const inbox = me.role === "owner" ? inboxCount(access) : 0;
 
   useEffect(() => {
     if (!phone || viewer) return;
@@ -68,8 +71,16 @@ export function PhoneBottomBar({ me, storage, endingSoon, dreyName }: { me: Me; 
           );
         })}
         <button type="button" onClick={() => setMore(true)} aria-haspopup="dialog" className={cls(!onBar)}>
-          <Icon name="menu" size={22} />
+          <span className="relative">
+            <Icon name="menu" size={22} />
+            {inbox > 0 && (
+              <span aria-hidden="true" className="absolute -top-1 -right-2.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-selected px-1 text-[10px] leading-none font-semibold text-link tnum">
+                {inbox > 99 ? "99+" : inbox}
+              </span>
+            )}
+          </span>
           More
+          {inbox > 0 && <span className="sr-only">, {inboxLabel(access)} waiting</span>}
         </button>
       </nav>
       <MoreSheet open={more} onOpenChange={setMore} me={me} storage={storage} endingSoon={endingSoon} dreyName={dreyName} />

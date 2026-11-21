@@ -1,25 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { usePathname } from "next/navigation";
-import { api } from "@/client/api";
 import { TabLinks } from "@/components/ui";
+import { refreshAccessSummary, useAccessSummaryValue, type AccessSummary } from "./summary-store";
 
-export type AccessSummary = { requests: number; reports: number; review: { everyDays: number; doneAt: number | null; dueAt: number | null; due: boolean } };
+export type { AccessSummary };
 
 export function useAccessSummary(version = 0) {
-  const [summary, setSummary] = useState<AccessSummary | null>(null);
   useEffect(() => {
-    let live = true;
-    api<AccessSummary>("/access/summary").then(
-      (s) => live && setSummary(s),
-      () => {},
-    );
-    return () => {
-      live = false;
-    };
+    void refreshAccessSummary();
   }, [version]);
-  return summary;
+  return useAccessSummaryValue();
 }
 
 export function AccessTabs({ version = 0 }: { version?: number }) {

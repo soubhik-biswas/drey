@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { api, errorText } from "@/client/api";
-import { formatDateTime, formatDay, formatRelative, formatShortDate, ROLE_LABEL } from "@/client/format";
+import { formatDateTime, formatDay, formatRelative, formatShortDate, formatWhen, ROLE_LABEL } from "@/client/format";
+import { removeRows } from "@/client/motion";
 import {
   Avatar,
   Badge,
@@ -13,13 +15,16 @@ import {
   EmptyState,
   Field,
   Icon,
+  IconButton,
   InlinePanel,
+  Menu,
   PageHeader,
   Progress,
   Select,
   SkeletonRows,
   cn,
   toast,
+  type MenuEntry,
 } from "@/components/ui";
 import { AccessTabs } from "@/components/access/AccessTabs";
 
@@ -35,12 +40,14 @@ type Item = {
   createdAt: number;
   endsAt: number | null;
   lastUsedAt: number | null;
+  opens?: number | null;
   unused: boolean;
   reviewed: boolean;
   url: string | null;
 };
 
-type Review = { items: Item[]; reviewed: number; total: number; settings: { everyDays: number; doneAt: number | null; dueAt: number | null; due: boolean } };
+type Settings = { everyDays: number; doneAt: number | null; dueAt: number | null; due: boolean; snoozedUntil?: number | null };
+type Review = { items: Item[]; reviewed: number; total: number; settings: Settings };
 
 const EVERY: { value: number; label: string }[] = [
   { value: 30, label: "Every month" },
@@ -49,6 +56,12 @@ const EVERY: { value: number; label: string }[] = [
   { value: 180, label: "Every six months" },
   { value: 365, label: "Once a year" },
   { value: 0, label: "Never remind me" },
+];
+
+const LATER: { days: number; label: string }[] = [
+  { days: 1, label: "Tomorrow" },
+  { days: 7, label: "In a week" },
+  { days: 30, label: "In a month" },
 ];
 
 function everyText(days: number) {
@@ -60,6 +73,12 @@ function everyText(days: number) {
 }
 
 function usedText(i: Item) {
+  if (i.kind === "link" && typeof i.opens === "number") {
+    if (!i.opens) return `Never opened since ${formatShortDate(i.createdAt)}`;
+    const opens = `${i.opens.toLocaleString("en-GB")} ${i.opens === 1 ? "open" : "opens"}`;
+    if (i.unused && i.lastUsedAt) return `${opens} · not used since ${formatShortDate(i.lastUsedAt)}`;
+    return i.lastUsedAt ? `${opens} · last ${formatRelative(i.lastUsedAt)}` : opens;
+  }
   if (!i.lastUsedAt) return `Never used since ${formatShortDate(i.createdAt)}`;
   return i.unused ? `Not used since ${formatShortDate(i.lastUsedAt)}` : `Last used ${formatRelative(i.lastUsedAt)}`;
 }
@@ -73,14 +92,10 @@ function Who({ item }: { item: Item }) {
   );
 }
 
-function ItemCard({ item, busy, onKeep, onEnd, onResume }: { item: Item; busy: string; onKeep: () => void; onEnd: () => void; onResume: () => void }) {
+function ItemCard({ item, busy, onKeep, onEnd, onResume }: { item: Item; busy: string; onKeep?: () => void; onEnd: () => void; onResume: () => void }) {
   const kindLabel = item.kind === "link" ? "Public link" : item.kind === "token" ? "API token" : item.name;
   return (
-    <Card
-      as="li"
-      padding="sm"
-      className={cn("flex items-center gap-3 transition-opacity duration-(--duration-base) ease-drey max-sm:flex-wrap", item.reviewed && "opacity-70")}
-    >
+    <Card as="li" padding="sm" data-item={item.id} className="flex items-center gap-3 max-sm:flex-wrap">
       <Who item={item} />
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-center gap-x-1.5 text-body text-ink">
@@ -115,7 +130,7 @@ function ItemCard({ item, busy, onKeep, onEnd, onResume }: { item: Item; busy: s
             Resume
           </Button>
         )}
-        {!item.reviewed && (
+        {onKeep && (
           <Button size="sm" type="button" loading={busy === `keep:${item.id}`} onClick={onKeep}>
             Keep
           </Button>
@@ -134,7 +149,9 @@ export default function AccessReviewPage() {
   const [busy, setBusy] = useState("");
   const [actionError, setActionError] = useState<{ text: string; retry: () => void } | null>(null);
   const [confirmUnused, setConfirmUnused] = useState(false);
+  const [showKept, setShowKept] = useState(false);
   const [version, setVersion] = useState(0);
+  const flow = useRef<HTMLDivElement>(null);
 
   const load = () => {
     setError("");
@@ -144,28 +161,42 @@ export default function AccessReviewPage() {
     void load();
   }, []);
 
-  const run = async (key: string, fn: () => Promise<Review | void>, done?: string) => {
+  const run = async (key: string, fn: () => Promise<Review | void>, done?: string, leaving?: string) => {
     setBusy(key);
     setActionError(null);
     try {
       const r = await fn();
-      if (r) setData(r);
+      const apply = () => {
+        if (r) setData(r);
+      };
+      const card = leaving ? flow.current?.querySelector<HTMLElement>(`[data-item="${CSS.escape(leaving)}"]`) : null;
+      if (card && r && flow.current) {
+        // The card collapses out of the list first, then everything below closes the gap.
+        const rest = [...flow.current.querySelectorAll<HTMLElement>("[data-item], [data-flow]")].filter((el) => el !== card);
+        await new Promise<void>((resolve) => {
+          removeRows(card, rest, () => {
+            flushSync(apply);
+            resolve();
+          });
+        });
+      } else if (r) apply();
       else await load();
       setVersion((v) => v + 1);
       if (done) toast.ok(done);
     } catch (err) {
-      setActionError({ text: errorText(err), retry: () => void run(key, fn, done) });
+      setActionError({ text: errorText(err), retry: () => void run(key, fn, done, leaving) });
     } finally {
       setBusy("");
     }
   };
 
-  const keep = (i: Item) => run(`keep:${i.id}`, () => api<Review>("/access/review/keep", { body: { item: i.id } }));
+  const keep = (i: Item) => run(`keep:${i.id}`, () => api<Review>("/access/review/keep", { body: { item: i.id } }), undefined, i.id);
   const end = (i: Item) =>
     run(
       `end:${i.id}`,
       () => api<Review>("/access/review/end", { body: { item: i.id } }),
       i.kind === "token" ? `Ended the token “${i.name}”` : `Ended access to ${i.targetName}`,
+      i.id,
     );
   const resume = (i: Item) => run(`resume:${i.id}`, async () => void (await api(`/access/links/${i.id.split(":")[1]}/resume`, { body: {} })), "Link resumed");
   const done = () => run("done", () => api<Review>("/access/review/done", { body: {} }), "Review done. Thanks for checking.");
@@ -178,13 +209,29 @@ export default function AccessReviewPage() {
     });
   const setEvery = (days: number) =>
     run("every", async () => {
-      const r = await api<{ settings: Review["settings"] }>("/access/review/settings", { method: "PATCH", body: { everyDays: days } });
+      const r = await api<{ settings: Settings }>("/access/review/settings", { method: "PATCH", body: { everyDays: days } });
       setData((d) => (d ? { ...d, settings: r.settings } : d));
+    });
+  const unsnooze = () => run("snooze", () => api<Review>("/access/review/snooze", { method: "DELETE" }));
+  const snooze = (days: number) =>
+    run("snooze", async () => {
+      const r = await api<Review>("/access/review/snooze", { body: { days } });
+      if (r.settings.snoozedUntil) toast.undo(`We’ll remind you ${formatWhen(r.settings.snoozedUntil, { style: "sentence" })}`, () => void unsnooze());
+      return r;
     });
 
   const s = data?.settings;
   const unused = data?.items.filter((i) => i.unused && !i.reviewed) ?? [];
+  const toReview = data?.items.filter((i) => !i.reviewed) ?? [];
+  const kept = data?.items.filter((i) => i.reviewed) ?? [];
   const percent = data && data.total ? Math.round((data.reviewed / data.total) * 100) : 0;
+
+  const laterItems: MenuEntry[] = LATER.map((l) => ({ label: l.label, icon: "clock", onSelect: () => void snooze(l.days) }));
+  const more: MenuEntry[] = [
+    ...(s?.due ? [{ heading: "Remind me later" }, ...laterItems] : []),
+    ...(s?.snoozedUntil ? [{ label: "Remind me now instead", icon: "bell" as const, onSelect: () => void unsnooze() }] : []),
+    ...(unused.length ? [...(s?.due || s?.snoozedUntil ? ["separator" as const] : []), { label: `End all unused (${unused.length})`, icon: "link-off" as const, danger: true, onSelect: () => setConfirmUnused(true) }] : []),
+  ];
 
   return (
     <div className="flex max-w-[880px] flex-col gap-5">
@@ -193,9 +240,12 @@ export default function AccessReviewPage() {
         description={`A quick check ${s ? everyText(s.everyDays || 90) : "every three months"}. Ending a share never deletes files.`}
         actions={
           data?.items.length ? (
-            <Button type="button" variant="primary" icon="check" className="max-md:hidden" loading={busy === "done"} onClick={() => void done()}>
-              Done reviewing
-            </Button>
+            <>
+              {more.length > 0 && <Menu trigger={<IconButton icon="more" label="More options for the review" variant="outline" loading={busy === "snooze"} />} items={more} />}
+              <Button type="button" variant="primary" icon="check" className="max-md:hidden" loading={busy === "done"} onClick={() => void done()}>
+                Done reviewing
+              </Button>
+            </>
           ) : undefined
         }
       />
@@ -213,8 +263,26 @@ export default function AccessReviewPage() {
         </Banner>
       )}
       {s?.due && data && data.items.length > 0 && (
-        <Banner tone="info" title="Time for a review">
+        <Banner
+          tone="info"
+          title="Time for a review"
+          action={<Menu trigger={<Button size="sm" type="button" iconEnd="chev-d" loading={busy === "snooze"}>Remind me later</Button>} items={laterItems} />}
+        >
           {s.doneAt ? `Your last review was on ${formatDay(s.doneAt)}.` : "You haven’t reviewed access yet."} Keep what’s still needed and end the rest.
+        </Banner>
+      )}
+      {s?.snoozedUntil && data && data.items.length > 0 && (
+        <Banner
+          tone="neutral"
+          icon="clock"
+          title="Reminder put off"
+          action={
+            <Button size="sm" type="button" variant="ghost" loading={busy === "snooze"} onClick={() => void unsnooze()}>
+              Remind me now
+            </Button>
+          }
+        >
+          Drey will remind you again {formatWhen(s.snoozedUntil, { style: "sentence" })}. You can still review now.
         </Banner>
       )}
       {actionError && (
@@ -241,17 +309,12 @@ export default function AccessReviewPage() {
         />
       )}
       {data && data.items.length > 0 && (
-        <>
+        <div ref={flow} className="flex flex-col gap-5">
           <div className="flex flex-col gap-2">
             <p className="flex items-center justify-between text-small text-muted" aria-live="polite">
               <span>
                 <span className="font-semibold text-ink">{data.reviewed}</span> of {data.total} reviewed
               </span>
-              {unused.length > 0 && !confirmUnused && (
-                <Button size="sm" type="button" variant="ghost" onClick={() => setConfirmUnused(true)}>
-                  End all unused ({unused.length})
-                </Button>
-              )}
             </p>
             <Progress value={percent} tone={percent === 100 ? "ok" : "action"} label="Review progress" />
           </div>
@@ -282,17 +345,42 @@ export default function AccessReviewPage() {
               </ul>
             </InlinePanel>
           )}
-          <ul className="flex flex-col gap-2" aria-label="Who has access">
-            {data.items.map((i) => (
-              <ItemCard key={i.id} item={i} busy={busy} onKeep={() => void keep(i)} onEnd={() => void end(i)} onResume={() => void resume(i)} />
-            ))}
-          </ul>
-          <div className="sticky bottom-[calc(var(--bottombar-height)+var(--safe-bottom)+12px)] z-10 md:hidden">
+          {toReview.length > 0 ? (
+            <ul className="flex flex-col gap-2" aria-label="Still to review">
+              {toReview.map((i) => (
+                <ItemCard key={i.id} item={i} busy={busy} onKeep={() => void keep(i)} onEnd={() => void end(i)} onResume={() => void resume(i)} />
+              ))}
+            </ul>
+          ) : (
+            <Card padding="md" data-flow className="flex items-center gap-3">
+              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-ok-tint text-ok">
+                <Icon name="ok" size={18} />
+              </span>
+              <p className="text-body text-ink">Everything has been checked. Choose Done reviewing to start the next round.</p>
+            </Card>
+          )}
+          {kept.length > 0 && (
+            <section data-flow aria-label="Kept this round" className="flex flex-col gap-2">
+              <div>
+                <Button type="button" variant="ghost" size="sm" icon={showKept ? "chev-d" : "chev-r"} aria-expanded={showKept} onClick={() => setShowKept(!showKept)}>
+                  Kept this round ({kept.length})
+                </Button>
+              </div>
+              {showKept && (
+                <ul className="flex flex-col gap-2 motion-safe:animate-rise-in">
+                  {kept.map((i) => (
+                    <ItemCard key={i.id} item={i} busy={busy} onEnd={() => void end(i)} onResume={() => void resume(i)} />
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+          <div data-flow className="sticky bottom-[calc(var(--bottombar-height)+var(--safe-bottom)+12px)] z-10 md:hidden">
             <Button type="button" variant="primary" size="lg" block icon="check" loading={busy === "done"} onClick={() => void done()}>
               Done reviewing
             </Button>
           </div>
-        </>
+        </div>
       )}
       {s && (
         <Card padding="md">
@@ -308,7 +396,13 @@ export default function AccessReviewPage() {
               </Select>
             </Field>
             <p className="pb-2.5 text-small text-muted">
-              {s.dueAt ? (s.due ? "A review is due now." : `Next review: ${formatDay(s.dueAt, { relative: true })}.`) : "No reminders."}
+              {s.snoozedUntil
+                ? `Put off until ${formatDay(s.snoozedUntil, { relative: true })}.`
+                : s.dueAt
+                  ? s.due
+                    ? "A review is due now."
+                    : `Next review: ${formatDay(s.dueAt, { relative: true })}.`
+                  : "No reminders."}
             </p>
           </div>
         </Card>

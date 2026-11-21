@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { api, errorText, LINK_PAUSED_EVENT, setLinkToken } from "@/client/api";
+import { api, ApiError, errorText, LINK_PAUSED_EVENT, setLinkToken } from "@/client/api";
 import { formatDateTime, formatDay, formatEnds, formatShortDate, formatWhen, ROLE_TEXT } from "@/client/format";
 import { Badge, Button, Field, IconButton, Input, Lockup, Mascot, Spinner, type MascotPose } from "@/components/ui";
 import { Browser, type BrowserLinks } from "@/components/Browser";
@@ -57,13 +57,17 @@ export function LinkView({ token }: { token: string }) {
   const [unlocking, setUnlocking] = useState(false);
   const [error, setError] = useState("");
   const [checking, setChecking] = useState(false);
+  const [blocked, setBlocked] = useState(false);
 
   const valid = /^[A-Za-z0-9_-]{1,128}$/.test(token);
   const safe = encodeURIComponent(token);
 
   const load = () => {
     setLinkToken(token);
-    return api<Info>(`/links/${safe}`).then(setInfo, (e) => setError(errorText(e)));
+    return api<Info>(`/links/${safe}`).then(setInfo, (e) => {
+      setError(errorText(e));
+      setBlocked(e instanceof ApiError && e.code === "address_blocked");
+    });
   };
 
   useEffect(() => {
@@ -90,6 +94,13 @@ export function LinkView({ token }: { token: string }) {
     return (
       <NoteCard pose="confused" title="This link doesn't work">
         <p className="mt-2 text-center text-body-lg text-muted">Check that you copied the whole address.</p>
+      </NoteCard>
+    );
+  }
+  if (error && !info && blocked) {
+    return (
+      <NoteCard pose="guarding" title="This link isn't open to you">
+        <p className="mt-2 text-center text-body-lg text-muted">{error}</p>
       </NoteCard>
     );
   }

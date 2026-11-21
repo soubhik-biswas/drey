@@ -48,6 +48,7 @@ route("POST", "/file-requests", (ctx) => {
     password: str(b.password),
     endsAt: b.endsAt,
     maxFileBytes: b.maxFileBytes,
+    maxTotalBytes: b.maxTotalBytes,
     askName: b.askName !== false,
     askEmail: b.askEmail === true,
     perPersonFolder: b.perPersonFolder === true,
@@ -61,8 +62,20 @@ route("PATCH", "/file-requests/:id", (ctx) => {
   requireOwner(ctx.principal);
   const b = ctx.body;
   if (b.paused !== undefined && typeof b.paused !== "boolean") throw badRequest("Expected paused to be true or false.");
-  const r = updateRequest(Number(ctx.params.id), { endsAt: b.endsAt, paused: b.paused as boolean | undefined });
-  logActivity(ctx.principal, "share.request-update", r.bucket_id, r.target, { endsAt: r.ends_at, paused: !!r.paused_at });
+  const r = updateRequest(Number(ctx.params.id), {
+    endsAt: b.endsAt,
+    paused: b.paused as boolean | undefined,
+    password: b.password,
+    maxFileBytes: b.maxFileBytes,
+    maxTotalBytes: b.maxTotalBytes,
+  });
+  logActivity(ctx.principal, "share.request-update", r.bucket_id, r.target, {
+    endsAt: r.ends_at,
+    paused: !!r.paused_at,
+    ...(b.password !== undefined ? { password: r.password_hash ? "changed" : "removed" } : {}),
+    ...(b.maxFileBytes !== undefined ? { maxFileBytes: r.max_file_bytes } : {}),
+    ...(b.maxTotalBytes !== undefined ? { maxTotalBytes: r.max_total_bytes } : {}),
+  });
   return { request: publicRequest(r, ctx.origin) };
 });
 

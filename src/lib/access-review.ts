@@ -1,5 +1,4 @@
 import { getDb, getMeta, now, setMeta, tx } from "./db";
-import { sha256 } from "./crypto";
 import { badRequest, HttpError, notFound } from "./errors";
 import { dreyName, getOwner, validateEmail, type User } from "./auth";
 import { shareByLinkToken, type ShareRow } from "./access";
@@ -9,11 +8,15 @@ import { mailEnabled, sendMail } from "./mail";
 import { publicUrl } from "./config";
 import { normalizePrefix } from "./paths";
 import { markRequestNotificationsRead, notifyAccessRequest } from "./notifications";
+import { ipHash, refuseIfBlocked, reportAddress } from "./blocked-addresses";
+
+export { ipHash };
 
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;
 
 export const REVIEW_EVERY = [0, 30, 60, 90, 180, 365] as const;
+export const SNOOZE_DAYS = [1, 7, 30] as const;
 export const REPORT_REASONS = ["private", "harmful", "other"] as const;
 export type ReportReason = (typeof REPORT_REASONS)[number];
 
@@ -24,8 +27,6 @@ const REASON_TEXT: Record<ReportReason, string> = {
 };
 
 const tooMany = (msg: string) => new HttpError(429, msg, "rate_limited");
-
-export const ipHash = (ip: string) => sha256(`drey-ip:${ip}`);
 
 function countSince(sql: string, ...args: (string | number)[]): number {
   return (
@@ -71,6 +72,7 @@ export function askForAccess(user: User | null, input: AskInput, ip: string): { 
   let target: string;
   let viaShare: number | null = null;
   if (input.linkToken) {
+    refuseIfBlocked(ip);
     const share = shareByLinkToken(input.linkToken);
     if (!share) throw notFound("That link doesn’t exist.");
     bucketId = share.bucket_id;
@@ -223,6 +225,7 @@ export type ReportRow = {
 };
 
 export function reportLink(token: string, input: { reason: unknown; details?: unknown; email?: unknown }, ip: string): { report: ReportRow; share: ShareRow } {
+  refuseIfBlocked(ip);
   const share = shareByLinkToken(token);
   if (!share) throw notFound("That link doesn’t exist.");
   if (share.stopped_at || share.ends_at <= now()) throw badRequest("This link has already ended, so nobody can open it.");
@@ -267,6 +270,7 @@ export function getReport(id: number): ReportRow {
 }
 
 type ReportJoined = ReportRow & {
+  ip_hash: string | null;
   bucket_id: number;
   target: string;
   target_type: string;
@@ -299,6 +303,7 @@ export function listReports(origin: string) {
     targetType: r.target_type,
     bucketName: r.bucket_name,
     target: r.target,
+    address: reportAddress(r.ip_hash),
     link: {
       url: r.link_token ? `${origin}/l/${r.link_token}` : null,
       state: r.stopped_at ? "stopped" : r.ends_at <= now() ? "ended" : r.paused_at ? "paused" : "active",
@@ -358,6 +363,7 @@ export type ReviewItem = {
   createdAt: number;
   endsAt: number | null;
   lastUsedAt: number | null;
+  opens: number | null;
   unused: boolean;
   reviewed: boolean;
   url: string | null;
@@ -369,13 +375,29 @@ export function reviewSettings() {
   const doneAt = Number(getMeta("access_review_done_at")) || null;
   const from = doneAt ?? getOwner()?.created_at ?? now();
   const dueAt = everyDays ? from + everyDays * DAY : null;
-  return { everyDays, doneAt, dueAt, due: dueAt !== null && dueAt <= now() };
+  const snoozed = Number(getMeta("access_review_snoozed_until")) || 0;
+  const snoozedUntil = dueAt !== null && dueAt <= now() && snoozed > now() ? snoozed : null;
+  return { everyDays, doneAt, dueAt, due: dueAt !== null && dueAt <= now() && !snoozedUntil, snoozedUntil };
+}
+
+export function snoozeReview(days: number) {
+  if (!(SNOOZE_DAYS as readonly number[]).includes(days)) throw badRequest("Pick when to be reminded: tomorrow, in a week or in a month.");
+  const s = reviewSettings();
+  if (s.dueAt === null || s.dueAt > now()) throw badRequest("No review is due yet, so there’s nothing to put off.");
+  setMeta("access_review_snoozed_until", String(now() + days * DAY));
+  return reviewSettings();
+}
+
+export function unsnoozeReview() {
+  setMeta("access_review_snoozed_until", "");
+  return reviewSettings();
 }
 
 export function setReviewEvery(days: number) {
   if (!(REVIEW_EVERY as readonly number[]).includes(days)) throw badRequest("Pick how often to review: every 30, 60, 90, 180 or 365 days, or never.");
   setMeta("access_review_every_days", String(days));
   setMeta("access_review_reminded_at", "");
+  setMeta("access_review_snoozed_until", "");
   return reviewSettings();
 }
 
@@ -421,6 +443,7 @@ export function reviewItems(origin: string): { items: ReviewItem[]; ended: numbe
         createdAt: s.created_at,
         endsAt: s.ends_at,
         lastUsedAt: s.last_used_at ?? null,
+        opens: person ? null : (s.view_count ?? 0),
         unused: isUnused(s.created_at, s.last_used_at ?? null),
         reviewed: marks.get(id)?.action === "keep",
         url: !person && s.link_token ? `${origin}/l/${s.link_token}` : null,
@@ -440,6 +463,7 @@ export function reviewItems(origin: string): { items: ReviewItem[]; ended: numbe
         createdAt: t.created_at,
         endsAt: null,
         lastUsedAt: t.last_used_at,
+        opens: null,
         unused: isUnused(t.created_at, t.last_used_at),
         reviewed: marks.get(id)?.action === "keep",
         url: null,
@@ -495,6 +519,7 @@ export function endUnused(origin: string): number {
 export function finishReview() {
   setMeta("access_review_done_at", String(now()));
   setMeta("access_review_reminded_at", "");
+  setMeta("access_review_snoozed_until", "");
   return reviewSettings();
 }
 
@@ -511,7 +536,9 @@ export async function sendReviewReminder() {
   const s = reviewSettings();
   const owner = getOwner();
   if (!s.due || !owner || !mailEnabled()) return false;
-  if (Number(getMeta("access_review_reminded_at")) >= (s.dueAt ?? 0)) return false;
+  // A put-off review is reminded again once the snooze runs out.
+  const snoozedTill = Number(getMeta("access_review_snoozed_until")) || 0;
+  if (Number(getMeta("access_review_reminded_at")) >= Math.max(s.dueAt ?? 0, snoozedTill)) return false;
   setMeta("access_review_reminded_at", String(now()));
   return sendMail(
     owner.email,

@@ -6,6 +6,7 @@ import { calendarDayOffset, formatBytes, formatDateTime, formatEnds, formatRelat
 import { Badge, Banner, Button, Field, InlinePanel, Input, toast, type BadgeTone } from "@/components/ui";
 import { CopyLink } from "@/components/sharing/CopyLink";
 import { DAY } from "@/components/sharing/text";
+import { RequestRules } from "./RequestRules";
 
 export type FileRequest = {
   id: number;
@@ -20,6 +21,7 @@ export type FileRequest = {
   askEmail: boolean;
   perPersonFolder: boolean;
   maxFileBytes: number | null;
+  maxTotalBytes?: number | null;
   endsAt: number;
   pausedAt: number | null;
   stoppedAt: number | null;
@@ -80,6 +82,7 @@ export function requestRules(r: FileRequest): string {
     r.askName ? (r.askEmail ? "Asks for name and email" : "Asks for a name") : r.askEmail ? "Asks for an email" : "No details asked",
     r.perPersonFolder ? "A folder for each person" : null,
     r.maxFileBytes ? `Up to ${formatBytes(r.maxFileBytes)} a file` : null,
+    r.maxTotalBytes ? `${formatBytes(r.maxTotalBytes)} in total` : null,
     r.hasPassword ? "Password on" : null,
   ]
     .filter(Boolean)
@@ -121,6 +124,11 @@ export function useRequestActions(request: FileRequest, onChange: () => void) {
       if (await patch({ endsAt: next }, "extend")) toast.ok("Extended", { description: formatEnds(next) });
     },
     setEnds: (endsAt: number) => patch({ endsAt }, "save"),
+    update: async (body: Record<string, unknown>, what: string, done: string) => {
+      const ok = await patch(body, what);
+      if (ok) toast.ok(done);
+      return ok;
+    },
     pause: async (paused: boolean) => {
       if (await patch({ paused }, "pause")) toast.ok(paused ? "Paused" : "Taking files again");
     },
@@ -195,6 +203,8 @@ export function RequestManage({
             </Button>
             <span className="text-small text-muted">New end: {formatEnds(actions.extendTarget).replace(/^Ends /, "")}</span>
           </div>
+
+          <RequestRules request={request} actions={actions} />
 
           {confirmStop ? (
             <InlinePanel

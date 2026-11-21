@@ -5,9 +5,11 @@ import { usePathname } from "next/navigation";
 import { folderHref, formatBytes } from "@/client/format";
 import { errorText } from "@/client/api";
 import { Avatar, Badge, Icon, Kbd, Meter, SectionTitle, cn, toast, type IconName } from "@/components/ui";
-import { ACCOUNT_HREF, CONNECT_HREF, isActive, navItems, roleLabel, signOut, type Me, type StorageItem } from "./nav";
+import { ACCOUNT_HREF, CONNECT_HREF, isActive, navItems, roleLabel, signOut, type Me, type NavSearch, type StorageItem } from "./nav";
 import { useShortcutLabel } from "./palette-store";
 import { useUnread } from "@/components/notifications/store";
+import { inboxCount, inboxLabel, useAccessSummaryValue } from "@/components/access/summary-store";
+import { WithNavSearch } from "./nav-search";
 
 export const sideItemClass = (active: boolean) =>
   cn(
@@ -34,14 +36,29 @@ function SideLink({ href, icon, active, children, end }: { href: string; icon: I
   );
 }
 
-export function NavList({ me, storage, endingSoon }: { me: Me; storage: StorageItem[]; endingSoon: number }) {
+type NavListProps = { me: Me; storage: StorageItem[]; endingSoon: number };
+
+export function NavList(props: NavListProps) {
+  return <WithNavSearch>{(search) => <NavLinks {...props} search={search} />}</WithNavSearch>;
+}
+
+function NavLinks({ me, storage, endingSoon, search }: NavListProps & { search: NavSearch }) {
   const path = usePathname();
   const shortcut = useShortcutLabel();
   const owner = me.role === "owner";
   const items = navItems(me.role);
   const unread = useUnread();
+  const access = useAccessSummaryValue();
+  const inbox = owner ? inboxCount(access) : 0;
   const end = (href: string) => {
     if (href === "/notifications" && unread) return <Badge tone="link">{unread > 99 ? "99+" : unread} new</Badge>;
+    if (href === "/access" && inbox)
+      return (
+        <span title={inboxLabel(access)}>
+          <Badge tone="link">{inbox > 99 ? "99+" : inbox} new</Badge>
+          <span className="sr-only">: {inboxLabel(access)}</span>
+        </span>
+      );
     if (href === "/shares" && endingSoon) return <Badge tone="warn">{endingSoon} ending</Badge>;
     if (href === "/search") return <Kbd className="pointer-coarse:hidden">{shortcut}</Kbd>;
     return null;
@@ -51,7 +68,7 @@ export function NavList({ me, storage, endingSoon }: { me: Me; storage: StorageI
       {items
         .filter((i) => i.group === "main")
         .map((i) => (
-          <SideLink key={i.href} href={i.href} icon={i.icon} active={isActive(i, path)} end={end(i.href)}>
+          <SideLink key={i.href} href={i.href} icon={i.icon} active={isActive(i, path, search)} end={end(i.href)}>
             {i.label}
           </SideLink>
         ))}
@@ -72,7 +89,7 @@ export function NavList({ me, storage, endingSoon }: { me: Me; storage: StorageI
           {items
             .filter((i) => i.group === "owner")
             .map((i) => (
-              <SideLink key={i.href} href={i.href} icon={i.icon} active={isActive(i, path)}>
+              <SideLink key={i.href} href={i.href} icon={i.icon} active={isActive(i, path, search)} end={end(i.href)}>
                 {i.label}
               </SideLink>
             ))}

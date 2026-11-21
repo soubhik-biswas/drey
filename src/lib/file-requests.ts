@@ -1,5 +1,5 @@
 import { DeleteObjectCommand } from "@aws-sdk/client-s3";
-import { getDb, now } from "./db";
+import { getDb, now, tx } from "./db";
 import { hashPassword, randomToken, sha256, sign, unsign, verifyPassword } from "./crypto";
 import { badRequest, forbidden, HttpError, notFound, unauthorized } from "./errors";
 import { dreyName, getOwner, validateEmail, type User } from "./auth";
@@ -25,6 +25,7 @@ export type FileRequestRow = {
   ask_email: number;
   per_person_folder: number;
   max_file_bytes: number | null;
+  max_total_bytes: number | null;
   ends_at: number;
   paused_at: number | null;
   stopped_at: number | null;
@@ -52,6 +53,9 @@ export type RequestState = "ok" | "paused" | "ended" | "stopped" | "unknown";
 
 const MAX_LIMIT = 5 * 1024 ** 4;
 const MIN_LIMIT = 1024 ** 2;
+const MAX_TOTAL = 50 * 1024 ** 4;
+// Uploads that were started but never finished stop holding room after this long.
+const PENDING_FOR = 6 * 3600_000;
 
 export const visitCookieName = (id: number) => `drey_req_${id}`;
 export const unlockCookieName = (id: number) => `drey_req_open_${id}`;
@@ -92,6 +96,24 @@ function validateLimit(v: unknown): number | null {
   return Math.floor(n);
 }
 
+function validateTotal(v: unknown, fileLimit: number | null): number | null {
+  if (v === undefined || v === null || v === "" || v === 0) return null;
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < MIN_LIMIT) throw badRequest("Pick a total of at least 1 MB, or no total.");
+  if (n > MAX_TOTAL) throw badRequest("Pick a total under 50 TB.");
+  if (fileLimit && n < fileLimit) throw badRequest("The total can’t be smaller than the limit for each file.", "total_below_file_limit");
+  return Math.floor(n);
+}
+
+function validatePassword(v: unknown): string | null {
+  if (v === null) return null;
+  if (typeof v !== "string") throw badRequest("Expected the password as text.");
+  const p = v.trim();
+  if (!p) throw badRequest("Type a password, or remove it instead.", "password_empty");
+  if (p.length > 200) throw badRequest("Pick a password under 200 characters.");
+  return hashPassword(p);
+}
+
 export type CreateRequestInput = {
   bucketId: number;
   target: string;
@@ -100,6 +122,7 @@ export type CreateRequestInput = {
   password?: string;
   endsAt: unknown;
   maxFileBytes?: unknown;
+  maxTotalBytes?: unknown;
   askName?: boolean;
   askEmail?: boolean;
   perPersonFolder?: boolean;
@@ -114,24 +137,37 @@ export function createRequest(owner: User, input: CreateRequestInput): FileReque
   const message = input.message?.trim().slice(0, 1000) || null;
   const endsAt = validateEndsAt(input.endsAt);
   const limit = validateLimit(input.maxFileBytes);
+  const total = validateTotal(input.maxTotalBytes, limit);
   const askEmail = input.askEmail === true;
   const askName = input.askName !== false || input.perPersonFolder === true;
   const password = input.password?.trim() ? hashPassword(input.password.trim()) : null;
   const r = getDb()
     .prepare(
-      `insert into file_requests (bucket_id, target, token, title, message, password_hash, ask_name, ask_email, per_person_folder, max_file_bytes, ends_at, created_by, created_at)
-       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `insert into file_requests (bucket_id, target, token, title, message, password_hash, ask_name, ask_email, per_person_folder, max_file_bytes, max_total_bytes, ends_at, created_by, created_at)
+       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
-    .run(bucket.id, target, randomToken(24), title, message, password, askName ? 1 : 0, askEmail ? 1 : 0, input.perPersonFolder ? 1 : 0, limit, endsAt, owner.id, now());
+    .run(bucket.id, target, randomToken(24), title, message, password, askName ? 1 : 0, askEmail ? 1 : 0, input.perPersonFolder ? 1 : 0, limit, total, endsAt, owner.id, now());
   return getRequest(Number(r.lastInsertRowid));
 }
 
-export function updateRequest(id: number, patch: { endsAt?: unknown; paused?: boolean }): FileRequestRow {
+export type RequestPatch = { endsAt?: unknown; paused?: boolean; password?: unknown; maxFileBytes?: unknown; maxTotalBytes?: unknown };
+
+export function updateRequest(id: number, patch: RequestPatch): FileRequestRow {
   const r = getRequest(id);
   if (r.stopped_at) throw badRequest("This request was ended. Make a new one instead.");
-  const d = getDb();
-  if (patch.endsAt !== undefined) d.prepare("update file_requests set ends_at = ? where id = ?").run(validateEndsAt(patch.endsAt), id);
-  if (patch.paused !== undefined) d.prepare("update file_requests set paused_at = ? where id = ?").run(patch.paused ? now() : null, id);
+  const endsAt = patch.endsAt !== undefined ? validateEndsAt(patch.endsAt) : undefined;
+  const password = patch.password !== undefined ? validatePassword(patch.password) : undefined;
+  const limit = patch.maxFileBytes !== undefined ? validateLimit(patch.maxFileBytes) : r.max_file_bytes;
+  const total = patch.maxTotalBytes !== undefined ? validateTotal(patch.maxTotalBytes, limit) : r.max_total_bytes;
+  if (patch.maxTotalBytes === undefined && total && limit && total < limit) throw badRequest("The limit for each file can’t be bigger than the total.", "total_below_file_limit");
+  tx(() => {
+    const d = getDb();
+    if (endsAt !== undefined) d.prepare("update file_requests set ends_at = ? where id = ?").run(endsAt, id);
+    if (patch.paused !== undefined) d.prepare("update file_requests set paused_at = ? where id = ?").run(patch.paused ? now() : null, id);
+    if (password !== undefined) d.prepare("update file_requests set password_hash = ? where id = ?").run(password, id);
+    if (patch.maxFileBytes !== undefined) d.prepare("update file_requests set max_file_bytes = ? where id = ?").run(limit, id);
+    if (patch.maxTotalBytes !== undefined) d.prepare("update file_requests set max_total_bytes = ? where id = ?").run(total, id);
+  });
   return getRequest(id);
 }
 
@@ -168,6 +204,7 @@ export function publicRequest(r: FileRequestRow & { bucket_name?: string }, orig
     askEmail: !!r.ask_email,
     perPersonFolder: !!r.per_person_folder,
     maxFileBytes: r.max_file_bytes,
+    maxTotalBytes: r.max_total_bytes,
     endsAt: r.ends_at,
     pausedAt: r.paused_at,
     stoppedAt: r.stopped_at,
@@ -219,6 +256,8 @@ export function requestPublicInfo(token: string, cookies: RequestCookies) {
     askName: !!r.ask_name,
     askEmail: !!r.ask_email,
     maxFileBytes: r.max_file_bytes,
+    maxTotalBytes: r.max_total_bytes,
+    roomLeft: unlocked ? roomLeft(r) : null,
     visit: visit ? { name: visit.name, email: visit.email, files: visit.file_count, bytes: visit.byte_count } : null,
   };
 }
@@ -297,10 +336,31 @@ function destinationOf(r: FileRequestRow, v: VisitRow): string {
   return r.target + folder + "/";
 }
 
+function sizeText(bytes: number) {
+  const mb = bytes / 1024 ** 2;
+  if (mb >= 1024) return `${Math.round((mb / 1024) * 10) / 10} GB`;
+  return mb >= 1 ? `${Math.round(mb)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
 function tooBig(r: FileRequestRow) {
-  const mb = (r.max_file_bytes ?? 0) / 1024 ** 2;
-  const text = mb >= 1024 ? `${Math.round((mb / 1024) * 10) / 10} GB` : `${Math.round(mb)} MB`;
-  return new HttpError(413, `This file is over the ${text} limit for this request.`, "too_large");
+  return new HttpError(413, `This file is over the ${sizeText(r.max_file_bytes ?? 0)} limit for this request.`, "too_large");
+}
+
+function pendingBytes(r: FileRequestRow): number {
+  const row = getDb()
+    .prepare("select coalesce(sum(size), 0) as n from uploads where principal like ? and completed_at is null and created_at > ?")
+    .get(`request:${r.id}:%`, now() - PENDING_FOR) as { n: number };
+  return Number(row.n);
+}
+
+function roomLeft(r: FileRequestRow): number | null {
+  if (!r.max_total_bytes) return null;
+  return Math.max(0, r.max_total_bytes - r.byte_count - pendingBytes(r));
+}
+
+function requestFull(r: FileRequestRow, left: number) {
+  const text = left > 0 ? `This file doesn’t fit: the request has ${sizeText(left)} of room left.` : "This request is full. Ask the owner to make room for more.";
+  return new HttpError(413, text, "request_full", { roomLeft: left, maxTotalBytes: r.max_total_bytes });
 }
 
 export async function startRequestUpload(token: string, cookies: RequestCookies, input: { path: unknown; size: unknown }): Promise<StartResult> {
@@ -308,6 +368,8 @@ export async function startRequestUpload(token: string, cookies: RequestCookies,
   const size = Number(input.size);
   if (!Number.isFinite(size) || size < 0) throw badRequest("Unknown file size.");
   if (r.max_file_bytes && size > r.max_file_bytes) throw tooBig(r);
+  const left = roomLeft(r);
+  if (left !== null && size > left) throw requestFull(r, left);
   const bucket = getBucket(r.bucket_id);
   if (r.target && !folderExists(bucket.id, r.target)) throw notFound("The folder for this request is gone. Ask the owner for a new link.");
   const path = cleanRelativePath(String(input.path ?? ""));
@@ -357,8 +419,18 @@ export async function completeRequestUpload(token: string, cookies: RequestCooki
     throw badRequest("The file that arrived isn't the size that was announced. Send it again.");
   }
   const d = getDb();
+  // The cap is checked again here because several uploads can finish at once.
+  const counted = d
+    .prepare(
+      "update file_requests set file_count = file_count + 1, byte_count = byte_count + ?, last_upload_at = ? where id = ? and (max_total_bytes is null or byte_count + ? <= max_total_bytes)",
+    )
+    .run(head.size, now(), r.id, head.size).changes;
+  if (!counted) {
+    await removeUploaded(bucket, upload, head.versionId);
+    const fresh = getRequest(r.id);
+    throw requestFull(fresh, Math.max(0, (fresh.max_total_bytes ?? 0) - fresh.byte_count));
+  }
   d.prepare("update file_request_visits set file_count = file_count + 1, byte_count = byte_count + ? where id = ?").run(head.size, visit.id);
-  d.prepare("update file_requests set file_count = file_count + 1, byte_count = byte_count + ?, last_upload_at = ? where id = ?").run(head.size, now(), r.id);
   logRequestActivity(visit, "request.upload", r.bucket_id, upload.key, { size: head.size, request: r.id });
   return { size: head.size };
 }

@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { formatWhen } from "@/client/format";
+import { paperPlane } from "@/client/motion-sharing";
 import { Banner, Button, Field, Icon, Input, Mascot, Spinner, Textarea } from "@/components/ui";
 import { signOut } from "@/components/shell/nav";
 
@@ -22,6 +23,16 @@ export function AskAccessForm(props: Props & { compact?: boolean }) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [sentAt, setSentAt] = useState<number | null>(null);
+  const plane = useRef<HTMLSpanElement>(null);
+  const trail = useRef<SVGPathElement>(null);
+
+  useEffect(() => {
+    if (!sentAt || !plane.current) return;
+    const tl = paperPlane(plane.current, trail.current);
+    return () => {
+      tl.progress(1).kill();
+    };
+  }, [sentAt]);
 
   const guestKey = props.mode === "guest" ? `${props.bucketId}:${props.target}` : "";
   useEffect(() => {
@@ -68,8 +79,15 @@ export function AskAccessForm(props: Props & { compact?: boolean }) {
   if (waiting) {
     return (
       <div role="status" className="mt-5 flex flex-col items-center gap-1.5 text-center motion-safe:animate-rise-in">
-        <span className="grid size-10 place-items-center rounded-full bg-ok-tint text-ok">
-          <Icon name="send" size={18} />
+        <span className="relative grid size-10 place-items-center">
+          {sentAt && (
+            <svg aria-hidden="true" viewBox="0 0 80 40" className="pointer-events-none absolute top-1/2 right-1/2 h-10 w-20 overflow-visible text-line-strong">
+              <path ref={trail} d="M8 36Q40-14 78 0" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" opacity="0" />
+            </svg>
+          )}
+          <span ref={plane} className="relative grid size-10 place-items-center rounded-full bg-ok-tint text-ok">
+            <Icon name="send" size={18} />
+          </span>
         </span>
         <p className="text-body-lg font-semibold text-ink">Asked {formatWhen(waiting, { style: "sentence" })}</p>
         <p className="max-w-[40ch] text-body text-muted">

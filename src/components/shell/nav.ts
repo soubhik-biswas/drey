@@ -5,14 +5,18 @@ export type Role = "owner" | "guest";
 export type Me = { name: string; role: Role; email: string };
 export type StorageItem = { id: number; name: string; reachable: boolean; bytes: number };
 
+export type NavSearch = { get(name: string): string | null } | null;
+
 export type NavItem = {
   href: string;
   label: string;
   short: string;
   icon: IconName;
   group: "main" | "owner";
-  match?: (path: string) => boolean;
+  match?: (path: string, search?: NavSearch) => boolean;
 };
+
+const onRequestsTab = (path: string, search?: NavSearch) => path === "/shares" && search?.get("tab") === "requests";
 
 const under = (href: string) => (path: string) => path === href || path.startsWith(href + "/");
 
@@ -28,7 +32,8 @@ export function navItems(role: Role): NavItem[] {
     { href: "/places", label: "Places", short: "Places", icon: "pin-map", group: "main" },
     { href: "/starred", label: "Starred", short: "Starred", icon: "star", group: "main" },
     { href: "/albums", label: "Albums", short: "Albums", icon: "album", group: "main" },
-    owner && { href: "/shares", label: "Sharing", short: "Sharing", icon: "share", group: "main" },
+    owner && { href: "/shares", label: "Sharing", short: "Sharing", icon: "share", group: "main", match: (p, q) => under("/shares")(p) && !onRequestsTab(p, q) },
+    owner && { href: "/shares?tab=requests", label: "File requests", short: "Requests", icon: "inbox-in", group: "main", match: onRequestsTab },
     { href: "/search", label: "Search", short: "Search", icon: "search", group: "main" },
     { href: "/tags", label: "Tags and smart folders", short: "Tags", icon: "tag", group: "main" },
     owner && { href: "/deleted", label: "Recently deleted", short: "Deleted", icon: "trash", group: "main" },
@@ -56,8 +61,8 @@ export const CONNECT_HREF = "/settings/storage/connect";
 export const isViewerPath = (path: string) => path.startsWith("/v/");
 export const ACCOUNT_HREF = "/account";
 
-export function isActive(item: { href: string; match?: (path: string) => boolean }, path: string) {
-  return (item.match ?? under(item.href))(path);
+export function isActive(item: { href: string; match?: NavItem["match"] }, path: string, search?: NavSearch) {
+  return item.match ? item.match(path, search) : under(item.href)(path);
 }
 
 export async function signOut() {
