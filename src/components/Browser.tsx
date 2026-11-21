@@ -683,15 +683,16 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
           {panel === "delete" && (
             <DeletePanel
               keys={selectedKeys}
+              bucketId={bucketId}
               versioning={data.bucket.versioning}
               busy={busy}
               error={actionError}
               onCancel={closePanel}
-              onConfirm={() =>
+              onConfirm={(confirm) =>
                 act(async () => {
                   const next = neighbourOf(selectedKeys);
                   const keys = selectedKeys;
-                  const r = await api<{ deleted: number; recoverable: boolean; undo?: boolean }>("/files/delete", { body: { bucket: bucketId, keys } });
+                  const r = await api<{ deleted: number; recoverable: boolean; undo?: boolean }>("/files/delete", { body: { bucket: bucketId, keys, confirm } });
                   await animateOut(keys);
                   if (!r.undo) return { notice: `Deleted ${r.deleted} file(s).${r.recoverable ? " You can bring them back from Recently deleted." : ""}`, focus: next };
                   const label = keys.length === 1 ? nameOfKey(keys[0]) : plural(keys.length, "item");

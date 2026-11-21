@@ -172,7 +172,9 @@ describe("undo after delete", () => {
     const { owner, bucketId } = await withTrip();
     const keys = Array.from({ length: 1001 }, (_, n) => `Bulk/${n}.txt`);
     for (const k of keys) fake.put("family-drive", k, "x");
-    const del = await owner.post("/files/delete", { bucket: bucketId, keys });
+    const refused = await owner.post("/files/delete", { bucket: bucketId, keys });
+    expect(refused.data.error.code).toBe("confirm_mass_delete");
+    const del = await owner.post("/files/delete", { bucket: bucketId, keys, confirm: refused.data.error.phrase });
     expect(del.data).toMatchObject({ deleted: 1001, recoverable: true, undo: false });
     expect(getDb().prepare("select count(*) as n from recent_deletes").get()).toEqual({ n: 0 });
   });

@@ -13,5 +13,6 @@ import "./routes/places";
 import "./routes/file-requests";
 import "./routes/access";
 import "./routes/storage-classes";
+import "./routes/cost-guards";
 
 export { handle } from "./http";

@@ -2,6 +2,7 @@ import { getDb, now } from "./db";
 import { sha256, unsign } from "./crypto";
 import { getUser, SESSION_COOKIE, userFromSession, type User } from "./auth";
 import { forbidden, linkPaused, unauthorized } from "./errors";
+import { isHidden } from "./paths";
 
 export type Role = "viewer" | "uploader" | "editor" | "owner";
 export type Action = "read" | "upload" | "modify" | "share" | "admin";
@@ -160,6 +161,8 @@ export function sharesOf(p: Principal): ShareRow[] {
 
 export function roleAt(p: Principal, bucketId: number, key: string): Role | null {
   if (p.type === "owner") return "owner";
+  // Drey's own files, including database backups, are never shared.
+  if (isHidden(key)) return null;
   let best: Role | null = null;
   for (const s of sharesOf(p)) {
     if (s.bucket_id !== bucketId || !covers(s, key)) continue;

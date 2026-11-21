@@ -14,6 +14,8 @@ const ITEMS: NavItem[] = [
   { href: "/settings#tokens", label: "Access tokens", icon: "token" },
   { href: "/settings/storage", label: "Storage", icon: "drive", page: true },
   { href: "/settings/addons", label: "Add-ons", icon: "sparkle", page: true },
+  { href: "/settings/protection", label: "Protection", icon: "shield-check", page: true },
+  { href: "/settings/safety", label: "Safety net", icon: "restore", page: true },
   { href: "/account", label: "Your account", icon: "user", page: true },
 ];
 

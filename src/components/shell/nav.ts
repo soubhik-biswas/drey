@@ -37,6 +37,7 @@ export function navItems(role: Role): NavItem[] {
     owner && { href: "/people", label: "People", short: "People", icon: "group", group: "owner" },
     owner && { href: "/access", label: "Access review", short: "Access", icon: "shield-check", group: "owner" },
     owner && { href: "/activity", label: "Activity", short: "Activity", icon: "activity", group: "owner" },
+    owner && { href: "/cost", label: "Cost", short: "Cost", icon: "coin", group: "owner" },
     owner && {
       href: "/settings",
       label: "Settings",

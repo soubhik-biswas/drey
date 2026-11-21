@@ -10,6 +10,7 @@ import { CommandPalette } from "@/components/shell/CommandPalette";
 import { OfflineBanner } from "@/components/shell/OfflineBanner";
 import { ShellUploadPanel } from "@/components/shell/ShellUploadPanel";
 import { TwoStepNotice } from "@/components/shell/TwoStepNotice";
+import { BudgetBanner } from "@/components/cost/BudgetBanner";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const me = await requirePageUser();
@@ -31,6 +32,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <TopBar me={who} />
         <PhoneAppBar me={who} />
         <OfflineBanner />
+        {isOwner && <BudgetBanner />}
         <main
           id="main"
           tabIndex={-1}

@@ -33,6 +33,7 @@ import { type Detail, clock, parentOf, previewMode, whereLabel } from "./viewer/
 import { storageState } from "./library/util";
 import { AudioPlayer, ImagePreview, NoPreview, PdfPreview, TEXT_LIMIT, TextPreview, VideoPreview } from "./viewer/previews";
 import { InfoPanel } from "./viewer/InfoPanel";
+import { MassDeleteGuard, useDeleteCheck } from "./cost/MassDeleteGuard";
 import { Filmstrip } from "./viewer/Filmstrip";
 import { StarGlyph, StarToggle } from "./library/Star";
 import { ArchivedStage } from "./storage/ArchivedStage";
@@ -108,6 +109,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
   const [failed, setFailed] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
   const [albumOpen, setAlbumOpen] = useState(false);
+  const deleteGuard = useDeleteCheck(panel === "delete" ? bucketId : undefined, [fileKey]);
   const wide = useMediaQuery("(min-width: 1024px)");
   const stageRef = useRef<HTMLDivElement>(null);
   const chromeRef = useRef<HTMLElement>(null);
@@ -479,10 +481,11 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
                         type="button"
                         variant="danger"
                         icon="trash"
-                        loading={busy}
+                        loading={busy || deleteGuard.loading}
+                        disabled={!deleteGuard.ready}
                         onClick={() =>
                           act(async () => {
-                            await api("/files/delete", { body: { bucket: bucketId, keys: [d.key] } });
+                            await api("/files/delete", { body: { bucket: bucketId, keys: [d.key], confirm: deleteGuard.confirm } });
                             router.replace(d.parentAccessible ? l.folder(d.bucket.name, parent) : "/shared");
                           })
                         }
@@ -491,7 +494,9 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
                       </Button>
                     </>
                   }
-                />
+                >
+                  {deleteGuard.needsConfirm || deleteGuard.error ? <MassDeleteGuard guard={deleteGuard} /> : undefined}
+                </InlinePanel>
               )}
               {actionError && (
                 <Banner tone="bad" title="That didn’t work" onDismiss={() => setActionError("")}>

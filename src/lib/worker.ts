@@ -11,6 +11,8 @@ import { abortStaleUploads } from "./uploads";
 import { notifyEndingShares } from "./notifications";
 import { assignPlaces } from "./places";
 import { checkRestores } from "./storage-classes";
+import { checkBudget } from "./cost";
+import { runScheduledBackup } from "./backups";
 
 type WorkerState = { timer: NodeJS.Timeout | null; busy: boolean; lastCleanup: number };
 
@@ -42,8 +44,10 @@ export async function tick() {
       await sendShareReminders();
       notifyEndingShares();
       await sendReviewReminder();
+      await checkBudget().catch((err) => console.error("[drey] budget check:", (err as Error).message));
       if (state) state.lastCleanup = now();
     }
+    await runScheduledBackup().catch((err) => console.error("[drey] backup:", (err as Error).message));
     for (const b of listBuckets()) {
       const every = b.scan_every_min ? b.scan_every_min * 60_000 : scanEveryMs();
       if (every && b.scan_state !== "running" && !isScanning(b.id) && (b.scan_finished_at ?? 0) < now() - every) void startScan(b.id);

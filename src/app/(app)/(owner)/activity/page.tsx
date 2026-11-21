@@ -75,6 +75,13 @@ const LABELS: Record<string, string> = {
   "access.decline": "said no to a request for",
   "access.review": "finished an access review",
   "access.end-unused": "ended unused shares",
+  "budget.near": "noticed the cost estimate is near the monthly budget",
+  "budget.over": "noticed the cost estimate is over the monthly budget",
+  "protection.update": "changed protection settings",
+  "backup.create": "backed up Drey's records",
+  "backup.settings": "changed backup settings",
+  "drill.start": "started a rebuild drill",
+  "drill.run": "finished a rebuild drill",
 };
 
 const ACTIONS: [string, string][] = [

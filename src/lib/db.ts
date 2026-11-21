@@ -460,6 +460,32 @@ export const MIGRATIONS: string[] = [
     primary key (bucket_id, key)
   );
   `,
+  `
+  create table cost_months (
+    month text primary key,
+    usd real not null,
+    bytes integer not null,
+    updated_at integer not null
+  );
+  create table db_backups (
+    id integer primary key,
+    file text not null unique,
+    size integer not null,
+    created_at integer not null,
+    reason text not null check (reason in ('scheduled', 'manual')),
+    stored_bucket_id integer,
+    stored_key text,
+    store_error text
+  );
+  create table rebuild_drills (
+    id integer primary key,
+    started_at integer not null,
+    finished_at integer,
+    state text not null check (state in ('running', 'passed', 'differs', 'failed')),
+    result text,
+    error text
+  );
+  `,
 ];
 
 let db: DatabaseSync | null = null;
