@@ -2,23 +2,43 @@
 
 import { useState } from "react";
 import { startAuthentication } from "@simplewebauthn/browser";
-import { api, errorText } from "@/client/api";
+import { api, ApiError, errorText } from "@/client/api";
+import { formatTime } from "@/client/format";
 import { safeNext } from "@/client/redirect";
 import { Banner, Button, Field, InlinePanel, Input, Logo } from "@/components/ui";
 import { AuthCard, AuthShell } from "@/components/auth/AuthShell";
 import { TwoStepForm } from "@/components/auth/TwoStepForm";
 
-export function SignInForm({ dreyName, host, next }: { dreyName: string; host: string; next?: string }) {
+type Mode = "link" | "password";
+
+export function SignInForm({ dreyName, host, next, emailLinks = false }: { dreyName: string; host: string; next?: string; emailLinks?: boolean }) {
+  const [mode, setMode] = useState<Mode>(emailLinks ? "link" : "password");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState<"" | "password" | "passkey">("");
+  const [errorCode, setErrorCode] = useState("");
+  const [busy, setBusy] = useState<"" | "password" | "passkey" | "link">("");
   const [showReset, setShowReset] = useState(false);
   const [ticket, setTicket] = useState("");
+  const [sent, setSent] = useState<{ to: string; until: number } | null>(null);
 
   const go = () => {
     location.href = safeNext(next, location.origin);
   };
+
+  function fail(err: unknown) {
+    setError(errorText(err));
+    setErrorCode(err instanceof ApiError ? (err.code ?? "") : "");
+    setBusy("");
+  }
+
+  function switchMode(m: Mode) {
+    setMode(m);
+    setError("");
+    setErrorCode("");
+    setSent(null);
+    setShowReset(false);
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -34,8 +54,20 @@ export function SignInForm({ dreyName, host, next }: { dreyName: string; host: s
       }
       go();
     } catch (err) {
-      setError(errorText(err));
+      fail(err);
+    }
+  }
+
+  async function sendLink(e?: React.FormEvent) {
+    e?.preventDefault();
+    setBusy("link");
+    setError("");
+    try {
+      const r = await api<{ expiresAt: number }>("/auth/email-link", { body: { email, next: safeNext(next) } });
+      setSent({ to: email.trim(), until: r.expiresAt });
       setBusy("");
+    } catch (err) {
+      fail(err);
     }
   }
 
@@ -48,8 +80,7 @@ export function SignInForm({ dreyName, host, next }: { dreyName: string; host: s
       await api("/auth/passkey/login", { body: { challengeId, response } });
       go();
     } catch (err) {
-      setError(errorText(err));
-      setBusy("");
+      fail(err);
     }
   }
 
@@ -71,6 +102,8 @@ export function SignInForm({ dreyName, host, next }: { dreyName: string; host: s
       </AuthShell>
     );
 
+  const textLink = "hit-area relative rounded-xs text-link underline underline-offset-[3px] hover:text-ink";
+
   return (
     <AuthShell>
       <AuthCard>
@@ -90,46 +123,110 @@ export function SignInForm({ dreyName, host, next }: { dreyName: string; host: s
           <span className="h-px flex-1 bg-line" />
         </div>
 
-        <form onSubmit={submit} className="flex flex-col gap-3">
-          <Field label="Email">
-            <Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username webauthn" />
-          </Field>
-          <Field label="Password">
-            <Input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
-          </Field>
-          {error && (
-            <Banner
-              tone="bad"
-              action={
-                !showReset && (
-                  <Button size="sm" type="button" onClick={() => setShowReset(true)}>
-                    Forgot it?
-                  </Button>
-                )
-              }
-            >
-              {error}
-            </Banner>
-          )}
-          <Button type="submit" size="lg" block disabled={!!busy} loading={busy === "password"} className="mt-1">
-            {busy === "password" ? "Signing in" : "Sign in"}
-          </Button>
-        </form>
+        {mode === "link" && sent ? (
+          <div role="status">
+            <InlinePanel title="Check your email" icon="mail">
+              <p className="text-body text-ink">
+                If <span className="font-semibold break-all">{sent.to}</span> has an account here, a sign-in link is on its way.
+              </p>
+              <p className="mt-1.5 text-small text-muted">It works once, until {formatTime(sent.until)}. Open it on this device or any other.</p>
+              <div className="mt-4 flex flex-wrap gap-2 max-sm:flex-col">
+                <Button type="button" icon="send" onClick={() => void sendLink()} loading={busy === "link"} disabled={!!busy} className="max-sm:w-full">
+                  {busy === "link" ? "Sending" : "Send another link"}
+                </Button>
+                <Button type="button" variant="ghost" onClick={() => switchMode("link")} disabled={!!busy} className="max-sm:w-full">
+                  Use a different email
+                </Button>
+              </div>
+            </InlinePanel>
+            {error && (
+              <Banner tone="bad" className="mt-3" action={<Button size="sm" type="button" onClick={() => switchMode("password")}>Use my password</Button>}>
+                {error}
+              </Banner>
+            )}
+          </div>
+        ) : mode === "link" ? (
+          <form onSubmit={sendLink} className="flex flex-col gap-3">
+            <Field label="Email" hint="We'll email you a link that signs you in. No password needed.">
+              <Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username webauthn" />
+            </Field>
+            {error && (
+              <Banner
+                tone="bad"
+                action={
+                  errorCode === "rate_limited" || errorCode === "email_links_off" ? (
+                    <Button size="sm" type="button" onClick={() => switchMode("password")}>
+                      Use my password
+                    </Button>
+                  ) : undefined
+                }
+              >
+                {error}
+              </Banner>
+            )}
+            <Button type="submit" size="lg" block icon="mail" disabled={!!busy} loading={busy === "link"} className="mt-1">
+              {busy === "link" ? "Sending link" : "Email me a sign-in link"}
+            </Button>
+          </form>
+        ) : (
+          <form onSubmit={submit} className="flex flex-col gap-3">
+            <Field label="Email">
+              <Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username webauthn" />
+            </Field>
+            <Field label="Password">
+              <Input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+            </Field>
+            {error && (
+              <Banner
+                tone="bad"
+                action={
+                  emailLinks ? (
+                    <Button size="sm" type="button" onClick={() => switchMode("link")}>
+                      Email me a link
+                    </Button>
+                  ) : (
+                    !showReset && (
+                      <Button size="sm" type="button" onClick={() => setShowReset(true)}>
+                        Forgot it?
+                      </Button>
+                    )
+                  )
+                }
+              >
+                {error}
+              </Banner>
+            )}
+            <Button type="submit" size="lg" block disabled={!!busy} loading={busy === "password"} className="mt-1">
+              {busy === "password" ? "Signing in" : "Sign in"}
+            </Button>
+          </form>
+        )}
 
-        <p className="mt-4 text-center text-small text-muted">
-          <button
-            type="button"
-            onClick={() => setShowReset(!showReset)}
-            aria-expanded={showReset}
-            className="hit-area relative rounded-xs text-link underline underline-offset-[3px] hover:text-ink"
-          >
-            Forgot your password?
-          </button>
+        <p className="mt-4 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center text-small text-muted">
+          {emailLinks && (
+            <>
+              <button type="button" onClick={() => switchMode(mode === "link" ? "password" : "link")} className={textLink}>
+                {mode === "link" ? "Use my password" : "Email me a sign-in link instead"}
+              </button>
+              {mode === "password" && <span aria-hidden="true">·</span>}
+            </>
+          )}
+          {mode === "password" && (
+            <button type="button" onClick={() => setShowReset(!showReset)} aria-expanded={showReset} className={textLink}>
+              Forgot your password?
+            </button>
+          )}
         </p>
 
-        {showReset && (
+        {showReset && mode === "password" && (
           <InlinePanel title="Forgot your password?" icon="key-lock" onClose={() => setShowReset(false)} className="mt-4">
-            <p className="text-body text-ink">Ask the owner to send you a reset link from People.</p>
+            {emailLinks ? (
+              <p className="text-body text-ink">
+                You can sign in with an email link instead. To set a new password, ask the owner to send you a reset link from People.
+              </p>
+            ) : (
+              <p className="text-body text-ink">Ask the owner to send you a reset link from People.</p>
+            )}
             <p className="mt-3 text-small text-muted">Owner locked out? On the server, run</p>
             <pre className="mt-1.5 overflow-x-auto rounded-sm bg-sunken px-3 py-2 font-mono text-small text-ink">docker compose exec drey npm run drey -- reset-password</pre>
           </InlinePanel>

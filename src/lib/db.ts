@@ -236,6 +236,17 @@ export const MIGRATIONS: string[] = [
   );
   create index recovery_codes_user on recovery_codes(user_id);
   `,
+  `
+  create table email_links (
+    token_hash text primary key,
+    user_id integer not null references users(id) on delete cascade,
+    created_at integer not null,
+    expires_at integer not null,
+    used_at integer,
+    next text
+  );
+  create index email_links_user on email_links(user_id);
+  `,
 ];
 
 let db: DatabaseSync | null = null;

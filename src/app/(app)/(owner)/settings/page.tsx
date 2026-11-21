@@ -33,6 +33,7 @@ import {
 import { PathText } from "@/components/admin/PathText";
 import { CheckRow, SwitchRows, TileIcon } from "@/components/settings/parts";
 import { TwoStepPolicy } from "@/components/settings/TwoStepPolicy";
+import { EmailLinksSwitch } from "@/components/settings/EmailLinksSwitch";
 import { SettingsFrame } from "./SettingsNav";
 
 type Token = { id: number; name: string; role: string; bucket_name: string | null; prefix: string; created_at: number; last_used_at: number | null };
@@ -224,6 +225,7 @@ export default function SettingsGeneral() {
           />
           {failureFor("sign-in")}
           <SwitchRows>
+            <EmailLinksSwitch key={String(env.mail)} />
             <Switch
               label="Owner must use a passkey"
               description="Face, fingerprint or device PIN."

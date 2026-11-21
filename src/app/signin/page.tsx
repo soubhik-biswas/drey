@@ -3,6 +3,7 @@ import { dreyName, getOwner } from "@/lib/auth";
 import { currentUser } from "@/lib/server-session";
 import { publicUrl } from "@/lib/config";
 import { safeNext } from "@/client/redirect";
+import { emailLinksAvailable } from "@/lib/email-link";
 import { SignInForm } from "./SignInForm";
 
 export const metadata = { title: "Sign in" };
@@ -18,5 +19,5 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
       return "";
     }
   })();
-  return <SignInForm dreyName={dreyName()} host={host} next={next} />;
+  return <SignInForm dreyName={dreyName()} host={host} next={next} emailLinks={emailLinksAvailable()} />;
 }

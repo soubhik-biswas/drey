@@ -33,7 +33,7 @@ Links can have a password. Guests set a password once when they accept an invite
 - **Search:** by name and path, filtered by bucket, type, date and shared or not. The Search add-on also reads the words inside PDFs (with page numbers), Word, PowerPoint, OpenDocument, spreadsheets and text files, and text in photos when `tesseract` is installed.
 - **Recently deleted:** deletes leave S3 delete markers; with versioning on, see who deleted what and when it's gone for good (from your lifecycle rules), restore or delete forever one at a time or in bulk, restore older versions of overwritten files, and see folder deletes as one group.
 - **Owner admin:** People (guests, status, sign-in method, pending invites, reset links, remove), Activity (who, what, where, from web, phone, link, API token or worker, with a date range of today, 7 days, 30 days or all time, and a CSV export of that range), Settings (name, time zone, email, sign-in rules, session length, API tokens), Storage (checks, scan interval, scan now, rebuild, credentials, thumbnail disk use, disconnect), Add-ons.
-- **Accounts:** password and passkeys (WebAuthn) for owner and guests; the owner can require passkeys. Account › Devices lists every signed-in browser or tool with when it was last active, and signs out one device or every device but this one.
+- **Accounts:** password, passkeys (WebAuthn) and email sign-in links for owner and guests; the owner can require passkeys. A sign-in link works once for 15 minutes, is stored only as a hash, and is limited to 3 requests per email and 10 per address every 15 minutes. The answer is the same whether or not the email has an account, and accounts that must use a passkey get a reminder email instead of a link. The owner can turn links off in Settings → Sign-in methods. Account › Devices lists every signed-in browser or tool with when it was last active, and signs out one device or every device but this one.
 - **Phone:** installable PWA, photo backup into a device folder and year/month folders that skips files already backed up, and the system share sheet ("Share to Drey").
 - **Scripts:** scoped API tokens (for example Uploader on `Backups/` only) that use the same `/api/v1` as the app.
 
@@ -80,7 +80,7 @@ Caddy gets an HTTPS certificate for your domain. Open the address, create the ow
 | `DREY_PUBLIC_URL` | taken from the request | The address people use. Used for invite links, passkeys and the CORS rule |
 | `DREY_DATA_DIR` | `./data` | Database, thumbnails and the generated secret |
 | `DREY_SECRET` | generated | Encrypts stored AWS secrets and signs link unlocks. Keep it if you move servers |
-| `SMTP_URL`, `SMTP_FROM` | off | Send invite and reset emails. Without them, Drey shows the link to copy |
+| `SMTP_URL`, `SMTP_FROM` | off | Send invite and reset emails, and turn on "Email me a sign-in link". Without them, Drey shows the link to copy and hides email sign-in. A mail server saved in Settings → Email takes over from these |
 | `DREY_THUMBNAILS` | `on` | `off` stops thumbnail work on small machines |
 | `DREY_SCAN_EVERY_HOURS` | `6` | How often the worker re-reads each bucket to catch changes made outside Drey. `0` turns it off |
 | `DREY_WORKER` | `on` | `off` stops all background work in this process |
