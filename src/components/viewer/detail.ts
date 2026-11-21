@@ -29,7 +29,7 @@ export type Detail = {
   lockedUntil?: number | null;
 };
 
-export type PreviewMode = "archived" | "image" | "video" | "audio" | "pdf" | "text" | "none";
+export type PreviewMode = "archived" | "image" | "video" | "audio" | "pdf" | "text" | "zip" | "none";
 
 const BROWSER_IMAGES = /\.(jpe?g|png|gif|webp|avif|svg|bmp)$/i;
 const SAFARI_IMAGES = /\.(heic|heif|tiff?)$/i;
@@ -39,7 +39,14 @@ export function previewMode(d: Detail, failed: boolean): PreviewMode {
   if (failed) return "none";
   if (d.kind === "image" && (BROWSER_IMAGES.test(d.name) || SAFARI_IMAGES.test(d.name) || d.previewable)) return "image";
   if (d.kind === "video" || d.kind === "audio" || d.kind === "pdf" || d.kind === "text") return d.kind;
+  if (/\.zip$/i.test(d.name)) return "zip";
   return "none";
+}
+
+const EDITABLE_IMAGES = /\.(jpe?g|png|webp|avif|tiff?)$/i;
+
+export function canEditImage(d: Detail) {
+  return d.can.modify && d.kind === "image" && (d.restore === "none" || d.restore === "restored") && EDITABLE_IMAGES.test(d.name) && d.size <= 60 * 1024 ** 2;
 }
 
 export function parentOf(key: string) {

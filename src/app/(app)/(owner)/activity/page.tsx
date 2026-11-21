@@ -37,6 +37,8 @@ const LABELS: Record<string, string> = {
   "file.move": "moved",
   "file.copy": "copied",
   "file.rename": "renamed",
+  "file.edit": "edited",
+  "file.edit-copy": "saved an edited copy as",
   "file.delete": "deleted",
   "file.undelete": "restored",
   "file.purge": "deleted forever",

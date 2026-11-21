@@ -29,7 +29,7 @@ import { ShareDialog } from "./ShareDialog";
 import { AddToAlbumDialog } from "./albums/AddToAlbumDialog";
 import { AskAccessCard } from "./access/AskAccess";
 import type { BrowserLinks } from "./Browser";
-import { type Detail, clock, parentOf, previewMode, whereLabel } from "./viewer/detail";
+import { type Detail, canEditImage, clock, parentOf, previewMode, whereLabel } from "./viewer/detail";
 import { storageState } from "./library/util";
 import { AudioPlayer, ImagePreview, NoPreview, PdfPreview, TEXT_LIMIT, TextPreview, VideoPreview } from "./viewer/previews";
 import { InfoPanel } from "./viewer/InfoPanel";
@@ -40,6 +40,9 @@ import { ArchivedStage } from "./storage/ArchivedStage";
 import { StorageSheet } from "./storage/StorageSheet";
 import { BringBackDialog } from "./storage/BringBackDialog";
 import { LockDialog } from "./storage/LockDialog";
+import { TextEditor } from "./viewer/TextEditor";
+import { ImageEditor, type ImageEditorHandle, type ImageSaved } from "./viewer/ImageEditor";
+import { ZipPreview } from "./viewer/ZipPreview";
 
 const KEY_OWNERS = "input, textarea, select, video, audio, [contenteditable], [role=dialog], [role=menu], [role=radiogroup], [role=tablist], [role=listbox], [role=slider]";
 
@@ -110,6 +113,8 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
   const [infoOpen, setInfoOpen] = useState(false);
   const [albumOpen, setAlbumOpen] = useState(false);
   const deleteGuard = useDeleteCheck(panel === "delete" ? bucketId : undefined, [fileKey]);
+  const [editing, setEditing] = useState(false);
+  const imageEditor = useRef<ImageEditorHandle>(null);
   const wide = useMediaQuery("(min-width: 1024px)");
   const stageRef = useRef<HTMLDivElement>(null);
   const chromeRef = useRef<HTMLElement>(null);
@@ -129,6 +134,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
     setD(null);
     setPanel(null);
     setFailed(false);
+    setEditing(false);
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bucketId, fileKey]);
@@ -165,7 +171,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
   }, [bucketId, loadedKey]);
 
   useEffect(() => {
-    if (!d) return;
+    if (!d || editing) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || panel !== null || (infoOpen && !wide)) return;
       if (e.target instanceof Element && e.target.closest(KEY_OWNERS)) return;
@@ -174,7 +180,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [d, router, l, panel, infoOpen, wide]);
+  }, [d, router, l, panel, infoOpen, wide, editing]);
 
   // The tile lives on another route, so the opening grows from centre instead of a true Flip.
   useLayoutEffect(() => {
@@ -284,14 +290,17 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
   const parent = parentOf(d.key);
   const mode = previewMode(d, failed);
   const url = d.viewUrl!;
-  const media = mode === "image" || mode === "video";
+  const imageEditable = mode === "image" && canEditImage(d);
+  const editingImage = editing && imageEditable;
+  const media = (mode === "image" || mode === "video") && !editingImage;
   const bodyPrimary =
     mode === "audio" ||
     mode === "none" ||
     (mode === "text" && d.size > TEXT_LIMIT) ||
     (mode === "archived" && d.restore === "archived" && d.can.modify) ||
     panel === "rename" ||
-    panel === "move";
+    panel === "move" ||
+    editingImage;
   const folderName = parent ? parent.replace(/\/$/, "").split("/").pop() : d.bucket.name;
   const backHref = d.parentAccessible ? l.folder(d.bucket.name, parent) : !links ? "/shared" : null;
   const backLabel = d.parentAccessible ? `Back to ${folderName}` : "Back to Shared with you";
@@ -309,11 +318,21 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
     ...(d.can.modify && d.restore === "archived" ? [{ label: "Bring back", icon: "restore" as const, onSelect: () => setPanel("bring-back") }] : []),
     ...(d.role === "owner" ? [{ label: lockedUntil ? "Lock for longer" : "Lock until a date", icon: "locked" as const, onSelect: () => setPanel("lock") }] : []),
   ];
+  const imageItems: MenuEntry[] = editingImage
+    ? [
+        { label: "Replace original", icon: "refresh", onSelect: () => imageEditor.current?.replace() },
+        { label: "Reset changes", icon: "undo", onSelect: () => imageEditor.current?.reset() },
+        "separator",
+      ]
+    : imageEditable
+      ? [{ label: "Edit picture", icon: "crop", onSelect: () => (setPanel(null), setEditing(true)) }]
+      : [];
   const albumItems: MenuEntry[] = !embedded && (d.kind === "image" || d.kind === "video") ? [{ label: "Add to album", icon: "album", onSelect: () => setAlbumOpen(true) }] : [];
   const editItems: MenuEntry[] = [
     ...albumItems,
     ...(d.can.modify && !lockedUntil
       ? ([
+          ...imageItems,
           { label: "Rename", icon: "rename", onSelect: () => (setPanel("rename"), setInput(d.name)) },
           { label: "Move", icon: "move", onSelect: () => (setPanel("move"), setInput(parent)) },
         ] as MenuEntry[])
@@ -322,6 +341,17 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
   ];
   const desktopItems: MenuEntry[] =
     d.can.modify && !lockedUntil ? [...editItems, "separator", { label: "Delete", icon: "trash", danger: true, onSelect: () => setPanel("delete") }] : editItems;
+
+  const imageSaved = (r: ImageSaved) => {
+    setEditing(false);
+    if (r.replaced) {
+      toast.ok("Picture replaced");
+      void load();
+    } else {
+      toast.ok(`Saved as ${r.key.split("/").pop()}`);
+      router.push(l.file(d.bucket.name, r.key));
+    }
+  };
 
   const preview =
     mode === "archived" ? (
@@ -334,6 +364,8 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
         where={whereLabel(d)}
         onBack={() => void load()}
       />
+    ) : editingImage ? (
+      <ImageEditor ref={imageEditor} d={d} onCancel={() => setEditing(false)} onSaved={imageSaved} />
     ) : mode === "image" ? (
       <ImagePreview d={d} onFail={() => setFailed(true)} />
     ) : mode === "video" ? (
@@ -343,7 +375,13 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
     ) : mode === "pdf" ? (
       <PdfPreview d={d} url={url} />
     ) : mode === "text" ? (
-      <TextPreview d={d} url={url} />
+      d.size > TEXT_LIMIT ? (
+        <TextPreview d={d} url={url} />
+      ) : (
+        <TextEditor d={d} readOnly={!d.can.modify || !!lockedUntil} />
+      )
+    ) : mode === "zip" ? (
+      <ZipPreview d={d} />
     ) : (
       <NoPreview d={d} primary={panel !== "rename" && panel !== "move"} />
     );
@@ -363,22 +401,31 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
 
   return (
     <div className={frame}>
-      <header ref={chromeRef} className="flex h-(--topbar-height) shrink-0 items-center gap-2 border-b border-line px-4 max-md:h-auto max-md:min-h-16 max-md:px-2 max-md:py-2">
+      <header
+        ref={chromeRef}
+        className="flex h-(--topbar-height) shrink-0 items-center gap-2 border-b border-line px-4 max-md:h-auto max-md:min-h-16 max-md:px-2 max-md:py-2"
+      >
         {backHref && <IconButton icon="arrow-l" label={backLabel} href={backHref} />}
         <div className="min-w-0 flex-1 px-1">
           <h1 className="m-0 ellipsis text-body font-semibold text-ink" title={d.name}>
             {d.name}
           </h1>
           <p className="ellipsis text-caption text-muted">
-            <span className="max-md:hidden">
-              {whereLabel(d)}
-              {facts.length ? " · " : ""}
-            </span>
-            {facts.join(" · ")}
-            {lockedUntil && <span> · Locked until {formatDay(lockedUntil)}</span>}
+            {editingImage ? (
+              "Editing · nothing changes until you save"
+            ) : (
+              <>
+                <span className="max-md:hidden">
+                  {whereLabel(d)}
+                  {facts.length ? " · " : ""}
+                </span>
+                {facts.join(" · ")}
+                {lockedUntil && <span> · Locked until {formatDay(lockedUntil)}</span>}
+              </>
+            )}
           </p>
         </div>
-        {!media && (d.prev || d.next) && (
+        {!media && !editingImage && (d.prev || d.next) && (
           <div className="flex items-center gap-1">
             {d.prev ? (
               <IconButton icon="chev-l" label="Previous file" shortcut="←" dense href={fileLink(d.prev)} />
@@ -508,9 +555,12 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
 
           <div
             ref={stageRef}
-            className={cn("flex min-h-0 flex-1", media ? "items-center justify-center gap-6 p-6 max-md:p-0" : "overflow-y-auto")}
+            className={cn(
+              "flex min-h-0 flex-1",
+              media ? "items-center justify-center gap-6 p-6 max-md:p-0" : editingImage ? "max-md:overflow-y-auto" : "overflow-y-auto",
+            )}
             onTouchStart={(e) => {
-              if (mode !== "image" || e.touches.length !== 1) return;
+              if (!media || mode !== "image" || e.touches.length !== 1) return;
               swipe.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
             }}
             onTouchEnd={(e) => {
@@ -543,28 +593,31 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
         )}
       </div>
 
-      <nav
-        ref={barRef}
-        aria-label="File actions"
-        className={cn(
-          "flex shrink-0 justify-around border-t border-line bg-surface px-6 pt-2 pb-[calc(12px+var(--safe-bottom))] md:hidden",
-          embedded && "sticky bottom-0",
-        )}
-      >
-        {d.can.share && <BarButton icon="share" label="Share" onClick={() => setPanel("share")} />}
-        {d.can.star && (
-          <BarButton
-            glyph={<StarGlyph filled={!!d.starred} size={22} />}
-            label="Star"
-            pressed={!!d.starred}
-            pressedClass="aria-pressed:text-brass-text"
-            onClick={() => void toggleStar(false)}
-          />
-        )}
-        {d.downloadUrl && <BarButton icon="download" label="Save" href={d.downloadUrl} />}
-        <BarButton icon="info" label="Info" pressed={infoOpen} onClick={() => setInfoOpen((o) => !o)} />
-        {d.can.modify && !lockedUntil && <BarButton icon="trash" label="Delete" onClick={() => setPanel("delete")} />}
-      </nav>
+      {!editingImage && (
+        <nav
+          ref={barRef}
+          aria-label="File actions"
+          className={cn(
+            "flex shrink-0 justify-around border-t border-line bg-surface px-6 pt-2 pb-[calc(12px+var(--safe-bottom))] md:hidden",
+            embedded && "sticky bottom-0",
+          )}
+        >
+          {d.can.share && <BarButton icon="share" label="Share" onClick={() => setPanel("share")} />}
+          {imageEditable && !lockedUntil && <BarButton icon="crop" label="Edit" onClick={() => (setPanel(null), setEditing(true))} />}
+          {d.can.star && (
+            <BarButton
+              glyph={<StarGlyph filled={!!d.starred} size={22} />}
+              label="Star"
+              pressed={!!d.starred}
+              pressedClass="aria-pressed:text-brass-text"
+              onClick={() => void toggleStar(false)}
+            />
+          )}
+          {d.downloadUrl && <BarButton icon="download" label="Save" href={d.downloadUrl} />}
+          <BarButton icon="info" label="Info" pressed={infoOpen} onClick={() => setInfoOpen((o) => !o)} />
+          {d.can.modify && !lockedUntil && <BarButton icon="trash" label="Delete" onClick={() => setPanel("delete")} />}
+        </nav>
+      )}
 
       {!wide && (
         <Sheet open={infoOpen} onOpenChange={setInfoOpen} title={d.name} description="Details">

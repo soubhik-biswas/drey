@@ -10,8 +10,8 @@ import { type Detail, clock, extensionOf, kindLabel, whereLabel } from "./detail
 export const TEXT_LIMIT = 2 * 1024 ** 2;
 
 export function ImagePreview({ d, onFail }: { d: Detail; onFail: () => void }) {
-  const [src, setSrc] = useState(d.previewable ? apiUrl("/preview", { bucket: d.bucket.id, key: d.key }) : d.viewUrl!);
-  useEffect(() => setSrc(d.previewable ? apiUrl("/preview", { bucket: d.bucket.id, key: d.key }) : d.viewUrl!), [d]);
+  const [src, setSrc] = useState(d.previewable ? apiUrl("/preview", { bucket: d.bucket.id, key: d.key, v: d.lastModified }) : d.viewUrl!);
+  useEffect(() => setSrc(d.previewable ? apiUrl("/preview", { bucket: d.bucket.id, key: d.key, v: d.lastModified }) : d.viewUrl!), [d]);
   const usingPreview = src !== d.viewUrl;
   return (
     <figure className="m-0 flex h-full min-h-0 w-full flex-col items-center justify-center gap-3">

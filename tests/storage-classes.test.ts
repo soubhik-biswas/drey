@@ -181,6 +181,9 @@ describe("locking until a date", () => {
     const replace = await owner.post("/uploads/start", { bucket: bucketId, prefix: "Docs/", path: "contract.pdf", size: 1, onConflict: "replace" });
     expect(replace.status).toBe(409);
     expect(replace.data.error.code).toBe("locked");
+    const edit = await owner.post("/edit/text", { bucket: bucketId, key: "Docs/contract.pdf", text: "changed", force: true });
+    expect(edit.status).toBe(409);
+    expect(edit.data.error.code).toBe("locked");
 
     const shorter = await owner.post("/storage/lock", { bucket: bucketId, key: "Docs/contract.pdf", until: until - 30 * DAY });
     expect(shorter.status).toBe(409);
