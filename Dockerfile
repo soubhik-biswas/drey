@@ -22,6 +22,5 @@ COPY --from=build /app/src ./src
 COPY --from=build /app/scripts ./scripts
 RUN mkdir -p /data && chown node:node /data
 USER node
-VOLUME /data
 EXPOSE 3000
 CMD ["npx", "next", "start", "-p", "3000"]
