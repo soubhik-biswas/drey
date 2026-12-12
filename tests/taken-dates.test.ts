@@ -9,7 +9,7 @@ import type { FakeS3 } from "./fake-s3";
 import { closeDb, getDb, MIGRATIONS } from "@/lib/db";
 import { exifDate, readPhotoTags } from "@/lib/exif";
 import { momentOf, shownAt, takenWall, wallClock } from "@/lib/wall-clock";
-import { WALL_CLOCK, formatDateTime, monthLabel } from "@/client/format";
+import { WALL_CLOCK, formatDateTime, monthLabel, timeLeft } from "@/client/format";
 
 const ZONES = ["Asia/Kolkata", "America/Los_Angeles", "UTC", "Pacific/Kiritimati"];
 const startZone = process.env.TZ;
@@ -98,6 +98,25 @@ describe("photo dates across the app", () => {
     expect(await found("from=2026-01-06&to=2026-01-06")).toEqual(["Trips/scan.jpg"]);
     expect(await found("from=2026-01-05&to=2026-01-05")).toEqual([]);
 
+    const split = (await owner.get("/photos?sorted=1")).data;
+    expect(split.items.map((i: { key: string }) => i.key)).toEqual(["Trips/clip.mp4", "Trips/goa.jpg"]);
+    expect(split.sorting.count).toBe(1);
+    expect(split.sorting.items.map((i: { key: string }) => i.key)).toEqual(["Trips/scan.jpg"]);
+    expect(split.years).toEqual([2023]);
+    expect((await owner.get("/photos/progress")).data).toMatchObject({ sorting: 1, previews: { total: 3 } });
+    getDb().prepare("update objects set meta_state = 'done' where key = 'Trips/scan.jpg'").run();
+    const read = (await owner.get("/photos?sorted=1")).data;
+    expect(read.sorting).toEqual({ count: 0, items: [] });
+    expect(read.items.map((i: { key: string }) => i.key)).toEqual(["Trips/scan.jpg", "Trips/clip.mp4", "Trips/goa.jpg"]);
+    expect(read.items.map((i: { at: number }) => formatDateTime(i.at, WALL_CLOCK))).toEqual([
+      "Tuesday, 6 January 2026 · 1:30\u00a0AM",
+      "Tuesday, 26 December 2023 · 1:30\u00a0AM",
+      "Monday, 25 December 2023 · 11:30\u00a0PM",
+    ]);
+    getDb().prepare("update objects set meta_state = null, storage_class = 'DEEP_ARCHIVE' where key = 'Trips/scan.jpg'").run();
+    expect((await owner.get("/photos?sorted=1")).data.sorting.count).toBe(0);
+    expect((await new Client().get("/photos/progress")).status).not.toBe(200);
+
     const detail = (await owner.get(`/object?bucket=${bucketId}&key=${encodeURIComponent("Trips/goa.jpg")}`)).data;
     expect(detail.media.takenAt).toBe(lateEvening);
 
@@ -106,6 +125,17 @@ describe("photo dates across the app", () => {
     expect(christmas[0].items.map((i) => i.key)).toEqual(["Trips/goa.jpg"]);
     const boxingDay = (await owner.get("/memories?date=2026-12-26")).data.groups as { items: { key: string }[] }[];
     expect(boxingDay[0].items.map((i) => i.key)).toEqual(["Trips/clip.mp4"]);
+  });
+});
+
+describe("how long sorting has left", () => {
+  it("says nothing until the count has moved, then estimates from the pace so far", () => {
+    const start = { n: 300, at: 0 };
+    expect(timeLeft(start, { n: 300, at: 8000 })).toBeNull();
+    expect(timeLeft(start, { n: 200, at: 60_000 })).toBe("About 2 minutes left");
+    expect(timeLeft(start, { n: 10, at: 60_000 })).toBe("Less than a minute left");
+    expect(timeLeft(start, { n: 299, at: 60_000 })).toBe("About 5 hours left");
+    expect(timeLeft(start, { n: 0, at: 60_000 })).toBeNull();
   });
 });
 

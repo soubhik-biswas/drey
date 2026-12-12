@@ -19,6 +19,8 @@
 
 ### Fixed
 
+- Photos no longer files a new photo under the day it was uploaded while its date is still being read. Those photos wait in a "Being sorted" group with a count and the time left, then move to their month by themselves.
+- The line above the photo grid says what is happening ("Making previews: 310 of 973 done") instead of only that some tiles have no thumbnail.
 - Setup now picks up your time zone from the browser and shows it ("Your time zone: India time (IST) · Change"). A Drey set up before this takes the owner's zone on their next visit, and never replaces one that was chosen in Settings.
 - The greeting on Home follows the clock of the person looking at it.
 - Time zones are named in plain words ("India time (IST)") in the share dialog, setup and Settings. The Settings list can be searched and is grouped by part of the world, with this device's zone on top.

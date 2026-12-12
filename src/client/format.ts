@@ -99,6 +99,18 @@ export function formatWhen(ms: number, opts: DateOptions & { relative?: boolean;
   return `${word ? cap(word) : formatDay(ms, opts)} · ${time}`;
 }
 
+// Time left for a count that is going down; null until it has moved.
+export function timeLeft(start: { n: number; at: number }, now: { n: number; at: number }): string | null {
+  const done = start.n - now.n;
+  const elapsed = now.at - start.at;
+  if (done <= 0 || elapsed <= 0 || now.n <= 0) return null;
+  const minutes = Math.ceil((now.n * elapsed) / done / 60_000);
+  if (minutes <= 1) return "Less than a minute left";
+  if (minutes < 60) return `About ${minutes} minutes left`;
+  const hours = Math.round(minutes / 60);
+  return `About ${hours} ${hours === 1 ? "hour" : "hours"} left`;
+}
+
 export type PartOfDay = "morning" | "afternoon" | "evening";
 
 export function partOfDay(hour: number): PartOfDay {

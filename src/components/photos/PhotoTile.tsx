@@ -15,13 +15,16 @@ export const PhotoTile = memo(function PhotoTile({
   selecting,
   selected,
   onToggle,
+  undated,
 }: {
   item: PhotoItem;
   tags?: Map<number, TagInfo>;
   selecting?: boolean;
   selected?: boolean;
   onToggle?: (item: PhotoItem) => void;
+  undated?: boolean;
 }) {
+  const title = undated ? item.key : `${item.key} · ${formatDateTime(item.at, WALL_CLOCK)}`;
   const ext = item.name.includes(".") ? item.name.split(".").pop()?.toUpperCase() : undefined;
   const video = item.kind === "video";
   const body = (
@@ -64,7 +67,7 @@ export const PhotoTile = memo(function PhotoTile({
       <button
         type="button"
         aria-pressed={!!selected}
-        title={`${item.key} · ${formatDateTime(item.at, WALL_CLOCK)}`}
+        title={title}
         onClick={() => onToggle?.(item)}
         className={cn("group relative block aspect-square w-full overflow-hidden rounded-xs bg-sunken", selected && "outline-3 -outline-offset-3 outline-link")}
       >
@@ -82,7 +85,7 @@ export const PhotoTile = memo(function PhotoTile({
     );
   }
   return (
-    <Link href={fileHref(item.bucketName, item.key)} title={`${item.key} · ${formatDateTime(item.at, WALL_CLOCK)}`} className="group relative block aspect-square overflow-hidden rounded-xs bg-sunken">
+    <Link href={fileHref(item.bucketName, item.key)} title={title} className="group relative block aspect-square overflow-hidden rounded-xs bg-sunken">
       {body}
     </Link>
   );

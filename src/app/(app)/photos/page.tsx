@@ -2,20 +2,32 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, errorText } from "@/client/api";
-import { monthLabel, WALL_CLOCK } from "@/client/format";
+import { monthLabel, timeLeft, WALL_CLOCK } from "@/client/format";
 import { Banner, Button, Chip, EmptyState, Icon, PageHeader, Select, Skeleton } from "@/components/ui";
 import { PhotoTile, type PhotoItem } from "@/components/photos/PhotoTile";
 import { TagDot, useTagMap } from "@/components/tags/TagParts";
 import { PhotoSelectBar, usePhotoSelection } from "@/components/photos/PhotoSelection";
 
 type Item = PhotoItem;
-type Resp = { items: Item[]; next: number | null; counts: { all: number; image: number; video: number }; years: number[]; tagCounts?: { id: number; count: number }[] };
+type Previews = { waiting: number; total: number };
+type Resp = {
+  items: Item[];
+  next: number | null;
+  counts: { all: number; image: number; video: number };
+  years: number[];
+  tagCounts?: { id: number; count: number }[];
+  sorting: { count: number; items: Item[] };
+  previews: Previews;
+};
+type Progress = { sorting: number; previews: Previews };
+
+const POLL_MS = 8000;
 
 const GRID = "grid grid-cols-4 gap-0.5 sm:grid-cols-6 sm:gap-1 md:grid-cols-8 xl:grid-cols-10";
 
 export default function PhotosPage() {
   const [items, setItems] = useState<Item[]>([]);
-  const [meta, setMeta] = useState<Omit<Resp, "items" | "next"> | null>(null);
+  const [meta, setMeta] = useState<Pick<Resp, "counts" | "years"> | null>(null);
   const [next, setNext] = useState<number | null>(null);
   const [kind, setKind] = useState("");
   const [bucket, setBucket] = useState("");
@@ -28,6 +40,11 @@ export default function PhotosPage() {
   const [year, setYear] = useState<number | null>(null);
   const [status, setStatus] = useState("");
   const [more, setMore] = useState(false);
+  const [sorting, setSorting] = useState<Resp["sorting"]>({ count: 0, items: [] });
+  const [previews, setPreviews] = useState<Previews>({ waiting: 0, total: 0 });
+  const [left, setLeft] = useState<string | null>(null);
+  const [stale, setStale] = useState(false);
+  const sortStart = useRef<{ n: number; at: number } | null>(null);
   const req = useRef(0);
   const gridRef = useRef<HTMLDivElement>(null);
   const moreRef = useRef<HTMLButtonElement>(null);
@@ -38,16 +55,28 @@ export default function PhotosPage() {
     api<{ buckets: { id: number; name: string }[] }>("/buckets").then((r) => setBuckets(r.buckets), () => {});
   }, []);
 
-  async function load(before?: number, replace = !before) {
+  const filters = { ...(kind ? { kind } : {}), ...(bucket ? { bucket } : {}), ...(tag ? { tag } : {}) };
+
+  async function load(before?: number, replace = !before, quiet = false) {
     const id = ++req.current;
-    setLoading(true);
-    setError("");
-    setMore(!replace);
+    if (!quiet) {
+      setLoading(true);
+      setError("");
+      setMore(!replace);
+    }
     if (!replace) setStatus("Loading older photos");
     try {
-      const q = new URLSearchParams({ ...(before ? { before: String(before) } : {}), ...(kind ? { kind } : {}), ...(bucket ? { bucket } : {}), ...(tag ? { tag } : {}) });
+      const q = new URLSearchParams({ sorted: "1", ...(before ? { before: String(before) } : {}), ...filters });
       const r = await api<Resp>(`/photos?${q}`);
       if (id !== req.current) return;
+      if (!before) {
+        setSorting(r.sorting);
+        setStale(false);
+        if (!r.sorting.count) sortStart.current = null;
+        else sortStart.current ??= { n: r.sorting.count, at: Date.now() };
+        if (!r.sorting.count) setLeft(null);
+      }
+      setPreviews(r.previews);
       const keepFocus = !replace && !r.next && document.activeElement === moreRef.current;
       focusFrom.current = keepFocus && r.items.length ? items.length : null;
       setItems((prev) => (replace ? r.items : [...prev, ...r.items]));
@@ -56,13 +85,37 @@ export default function PhotosPage() {
       setTagCounts(r.tagCounts ?? []);
       setStatus(replace ? "" : r.next ? `Showing ${(items.length + r.items.length).toLocaleString()} photos and videos` : "All photos and videos loaded");
     } catch (err) {
-      if (id !== req.current) return;
+      if (id !== req.current || quiet) return;
       setError(errorText(err));
       setStatus("");
     } finally {
       if (id === req.current) setLoading(false);
     }
   }
+
+  const working = sorting.count > 0 || previews.waiting > 0;
+  const firstPageOnly = items.length <= 300;
+
+  useEffect(() => {
+    if (!working || loading) return;
+    const timer = window.setInterval(async () => {
+      if (document.hidden) return;
+      try {
+        const p = await api<Progress>(`/photos/progress?${new URLSearchParams(filters)}`);
+        const changed = p.sorting !== sorting.count || p.previews.waiting !== previews.waiting;
+        if (sortStart.current) setLeft(timeLeft(sortStart.current, { n: p.sorting, at: Date.now() }));
+        if (!changed) return;
+        if (firstPageOnly) void load(undefined, true, true);
+        else {
+          setSorting((s) => ({ ...s, count: p.sorting }));
+          setPreviews(p.previews);
+          setStale(true);
+        }
+      } catch {}
+    }, POLL_MS);
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [working, loading, sorting.count, previews.waiting, firstPageOnly, kind, bucket, tag]);
 
   useEffect(() => {
     const from = focusFrom.current;
@@ -83,14 +136,17 @@ export default function PhotosPage() {
   }
 
   const groups = useMemo(() => {
-    const out: { id: string; label: string; list: Item[] }[] = [];
+    // Pages can overlap by a few hours at their edges, so months are merged and ordered here.
+    const months = new Map<number, { id: string; label: string; list: Item[] }>();
     for (const i of items) {
       const t = new Date(i.at);
-      const id = `${t.getUTCFullYear()}-${t.getUTCMonth()}`;
-      let g = out[out.length - 1];
-      if (!g || g.id !== id) out.push((g = { id, label: monthLabel(i.at, WALL_CLOCK), list: [] }));
+      const month = t.getUTCFullYear() * 12 + t.getUTCMonth();
+      let g = months.get(month);
+      if (!g) months.set(month, (g = { id: String(month), label: monthLabel(i.at, WALL_CLOCK), list: [] }));
       g.list.push(i);
     }
+    const out = [...months].sort((a, b) => b[0] - a[0]).map(([, g]) => g);
+    for (const g of out) g.list.sort((a, b) => b.at - a.at);
     return out;
   }, [items]);
   const missingThumbs = useMemo(() => items.some((i) => !i.thumb), [items]);
@@ -194,7 +250,29 @@ export default function PhotosPage() {
         </div>
       )}
 
-      {missingThumbs && !error && <p className="mb-4 text-small text-muted">Tiles with an icon don’t have a thumbnail. Open one to see the file.</p>}
+      {!error && previews.waiting > 0 ? (
+        <p className="mb-4 text-small text-muted">
+          Making previews: <span className="tnum">{(previews.total - previews.waiting).toLocaleString("en-GB")}</span> of <span className="tnum">{previews.total.toLocaleString("en-GB")}</span> done. Tiles fill in by
+          themselves.
+        </p>
+      ) : (
+        missingThumbs && !error && <p className="mb-4 text-small text-muted">Tiles with an icon can’t be previewed here. Open one to see the file.</p>
+      )}
+
+      {stale && (
+        <Banner
+          tone="info"
+          title="Photos have moved to their dates"
+          className="mb-4"
+          action={
+            <Button size="sm" icon="refresh" onClick={() => (setYear(null), void load())}>
+              Refresh
+            </Button>
+          }
+        >
+          Refresh to see them in place.
+        </Banner>
+      )}
 
       {error && (
         <Banner
@@ -220,7 +298,7 @@ export default function PhotosPage() {
       )}
 
       <div className={years.length ? "lg:pr-16" : undefined}>
-        {loading && !items.length && !error && (
+        {loading && !items.length && !sorting.count && !error && (
           <div role="status">
             <span className="sr-only">Loading photos</span>
             <Skeleton className="mt-1.5 mb-2 h-5 w-40" />
@@ -232,7 +310,7 @@ export default function PhotosPage() {
           </div>
         )}
 
-        {!loading && !items.length && !error && (
+        {!loading && !items.length && !sorting.count && !error && (
           <EmptyState
             pose="searching"
             drawKey="photos"
@@ -262,6 +340,25 @@ export default function PhotosPage() {
               )
             }
           />
+        )}
+
+        {sorting.count > 0 && (
+          <section aria-label="Being sorted" className="mt-1.5 mb-5">
+            <h2 className="text-h3 text-ink">
+              Being sorted<span className="text-body font-normal text-muted"> · {sorting.count.toLocaleString("en-GB")}</span>
+            </h2>
+            <p className="mt-1 mb-2 text-small text-muted">
+              Drey is reading when each of these was taken. They move to their month by themselves{left ? `. ${left}.` : "."}
+            </p>
+            <div className={GRID}>
+              {sorting.items.map((i) => (
+                <PhotoTile key={i.bucketId + i.key} item={i} tags={tagMap} selecting={sel.selecting} selected={sel.selecting && sel.isPicked(i)} onToggle={sel.toggle} undated />
+              ))}
+            </div>
+            {sorting.count > sorting.items.length && (
+              <p className="mt-2 text-small text-muted">and {(sorting.count - sorting.items.length).toLocaleString("en-GB")} more</p>
+            )}
+          </section>
         )}
 
         <div ref={gridRef}>

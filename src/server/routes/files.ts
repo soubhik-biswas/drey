@@ -38,6 +38,8 @@ import { assertLinkDownload, checkGuestUpload, linkDownloadPaused, recordGuestUp
 import { pauseDelete, shouldPause, waitingPauseFor } from "@/lib/paused-deletes";
 import { getOwner } from "@/lib/auth";
 import { shownAt, takenWall } from "@/lib/wall-clock";
+import { thumbnailsEnabled } from "@/lib/config";
+import { installTimeZone } from "@/lib/settings";
 
 function bucketFrom(ctx: Ctx, source: "query" | "body" = "query"): BucketRow {
   const raw = source === "query" ? ctx.query.get("bucket") : ctx.body.bucket;
@@ -442,55 +444,99 @@ route("POST", "/files/download-list", async (ctx) => {
   return { files: out };
 });
 
-route("GET", "/photos", (ctx) => {
+// Mirrors what the background reader picks up, so nothing waits here that will never be read.
+const DATE_UNREAD = "coalesce(meta_state is null and taken_at is null and storage_class not in ('GLACIER', 'DEEP_ARCHIVE'), 0)";
+
+function photoScope(ctx: Ctx): { base: string; args: (string | number)[]; bucket: number | null } | null {
   requireLinkLive(ctx.principal);
   const scopes = scopesOf(ctx.principal);
   if (ctx.principal.type === "anon") throw notFound();
-  const before = Number(ctx.query.get("before")) || Number.MAX_SAFE_INTEGER;
-  const bucketParam = Number(ctx.query.get("bucket")) || null;
-  const kind = ctx.query.get("kind");
+  const bucket = Number(ctx.query.get("bucket")) || null;
   const tagParam = ctx.query.get("tag");
   const tagId = tagParam ? Number(tagParam) : null;
   if (tagId !== null && (!Number.isInteger(tagId) || tagId < 1)) throw badRequest("Pick a tag from the list.");
   if (tagId !== null && ctx.principal.type !== "owner" && ctx.principal.type !== "guest") throw badRequest("Tags are only for people signed in to Drey.");
-  const when = "coalesce(taken_at, last_modified)";
-  const scopeWhere: string[] = [];
-  const scopeArgs: (string | number)[] = [];
-  if (bucketParam) (scopeWhere.push("bucket_id = ?"), scopeArgs.push(bucketParam));
+  const where: string[] = [];
+  const args: (string | number)[] = [];
+  if (bucket) (where.push("bucket_id = ?"), args.push(bucket));
   if (scopes !== "all") {
-    if (!scopes.length) return { items: [], next: null, counts: { all: 0, image: 0, video: 0 }, years: [] };
+    if (!scopes.length) return null;
     const parts: string[] = [];
     for (const s of scopes) {
-      if (s.type === "bucket") (parts.push("bucket_id = ?"), scopeArgs.push(s.bucketId));
-      else if (s.type === "folder") (parts.push("(bucket_id = ? and key >= ? and key < ?)"), scopeArgs.push(s.bucketId, s.target, rangeEnd(s.target)));
-      else (parts.push("(bucket_id = ? and key = ?)"), scopeArgs.push(s.bucketId, s.target));
+      if (s.type === "bucket") (parts.push("bucket_id = ?"), args.push(s.bucketId));
+      else if (s.type === "folder") (parts.push("(bucket_id = ? and key >= ? and key < ?)"), args.push(s.bucketId, s.target, rangeEnd(s.target)));
+      else (parts.push("(bucket_id = ? and key = ?)"), args.push(s.bucketId, s.target));
     }
-    scopeWhere.push("(" + parts.join(" or ") + ")");
+    where.push("(" + parts.join(" or ") + ")");
   }
-  if (tagId) (scopeWhere.push("exists (select 1 from file_tags ft where ft.bucket_id = objects.bucket_id and ft.key = objects.key and ft.tag_id = ?)"), scopeArgs.push(tagId));
-  const base = ["kind in ('image', 'video')", ...scopeWhere].join(" and ");
-  const kinds = kind === "image" || kind === "video" ? `kind = '${kind}'` : "1";
+  if (tagId) (where.push("exists (select 1 from file_tags ft where ft.bucket_id = objects.bucket_id and ft.key = objects.key and ft.tag_id = ?)"), args.push(tagId));
+  return { base: ["kind in ('image', 'video')", ...where].join(" and "), args, bucket };
+}
+
+const kindFilter = (kind: string | null) => (kind === "image" || kind === "video" ? `kind = '${kind}'` : "1");
+
+// How many photos still wait for their date to be read, and for a preview to be made.
+function photoProgress(scope: { base: string; args: (string | number)[] }, kind: string | null) {
+  const r = getDb()
+    .prepare(`select count(*) as total, coalesce(sum(${DATE_UNREAD}), 0) as unread, coalesce(sum(thumb is null), 0) as unmade from objects where ${scope.base} and ${kindFilter(kind)}`)
+    .get(...scope.args) as { total: number; unread: number; unmade: number };
+  return { sorting: r.unread, previews: { waiting: thumbnailsEnabled() ? r.unmade : 0, total: r.total } };
+}
+
+route("GET", "/photos/progress", (ctx) => {
+  const scope = photoScope(ctx);
+  if (!scope) return { sorting: 0, previews: { waiting: 0, total: 0 } };
+  return photoProgress(scope, ctx.query.get("kind"));
+});
+
+route("GET", "/photos", (ctx) => {
+  const scope = photoScope(ctx);
+  // With sorted=1, photos whose date is still being read come back apart instead of under their upload date.
+  const split = ctx.query.get("sorted") === "1";
+  const empty = { items: [], next: null, counts: { all: 0, image: 0, video: 0 }, years: [], sorting: { count: 0, items: [] }, previews: { waiting: 0, total: 0 } };
+  if (!scope) return empty;
+  const before = Number(ctx.query.get("before")) || Number.MAX_SAFE_INTEGER;
+  const first = !ctx.query.has("before");
+  const kind = ctx.query.get("kind");
+  const when = "coalesce(taken_at, last_modified)";
+  const { base, args } = scope;
+  const kinds = kindFilter(kind);
+  const dated = split ? `${DATE_UNREAD} = 0` : "1";
   const rows = getDb()
-    .prepare(`select * from objects where ${base} and ${kinds} and ${when} < ? order by ${when} desc limit 300`)
-    .all(...scopeArgs, before) as ObjectRow[];
+    .prepare(`select * from objects where ${base} and ${kinds} and ${dated} and ${when} < ? order by ${when} desc limit 300`)
+    .all(...args, before) as ObjectRow[];
   const counts = getDb()
     .prepare(`select count(*) as all_count, sum(kind = 'image') as image, sum(kind = 'video') as video from objects where ${base}`)
-    .get(...scopeArgs) as { all_count: number; image: number | null; video: number | null };
+    .get(...args) as { all_count: number; image: number | null; video: number | null };
   const years = getDb()
-    .prepare(`select distinct cast(strftime('%Y', ${when} / 1000, 'unixepoch') as integer) as y from objects where ${base} order by y desc`)
-    .all(...scopeArgs) as { y: number }[];
+    .prepare(`select distinct cast(strftime('%Y', ${when} / 1000, 'unixepoch') as integer) as y from objects where ${base} and ${dated} order by y desc`)
+    .all(...args) as { y: number }[];
   const names = new Map((getDb().prepare("select id, name from buckets").all() as { id: number; name: string }[]).map((b) => [b.id, b.name]));
-  return {
-    items: withTags(
+  const zone = installTimeZone();
+  // Stored order mixes camera clocks with real moments, so each page is put in the order its dates are shown.
+  const json = (list: ObjectRow[]) =>
+    withTags(
       ctx.principal,
-      rows.map((o) => ({ ...fileJson(o, new Map()), takenAt: takenWall(o), at: shownAt(o), bucketId: o.bucket_id, bucketName: names.get(o.bucket_id) })),
-    ),
-    tagCounts: photoTagCounts(ctx.principal, bucketParam),
+      list
+        .map((o) => ({ ...fileJson(o, new Map()), takenAt: takenWall(o, zone), at: shownAt(o, zone), bucketId: o.bucket_id, bucketName: names.get(o.bucket_id) }))
+        .sort((a, b) => b.at - a.at),
+    );
+  const progress = photoProgress(scope, kind);
+  const unread =
+    split && first && progress.sorting
+      ? (getDb().prepare(`select * from objects where ${base} and ${kinds} and ${DATE_UNREAD} = 1 order by last_modified desc limit 60`).all(...args) as ObjectRow[])
+      : [];
+  return {
+    items: json(rows),
+    tagCounts: photoTagCounts(ctx.principal, scope.bucket),
     next: rows.length === 300 ? (rows[rows.length - 1].taken_at ?? rows[rows.length - 1].last_modified) : null,
     counts: { all: counts.all_count, image: counts.image ?? 0, video: counts.video ?? 0 },
     years: years.map((y) => y.y),
+    sorting: { count: split ? progress.sorting : 0, items: json(unread) },
+    previews: progress.previews,
   };
 });
+
 
 route("GET", "/search", (ctx) => {
   if (ctx.principal.type === "anon") throw notFound();
