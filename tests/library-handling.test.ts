@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boxHits, boxOf, dragWords, draggedKeys, dropPlan, rangeBetween, renameProblem, stemEnd } from "@/components/library/handling";
+import { boxHits, boxOf, carriesFiles, dragWords, draggedKeys, dropPlan, rangeBetween, renameProblem, stemEnd } from "@/components/library/handling";
 
 const order = ["a/", "b/", "1.jpg", "2.jpg", "3.jpg", "4.jpg"];
 
@@ -61,6 +61,14 @@ describe("dragging files onto a folder", () => {
   it("never moves a folder into itself", () => {
     expect(dropPlan(["Photos/Goa/"], "Photos/Goa/Day 1/", "Photos/")).toBeNull();
     expect(dropPlan(["Photos/Goa/", "Photos/1.jpg"], "Photos/Goa/Day 1/", "Photos/")).toEqual({ keys: ["Photos/1.jpg"], dest: "Photos/Goa/Day 1/" });
+  });
+});
+
+describe("dragging in from the computer", () => {
+  it("lights the page for files only, not for a dragged link or text", () => {
+    expect(carriesFiles(["Files"])).toBe(true);
+    expect(carriesFiles(["text/uri-list", "text/plain"])).toBe(false);
+    expect(carriesFiles(undefined)).toBe(false);
   });
 });
 

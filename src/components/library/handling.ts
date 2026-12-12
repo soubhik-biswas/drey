@@ -34,6 +34,9 @@ export function dropPlan(dragged: string[], target: string | null, from: string)
   return keys.length ? { keys, dest: target } : null;
 }
 
+// Only files from the computer light the page; a dragged link or piece of text does not.
+export const carriesFiles = (types: ArrayLike<string> | undefined): boolean => !!types && Array.from(types).includes("Files");
+
 export function stemEnd(name: string, folder: boolean): number {
   const dot = name.lastIndexOf(".");
   return folder || dot <= 0 ? name.length : dot;

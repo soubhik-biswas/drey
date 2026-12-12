@@ -15,8 +15,8 @@ import { Banner, Button, Fab, Icon, Sheet, cn, toast, useMediaQuery, type MenuEn
 import { ShareDialog } from "./ShareDialog";
 import type { BrowserLinks, FileItem, Listing, Panel, Sort, ViewMode } from "./library/types";
 import { listingSignature, nameOfKey, plural, sortFiles } from "./library/util";
-import { rangeBetween } from "./library/handling";
-import { useHandling } from "./library/useHandling";
+import { carriesFiles, rangeBetween } from "./library/handling";
+import { light, unlight, useHandling } from "./library/useHandling";
 import { LibraryHeader } from "./library/LibraryHeader";
 import { EmptyFolder, LoadErrorState, LoadingFolder, UnreachableState } from "./library/FolderStates";
 import { ListView } from "./library/ListView";
@@ -70,7 +70,8 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [view, setView] = useViewMode();
   const [sort, setSort] = useState<Sort>("name");
-  const [dropping, setDropping] = useState(false);
+  const [dropInto, setDropInto] = useState<string | null>(null);
+  const dragDepth = useRef(0);
   const [panel, setPanel] = useState<Panel>(null);
   const [panelFolder, setPanelFolder] = useState<string | null>(null);
   const [detailsKey, setDetailsKey] = useState<string | null>(null);
@@ -471,10 +472,18 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
 
   const thumbUrl = useCallback((key: string) => apiUrl("/thumb", { bucket: bucketId, key }), [bucketId]);
 
-  function addFiles(list: { file: File; path?: string }[]) {
+  function addFiles(list: { file: File; path?: string }[], into = prefix) {
     if (!data?.can.upload || !list.length) return;
-    uploads().add(list, bucketId, prefix);
+    uploads().add(list, bucketId, into);
   }
+
+  useEffect(() => {
+    if (dropInto === null || dropInto === prefix) return;
+    const el = itemsRef.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(dropInto)}"]`);
+    if (!el) return;
+    light(el);
+    return () => unlight(el);
+  }, [dropInto, prefix]);
 
   function changeSort(v: Sort) {
     const els = flipTargets();
@@ -721,22 +730,30 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
     <div
       ref={rootRef}
       className={bottomPad}
+      onDragEnter={(e) => {
+        if (carriesFiles(e.dataTransfer.types)) dragDepth.current++;
+      }}
       onDragOver={(e) => {
-        if (!data.can.upload) return;
+        if (!data.can.upload || !carriesFiles(e.dataTransfer.types)) return;
         e.preventDefault();
-        setDropping(true);
+        const folder = e.target instanceof Element && itemsRef.current?.contains(e.target) ? e.target.closest<HTMLElement>('[data-key$="/"]') : null;
+        setDropInto(folder?.dataset.key ?? prefix);
       }}
       onDragLeave={(e) => {
-        if (e.currentTarget === e.target) setDropping(false);
+        if (!carriesFiles(e.dataTransfer.types)) return;
+        dragDepth.current = Math.max(0, dragDepth.current - 1);
+        if (!dragDepth.current) setDropInto(null);
       }}
       onDrop={async (e) => {
         e.preventDefault();
-        setDropping(false);
+        const into = dropInto ?? prefix;
+        dragDepth.current = 0;
+        setDropInto(null);
         if (!data.can.upload) return;
-        addFiles(await filesFromDrop(e.dataTransfer));
+        addFiles(await filesFromDrop(e.dataTransfer), into);
       }}
     >
-      <div className={dropping ? "rounded-lg outline-2 outline-offset-8 outline-link outline-dashed" : undefined}>
+      <div className={dropInto === prefix ? "rounded-lg bg-selected shadow-[0_0_0_8px_var(--selected),0_0_0_10px_var(--link)]" : undefined}>
         <LibraryHeader
           data={data}
           links={links}
@@ -1042,11 +1059,11 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
         {!wide && details}
       </Sheet>
 
-      {dropping && (
+      {dropInto !== null && (
         <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 bottom-[calc(28px+var(--safe-bottom))] z-30 flex justify-center px-4">
           <span className="inline-flex items-center gap-2 rounded-lg bg-ink px-4 py-3 text-body font-semibold text-paper shadow-xl motion-safe:animate-rise-in">
             <Icon name="upload" size={18} />
-            Drop to upload to {where}
+            Drop to upload to {dropInto === prefix ? where : nameOfKey(dropInto)}
           </span>
         </div>
       )}
