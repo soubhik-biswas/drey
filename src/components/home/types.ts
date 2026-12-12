@@ -15,7 +15,18 @@ export type StorageGlance = { bytes: number; ready: number; archive: number; fre
 export type StartId = "passkey" | "email" | "deleted" | "invite" | "album";
 export type StartStep = { id: StartId; done: boolean };
 
-export type HomeData = { layout: Layout; tiles: TileId[]; suggestion: Suggestion | null; storage: StorageGlance | null; started?: StartStep[] | null };
+type CoverBasics = { name: string; photos: number; videos: number; at: number; pictures: { bucketId: number; key: string }[] };
+export type HomeCover = ({ kind: "album"; albumId: number } & CoverBasics) | ({ kind: "folder"; bucketId: number; bucketName: string; prefix: string } & CoverBasics);
+
+export type HomeData = {
+  layout: Layout;
+  tiles: TileId[];
+  suggestion: Suggestion | null;
+  storage: StorageGlance | null;
+  started?: StartStep[] | null;
+  cover?: HomeCover | null;
+  can?: { share: boolean };
+};
 
 export type Opened = { bucketId: number; bucketName: string; key: string; name: string; size: number; kind: string; folder: string; thumb: boolean; openedAt: number };
 

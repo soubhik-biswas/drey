@@ -1,10 +1,11 @@
 import { getDb, now } from "./db";
-import { sharesOf, type Principal } from "./access";
+import { roleAt, sharesOf, type Principal } from "./access";
 import { passkeyCount, type User } from "./auth";
 import { estimate } from "./cost";
 import { badRequest, notFound } from "./errors";
 import { mailEnabled } from "./mail";
 import { nameOf } from "./paths";
+import { scopeWhere } from "./photo-tools";
 import { placeOf } from "./storage-classes";
 
 export const HOME_TILES = ["continue", "pinned", "memory", "suggestion", "storage"] as const;
@@ -262,6 +263,87 @@ export function storageGlance(): StorageGlance {
   return out;
 }
 
+const COVER_PICTURES = 4;
+const ALBUMS_TRIED = 12;
+const ALBUM_ROWS = 20_000;
+const FOLDERS_TRIED = 60;
+const MEDIA = "kind in ('image', 'video')";
+const HAS_PREVIEW = "thumb is not null and thumb not in ('fail', 'none')";
+
+type CoverPicture = { bucketId: number; key: string };
+type CoverCount = { photos: number; videos: number; at: number; pictures: CoverPicture[] };
+export type HomeCover =
+  | ({ kind: "album"; albumId: number; name: string } & CoverCount)
+  | ({ kind: "folder"; bucketId: number; bucketName: string; prefix: string; name: string } & CoverCount);
+
+type AlbumPick = { id: number; name: string; cover_bucket_id: number | null; cover_key: string | null; created_at: number };
+type MediaRow = { bucket_id: number; key: string; kind: string; preview: number };
+
+function albumCover(p: Principal, user: User): HomeCover | null {
+  const d = getDb();
+  const albums = d
+    .prepare("select id, name, cover_bucket_id, cover_key, created_at from albums where user_id = ? and hidden_at is null order by created_at desc, id desc limit ?")
+    .all(user.id, ALBUMS_TRIED) as AlbumPick[];
+  const media = d.prepare(
+    `select ai.bucket_id, ai.key, kind, (${HAS_PREVIEW}) as preview
+     from album_items ai join objects o on o.bucket_id = ai.bucket_id and o.key = ai.key
+     where ai.album_id = ? and ${MEDIA} order by ai.position, ai.id limit ?`,
+  );
+  for (const a of albums) {
+    const rows = (media.all(a.id, ALBUM_ROWS) as MediaRow[]).filter((r) => roleAt(p, r.bucket_id, r.key) !== null);
+    const shown = rows.filter((r) => r.preview);
+    if (!shown.length) continue;
+    const chosen = shown.find((r) => r.bucket_id === a.cover_bucket_id && r.key === a.cover_key);
+    const pictures = (chosen ? [chosen, ...shown.filter((r) => r !== chosen)] : shown).slice(0, COVER_PICTURES);
+    return {
+      kind: "album",
+      albumId: a.id,
+      name: a.name,
+      photos: rows.filter((r) => r.kind === "image").length,
+      videos: rows.filter((r) => r.kind === "video").length,
+      at: a.created_at,
+      pictures: pictures.map((r) => ({ bucketId: r.bucket_id, key: r.key })),
+    };
+  }
+  return null;
+}
+
+function folderCover(p: Principal): HomeCover | null {
+  const scope = scopeWhere(p);
+  if (!scope) return null;
+  const d = getDb();
+  const newest = d
+    .prepare(`select bucket_id, parent, last_modified from objects where kind = 'image' and ${HAS_PREVIEW} and ${scope.sql} order by last_modified desc limit ?`)
+    .all(...scope.args, FOLDERS_TRIED) as { bucket_id: number; parent: string; last_modified: number }[];
+  // A file shared by itself does not open the folder it sits in, so that folder is passed over.
+  const found = newest.find((r) => roleAt(p, r.bucket_id, r.parent) !== null);
+  if (!found) return null;
+  const bucket = d.prepare("select name from buckets where id = ?").get(found.bucket_id) as { name: string } | undefined;
+  if (!bucket) return null;
+  const pictures = d
+    .prepare(`select key from objects where bucket_id = ? and parent = ? and ${MEDIA} and ${HAS_PREVIEW} order by last_modified desc, key limit ?`)
+    .all(found.bucket_id, found.parent, COVER_PICTURES) as { key: string }[];
+  const count = d
+    .prepare(`select coalesce(sum(kind = 'image'), 0) as photos, coalesce(sum(kind = 'video'), 0) as videos from objects where bucket_id = ? and parent = ? and ${MEDIA}`)
+    .get(found.bucket_id, found.parent) as { photos: number; videos: number };
+  return {
+    kind: "folder",
+    bucketId: found.bucket_id,
+    bucketName: bucket.name,
+    prefix: found.parent,
+    name: found.parent ? nameOf(found.parent) : bucket.name,
+    photos: count.photos,
+    videos: count.videos,
+    at: found.last_modified,
+    pictures: pictures.map((r) => ({ bucketId: found.bucket_id, key: r.key })),
+  };
+}
+
+// What Home opens on: the newest album with photos, or else the folder photos were last added to.
+export function homeCover(p: Principal, user: User): HomeCover | null {
+  return albumCover(p, user) ?? folderCover(p);
+}
+
 export function homeData(p: Principal, user: User) {
   return {
     layout: getHomeLayout(user),
@@ -269,5 +351,7 @@ export function homeData(p: Principal, user: User) {
     suggestion: currentSuggestion(p, user),
     storage: user.role === "owner" ? storageGlance() : null,
     started: gettingStarted(user),
+    cover: homeCover(p, user),
+    can: { share: user.role === "owner" },
   };
 }

@@ -5,9 +5,9 @@ import { api, errorText } from "@/client/api";
 import { partOfDay as partOfDayAt, type PartOfDay } from "@/client/format";
 import { riseIn } from "@/client/motion";
 import { Banner, Button, EmptyState, IconButton, InlinePanel, Mascot, Menu, Skeleton, Switch, cn, toast } from "@/components/ui";
+import { CoverStrip } from "./CoverStrip";
 import { ContinueTile, MemoryTile, PinnedTile, StartTile, StorageTile, SuggestionTile, TileIcon } from "./HomeTiles";
 import { TILE_INFO, type HomeData, type Layout, type Opened, type Suggestion, type TileId } from "./types";
-
 
 const GRID = "grid grid-flow-row-dense grid-cols-1 items-start gap-4 md:grid-cols-2 lg:grid-cols-[1.2fr_1fr_1fr]";
 
@@ -261,6 +261,8 @@ export function HomePage({ firstName, partOfDay, initial, opens }: { firstName: 
           {error}
         </Banner>
       )}
+
+      {data?.cover && <CoverStrip cover={data.cover} />}
 
       {!data && !error && (
         <div role="status" aria-label="Loading Home" className={GRID}>
