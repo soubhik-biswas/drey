@@ -45,6 +45,18 @@ Links can have a password. Guests set a password once when they accept an invite
 - **Phone:** installable PWA, photo backup into a device folder and year/month folders that skips files already backed up, and the system share sheet ("Share to Drey").
 - **Scripts:** scoped API tokens (for example Uploader on `Backups/` only) that use the same `/api/v1` as the app.
 
+## Smart Organise
+
+Tidy any folder in the browser at `/organise`, with no account and no setup. Pick a folder on your computer (or try the sample files), choose a recipe or write rules in plain words ("Move blurry photos into Review"), watch a preview of every file flying into its new folder, then apply. Nothing is deleted or replaced, and one click puts everything back, even after the tab was closed.
+
+- **Rules:** when a file matches (type, name, size, date, location, colour, shape, screenshot, duplicate copy, similar shot, blurry, video length, where it is), move, copy, rename, tag or flag it, into folders like `Photos/{year}/{month} {month-name}`. Rules run top to bottom and the first match wins. Recipes: Downloads clean-up, Photo clean-up, Photos by date, By type, Photographer, Creator, Freelancer, Student and Colour story. Rules save as a file or share as a link; the rules travel in the link's `#` part, so they never reach a server.
+- **Photo sense, on this device:** exact copies by content hash; similar shots of the same moment by a 64-bit perceptual (DCT) hash, capture time, shape and light, keeping the biggest, sharpest shot; blurry photos by Laplacian variance in the sharpest part of the frame, against a limit set by the folder's own photos; colour by a saturation-weighted hue reading, so a sunset over a dark beach still counts as golden.
+- **Safe by design:** a write-ahead journal in IndexedDB records every step, so a run stopped by a closed tab resumes or undoes cleanly. A name already taken gets a number, a file already in place is left alone, and undo never removes a file someone changed since.
+- **Show it off:** the sort plays as an animation, and a 9:16 video of it can be saved and shared.
+- **Inside Drey:** a folder's More menu has Organise this folder. It sorts files in your storage with Drey's own move, copy, rename and tag actions, using the photo analysis Drey already has, so nothing is downloaded to be sorted.
+
+In Chrome and Edge it changes the folder; Safari and Firefox can preview only. Turn it off with `NEXT_PUBLIC_DREY_FLAGS=-organise`. The research, decisions and design are in [`docs/smart-organise/`](docs/smart-organise/), and how to use it is in [the guide](docs/smart-organise/guide.md).
+
 ## Design
 
 The interface follows the Drey design in [`design/`](design/): stage boards for every screen, and a handoff kit in [`design/handoff/`](design/handoff/README.md) with tokens, the Tailwind theme, motion specs, icons and brand assets.
