@@ -8,6 +8,8 @@ import { ActionBar, PasswordInput, SetupTopBar, StepHeading } from "@/components
 import { Banner, Button, Field, Input, Logo, Mascot } from "@/components/ui";
 import { WelcomeStage } from "@/components/welcome/WelcomeStage";
 import { flag } from "@/lib/flags";
+import { deviceTimeZone, zoneLabel } from "@/client/time-zones";
+import { TimeZonePicker } from "@/components/TimeZonePicker";
 
 const STEPS = ["You", "Storage", "Checks", "Your files"];
 
@@ -38,13 +40,18 @@ export function SetupWizard({ hasOwner, bucket: initialBucket }: { hasOwner: boo
   const [bucket, setBucket] = useState(initialBucket);
   const [draft, setDraft] = useState<ConnectDraft | undefined>();
   const [scannedFor, setScannedFor] = useState<number | null>(null);
-  const [form, setForm] = useState({ name: "", email: "", password: "", dreyName: "" });
+  const [form, setForm] = useState({ name: "", email: "", password: "", dreyName: "", timeZone: "" });
+  const [pickingZone, setPickingZone] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [finishing, setFinishing] = useState(false);
   const [finishError, setFinishError] = useState("");
   const mainRef = useRef<HTMLElement>(null);
   const moved = useRef(false);
+
+  useEffect(() => {
+    setForm((f) => (f.timeZone ? f : { ...f, timeZone: deviceTimeZone() }));
+  }, []);
 
   useEffect(() => {
     if (!moved.current) {
@@ -110,6 +117,22 @@ export function SetupWizard({ hasOwner, bucket: initialBucket }: { hasOwner: boo
               <Field label="Name this Drey" optional hint="Guests see this name in invites and on shared links.">
                 <Input value={form.dreyName} onChange={set("dreyName")} placeholder="Sen Home" />
               </Field>
+              {pickingZone ? (
+                <Field label="Your time zone" hint="Dates and times across Drey follow this clock. You can change it later in Settings.">
+                  <TimeZonePicker value={form.timeZone} onChange={(timeZone) => setForm((f) => ({ ...f, timeZone }))} />
+                </Field>
+              ) : (
+                form.timeZone && (
+                  <p className="flex min-h-11 flex-wrap items-center gap-x-2 text-small text-muted">
+                    <span>
+                      Your time zone: <span className="font-semibold text-ink">{zoneLabel(form.timeZone)}</span>
+                    </span>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => setPickingZone(true)}>
+                      Change
+                    </Button>
+                  </p>
+                )
+              )}
             </div>
             {error && (
               <Banner tone="bad" title="Couldn't create the owner" className="mt-5">

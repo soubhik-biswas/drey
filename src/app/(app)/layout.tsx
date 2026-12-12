@@ -11,6 +11,8 @@ import { OfflineBanner } from "@/components/shell/OfflineBanner";
 import { ShellUploadPanel } from "@/components/shell/ShellUploadPanel";
 import { TwoStepNotice } from "@/components/shell/TwoStepNotice";
 import { BudgetBanner } from "@/components/cost/BudgetBanner";
+import { AdoptTimeZone } from "@/components/shell/AdoptTimeZone";
+import { timeZoneChosen } from "@/lib/settings";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const me = await requirePageUser();
@@ -33,6 +35,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <PhoneAppBar me={who} />
         <OfflineBanner />
         {isOwner && <BudgetBanner />}
+        {isOwner && !timeZoneChosen() && <AdoptTimeZone />}
         <main
           id="main"
           tabIndex={-1}

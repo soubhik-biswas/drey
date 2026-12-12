@@ -99,6 +99,12 @@ export function formatWhen(ms: number, opts: DateOptions & { relative?: boolean;
   return `${word ? cap(word) : formatDay(ms, opts)} · ${time}`;
 }
 
+export type PartOfDay = "morning" | "afternoon" | "evening";
+
+export function partOfDay(hour: number): PartOfDay {
+  return hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
+}
+
 const relativeFmt = new Intl.RelativeTimeFormat("en-GB", { numeric: "auto" });
 
 export function formatRelative(ms: number, opts: { now?: number } = {}): string {

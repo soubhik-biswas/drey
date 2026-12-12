@@ -2,12 +2,12 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, errorText } from "@/client/api";
+import { partOfDay as partOfDayAt, type PartOfDay } from "@/client/format";
 import { riseIn } from "@/client/motion";
 import { Banner, Button, EmptyState, IconButton, InlinePanel, Mascot, Menu, Skeleton, Switch, cn } from "@/components/ui";
 import { ContinueTile, MemoryTile, PinnedTile, StorageTile, SuggestionTile, TileIcon } from "./HomeTiles";
 import { TILE_INFO, type HomeData, type Layout, type Suggestion, type TileId } from "./types";
 
-export type PartOfDay = "morning" | "afternoon" | "evening";
 
 const GRID = "grid grid-flow-row-dense grid-cols-1 items-start gap-4 md:grid-cols-2 lg:grid-cols-[1.2fr_1fr_1fr]";
 
@@ -120,6 +120,7 @@ function Customise({
 }
 
 export function HomePage({ firstName, partOfDay }: { firstName: string; partOfDay: PartOfDay }) {
+  const [part, setPart] = useState(partOfDay);
   const [data, setData] = useState<HomeData | null>(null);
   const [error, setError] = useState("");
   const [customising, setCustomising] = useState(false);
@@ -129,6 +130,10 @@ export function HomePage({ firstName, partOfDay }: { firstName: string; partOfDa
   const grid = useRef<HTMLDivElement>(null);
   const arrived = useRef(false);
   const saveSeq = useRef(0);
+
+  useEffect(() => {
+    setPart(partOfDayAt(new Date().getHours()));
+  }, []);
 
   const load = useCallback(() => {
     setError("");
@@ -206,7 +211,7 @@ export function HomePage({ firstName, partOfDay }: { firstName: string; partOfDa
     <div className="mx-auto w-full max-w-[1280px]">
       <div className="mb-5 flex items-center gap-4 md:mb-6">
         <h1 className="min-w-0 flex-1 font-hand text-[34px] leading-[40px] font-bold text-ink lg:text-[44px] lg:leading-[50px]">
-          Good {partOfDay}, <span className="marker">{firstName}</span>
+          Good {part}, <span className="marker">{firstName}</span>
         </h1>
         <Mascot pose="hello" size={72} className="max-md:hidden" />
         <Menu

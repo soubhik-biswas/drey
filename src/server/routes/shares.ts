@@ -29,7 +29,7 @@ import { logActivity } from "@/lib/activity";
 import { startSession, publicUser } from "./auth";
 import { createResetLink, destroyUserSessions, getUser } from "@/lib/auth";
 import { sendMail, mailEnabled } from "@/lib/mail";
-import { getSettings, updateSettings } from "@/lib/settings";
+import { adoptTimeZone, getSettings, updateSettings } from "@/lib/settings";
 import { listActivity } from "@/lib/activity";
 import { hasTool } from "@/lib/tools";
 import { clearContentIndex, contentStats } from "@/lib/content";
@@ -281,6 +281,12 @@ route("GET", "/settings", (ctx) => {
     index: getDb().prepare("select count(*) as objects, (select max(last_rebuild_at) from buckets) as lastRebuild from objects").get(),
     timeZones: Intl.supportedValuesOf("timeZone"),
   };
+});
+
+route("POST", "/settings/time-zone/adopt", (ctx) => {
+  requireOwner(ctx.principal);
+  const adopted = adoptTimeZone(str(ctx.body.timeZone));
+  return { adopted, timeZone: getSettings().timeZone };
 });
 
 route("PATCH", "/settings", (ctx) => {

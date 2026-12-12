@@ -19,5 +19,8 @@
 
 ### Fixed
 
+- Setup now picks up your time zone from the browser and shows it ("Your time zone: India time (IST) · Change"). A Drey set up before this takes the owner's zone on their next visit, and never replaces one that was chosen in Settings.
+- The greeting on Home follows the clock of the person looking at it.
+- Time zones are named in plain words ("India time (IST)") in the share dialog, setup and Settings. The Settings list can be searched and is grouped by part of the world, with this device's zone on top.
 - A photo's Taken time is now the time on the camera's clock. It used to be moved by the gap between the server's time zone and yours (5 hours 30 minutes in India). Photos, Memories, Places, albums, date search and Smart Organise all read the same time. Photos already in the library are corrected on the next start; nothing is re-downloaded.
 - Opening Smart Organise with sample files or from a storage folder could stop before loading when the page mounted twice.

@@ -1,4 +1,5 @@
 import { parseCookies, route, str, type Ctx } from "../http";
+import { adoptTimeZone } from "@/lib/settings";
 import {
   checkPassword,
   createOwner,
@@ -62,6 +63,7 @@ route("POST", "/setup/owner", (ctx) => {
     password: str(ctx.body.password),
     dreyName: str(ctx.body.dreyName),
   });
+  adoptTimeZone(str(ctx.body.timeZone));
   startSession(ctx, user, "password");
   logActivity({ type: "owner", user }, "setup.owner");
   return { user: publicUser(user) };

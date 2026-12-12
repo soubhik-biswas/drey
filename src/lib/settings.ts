@@ -60,17 +60,33 @@ export type SettingsPatch = {
   addons?: Partial<Settings["addons"]>;
 };
 
+function knownTimeZone(zone: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en-GB", { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function timeZoneChosen(): boolean {
+  return !!getMeta("time_zone");
+}
+
+// A zone reported by the owner's browser is taken only while none has been chosen.
+export function adoptTimeZone(zone: string): boolean {
+  if (timeZoneChosen() || !zone || !knownTimeZone(zone)) return false;
+  setMeta("time_zone", zone);
+  return true;
+}
+
 export function updateSettings(patch: SettingsPatch, sealPassword?: (plain: string) => string) {
   if (patch.dreyName !== undefined) {
     const name = patch.dreyName.trim();
     if (name) setMeta("drey_name", name.slice(0, 80));
   }
   if (patch.timeZone !== undefined) {
-    try {
-      new Intl.DateTimeFormat("en-GB", { timeZone: patch.timeZone });
-    } catch {
-      throw badRequest("That time zone isn't known.");
-    }
+    if (!knownTimeZone(patch.timeZone)) throw badRequest("That time zone isn't known.");
     setMeta("time_zone", patch.timeZone);
   }
   if (patch.sessionDays !== undefined) {

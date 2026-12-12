@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { ROLE_LABEL, formatShortDate, formatWhen } from "@/client/format";
+import { TimeZonePicker } from "@/components/TimeZonePicker";
 import {
   Badge,
   Banner,
@@ -189,12 +190,8 @@ export default function SettingsGeneral() {
               <Field label="Name" hint="Shown to guests in invites and on links.">
                 <Input value={form.dreyName} onChange={(e) => set({ dreyName: e.target.value })} />
               </Field>
-              <Field label="Time zone" hint="Used for share end times in emails and for the activity export.">
-                <Select block value={form.timeZone} onChange={(e) => set({ timeZone: e.target.value })}>
-                  {data.timeZones.map((z: string) => (
-                    <option key={z}>{z}</option>
-                  ))}
-                </Select>
+              <Field label="Time zone" hint="Drey’s clock. Share end times, emails and the activity export use it.">
+                <TimeZonePicker value={form.timeZone} onChange={(timeZone) => set({ timeZone })} zones={data.timeZones} />
               </Field>
             </div>
             <div className="mt-5 border-t border-line pt-4">

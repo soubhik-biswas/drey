@@ -3,6 +3,7 @@
 import { useEffect, useId, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { formatEnds, fromDateInput, ROLE_LABEL, ROLE_TEXT, toDateInput } from "@/client/format";
+import { deviceTimeZone, zoneLabel } from "@/client/time-zones";
 import {
   Avatar,
   Badge,
@@ -198,7 +199,7 @@ export function ShareDialog({
 
   const presetOn = (days: number) => ends === toDateInput(Date.now() + days * DAY);
   const custom = picking || !PRESETS.some(presetOn);
-  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const tz = zoneLabel(deviceTimeZone());
   const title = kind === "request" ? `Ask for files in “${targetName}”` : `Share “${targetName}”`;
   const description = target ? <PathText path={target} className="text-small" /> : "Everything in this drive";
 
