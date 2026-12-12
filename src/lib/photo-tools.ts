@@ -1,6 +1,6 @@
 import { getDb } from "./db";
 import { scopesOf, type Principal } from "./access";
-import { rangeEnd, type ObjectRow } from "./indexer";
+import { rangeEnd, storageRead, type ObjectRow } from "./indexer";
 import { getSettings, installTimeZone } from "./settings";
 import { ARCHIVED } from "./files";
 import { badRequest } from "./errors";
@@ -234,7 +234,8 @@ export function duplicates(opts: { bucketId?: number; limit?: number } = {}) {
     const files = (copies.all(k.size, k.etag, ...bucketArgs) as ObjectRow[]).map((o) => cleanupFile(o, names));
     return { id: `${k.size}:${k.etag}`, size: k.size, count: files.length, wasted: k.size * (files.length - 1), files };
   });
-  return { groups, totalGroups: summary.groups, wasted: summary.wasted, extraCopies: summary.extra, recoverable: recoverableBuckets() };
+  const read = storageRead(opts.bucketId);
+  return { groups, totalGroups: summary.groups, wasted: summary.wasted, extraCopies: summary.extra, scanned: !!read.at && !read.running, recoverable: recoverableBuckets() };
 }
 
 export const LARGE_SIZES = [100, 250, 500, 1024, 5120].map((mb) => mb * 1024 ** 2);

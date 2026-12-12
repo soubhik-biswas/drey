@@ -5,12 +5,12 @@ import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { api, apiUrl, errorText } from "@/client/api";
 import { fileHref, formatBytes, formatShortDate, formatWhen } from "@/client/format";
-import { Badge, Banner, Button, Card, Checkbox, Chip, EmptyState, FileIcon, PageHeader, Segmented, Select, SkeletonRows, StatusDot, StatusMark, fileKind, toast, type IconName } from "@/components/ui";
+import { Badge, Banner, Button, Card, Checkbox, Chip, EmptyState, FileIcon, PageHeader, Segmented, Select, SkeletonRows, StatusDot, StatusMark, cn, fileKind, toast, type IconName } from "@/components/ui";
 import { CleanupDeleteDialog } from "@/components/cleanup/CleanupDeleteDialog";
 import { LookAlikeCard, PhotoPickGrid, fileWhen, idOf, type CleanFile, type LookAlikeGroup, type PhotoFile } from "@/components/cleanup/PhotoPicks";
 
 type DupGroup = { id: string; size: number; count: number; wasted: number; files: CleanFile[] };
-type DupResp = { groups: DupGroup[]; totalGroups: number; wasted: number; extraCopies: number; recoverable: Record<number, boolean> };
+type DupResp = { groups: DupGroup[]; totalGroups: number; wasted: number; extraCopies: number; scanned?: boolean; recoverable: Record<number, boolean> };
 type LargeResp = { min: number; files: CleanFile[]; total: number; bytes: number; recoverable: Record<number, boolean> };
 type AlikeResp = { groups: LookAlikeGroup[]; totalGroups: number; extra: number; bytes: number; unread: number; readingOff?: boolean; recoverable: Record<number, boolean> };
 type BlurryResp = { files: PhotoFile[]; total: number; bytes: number; unread: number; readingOff?: boolean; recoverable: Record<number, boolean> };
@@ -309,7 +309,12 @@ function Cleanup() {
         {TABS.map((t) => (
           <Chip key={t} icon={TAB_INFO[t].icon} selected={tab === t} onClick={() => pickTab(t)}>
             {TAB_INFO[t].label}
-            {counts[t] !== null && <span className="tnum"> · {n(counts[t]!)}</span>}
+            {!!counts[t] && (
+              <span className={cn("-mr-1 rounded-full px-1.5 text-caption font-semibold tnum", tab === t ? "bg-link text-paper" : "bg-sunken text-ink")}>
+                <span className="sr-only">, </span>
+                {n(counts[t]!)}
+              </span>
+            )}
           </Chip>
         ))}
       </div>
@@ -385,6 +390,12 @@ function Cleanup() {
               <p className="mt-4 text-small text-muted" aria-live="polite">
                 {plural(dupes.extraCopies, "extra copy", "extra copies")} take up {formatBytes(dupes.wasted)}. Copies match when they have the same size and the same content fingerprint. The oldest copy is kept unless you pick another.
               </p>
+              {dupes.scanned === false && (
+                <p className="mt-3 flex items-center gap-2 text-small text-muted" role="status">
+                  <StatusDot tone="busy" srLabel="Working" />
+                  Drey is still reading your storage. More copies may show up here.
+                </p>
+              )}
               <ul className="mt-4 grid gap-4">
                 {dupes.groups.map((g) => {
                   const kept = g.files.filter((f) => !drop.has(idOf(f))).length;
@@ -445,7 +456,17 @@ function Cleanup() {
               )}
             </>
           ) : (
-            <EmptyState pose="celebrating" drawKey="cleanup-copies" className="mt-5" title="No exact copies" description="Every file in your storage is one of a kind. Copies show up here after the next scan if any appear." />
+            <EmptyState
+              pose={dupes.scanned === false ? "searching" : "celebrating"}
+              drawKey="cleanup-copies"
+              className="mt-5"
+              title={dupes.scanned === false ? "No exact copies found so far" : "No exact copies"}
+              description={
+                dupes.scanned === false
+                  ? "Drey is still reading your storage, so copies can still turn up here. The list is complete once reading finishes."
+                  : "Every file in your storage is one of a kind. Copies show up here after the next scan if any appear."
+              }
+            />
           )}
         </>
       )}
