@@ -19,6 +19,7 @@
 
 ### Fixed
 
+- In the photo viewer on a phone, tap the picture to hide or show the bars, double-tap or pinch to zoom, and drag to move around a zoomed picture. Swiping to the next photo is off while zoomed.
 - On a phone the floating Upload button shows only on Photos and inside folders, so it no longer covers text on Home, Settings and other pages.
 - A folder page on a phone keeps Share in view. Upload files, Upload a folder and New folder are in the "…" menu with their names.
 - Narrow windows use touch sizes whatever the pointer: file "More", breadcrumbs, the sort control and other small controls are at least 44 px to hit.

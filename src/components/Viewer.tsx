@@ -124,6 +124,9 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
   const morePhone = useRef<HTMLButtonElement>(null);
   const opened = useRef(false);
   const swipe = useRef<{ x: number; y: number } | null>(null);
+  const zoomed = useRef(false);
+  const [bare, setBare] = useState(false);
+  const phone = useMediaQuery("(max-width: 767px)");
 
   const load = () =>
     api<Detail>(`/object?bucket=${bucketId}&key=${encodeURIComponent(fileKey)}`).then(
@@ -399,7 +402,13 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
     ) : editingImage ? (
       <ImageEditor ref={imageEditor} d={d} onCancel={() => setEditing(false)} onSaved={imageSaved} />
     ) : mode === "image" ? (
-      <ImagePreview key={`${d.key}:${d.stamp ?? d.lastModified}`} d={d} onFail={() => setFailed(true)} />
+      <ImagePreview
+        key={`${d.key}:${d.stamp ?? d.lastModified}`}
+        d={d}
+        onFail={() => setFailed(true)}
+        onTap={phone ? () => setBare((b) => !b) : undefined}
+        onZoom={(z) => (zoomed.current = z)}
+      />
     ) : mode === "video" ? (
       <VideoPreview url={url} onFail={() => setFailed(true)} />
     ) : mode === "audio" ? (
@@ -423,19 +432,28 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
     const label = dir === "prev" ? "Previous file" : "Next file";
     const icon = dir === "prev" ? "chev-l" : "chev-r";
     return key ? (
-      <IconButton icon={icon} label={label} shortcut={dir === "prev" ? "←" : "→"} variant="outline" href={fileLink(key)} className="shrink-0 max-md:hidden" />
+      <IconButton icon={icon} label={label} shortcut={dir === "prev" ? "←" : "→"} variant="outline" href={fileLink(key)} className="z-10 shrink-0 max-md:hidden" />
     ) : (
       <span aria-hidden="true" className="size-10 shrink-0 max-md:hidden" />
     );
   };
 
   const showPanels = panel === "rename" || panel === "move" || panel === "delete" || !!actionError;
+  const hideBars = bare && phone && mode === "image" && !editingImage && !showPanels;
 
   return (
     <div className={frame}>
+      {hideBars && (
+        <button type="button" className="sr-only" onClick={() => setBare(false)}>
+          Show controls
+        </button>
+      )}
       <header
         ref={chromeRef}
-        className="flex h-(--topbar-height) shrink-0 items-center gap-2 border-b border-line px-4 max-md:h-auto max-md:min-h-16 max-md:px-2 max-md:py-2"
+        className={cn(
+          "flex h-(--topbar-height) shrink-0 items-center gap-2 border-b border-line px-4 max-md:h-auto max-md:min-h-16 max-md:px-2 max-md:py-2",
+          hideBars && "hidden",
+        )}
       >
         {backHref && <IconButton icon="arrow-l" label={backLabel} href={backHref} />}
         <div className="min-w-0 flex-1 px-1">
@@ -589,16 +607,17 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
             ref={stageRef}
             className={cn(
               "flex min-h-0 flex-1",
-              media ? "items-center justify-center gap-6 p-6 max-md:p-0" : editingImage ? "max-md:overflow-y-auto" : "overflow-y-auto",
+              media ? "items-center justify-center gap-6 overflow-hidden p-6 max-md:p-0" : editingImage ? "max-md:overflow-y-auto" : "overflow-y-auto",
             )}
             onTouchStart={(e) => {
-              if (!media || mode !== "image" || e.touches.length !== 1) return;
+              // A second finger means a pinch, and a zoomed picture is being dragged, so neither is a swipe to the next file.
+              if (!media || mode !== "image" || e.touches.length !== 1 || zoomed.current) return void (swipe.current = null);
               swipe.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
             }}
             onTouchEnd={(e) => {
               const start = swipe.current;
               swipe.current = null;
-              if (!start) return;
+              if (!start || zoomed.current) return;
               const dx = e.changedTouches[0].clientX - start.x;
               const dy = e.changedTouches[0].clientY - start.y;
               if (Math.abs(dx) < 60 || Math.abs(dy) > Math.abs(dx)) return;
@@ -611,7 +630,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
             {media && sideArrow("next")}
           </div>
 
-          {media && (d.prev || d.next) && <Filmstrip bucketId={d.bucket.id} current={d.key} prev={d.prev} next={d.next} href={fileLink} />}
+          {media && !hideBars && (d.prev || d.next) && <Filmstrip bucketId={d.bucket.id} current={d.key} prev={d.prev} next={d.next} href={fileLink} />}
         </div>
 
         {wide && infoOpen && (
@@ -632,6 +651,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
           className={cn(
             "flex shrink-0 justify-around border-t border-line bg-surface px-6 pt-2 pb-[calc(12px+var(--safe-bottom))] md:hidden",
             embedded && "sticky bottom-0",
+            hideBars && "hidden",
           )}
         >
           {d.can.share && <BarButton icon="share" label="Share" onClick={() => setPanel("share")} />}

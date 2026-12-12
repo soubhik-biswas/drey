@@ -6,6 +6,7 @@ import { formatBytes, formatDay, formatShortDate, WALL_CLOCK } from "@/client/fo
 import { Banner, Button, Card, Icon, IconButton, Mascot, Spinner, StatusMark, cn, fileKind } from "@/components/ui";
 import { storageState } from "@/components/library/util";
 import { type Detail, clock, extensionOf, kindLabel, previewUrl, whereLabel } from "./detail";
+import { REST, TAP_ZOOM, between, middle, settle, zoomAround, zoomLevel, type Point, type View } from "./zoom";
 
 export const TEXT_LIMIT = 2 * 1024 ** 2;
 
@@ -19,12 +20,94 @@ export function preloadNear(d: Detail) {
   }
 }
 
-export function ImagePreview({ d, onFail }: { d: Detail; onFail: () => void }) {
+// Pinch, double-tap and drag for the picture. A single tap is reported after a short wait, once it can't be the first half of a double-tap.
+function useZoom(onTap?: () => void, onZoom?: (zoomed: boolean) => void) {
+  const box = useRef<HTMLDivElement>(null);
+  const [view, setView] = useState<View>(REST);
+  const [gliding, setGliding] = useState(false);
+  const live = useRef<View>(REST);
+  const fingers = useRef(new Map<number, Point>());
+  const gesture = useRef<{ from: View; span: number; at: Point; moved: boolean; began: number } | null>(null);
+  const lastTap = useRef<(Point & { time: number }) | null>(null);
+  const tapTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const told = useRef({ onTap, onZoom });
+  told.current = { onTap, onZoom };
+
+  useEffect(
+    () => () => {
+      clearTimeout(tapTimer.current);
+      told.current.onZoom?.(false);
+    },
+    [],
+  );
+
+  const centre = (): Point => {
+    const r = box.current!.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  };
+  const show = (next: View, glide: boolean) => {
+    const v = settle(next, box.current?.clientWidth ?? 0, box.current?.clientHeight ?? 0);
+    if (v.s > 1 !== live.current.s > 1) told.current.onZoom?.(v.s > 1);
+    live.current = v;
+    setGliding(glide);
+    setView(v);
+  };
+  const around = (from: View, was: Point, now: Point, s: number) => zoomAround(from, was, now, s, centre());
+  const rebase = () => {
+    const pts = [...fingers.current.values()];
+    if (!pts.length) return (gesture.current = null);
+    const two = pts.length > 1;
+    gesture.current = { from: live.current, span: two ? between(pts[0], pts[1]) : 0, at: two ? middle(pts[0], pts[1]) : pts[0], moved: two || !!gesture.current?.moved, began: gesture.current?.began ?? Date.now() };
+  };
+
+  const handlers = {
+    onPointerDown: (e: React.PointerEvent) => {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      box.current?.setPointerCapture(e.pointerId);
+      fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (fingers.current.size === 1) gesture.current = null;
+      rebase();
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      const g = gesture.current;
+      if (!g || !fingers.current.has(e.pointerId)) return;
+      fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const pts = [...fingers.current.values()];
+      if (pts.length > 1) return show(around(g.from, g.at, middle(pts[0], pts[1]), zoomLevel((g.from.s * between(pts[0], pts[1])) / (g.span || 1))), false);
+      if (between(pts[0], g.at) > 8) g.moved = true;
+      if (g.from.s > 1 && g.moved) show({ s: g.from.s, x: g.from.x + pts[0].x - g.at.x, y: g.from.y + pts[0].y - g.at.y }, false);
+    },
+    onPointerUp: (e: React.PointerEvent) => {
+      const g = gesture.current;
+      if (!fingers.current.delete(e.pointerId)) return;
+      if (fingers.current.size) return void rebase();
+      gesture.current = null;
+      if (!g || g.moved || Date.now() - g.began > 350) return;
+      const here = { x: e.clientX, y: e.clientY };
+      const last = lastTap.current;
+      clearTimeout(tapTimer.current);
+      if (last && Date.now() - last.time < 320 && between(last, here) < 40) {
+        lastTap.current = null;
+        return show(live.current.s > 1 ? REST : around(REST, here, here, TAP_ZOOM), true);
+      }
+      lastTap.current = { ...here, time: Date.now() };
+      if (e.pointerType !== "mouse") tapTimer.current = setTimeout(() => told.current.onTap?.(), 300);
+    },
+    onPointerCancel: (e: React.PointerEvent) => {
+      fingers.current.delete(e.pointerId);
+      rebase();
+    },
+  };
+  return { box, view, gliding, handlers };
+}
+
+export function ImagePreview({ d, onFail, onTap, onZoom }: { d: Detail; onFail: () => void; onTap?: () => void; onZoom?: (zoomed: boolean) => void }) {
   const preview = d.previewable ? previewUrl(d) : null;
   const [src, setSrc] = useState(preview ?? d.viewUrl!);
   const [ready, setReady] = useState(false);
-  const [box, setBox] = useState<{ w: number; h: number } | null>(null);
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   const [slow, setSlow] = useState(false);
+  const { box, view, gliding, handlers } = useZoom(onTap, onZoom);
   useEffect(() => {
     const t = setTimeout(() => setSlow(true), 400);
     return () => clearTimeout(t);
@@ -34,40 +117,49 @@ export function ImagePreview({ d, onFail }: { d: Detail; onFail: () => void }) {
 
   // The small picture has the right shape; the longest side comes from the file, capped at the resized copy's.
   const fromThumb = (img: HTMLImageElement) => {
-    if (box || !img.naturalWidth) return;
+    if (size || !img.naturalWidth) return;
     const longest = Math.max(d.media?.width ?? 0, d.media?.height ?? 0) || PREVIEW_EDGE;
     const scale = (d.previewable ? Math.min(longest, PREVIEW_EDGE) : longest) / Math.max(img.naturalWidth, img.naturalHeight);
-    setBox({ w: Math.round(img.naturalWidth * scale), h: Math.round(img.naturalHeight * scale) });
+    setSize({ w: Math.round(img.naturalWidth * scale), h: Math.round(img.naturalHeight * scale) });
   };
 
   return (
     <figure className="m-0 flex h-full min-h-0 w-full flex-col items-center justify-center gap-3">
       <div
-        className="relative min-h-0 max-w-full flex-initial"
-        style={box ? { width: box.w, aspectRatio: `${box.w} / ${box.h}` } : { width: "100%", flex: "1 1 0%" }}
+        ref={box}
+        className={cn("relative min-h-0 max-w-full flex-initial touch-none select-none", view.s > 1 ? "cursor-grab" : "cursor-zoom-in")}
+        style={size ? { width: size.w, aspectRatio: `${size.w} / ${size.h}` } : { width: "100%", flex: "1 1 0%" }}
         aria-busy={!ready}
+        {...handlers}
       >
-        {d.thumb && (
+        <div
+          className={cn("absolute inset-0", gliding && "transition-transform duration-200 ease-out motion-reduce:transition-none")}
+          style={{ transform: `translate3d(${view.x}px, ${view.y}px, 0) scale(${view.s})` }}
+        >
+          {d.thumb && (
+            <img
+              className={cn(layer, ready ? "opacity-0" : "opacity-100")}
+              src={apiUrl("/thumb", { bucket: d.bucket.id, key: d.key })}
+              alt=""
+              aria-hidden
+              draggable={false}
+              onLoad={(e) => fromThumb(e.currentTarget)}
+            />
+          )}
           <img
-            className={cn(layer, ready ? "opacity-0" : "opacity-100")}
-            src={apiUrl("/thumb", { bucket: d.bucket.id, key: d.key })}
-            alt=""
-            aria-hidden
-            onLoad={(e) => fromThumb(e.currentTarget)}
+            className={cn(layer, ready ? "opacity-100" : "opacity-0")}
+            src={src}
+            alt={d.name}
+            draggable={false}
+            onLoad={(e) => {
+              const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
+              setSize(w && h ? { w, h } : null);
+              setReady(true);
+              preloadNear(d);
+            }}
+            onError={() => (usingPreview && d.viewUrl ? setSrc(d.viewUrl) : onFail())}
           />
-        )}
-        <img
-          className={cn(layer, ready ? "opacity-100" : "opacity-0")}
-          src={src}
-          alt={d.name}
-          onLoad={(e) => {
-            const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
-            setBox(w && h ? { w, h } : null);
-            setReady(true);
-            preloadNear(d);
-          }}
-          onError={() => (usingPreview && d.viewUrl ? setSrc(d.viewUrl) : onFail())}
-        />
+        </div>
         {!ready && slow && (
           <span className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-paper/85 px-3 py-1.5 text-caption text-ink shadow-sm" role="status">
             <Spinner size={14} />
@@ -75,7 +167,7 @@ export function ImagePreview({ d, onFail }: { d: Detail; onFail: () => void }) {
           </span>
         )}
       </div>
-      {usingPreview && ready && (
+      {usingPreview && ready && view.s === 1 && (
         <figcaption className="px-4 text-center text-caption text-muted">You’re seeing a resized copy. Download gets the full-size original.</figcaption>
       )}
     </figure>
