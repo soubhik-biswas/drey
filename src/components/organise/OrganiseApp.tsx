@@ -16,7 +16,9 @@ type Cloud = { bucket: number; prefix: string; name: string } | null;
 export function OrganiseApp({ signedIn, cloud }: { signedIn: boolean; cloud: Cloud }) {
   const o = useOrganiser();
   const opened = useRef(false);
-  const { loadPack, setError, openCloud } = o;
+  const { loadPack, setError, openCloud, tryDemo } = o;
+  const starters = useRef({ openCloud, tryDemo });
+  starters.current = { openCloud, tryDemo };
 
   useEffect(() => {
     if (opened.current) return;
@@ -29,8 +31,14 @@ export function OrganiseApp({ signedIn, cloud }: { signedIn: boolean; cloud: Clo
     } else if (fromLink) {
       setError(`The rules in this link can't be used: ${fromLink.errors[0]}`);
     }
-    if (cloud) void openCloud(cloud.bucket, cloud.prefix, cloud.name);
-  }, [cloud, loadPack, setError, openCloud]);
+  }, [loadPack, setError]);
+
+  // Runs on every mount: a remount cancels the first load, so the second one must start it again.
+  useEffect(() => {
+    const { openCloud: open, tryDemo: demo } = starters.current;
+    if (cloud) void open(cloud.bucket, cloud.prefix, cloud.name);
+    else if (new URLSearchParams(location.search).get("demo") === "1") void demo();
+  }, [cloud]);
 
   const working = o.phase === "applying" || o.phase === "undoing";
   const finished = o.phase === "applied" || o.phase === "undone";
