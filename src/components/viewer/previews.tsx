@@ -3,25 +3,79 @@
 import { useEffect, useRef, useState } from "react";
 import { apiUrl, errorText } from "@/client/api";
 import { formatBytes, formatDay, formatShortDate, WALL_CLOCK } from "@/client/format";
-import { Banner, Button, Card, Icon, IconButton, Mascot, Spinner, StatusMark, fileKind } from "@/components/ui";
+import { Banner, Button, Card, Icon, IconButton, Mascot, Spinner, StatusMark, cn, fileKind } from "@/components/ui";
 import { storageState } from "@/components/library/util";
-import { type Detail, clock, extensionOf, kindLabel, whereLabel } from "./detail";
+import { type Detail, clock, extensionOf, kindLabel, previewUrl, whereLabel } from "./detail";
 
 export const TEXT_LIMIT = 2 * 1024 ** 2;
 
+const PREVIEW_EDGE = 2048;
+
+export function preloadNear(d: Detail) {
+  const saving = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
+  for (const n of d.near ?? []) {
+    if (n.thumb) new Image().src = apiUrl("/thumb", { bucket: d.bucket.id, key: n.key });
+    if (n.preview && !saving) new Image().src = apiUrl("/preview", { bucket: d.bucket.id, key: n.key, v: n.v });
+  }
+}
+
 export function ImagePreview({ d, onFail }: { d: Detail; onFail: () => void }) {
-  const [src, setSrc] = useState(d.previewable ? apiUrl("/preview", { bucket: d.bucket.id, key: d.key, v: d.lastModified }) : d.viewUrl!);
-  useEffect(() => setSrc(d.previewable ? apiUrl("/preview", { bucket: d.bucket.id, key: d.key, v: d.lastModified }) : d.viewUrl!), [d]);
-  const usingPreview = src !== d.viewUrl;
+  const preview = d.previewable ? previewUrl(d) : null;
+  const [src, setSrc] = useState(preview ?? d.viewUrl!);
+  const [ready, setReady] = useState(false);
+  const [box, setBox] = useState<{ w: number; h: number } | null>(null);
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setSlow(true), 400);
+    return () => clearTimeout(t);
+  }, []);
+  const usingPreview = src === preview;
+  const layer = "absolute inset-0 size-full rounded-sm object-contain transition-opacity duration-300 ease-out motion-reduce:transition-none max-md:rounded-none";
+
+  // The small picture has the right shape; the longest side comes from the file, capped at the resized copy's.
+  const fromThumb = (img: HTMLImageElement) => {
+    if (box || !img.naturalWidth) return;
+    const longest = Math.max(d.media?.width ?? 0, d.media?.height ?? 0) || PREVIEW_EDGE;
+    const scale = (d.previewable ? Math.min(longest, PREVIEW_EDGE) : longest) / Math.max(img.naturalWidth, img.naturalHeight);
+    setBox({ w: Math.round(img.naturalWidth * scale), h: Math.round(img.naturalHeight * scale) });
+  };
+
   return (
     <figure className="m-0 flex h-full min-h-0 w-full flex-col items-center justify-center gap-3">
-      <img
-        className="min-h-0 max-w-full flex-initial rounded-sm object-contain max-md:rounded-none"
-        src={src}
-        alt={d.name}
-        onError={() => (usingPreview && d.viewUrl ? setSrc(d.viewUrl) : onFail())}
-      />
-      {usingPreview && (
+      <div
+        className="relative min-h-0 max-w-full flex-initial"
+        style={box ? { width: box.w, aspectRatio: `${box.w} / ${box.h}` } : { width: "100%", flex: "1 1 0%" }}
+        aria-busy={!ready}
+      >
+        {d.thumb && (
+          <img
+            className={cn(layer, ready ? "opacity-0" : "opacity-100")}
+            src={apiUrl("/thumb", { bucket: d.bucket.id, key: d.key })}
+            alt=""
+            aria-hidden
+            onLoad={(e) => fromThumb(e.currentTarget)}
+          />
+        )}
+        <img
+          className={cn(layer, ready ? "opacity-100" : "opacity-0")}
+          src={src}
+          alt={d.name}
+          onLoad={(e) => {
+            const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
+            setBox(w && h ? { w, h } : null);
+            setReady(true);
+            preloadNear(d);
+          }}
+          onError={() => (usingPreview && d.viewUrl ? setSrc(d.viewUrl) : onFail())}
+        />
+        {!ready && slow && (
+          <span className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-paper/85 px-3 py-1.5 text-caption text-ink shadow-sm" role="status">
+            <Spinner size={14} />
+            {d.thumb ? "Loading a sharper copy" : "Opening the picture"}
+          </span>
+        )}
+      </div>
+      {usingPreview && ready && (
         <figcaption className="px-4 text-center text-caption text-muted">You’re seeing a resized copy. Download gets the full-size original.</figcaption>
       )}
     </figure>

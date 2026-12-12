@@ -3,7 +3,7 @@
 import { forwardRef, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, api, apiUrl, errorText } from "@/client/api";
 import { Banner, Button, Chip, Icon, InlinePanel, Segmented, Spinner, cn } from "@/components/ui";
-import type { Detail } from "./detail";
+import { previewUrl, type Detail } from "./detail";
 
 export type ImageEditorHandle = { replace(): void; reset(): void };
 export type ImageSaved = { key: string; replaced: boolean };
@@ -112,7 +112,7 @@ export const ImageEditor = forwardRef<ImageEditorHandle, { d: Detail; onCancel: 
   const stage = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: number; x: number; y: number; start: Rect; handle: Handle | "move" } | null>(null);
 
-  const src = d.previewable ? apiUrl("/preview", { bucket: d.bucket.id, key: d.key, v: d.lastModified }) : d.viewUrl!;
+  const src = d.previewable ? previewUrl(d) : d.viewUrl!;
   const turned = rotate === 90 || rotate === 270;
   const tw = natural ? (turned ? natural.h : natural.w) : 1;
   const th = natural ? (turned ? natural.w : natural.h) : 1;

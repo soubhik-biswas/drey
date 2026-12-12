@@ -67,7 +67,7 @@ export const GridView = memo(function GridView({ bucketName, links, folders, fil
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={thumbUrl(f.key)} alt="" loading="lazy" className="size-full object-cover" />
                       ) : (
-                        <span className="flex size-full flex-col items-center justify-center gap-1.5">
+                        <span className={cn("flex size-full flex-col items-center justify-center gap-1.5", f.previewPending && "preview-wait")} title={f.previewPending ? "Preview on its way" : undefined}>
                           <FileIcon kind={kind} className="bg-surface" />
                           {ext && (
                             <span aria-hidden="true" className="text-label tracking-[0.06em] text-muted">

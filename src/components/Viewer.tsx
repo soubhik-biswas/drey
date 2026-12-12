@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { api, ApiError, errorText, getLinkToken } from "@/client/api";
+import { api, ApiError, apiUrl, errorText, getLinkToken } from "@/client/api";
 import { fileHref, folderHref, formatBytes, formatDay } from "@/client/format";
 import { duration, gsap, reducedMotion } from "@/client/motion";
 import { isStarShortcut, setStarred, starPending } from "@/client/stars";
@@ -31,7 +31,7 @@ import { AskAccessCard } from "./access/AskAccess";
 import type { BrowserLinks } from "./Browser";
 import { type Detail, canEditImage, clock, parentOf, previewMode, whereLabel } from "./viewer/detail";
 import { storageState } from "./library/util";
-import { AudioPlayer, ImagePreview, NoPreview, PdfPreview, TEXT_LIMIT, TextPreview, VideoPreview } from "./viewer/previews";
+import { AudioPlayer, ImagePreview, NoPreview, PdfPreview, TEXT_LIMIT, TextPreview, VideoPreview, preloadNear } from "./viewer/previews";
 import { InfoPanel } from "./viewer/InfoPanel";
 import { MassDeleteGuard, useDeleteCheck } from "./cost/MassDeleteGuard";
 import { Filmstrip } from "./viewer/Filmstrip";
@@ -139,6 +139,12 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bucketId, fileKey]);
+
+  const openKey = d?.key;
+  useEffect(() => {
+    if (d && d.kind !== "image") preloadNear(d);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openKey]);
 
   async function toggleStar(announce: boolean) {
     if (!d?.can.star || starPending(bucketId, d.key)) return;
@@ -280,9 +286,19 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
             <Skeleton className="h-3 w-28" />
           </div>
         </header>
-        <div className="flex flex-1 items-center justify-center gap-2 text-body text-muted" role="status">
-          <Spinner size={16} />
-          Opening the file
+        <div className="relative flex min-h-0 flex-1 items-center justify-center p-6 max-md:p-0">
+          <img
+            key={fileKey}
+            src={apiUrl("/thumb", { bucket: bucketId, key: fileKey })}
+            alt=""
+            aria-hidden
+            className="size-full object-contain"
+            onError={(e) => (e.currentTarget.hidden = true)}
+          />
+          <span className="absolute inset-x-0 top-1/2 mx-auto flex w-fit -translate-y-1/2 items-center gap-2 rounded-full bg-paper/85 px-3 py-1.5 text-body text-ink" role="status">
+            <Spinner size={16} />
+            Opening the file
+          </span>
         </div>
       </div>
     );
@@ -383,7 +399,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
     ) : editingImage ? (
       <ImageEditor ref={imageEditor} d={d} onCancel={() => setEditing(false)} onSaved={imageSaved} />
     ) : mode === "image" ? (
-      <ImagePreview d={d} onFail={() => setFailed(true)} />
+      <ImagePreview key={`${d.key}:${d.stamp ?? d.lastModified}`} d={d} onFail={() => setFailed(true)} />
     ) : mode === "video" ? (
       <VideoPreview url={url} onFail={() => setFailed(true)} />
     ) : mode === "audio" ? (

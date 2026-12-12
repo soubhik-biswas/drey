@@ -99,6 +99,11 @@ export function formatWhen(ms: number, opts: DateOptions & { relative?: boolean;
   return `${word ? cap(word) : formatDay(ms, opts)} · ${time}`;
 }
 
+// "Last checked 5:17 PM", with the day once it is no longer today.
+export function formatChecked(ms: number, opts: DateOptions = {}): string {
+  return `Last checked ${calendarDayOffset(ms, opts) === 0 ? formatTime(ms, opts) : formatWhen(ms, { ...opts, style: "sentence" })}`;
+}
+
 // Time left for a count that is going down; null until it has moved.
 export function timeLeft(start: { n: number; at: number }, now: { n: number; at: number }): string | null {
   const done = start.n - now.n;

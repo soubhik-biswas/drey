@@ -5,7 +5,7 @@ import { apiUrl } from "@/client/api";
 import { fileHref, formatDateTime, WALL_CLOCK } from "@/client/format";
 import { TagDots, type TagInfo } from "@/components/tags/TagParts";
 
-export type PhotoItem = { key: string; name: string; kind: string; at: number; thumb: boolean; bucketId: number; bucketName: string; tags?: number[] };
+export type PhotoItem = { key: string; name: string; kind: string; at: number; thumb: boolean; previewPending?: boolean; bucketId: number; bucketName: string; tags?: number[] };
 
 export const photoId = (i: { bucketId: number; key: string }) => `${i.bucketId}\0${i.key}`;
 
@@ -39,7 +39,7 @@ export const PhotoTile = memo(function PhotoTile({
           className="size-full object-cover transition-opacity duration-(--duration-quick) ease-drey group-hover:opacity-90"
         />
       ) : (
-        <span className="flex size-full flex-col items-center justify-center gap-1.5 text-muted">
+        <span className={cn("flex size-full flex-col items-center justify-center gap-1.5 text-muted", item.previewPending && "preview-wait")}>
           <FileIcon kind={video ? "video" : fileKind(item.name)} size="sm" />
           <span className="text-label tracking-[0.06em] uppercase max-sm:hidden" aria-hidden>
             {video ? "Video" : ext}

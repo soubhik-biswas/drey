@@ -1,3 +1,4 @@
+import { apiUrl } from "@/client/api";
 import type { ShareSummary } from "./AccessList";
 
 export type Detail = {
@@ -19,6 +20,9 @@ export type Detail = {
   downloadUrl: string | null;
   prev: string | null;
   next: string | null;
+  near?: { key: string; thumb: boolean; preview: boolean; v: number }[];
+  thumb?: boolean;
+  stamp?: number;
   parentAccessible: boolean;
   previewable: boolean;
   uploadedBy: string | null;
@@ -49,6 +53,10 @@ const EDITABLE_IMAGES = /\.(jpe?g|png|webp|avif|tiff?)$/i;
 
 export function canEditImage(d: Detail) {
   return d.can.modify && !!d.viewUrl && d.kind === "image" && (d.restore === "none" || d.restore === "restored") && EDITABLE_IMAGES.test(d.name) && d.size <= 60 * 1024 ** 2;
+}
+
+export function previewUrl(d: Detail) {
+  return apiUrl("/preview", { bucket: d.bucket.id, key: d.key, v: d.stamp ?? d.lastModified });
 }
 
 export function parentOf(key: string) {

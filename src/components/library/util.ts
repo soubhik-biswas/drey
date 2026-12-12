@@ -54,3 +54,8 @@ export function storageName(storageClass: string | null | undefined): string {
 }
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+
+// What a folder holds, as one string, so two readings of it can be compared.
+export function listingSignature(l: { folders: { key: string }[]; files: { key: string; size: number; lastModified: number }[] }): string {
+  return [...l.folders.map((f) => f.key), ...l.files.map((f) => `${f.key}:${f.size}:${f.lastModified}`)].join("\n");
+}

@@ -14,7 +14,7 @@ import { fadeSwap, reducedMotion, reflow, removeRows, riseIn } from "@/client/mo
 import { Banner, Button, Fab, Icon, Sheet, toast, useMediaQuery, type MenuEntry } from "@/components/ui";
 import { ShareDialog } from "./ShareDialog";
 import type { BrowserLinks, FileItem, Listing, Panel, Sort, ViewMode } from "./library/types";
-import { nameOfKey, plural } from "./library/util";
+import { listingSignature, nameOfKey, plural } from "./library/util";
 import { LibraryHeader } from "./library/LibraryHeader";
 import { EmptyFolder, LoadErrorState, LoadingFolder, UnreachableState } from "./library/FolderStates";
 import { ListView } from "./library/ListView";
@@ -121,6 +121,38 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
   );
 
   const latestLoad = useRef(load);
+
+  const [found, setFound] = useState<Listing | null>(null);
+  const waitingPreviews = data?.previews.waiting ?? 0;
+  const shownSignature = useMemo(() => (data ? listingSignature(data) : ""), [data]);
+
+  // While previews are being made, the index is read again so tiles fill in where they are.
+  useEffect(() => {
+    if (!waitingPreviews) return;
+    const timer = window.setInterval(async () => {
+      if (document.hidden) return;
+      const seq = loadSeq.current;
+      const r = await api<Listing>(`/list?bucket=${bucketId}&prefix=${encodeURIComponent(prefix)}&peek=1`).catch(() => null);
+      if (r && seq === loadSeq.current) setData((d) => (d ? { ...r, checkedAt: d.checkedAt, error: d.error } : d));
+    }, 8000);
+    return () => window.clearInterval(timer);
+  }, [waitingPreviews, bucketId, prefix]);
+
+  // An open folder is compared with the storage once a minute; a change is offered, never applied by itself.
+  useEffect(() => {
+    if (!shownSignature) return;
+    const timer = window.setInterval(async () => {
+      if (document.hidden) return;
+      const seq = loadSeq.current;
+      const r = await api<Listing>(`/list?bucket=${bucketId}&prefix=${encodeURIComponent(prefix)}`).catch(() => null);
+      if (!r || seq !== loadSeq.current) return;
+      if (listingSignature(r) === shownSignature) setData((d) => (d ? { ...d, checkedAt: r.checkedAt } : d));
+      else setFound(r);
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [shownSignature, bucketId, prefix]);
+
+  useEffect(() => setFound(null), [bucketId, prefix, shownSignature]);
 
   const [askedMoves, setAskedMoves] = useState<Set<string>>(() => new Set());
   const asksOwner = links === appLinks && !!data && data.role !== "owner" && data.can.modify;
@@ -691,6 +723,19 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
 
         <div ref={panelsRef} className="mt-5 grid scroll-mt-4 gap-3 empty:hidden">
           {data.scanning && <Banner tone="info">Drey is still reading this storage. Folders fill in as they&apos;re read.</Banner>}
+          {found && (
+            <Banner
+              tone="info"
+              title="New files found"
+              action={
+                <Button type="button" size="sm" icon="refresh" onClick={() => (setData(found), setFound(null))}>
+                  Refresh
+                </Button>
+              }
+            >
+              This folder changed in your storage since you opened it.
+            </Banner>
+          )}
           {data.error && !unreachable && data.bucket.reachable && (
             <Banner
               tone="warn"

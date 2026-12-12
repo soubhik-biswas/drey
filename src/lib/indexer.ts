@@ -185,6 +185,18 @@ async function fullScan(bucketId: number, opts: { rebuild?: boolean }) {
 
 const lastRefresh = new Map<string, number>();
 
+// When this folder was last compared with the storage, in this run of the server.
+export function storageRead(bucketId?: number | null): { at: number | null; running: boolean } {
+  const r = getDb()
+    .prepare(`select min(coalesce(last_good_scan_at, 0)) as at, coalesce(sum(scan_state = 'running'), 0) as running from buckets where ${bucketId ? "id = ?" : "1"}`)
+    .get(...(bucketId ? [bucketId] : [])) as { at: number | null; running: number };
+  return { at: r.at || null, running: r.running > 0 };
+}
+
+export function lastChecked(bucketId: number, prefix: string): number | null {
+  return lastRefresh.get(`${bucketId}:${prefix}`) ?? null;
+}
+
 export async function refreshPrefix(bucket: BucketRow, prefix: string, opts: { force?: boolean } = {}): Promise<boolean> {
   const cacheKey = `${bucket.id}:${prefix}`;
   if (!opts.force && (lastRefresh.get(cacheKey) ?? 0) > now() - 20_000) return false;

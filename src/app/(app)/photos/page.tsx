@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, errorText } from "@/client/api";
-import { monthLabel, timeLeft, WALL_CLOCK } from "@/client/format";
+import { formatChecked, monthLabel, timeLeft, WALL_CLOCK } from "@/client/format";
 import { Banner, Button, Chip, EmptyState, Icon, PageHeader, Select, Skeleton } from "@/components/ui";
 import { PhotoTile, type PhotoItem } from "@/components/photos/PhotoTile";
 import { TagDot, useTagMap } from "@/components/tags/TagParts";
@@ -18,8 +18,11 @@ type Resp = {
   tagCounts?: { id: number; count: number }[];
   sorting: { count: number; items: Item[] };
   previews: Previews;
+  checkedAt: number | null;
+  checking: boolean;
+  canCheck: boolean;
 };
-type Progress = { sorting: number; previews: Previews };
+type Progress = { sorting: number; previews: Previews; checkedAt: number | null; checking: boolean };
 
 const POLL_MS = 8000;
 
@@ -43,7 +46,8 @@ export default function PhotosPage() {
   const [sorting, setSorting] = useState<Resp["sorting"]>({ count: 0, items: [] });
   const [previews, setPreviews] = useState<Previews>({ waiting: 0, total: 0 });
   const [left, setLeft] = useState<string | null>(null);
-  const [stale, setStale] = useState(false);
+  const [stale, setStale] = useState<"" | "moved" | "new">("");
+  const [checked, setChecked] = useState<{ at: number | null; checking: boolean; can: boolean }>({ at: null, checking: false, can: false });
   const sortStart = useRef<{ n: number; at: number } | null>(null);
   const req = useRef(0);
   const gridRef = useRef<HTMLDivElement>(null);
@@ -71,12 +75,13 @@ export default function PhotosPage() {
       if (id !== req.current) return;
       if (!before) {
         setSorting(r.sorting);
-        setStale(false);
+        setStale("");
         if (!r.sorting.count) sortStart.current = null;
         else sortStart.current ??= { n: r.sorting.count, at: Date.now() };
         if (!r.sorting.count) setLeft(null);
       }
       setPreviews(r.previews);
+      setChecked({ at: r.checkedAt, checking: r.checking, can: r.canCheck });
       const keepFocus = !replace && !r.next && document.activeElement === moreRef.current;
       focusFrom.current = keepFocus && r.items.length ? items.length : null;
       setItems((prev) => (replace ? r.items : [...prev, ...r.items]));
@@ -93,7 +98,13 @@ export default function PhotosPage() {
     }
   }
 
-  const working = sorting.count > 0 || previews.waiting > 0;
+  const working = sorting.count > 0 || previews.waiting > 0 || checked.checking;
+
+  async function checkNow() {
+    setChecked((c) => ({ ...c, checking: true }));
+    const ids = bucket ? [Number(bucket)] : buckets.map((b) => b.id);
+    await Promise.all(ids.map((id) => api(`/buckets/${id}/scan`, { body: {} }).catch(() => null)));
+  }
   const firstPageOnly = items.length <= 300;
 
   useEffect(() => {
@@ -102,20 +113,22 @@ export default function PhotosPage() {
       if (document.hidden) return;
       try {
         const p = await api<Progress>(`/photos/progress?${new URLSearchParams(filters)}`);
-        const changed = p.sorting !== sorting.count || p.previews.waiting !== previews.waiting;
+        const grew = p.previews.total !== previews.total;
+        const changed = grew || p.sorting !== sorting.count || p.previews.waiting !== previews.waiting;
         if (sortStart.current) setLeft(timeLeft(sortStart.current, { n: p.sorting, at: Date.now() }));
+        setChecked((c) => ({ ...c, at: p.checkedAt, checking: p.checking }));
         if (!changed) return;
         if (firstPageOnly) void load(undefined, true, true);
         else {
           setSorting((s) => ({ ...s, count: p.sorting }));
           setPreviews(p.previews);
-          setStale(true);
+          setStale(grew ? "new" : "moved");
         }
       } catch {}
     }, POLL_MS);
     return () => window.clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [working, loading, sorting.count, previews.waiting, firstPageOnly, kind, bucket, tag]);
+  }, [working, loading, sorting.count, previews.waiting, previews.total, firstPageOnly, kind, bucket, tag]);
 
   useEffect(() => {
     const from = focusFrom.current;
@@ -250,6 +263,17 @@ export default function PhotosPage() {
         </div>
       )}
 
+      {!error && meta && (
+        <p className="mb-2 flex min-h-8 flex-wrap items-center gap-x-1 text-small text-muted">
+          <span>{checked.checking ? "Checking your storage for new files" : checked.at ? formatChecked(checked.at) : "Not checked yet"}</span>
+          {checked.can && !checked.checking && (
+            <Button size="sm" variant="ghost" icon="refresh" onClick={() => void checkNow()}>
+              Check now
+            </Button>
+          )}
+        </p>
+      )}
+
       {!error && previews.waiting > 0 ? (
         <p className="mb-4 text-small text-muted">
           Making previews: <span className="tnum">{(previews.total - previews.waiting).toLocaleString("en-GB")}</span> of <span className="tnum">{previews.total.toLocaleString("en-GB")}</span> done. Tiles fill in by
@@ -262,7 +286,7 @@ export default function PhotosPage() {
       {stale && (
         <Banner
           tone="info"
-          title="Photos have moved to their dates"
+          title={stale === "new" ? "New files found" : "Photos have moved to their dates"}
           className="mb-4"
           action={
             <Button size="sm" icon="refresh" onClick={() => (setYear(null), void load())}>
@@ -270,7 +294,7 @@ export default function PhotosPage() {
             </Button>
           }
         >
-          Refresh to see them in place.
+          {stale === "new" ? "Refresh to see them." : "Refresh to see them in place."}
         </Banner>
       )}
 

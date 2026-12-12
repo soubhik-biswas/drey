@@ -4,7 +4,7 @@ import { allowsDownload, covers, principalKey, principalLabel, principalUser, re
 import { getBucket } from "@/lib/buckets";
 import { s3ErrorMessage, type BucketRow } from "@/lib/s3";
 import { badRequest, conflict, notFound, type HttpError } from "@/lib/errors";
-import { folderExists, folderStats, getObjectRow, isScanning, listChildren, rangeEnd, refreshPrefix, type ObjectRow } from "@/lib/indexer";
+import { folderExists, folderStats, getObjectRow, isScanning, lastChecked, listChildren, rangeEnd, refreshPrefix, storageRead, type ObjectRow } from "@/lib/indexer";
 import { ancestorsOf, isFolderKey, nameOf, normalizePrefix, parentOf, validateKey } from "@/lib/paths";
 import {
   ARCHIVED,
@@ -21,12 +21,11 @@ import { abortUpload, completeUpload, getUpload, listUploadedParts, signParts, s
 import { countLinkDownload, listShares, publicShare } from "@/lib/shares";
 import { copyItems } from "@/lib/copy";
 import { logActivity } from "@/lib/activity";
-import { thumbFile } from "@/lib/thumbs";
 import { getDb } from "@/lib/db";
 import { search, searchCounts } from "@/lib/search";
 import { photoTagCounts, withTags } from "@/lib/tags";
 import { listDeleted, purgeDeleted, rememberDeletes, restoreDeleted, UNDO_MAX_KEYS, undoDeletes, versionsOf } from "@/lib/deleted";
-import { previewFor } from "@/lib/thumbs";
+import { canResize, hasThumb, previewFor, previewWaiting, thumbFile, wantThumbs } from "@/lib/thumbs";
 import { checkUploadBudget, measureDelete, requireDeleteConfirm } from "@/lib/cost";
 import { notifyBigDeletePaused } from "@/lib/notifications";
 import { requestContext } from "@/lib/activity";
@@ -90,10 +89,13 @@ route("GET", "/list", async (ctx) => {
   const prefix = normalizePrefix(ctx.query.get("prefix"));
   const role = requireRole(ctx.principal, bucket.id, prefix, "read");
   let error: string | null = null;
-  try {
-    await withTimeout(refreshPrefix(bucket, prefix, { force: ctx.query.get("refresh") === "1" }), 6000);
-  } catch (err) {
-    error = s3ErrorMessage(err);
+  // peek=1 reads the index as it is, for pages that only want to see previews arrive.
+  if (ctx.query.get("peek") !== "1") {
+    try {
+      await withTimeout(refreshPrefix(bucket, prefix, { force: ctx.query.get("refresh") === "1" }), 6000);
+    } catch (err) {
+      error = s3ErrorMessage(err);
+    }
   }
   if (prefix && !folderExists(bucket.id, prefix)) {
     if (!error) throw notFound("This folder doesn't exist.");
@@ -104,7 +106,12 @@ route("GET", "/list", async (ctx) => {
   const stars = user ? starredKeys(user.id, bucket.id, prefix) : new Set<string>();
   const fresh = getBucket(bucket.id);
   const isOwner = ctx.principal.type === "owner";
+  const waiting = previewWaiting();
+  const pending = files.filter(waiting).length;
+  if (pending) wantThumbs(bucket.id, prefix);
   return {
+    checkedAt: lastChecked(bucket.id, prefix),
+    previews: { waiting: pending, total: pending + files.filter((o) => !!o.thumb && !["fail", "none"].includes(o.thumb)).length },
     bucket: {
       id: fresh.id,
       name: fresh.name,
@@ -140,7 +147,7 @@ route("GET", "/list", async (ctx) => {
       shared: shares.get(f.prefix) ?? 0,
       starred: stars.has(f.prefix),
     })),
-    files: files.map((o) => ({ ...fileJson(o, shares), starred: stars.has(o.key) })),
+    files: files.map((o) => ({ ...fileJson(o, shares), starred: stars.has(o.key), previewPending: waiting(o) })),
     error: error && !isOwner ? UNAVAILABLE : error,
     scanning: isScanning(bucket.id) || fresh.scan_state === "running",
     scan: { state: fresh.scan_state, listed: fresh.scan_listed, finishedAt: fresh.scan_finished_at },
@@ -187,6 +194,14 @@ route("GET", "/object", async (ctx) => {
           .all(bucket.id, parentOf(key)) as { key: string; kind: string }[])
       : [];
   const index = siblings.findIndex((s) => s.key === key);
+  const prev = index > 0 ? siblings[index - 1].key : null;
+  const next = index >= 0 && index < siblings.length - 1 ? siblings[index + 1].key : null;
+  const near = [prev, next]
+    .map((k) => (k ? getObjectRow(bucket.id, k) : null))
+    .filter((o) => !!o)
+    .map((o) => ({ key: o.key, thumb: hasThumb(o), preview: canResize(o), v: o.last_modified }));
+  // The index's date when it agrees with the file's own, so a preview loaded ahead has the same address as the one opened next.
+  const stamp = row && Math.abs(row.last_modified - head.lastModified) < 1000 ? row.last_modified : head.lastModified;
   const downloads = allowsDownload(ctx.principal, bucket.id, key);
   const fullSize = Math.max(row?.size ?? 0, head.size);
   const viewPaused = readable ? linkDownloadPaused(ctx.principal, fullSize) : null;
@@ -223,8 +238,11 @@ route("GET", "/object", async (ctx) => {
     position: index >= 0 ? { index: index + 1, total: siblings.length } : null,
     versions,
     parentAccessible,
-    prev: index > 0 ? siblings[index - 1].key : null,
-    next: index >= 0 && index < siblings.length - 1 ? siblings[index + 1].key : null,
+    prev,
+    next,
+    near,
+    thumb: !!row && hasThumb(row),
+    stamp,
     shares: sharesOnIt,
     lockedUntil: lockedUntil(bucket.id, key),
   };
@@ -288,7 +306,7 @@ route("GET", "/thumb", (ctx) => {
   const key = str(ctx.query.get("key"));
   requireRole(ctx.principal, bucket.id, key, "read");
   const row = getObjectRow(bucket.id, key);
-  if (!row?.thumb || row.thumb === "fail" || row.thumb === "none") return json({ error: { message: "No thumbnail yet." } }, 404);
+  if (!row?.thumb || !hasThumb(row)) return json({ error: { message: "No thumbnail yet." } }, 404);
   const file = thumbFile(bucket.id, row.thumb);
   if (!fs.existsSync(file)) return json({ error: { message: "No thumbnail yet." } }, 404);
   return new Response(fs.readFileSync(file), { headers: { "Content-Type": "image/webp", "Cache-Control": "private, max-age=86400" } });
@@ -476,16 +494,17 @@ function photoScope(ctx: Ctx): { base: string; args: (string | number)[]; bucket
 const kindFilter = (kind: string | null) => (kind === "image" || kind === "video" ? `kind = '${kind}'` : "1");
 
 // How many photos still wait for their date to be read, and for a preview to be made.
-function photoProgress(scope: { base: string; args: (string | number)[] }, kind: string | null) {
+function photoProgress(scope: { base: string; args: (string | number)[]; bucket: number | null }, kind: string | null) {
   const r = getDb()
     .prepare(`select count(*) as total, coalesce(sum(${DATE_UNREAD}), 0) as unread, coalesce(sum(thumb is null), 0) as unmade from objects where ${scope.base} and ${kindFilter(kind)}`)
     .get(...scope.args) as { total: number; unread: number; unmade: number };
-  return { sorting: r.unread, previews: { waiting: thumbnailsEnabled() ? r.unmade : 0, total: r.total } };
+  const read = storageRead(scope.bucket);
+  return { sorting: r.unread, previews: { waiting: thumbnailsEnabled() ? r.unmade : 0, total: r.total }, checkedAt: read.at, checking: read.running };
 }
 
 route("GET", "/photos/progress", (ctx) => {
   const scope = photoScope(ctx);
-  if (!scope) return { sorting: 0, previews: { waiting: 0, total: 0 } };
+  if (!scope) return { sorting: 0, previews: { waiting: 0, total: 0 }, checkedAt: null, checking: false };
   return photoProgress(scope, ctx.query.get("kind"));
 });
 
@@ -493,7 +512,7 @@ route("GET", "/photos", (ctx) => {
   const scope = photoScope(ctx);
   // With sorted=1, photos whose date is still being read come back apart instead of under their upload date.
   const split = ctx.query.get("sorted") === "1";
-  const empty = { items: [], next: null, counts: { all: 0, image: 0, video: 0 }, years: [], sorting: { count: 0, items: [] }, previews: { waiting: 0, total: 0 } };
+  const empty = { items: [], next: null, counts: { all: 0, image: 0, video: 0 }, years: [], sorting: { count: 0, items: [] }, previews: { waiting: 0, total: 0 }, checkedAt: null, checking: false, canCheck: false };
   if (!scope) return empty;
   const before = Number(ctx.query.get("before")) || Number.MAX_SAFE_INTEGER;
   const first = !ctx.query.has("before");
@@ -513,12 +532,13 @@ route("GET", "/photos", (ctx) => {
     .all(...args) as { y: number }[];
   const names = new Map((getDb().prepare("select id, name from buckets").all() as { id: number; name: string }[]).map((b) => [b.id, b.name]));
   const zone = installTimeZone();
+  const waiting = previewWaiting();
   // Stored order mixes camera clocks with real moments, so each page is put in the order its dates are shown.
   const json = (list: ObjectRow[]) =>
     withTags(
       ctx.principal,
       list
-        .map((o) => ({ ...fileJson(o, new Map()), takenAt: takenWall(o, zone), at: shownAt(o, zone), bucketId: o.bucket_id, bucketName: names.get(o.bucket_id) }))
+        .map((o) => ({ ...fileJson(o, new Map()), takenAt: takenWall(o, zone), at: shownAt(o, zone), previewPending: waiting(o), bucketId: o.bucket_id, bucketName: names.get(o.bucket_id) }))
         .sort((a, b) => b.at - a.at),
     );
   const progress = photoProgress(scope, kind);
@@ -534,6 +554,9 @@ route("GET", "/photos", (ctx) => {
     years: years.map((y) => y.y),
     sorting: { count: split ? progress.sorting : 0, items: json(unread) },
     previews: progress.previews,
+    checkedAt: progress.checkedAt,
+    checking: progress.checking,
+    canCheck: ctx.principal.type === "owner",
   };
 });
 

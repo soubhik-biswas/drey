@@ -1,6 +1,6 @@
 "use client";
 
-import { ROLE_LABEL } from "@/client/format";
+import { ROLE_LABEL, formatChecked } from "@/client/format";
 import { Breadcrumbs, Button, Chip, IconButton, Menu, Segmented, Select, type MenuEntry } from "@/components/ui";
 import type { BrowserLinks, Listing, Sort, ViewMode } from "./types";
 
@@ -156,6 +156,12 @@ export function LibraryHeader({
             Added by you · {mineCount.toLocaleString()}
           </Chip>
         )}
+        <span className="flex items-center gap-1 text-small text-muted">
+          {data.checkedAt && <span>{formatChecked(data.checkedAt)}</span>}
+          <Button type="button" size="sm" variant="ghost" icon="refresh" loading={loading} onClick={onRefresh}>
+            {loading ? "Checking" : "Check now"}
+          </Button>
+        </span>
         <span className="flex-1" />
         <Select size="sm" aria-label="Sort by" value={sort} onChange={(e) => onSort(e.target.value as Sort)}>
           <option value="name">Name</option>
@@ -172,8 +178,13 @@ export function LibraryHeader({
             { value: "list", label: "List", icon: "list" },
           ]}
         />
-        <IconButton icon="refresh" label={loading ? "Refreshing" : "Refresh"} loading={loading} onClick={onRefresh} />
       </div>
+      {data.previews.waiting > 0 && (
+        <p className="text-small text-muted">
+          Making previews: <span className="tnum">{(data.previews.total - data.previews.waiting).toLocaleString("en-GB")}</span> of{" "}
+          <span className="tnum">{data.previews.total.toLocaleString("en-GB")}</span> done. Tiles fill in by themselves.
+        </p>
+      )}
     </header>
   );
 }

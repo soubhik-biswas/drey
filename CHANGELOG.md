@@ -19,6 +19,9 @@
 
 ### Fixed
 
+- Folders show what is still loading: tiles shimmer until their preview is made, the header counts "Making previews: 310 of 973", the open folder's previews are made first, and tiles fill in without a reload.
+- Library and Photos say when your storage was last checked, with "Check now". When new files turn up while a page is open, a quiet "New files found" banner offers Refresh instead of the page jumping.
+- Opening a photo shows its small picture at once and fades to the sharp one. The previous and next photos are loaded ahead, so the arrow keys feel instant.
 - Sign-in puts the password button first until someone has a passkey, then offers the passkey first. The password box has a show/hide control.
 - The sign-in page has two sides: the form, centred, and the live drive scene. One logo, and Smart Organise as its own card with "Try it".
 - `/login` goes to the sign-in page. Signed out, the "Nothing here" page offers one button: Sign in.

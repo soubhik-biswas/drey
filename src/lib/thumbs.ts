@@ -24,12 +24,35 @@ function thumbName(o: ObjectRow) {
   return crypto.createHash("sha1").update(`${o.key}\0${o.etag ?? o.last_modified}`).digest("hex") + ".webp";
 }
 
-export function needsThumb(o: ObjectRow): boolean {
+function canPreview(o: ObjectRow, posters: boolean, pdf: boolean): boolean {
   if (o.thumb || ARCHIVED.has(o.storage_class ?? "")) return false;
   if (o.kind === "image") return SHARP_EXTS.has(extOf(o.name)) && o.size <= 40 * MB;
-  if (o.kind === "video") return getSettings().addons.posters && hasTool("ffmpeg");
-  if (o.kind === "pdf") return o.size <= 50 * MB && hasTool("pdftoppm");
+  if (o.kind === "video") return posters;
+  if (o.kind === "pdf") return o.size <= 50 * MB && pdf;
   return false;
+}
+
+export function needsThumb(o: ObjectRow): boolean {
+  return canPreview(o, getSettings().addons.posters && hasTool("ffmpeg"), hasTool("pdftoppm"));
+}
+
+// Tells, for a whole list at once, which files still have a preview on its way.
+export function previewWaiting(): (o: ObjectRow) => boolean {
+  if (!thumbnailsEnabled()) return () => false;
+  const posters = getSettings().addons.posters && hasTool("ffmpeg");
+  const pdf = hasTool("pdftoppm");
+  return (o) => canPreview(o, posters, pdf);
+}
+
+const WANTED_FOR = 10 * 60_000;
+const wanted: { bucketId: number; prefix: string; at: number }[] = [];
+
+// A folder someone has open gets its previews made before the rest of the storage.
+export function wantThumbs(bucketId: number, prefix: string) {
+  const i = wanted.findIndex((w) => w.bucketId === bucketId && w.prefix === prefix);
+  if (i >= 0) wanted.splice(i, 1);
+  wanted.unshift({ bucketId, prefix, at: Date.now() });
+  wanted.length = Math.min(wanted.length, 8);
 }
 
 async function download(bucket: BucketRow, key: string): Promise<Buffer> {
@@ -114,8 +137,16 @@ function previewFile(bucketId: number, o: ObjectRow) {
   return path.join(dataDir(), "previews", String(bucketId), name);
 }
 
+export function hasThumb(o: Pick<ObjectRow, "thumb">) {
+  return !!o.thumb && o.thumb !== "fail" && o.thumb !== "none";
+}
+
+export function canResize(o: Pick<ObjectRow, "kind" | "name" | "size" | "storage_class">) {
+  return o.kind === "image" && SHARP_EXTS.has(extOf(o.name)) && o.size <= 60 * MB && !ARCHIVED.has(o.storage_class ?? "");
+}
+
 export async function previewFor(bucket: BucketRow, o: ObjectRow): Promise<Buffer | null> {
-  if (o.kind !== "image" || !SHARP_EXTS.has(extOf(o.name)) || o.size > 60 * MB || ARCHIVED.has(o.storage_class ?? "")) return null;
+  if (!canResize(o)) return null;
   const file = previewFile(bucket.id, o);
   if (fs.existsSync(file)) return fs.readFileSync(file);
   try {
@@ -154,9 +185,20 @@ export function clearThumbnails() {
 }
 
 export function pendingThumbs(limit: number): ObjectRow[] {
-  const rows = getDb()
-    .prepare("select * from objects where thumb is null and kind in ('image', 'video', 'pdf') order by last_modified desc limit ?")
-    .all(limit * 4) as ObjectRow[];
+  const d = getDb();
+  const rows: ObjectRow[] = [];
+  for (const w of wanted.filter((x) => x.at > Date.now() - WANTED_FOR)) {
+    if (rows.length >= limit * 4) break;
+    rows.push(
+      ...(d
+        .prepare("select * from objects where bucket_id = ? and parent = ? and thumb is null and kind in ('image', 'video', 'pdf') order by name limit ?")
+        .all(w.bucketId, w.prefix, limit * 4) as ObjectRow[]),
+    );
+  }
+  const have = new Set(rows.map((r) => `${r.bucket_id}\0${r.key}`));
+  for (const r of d.prepare("select * from objects where thumb is null and kind in ('image', 'video', 'pdf') order by last_modified desc limit ?").all(limit * 4) as ObjectRow[]) {
+    if (!have.has(`${r.bucket_id}\0${r.key}`)) rows.push(r);
+  }
   const out: ObjectRow[] = [];
   for (const r of rows) {
     if (needsThumb(r)) out.push(r);

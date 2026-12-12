@@ -9,6 +9,7 @@ export type FileItem = {
   storageClass: string;
   archived: boolean;
   thumb: boolean;
+  previewPending?: boolean;
   shared: number;
   uploadedBy: string | null;
   starred?: boolean;
@@ -19,6 +20,8 @@ export type FileItem = {
 export type Crumb = { name: string; prefix: string; accessible: boolean };
 
 export type Listing = {
+  checkedAt: number | null;
+  previews: { waiting: number; total: number };
   bucket: {
     id: number;
     name: string;
