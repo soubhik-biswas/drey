@@ -43,7 +43,8 @@ const OWN_UPLOAD = (p: string) => p.startsWith("/b/") || p === "/vault" || p.sta
 // Pages with no navy button of their own, where the top bar Upload can be the one primary.
 const PRIMARY_HERE = ["/home", "/library", "/photos", "/search", "/shares", "/shared", "/activity", "/settings", "/settings/addons"];
 
-export function UploadButton({ variant }: { variant: "bar" | "bar-sm" | "fab" }) {
+// One upload flow for every button that starts it: pick where the files go, then pick the files.
+export function useUploadFlow() {
   const path = usePathname();
   const online = useOnline();
   const [dests, setDests] = useState<Dest[]>([]);
@@ -52,7 +53,6 @@ export function UploadButton({ variant }: { variant: "bar" | "bar-sm" | "fab" })
   const [folder, setFolder] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const target = useRef<Target | null>(null);
-  const claimed = usePrimaryClaimed();
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [seenPath, setSeenPath] = useState(path);
@@ -87,10 +87,6 @@ export function UploadButton({ variant }: { variant: "bar" | "bar-sm" | "fab" })
     return () => window.removeEventListener("focus", retry);
   }, [failed]);
 
-  const primary = PRIMARY_HERE.includes(path) && !claimed;
-  if (!dests.length) return null;
-  if (variant === "fab" ? !primary : OWN_UPLOAD(path)) return null;
-
   const start = () => {
     const here = folderTarget(path, dests);
     if (here) {
@@ -124,16 +120,9 @@ export function UploadButton({ variant }: { variant: "bar" | "bar-sm" | "fab" })
     setPicking(false);
   };
 
-  return (
+  const flow = (
     <>
       <input ref={input} type="file" multiple hidden tabIndex={-1} aria-hidden="true" onChange={(e) => onFiles(e.target.files)} />
-      {variant === "fab" ? (
-        <Fab icon="upload" label="Upload" onClick={start} disabled={!online} />
-      ) : (
-        <Button type="button" variant={primary ? "primary" : "default"} size={variant === "bar-sm" ? "sm" : "default"} icon="upload" onClick={start} disabled={!online} title={online ? undefined : "You’re offline"}>
-          Upload
-        </Button>
-      )}
       <Dialog
         open={picking}
         onOpenChange={setPicking}
@@ -163,6 +152,31 @@ export function UploadButton({ variant }: { variant: "bar" | "bar-sm" | "fab" })
           </Field>
         </div>
       </Dialog>
+    </>
+  );
+
+  return { ready: dests.length > 0, online, start, flow };
+}
+
+export function UploadButton({ variant }: { variant: "bar" | "bar-sm" | "fab" }) {
+  const path = usePathname();
+  const { ready, online, start, flow } = useUploadFlow();
+  const claimed = usePrimaryClaimed();
+
+  const primary = PRIMARY_HERE.includes(path) && !claimed;
+  if (!ready) return null;
+  if (variant === "fab" ? !primary : OWN_UPLOAD(path)) return null;
+
+  return (
+    <>
+      {flow}
+      {variant === "fab" ? (
+        <Fab icon="upload" label="Upload" onClick={start} disabled={!online} />
+      ) : (
+        <Button type="button" variant={primary ? "primary" : "default"} size={variant === "bar-sm" ? "sm" : "default"} icon="upload" onClick={start} disabled={!online} title={online ? undefined : "You’re offline"}>
+          Upload
+        </Button>
+      )}
     </>
   );
 }

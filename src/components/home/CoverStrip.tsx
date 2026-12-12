@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { apiUrl } from "@/client/api";
 import { formatDay } from "@/client/format";
-import { cn } from "@/components/ui";
+import { Icon, cn } from "@/components/ui";
 import { coverCaption, coverHref, coverOpen, hiddenOnPhone, stripColumns } from "./cover";
 import type { HomeCover } from "./types";
 
@@ -34,7 +34,7 @@ export function CoverStrip({ cover }: { cover: HomeCover }) {
   return (
     <section aria-labelledby="home-cover-title" className="mb-4">
       <Link href={coverHref(cover)} className="group relative block overflow-hidden rounded-lg no-underline">
-        <div className={cn("grid h-[200px] gap-1.5 sm:h-[220px]", stripColumns(count))}>
+        <div className={cn("grid h-60 gap-1.5 sm:h-[220px]", stripColumns(count))}>
           {cover.pictures.map((p, i) => (
             <Picture key={`${p.bucketId}:${p.key}`} bucketId={p.bucketId} fileKey={p.key} className={hiddenOnPhone(count, i) ? "max-sm:hidden" : undefined} />
           ))}
@@ -46,9 +46,10 @@ export function CoverStrip({ cover }: { cover: HomeCover }) {
             </h2>
             <p className="text-small [overflow-wrap:anywhere]">{coverCaption(cover, day)}</p>
           </div>
-          <span className="inline-flex min-h-10 shrink-0 items-center rounded-md bg-[#FFFFFF] px-3.5 text-body font-semibold text-[#141B2B] transition-colors duration-(--duration-quick) ease-drey group-hover:bg-[#EFECE5]">
+          <span className="inline-flex min-h-10 shrink-0 items-center rounded-md bg-[#FFFFFF] px-3.5 text-body font-semibold text-[#141B2B] transition-colors duration-(--duration-quick) ease-drey group-hover:bg-[#EFECE5] max-sm:sr-only">
             {coverOpen(cover)}
           </span>
+          <Icon name="chev-r" size={20} className="mb-1 sm:hidden" />
         </div>
       </Link>
     </section>

@@ -6,6 +6,7 @@ import { partOfDay as partOfDayAt, type PartOfDay } from "@/client/format";
 import { riseIn } from "@/client/motion";
 import { Banner, Button, EmptyState, IconButton, InlinePanel, Mascot, Menu, Skeleton, Switch, cn, toast } from "@/components/ui";
 import { CoverStrip } from "./CoverStrip";
+import { QuickActions } from "./QuickActions";
 import { ContinueTile, MemoryTile, PinnedTile, StartTile, StorageTile, SuggestionTile, TileIcon } from "./HomeTiles";
 import { TILE_INFO, type HomeData, type Layout, type Opened, type Suggestion, type TileId } from "./types";
 
@@ -263,6 +264,7 @@ export function HomePage({ firstName, partOfDay, initial, opens }: { firstName: 
       )}
 
       {data?.cover && <CoverStrip cover={data.cover} />}
+      {data && <QuickActions canShare={!!data.can?.share} />}
 
       {!data && !error && (
         <div role="status" aria-label="Loading Home" className={GRID}>
