@@ -10,3 +10,6 @@ coverage
 .gstack/
 AGENTS.md
 .claude/worktrees/
+
+test-results
+playwright-report
