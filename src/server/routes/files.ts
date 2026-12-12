@@ -69,6 +69,7 @@ export function fileJson(o: ObjectRow, shares: Map<string, number>) {
   };
 }
 
+const STRIP_REACH = 20;
 const UNAVAILABLE = "These files can't be opened right now. Try again in a little while.";
 
 // Link visitors download through the API so each download is counted.
@@ -193,12 +194,13 @@ route("GET", "/object", async (ctx) => {
   const siblings =
     parentAccessible
       ? (getDb()
-          .prepare("select key, kind from objects where bucket_id = ? and parent = ? and kind in ('image', 'video') order by name collate nocase")
-          .all(bucket.id, parentOf(key)) as { key: string; kind: string }[])
+          .prepare("select key, kind, thumb from objects where bucket_id = ? and parent = ? and kind in ('image', 'video') order by name collate nocase")
+          .all(bucket.id, parentOf(key)) as { key: string; kind: string; thumb: string | null }[])
       : [];
   const index = siblings.findIndex((s) => s.key === key);
   const prev = index > 0 ? siblings[index - 1].key : null;
   const next = index >= 0 && index < siblings.length - 1 ? siblings[index + 1].key : null;
+  const strip = index >= 0 ? siblings.slice(Math.max(0, index - STRIP_REACH), index + STRIP_REACH + 1).map((o) => ({ key: o.key, thumb: hasThumb(o) })) : [];
   const near = [prev, next]
     .map((k) => (k ? getObjectRow(bucket.id, k) : null))
     .filter((o) => !!o)
@@ -244,6 +246,7 @@ route("GET", "/object", async (ctx) => {
     prev,
     next,
     near,
+    strip,
     thumb: !!row && hasThumb(row),
     stamp,
     shares: sharesOnIt,

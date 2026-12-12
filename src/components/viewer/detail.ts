@@ -21,6 +21,7 @@ export type Detail = {
   prev: string | null;
   next: string | null;
   near?: { key: string; thumb: boolean; preview: boolean; v: number }[];
+  strip?: { key: string; thumb: boolean }[];
   thumb?: boolean;
   stamp?: number;
   parentAccessible: boolean;
@@ -119,4 +120,9 @@ export function kindLabel(name: string, contentType: string | null | undefined) 
   const ext = extensionOf(name);
   if (ext) return `${ext.slice(1).toUpperCase()} file`;
   return "Unknown kind";
+}
+
+export function stripOf(d: Pick<Detail, "key" | "prev" | "next" | "strip">): { key: string; thumb: boolean }[] {
+  if (d.strip?.length) return d.strip;
+  return [d.prev, d.key, d.next].filter((k): k is string => !!k).map((key) => ({ key, thumb: true }));
 }

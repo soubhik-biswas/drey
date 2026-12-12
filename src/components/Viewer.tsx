@@ -29,7 +29,7 @@ import { ShareDialog } from "./ShareDialog";
 import { AddToAlbumDialog } from "./albums/AddToAlbumDialog";
 import { AskAccessCard } from "./access/AskAccess";
 import type { BrowserLinks } from "./Browser";
-import { type Detail, canEditImage, clock, parentOf, previewMode, whereLabel } from "./viewer/detail";
+import { type Detail, canEditImage, clock, parentOf, previewMode, stripOf, whereLabel } from "./viewer/detail";
 import { storageState } from "./library/util";
 import { AudioPlayer, ImagePreview, NoPreview, PdfPreview, TEXT_LIMIT, TextPreview, VideoPreview, preloadNear } from "./viewer/previews";
 import { InfoPanel } from "./viewer/InfoPanel";
@@ -630,7 +630,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
             {media && sideArrow("next")}
           </div>
 
-          {media && !hideBars && (d.prev || d.next) && <Filmstrip bucketId={d.bucket.id} current={d.key} prev={d.prev} next={d.next} href={fileLink} />}
+          {media && !hideBars && (d.prev || d.next) && <Filmstrip bucketId={d.bucket.id} current={d.key} items={stripOf(d)} href={fileLink} />}
         </div>
 
         {wide && infoOpen && (

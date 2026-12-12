@@ -19,6 +19,7 @@
 
 ### Fixed
 
+- The strip under a photo in the viewer runs the full width, shows the photos around the open one, scrolls sideways and keeps the open photo in the middle.
 - Photo and video cards in a folder show the date the picture was taken, and the sort control has "Date taken". Other files keep showing their last change.
 - With one storage connected, its first page is headed "Library" with the storage's name underneath, in the breadcrumbs and in the tab title.
 - Photo details read "Storage: Ready to open" instead of "Kept as: Ready", name the camera once ("NIKON Z 6_2", not "NIKON CORPORATION NIKON Z 6_2") and show the shutter speed. Photos already in Drey pick up the shutter speed after a quiet re-read in the background.
