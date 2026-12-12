@@ -601,7 +601,7 @@ export function NotificationList({ compact = false, onNavigate }: { compact?: bo
           pose="sleeping"
           size="compact"
           bare={compact}
-          title="All quiet"
+          title="You’re all caught up"
           description="When someone adds files, asks for access, or a share is about to end, you’ll see it here."
           drawKey="notifications"
         />

@@ -7,7 +7,7 @@ import { api, ApiError, errorText } from "@/client/api";
 import { formatBytes, formatWhen } from "@/client/format";
 import { setUpVault } from "@/client/vault-crypto";
 import { unlockVault, useOpenVaults } from "@/client/vault-store";
-import { Badge, Banner, Button, Card, EmptyState, Field, Icon, Input, PageHeader, Select, SkeletonRows, StatusMark } from "@/components/ui";
+import { Badge, Banner, Button, Card, EmptyState, Field, Icon, Input, PageHeader, Select, SkeletonRows } from "@/components/ui";
 import { CONNECT_HREF } from "@/components/shell/nav";
 import { RecoveryKit } from "@/components/vault/RecoveryKit";
 import { KitOpener } from "@/components/vault/KitOpener";
@@ -17,7 +17,7 @@ import type { VaultDetail, VaultSummary } from "@/components/vault/vault-client"
 type Storage = { id: number; name: string };
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en-GB")} ${n === 1 ? one : many}`;
 
-function CreateVault({ storage, onCreated, onCancel }: { storage: Storage[]; onCreated: (v: VaultDetail, code: string) => void; onCancel?: () => void }) {
+function CreateVault({ storage, first, onCreated, onCancel }: { storage: Storage[]; first: boolean; onCreated: (v: VaultDetail, code: string) => void; onCancel?: () => void }) {
   const [name, setName] = useState("Papers");
   const [bucket, setBucket] = useState(storage[0]?.id ?? 0);
   const [nameError, setNameError] = useState<string | null>(null);
@@ -43,10 +43,14 @@ function CreateVault({ storage, onCreated, onCancel }: { storage: Storage[]; onC
   return (
     <Card padding="lg" className="mx-auto w-full max-w-[520px] motion-safe:animate-rise-in">
       <div className="flex items-start gap-3">
-        <StatusMark state="vault" label="Vault" />
+        <span aria-hidden className="flex size-11 shrink-0 items-center justify-center rounded-md bg-vault-tint text-vault">
+          <Icon name="vault" size={22} />
+        </span>
         <div className="min-w-0 flex-1">
-          <h2 className="text-h3 text-ink">Make a vault</h2>
-          <p className="mt-0.5 text-small text-muted">Files you add are encrypted on this device before they leave it. Drey and your storage only ever hold scrambled data.</p>
+          <h2 className="text-h3 text-ink">{first ? "Keep private papers here" : "Add another"}</h2>
+          <p className="mt-0.5 text-small text-muted">
+            {first ? "Passports, wills, tax returns. " : ""}Files you add are encrypted on this device before they leave it. Drey and your storage only ever hold scrambled data.
+          </p>
         </div>
       </div>
       <div className="mt-5 flex flex-col gap-4">
@@ -161,16 +165,9 @@ export default function VaultsPage() {
 
       {storage && !noStorage && (none || creating) && (
         <div className="flex flex-col gap-4">
-          {none && !creating && (
-            <EmptyState
-              pose="guarding"
-              drawKey="vault-empty"
-              title="Keep private papers in a vault"
-              description="Passports, wills, tax returns. They’re locked on this device before upload, and only your passphrase opens them."
-            />
-          )}
           <CreateVault
             storage={storage}
+            first={!!none}
             onCancel={creating ? () => setCreating(false) : undefined}
             onCreated={(v, code) => {
               setCreating(false);

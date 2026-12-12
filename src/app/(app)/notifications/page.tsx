@@ -32,10 +32,10 @@ export default function NotificationsPage() {
   const requests = useRequests();
   const waiting = requests ? ` ${requests === 1 ? "1 person is" : `${requests} people are`} waiting for an answer.` : "";
   return (
-    <div className="flex max-w-[720px] flex-col gap-5">
+    <div className="mx-auto flex w-full max-w-[720px] flex-col gap-5">
       <PageHeader
         title="Notifications"
-        description={(unread ? `${unread} unread. Open one to mark it read.` : "You’re all caught up.") + waiting}
+        description={((unread ? `${unread} unread. Open one to mark it read.` : "") + waiting).trim() || undefined}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <MarkAllRead unread={unread} />

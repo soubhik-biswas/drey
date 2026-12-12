@@ -61,7 +61,7 @@ export function SettingsNav() {
 
 export function SettingsFrame({ children }: { children: React.ReactNode }) {
   return (
-    <div className="lg:grid lg:grid-cols-[216px_minmax(0,1fr)] lg:gap-8">
+    <div className="mx-auto w-full max-w-[1128px] lg:grid lg:grid-cols-[216px_minmax(0,1fr)] lg:gap-8">
       <SettingsNav />
       <div className="max-w-[880px] min-w-0">{children}</div>
     </div>

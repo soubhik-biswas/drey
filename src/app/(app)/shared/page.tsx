@@ -24,7 +24,7 @@ export default function SharedWithMePage() {
   useEffect(load, []);
 
   return (
-    <div className="flex max-w-[720px] flex-col gap-5">
+    <div className="mx-auto flex w-full max-w-[720px] flex-col gap-5">
       <PageHeader title="Shared with me" description="What people have shared with you, and when each one ends." />
       <RequestUpdates />
       {error && (

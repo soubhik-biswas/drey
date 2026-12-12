@@ -1,6 +1,6 @@
 export const PASSPHRASE_ITERATIONS = 600_000;
 export const CHUNK_SIZE = 4 * 1024 * 1024;
-export const MIN_PASSPHRASE = 10;
+export const MIN_PASSPHRASE = 12;
 const TAG = 16;
 const CODE_PREFIX = "VLT1";
 const CODE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";

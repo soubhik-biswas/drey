@@ -6,7 +6,7 @@ import { Banner, Button, Chip, EmptyState, PageHeader, Skeleton, StatusDot } fro
 import { PlaceCard } from "@/components/places/PlaceCard";
 import { photoCount, type Place } from "@/components/places/place";
 
-type Resp = { places: Place[]; hidden: number; located: number; reading: number; canEdit: boolean };
+type Resp = { places: Place[]; hidden: number; located: number; reading: number; photos: number; canEdit: boolean };
 
 const GRID = "grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 max-sm:gap-3";
 
@@ -120,7 +120,9 @@ export default function PlacesPage() {
                 ? "You've hidden all your places. Show hidden places to bring one back."
                 : data.reading > 0
                   ? "Drey is still reading the location saved in your photos. Places appear here as they're found."
-                  : "Photos with a saved location show up here, grouped by where they were taken. Photos from most phones carry one when location is turned on for the camera."
+                  : data.photos > 0
+                    ? "None of these photos have a saved location. Photos from most phones carry one when location is turned on for the camera; many cameras don’t save one."
+                    : "Photos with a saved location show up here, grouped by where they were taken. Photos from most phones carry one when location is turned on for the camera."
           }
           actions={
             showHidden ? (

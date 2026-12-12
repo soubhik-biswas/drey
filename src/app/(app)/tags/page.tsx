@@ -9,6 +9,8 @@ import { SmartFolderEditor, type SmartFolder } from "@/components/tags/SmartFold
 import { TagView } from "@/components/tags/TagView";
 import { TagDot, type TagInfo } from "@/components/tags/TagParts";
 
+const ABOUT = "Tags are labels you put on files. Smart folders gather files by type, size, name or date, wherever they live.";
+
 type Pick = { type: "folder"; id: number } | { type: "tag"; id: number } | { type: "new" } | null;
 
 function readPick(): Pick {
@@ -81,8 +83,8 @@ export default function TagsPage() {
 
   if (error && !folders) {
     return (
-      <div className="max-w-[1180px]">
-        <PageHeader title="Tags and smart folders" />
+      <div className="mx-auto w-full max-w-[1180px]">
+        <PageHeader title="Tags and smart folders" description={ABOUT} />
         <Banner
           tone="bad"
           title="Couldn’t load your tags"
@@ -100,8 +102,8 @@ export default function TagsPage() {
 
   if (!folders || !tags) {
     return (
-      <div className="max-w-[1180px]" role="status" aria-label="Loading tags and smart folders">
-        <PageHeader title="Tags and smart folders" />
+      <div className="mx-auto w-full max-w-[1180px]" role="status" aria-label="Loading tags and smart folders">
+        <PageHeader title="Tags and smart folders" description={ABOUT} />
         <div className="grid gap-5 lg:grid-cols-[280px_minmax(0,1fr)]">
           <div className="grid gap-4">
             <Skeleton className="h-44 w-full rounded-lg" />
@@ -120,8 +122,8 @@ export default function TagsPage() {
 
   if (nothing) {
     return (
-      <div className="max-w-[1180px]">
-        <PageHeader title="Tags and smart folders" />
+      <div className="mx-auto w-full max-w-[1180px]">
+        <PageHeader title="Tags and smart folders" description={ABOUT} />
         <EmptyState
           pose="building"
           title="Nothing sorted yet"
@@ -145,7 +147,7 @@ export default function TagsPage() {
   }
 
   return (
-    <div className="max-w-[1180px]">
+    <div className="mx-auto w-full max-w-[1180px]">
       <PageHeader title="Tags and smart folders" description="Gather files from anywhere in your storage without moving them." />
       <div className="grid items-start gap-5 lg:grid-cols-[280px_minmax(0,1fr)]">
         <div className="grid gap-4 max-lg:md:grid-cols-2">

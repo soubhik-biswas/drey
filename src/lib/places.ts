@@ -133,11 +133,11 @@ function scoped(p: Principal) {
   return { sql: s.sql.replace(/\bbucket_id\b/g, "o.bucket_id"), args: s.args };
 }
 
-export function listPlaces(p: Principal, opts: { hidden?: boolean } = {}): { places: PlaceSummary[]; hidden: number; located: number; reading: number } {
+export function listPlaces(p: Principal, opts: { hidden?: boolean } = {}): { places: PlaceSummary[]; hidden: number; located: number; reading: number; photos: number } {
   assignPlaces();
   const owner = p.type === "owner";
   const scope = scoped(p);
-  if (!scope) return { places: [], hidden: 0, located: 0, reading: 0 };
+  if (!scope) return { places: [], hidden: 0, located: 0, reading: 0, photos: 0 };
   const d = getDb();
   const groups = d
     .prepare(
@@ -148,7 +148,8 @@ export function listPlaces(p: Principal, opts: { hidden?: boolean } = {}): { pla
   const reading = (
     d.prepare(`select count(*) as n from objects o where o.kind = 'image' and o.meta_state is null and o.storage_class not in ('GLACIER', 'DEEP_ARCHIVE') and ${scope.sql}`).get(...scope.args) as { n: number }
   ).n;
-  if (!groups.length) return { places: [], hidden: 0, located: 0, reading };
+  const photos = (d.prepare(`select count(*) as n from objects o where o.kind in ('image', 'video') and ${scope.sql}`).get(...scope.args) as { n: number }).n;
+  if (!groups.length) return { places: [], hidden: 0, located: 0, reading, photos };
   const rows = new Map((d.prepare("select * from places").all() as PlaceRow[]).map((r) => [r.id, r]));
   const folders = new Map<number, { parent: string; n: number }[]>();
   for (const f of d
@@ -194,7 +195,7 @@ export function listPlaces(p: Principal, opts: { hidden?: boolean } = {}): { pla
     });
   }
   places.sort((a, b) => b.count - a.count || b.to - a.to || a.id - b.id);
-  return { places, hidden, located, reading };
+  return { places, hidden, located, reading, photos };
 }
 
 export function getPlace(p: Principal, id: number): PlaceSummary {

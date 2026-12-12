@@ -19,6 +19,11 @@
 
 ### Fixed
 
+- Cost, Settings, Tags, Notifications, Access review and other narrow pages sit in the middle of a very wide window instead of hugging the left edge.
+- Notifications says "You're all caught up" once, not twice in different words, and the sleeping mascot's "z z Z" is drawn as shapes so it no longer turns up as page text.
+- Vault has one heading before its form, and a new passphrase needs 12 characters, the same as an account password. Existing passphrases keep working.
+- Tags and smart folders has a line under its title that says what the two are.
+- Places says "None of these photos have a saved location" when every photo has been read and none carry one.
 - The currency choice is a button on the Cost page itself, next to the budget button, instead of inside the "…" menu. Dollar figures stay the source; other currencies are converted for display.
 - Phone backup opened on a computer shows a QR code and "Open Drey on your phone", with "Back up from this computer instead" underneath. On a phone it opens the backup form as before.
 - Settings and About show help for the way this Drey is hosted. Docker steps only appear on a Docker install; on a hosting service such as Railway the address reads "Set by your host" and updating points to the host.
