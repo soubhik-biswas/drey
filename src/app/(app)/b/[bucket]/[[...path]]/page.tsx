@@ -7,7 +7,8 @@ type Params = { params: Promise<{ bucket: string; path?: string[] }> };
 
 export async function generateMetadata({ params }: Params) {
   const { bucket, path } = await params;
-  return { title: lastSegment(path, decodeSegment(bucket)) };
+  const only = !path?.length && (getDb().prepare("select count(*) as n from buckets").get() as { n: number }).n === 1;
+  return { title: only ? "Library" : lastSegment(path, decodeSegment(bucket)) };
 }
 
 export default async function FolderPage({ params }: Params) {

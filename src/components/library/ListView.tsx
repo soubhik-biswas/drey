@@ -23,7 +23,7 @@ import {
   type MenuEntry,
 } from "@/components/ui";
 import type { BrowserLinks, FileItem, Folder } from "./types";
-import { modifiedLabel, modifiedTitle, plural, storageState } from "./util";
+import { fileDate, modifiedLabel, modifiedTitle, plural, storageState } from "./util";
 import { StarMark } from "./Star";
 import { TagChips, TagDots, type TagInfo } from "@/components/tags/TagParts";
 
@@ -65,7 +65,7 @@ export const ListView = memo(function ListView({ bucketName, links, folders, fil
         <TableHead className="pl-[30px]">Name</TableHead>
         <TableHead hideOnPhone>Access</TableHead>
         <TableHead hideOnPhone>Size</TableHead>
-        <TableHead hideOnPhone>Modified</TableHead>
+        <TableHead hideOnPhone>Date</TableHead>
         <TableHead align="end">
           <span className="sr-only">Actions</span>
         </TableHead>
@@ -147,7 +147,7 @@ export const ListView = memo(function ListView({ bucketName, links, folders, fil
                       </>
                     ) : (
                       <span className="md:hidden">
-                        {formatBytes(f.size)} · {modifiedLabel(f.lastModified)}
+                        {formatBytes(f.size)} · {fileDate(f).label}
                         {f.shared ? ` · ${plural(f.shared, "share")}` : ""}
                       </span>
                     )
@@ -167,7 +167,7 @@ export const ListView = memo(function ListView({ bucketName, links, folders, fil
               {formatBytes(f.size)}
             </TableCell>
             <TableCell hideOnPhone muted>
-              <span title={modifiedTitle(f.lastModified)}>{modifiedLabel(f.lastModified)}</span>
+              <span title={fileDate(f).title}>{fileDate(f).label}</span>
             </TableCell>
             <TableCell align="end">
               <Menu trigger={<IconButton icon="more" label={`More for ${f.name}`} variant="ghost" dense tooltip={false} />} items={rowMenu(f.key, f.name)} />

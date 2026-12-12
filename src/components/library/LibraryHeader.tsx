@@ -59,9 +59,10 @@ export function LibraryHeader({
   const crumbs = data.crumbs.map((c, i) => {
     const last = i === data.crumbs.length - 1;
     const reachable = c.accessible && c.prefix.length >= rootPrefix.length;
-    return { label: c.name, href: last || !reachable ? undefined : links.folder(bucketName, c.prefix) };
+    return { label: i === 0 && data.bucket.only ? "Library" : c.name, href: last || !reachable ? undefined : links.folder(bucketName, c.prefix) };
   });
-  const title = data.crumbs[data.crumbs.length - 1]?.name ?? bucketName;
+  const atRoot = data.crumbs.length <= 1;
+  const title = atRoot && data.bucket.only ? "Library" : (data.crumbs[data.crumbs.length - 1]?.name ?? bucketName);
   const mineCount = data.files.filter((f) => f.uploadedBy === data.you).length;
   const shareLabel = data.prefix ? "Share this folder" : "Share everything here";
 
@@ -98,6 +99,11 @@ export function LibraryHeader({
           <h1 ref={headingRef} tabIndex={-1} className="text-h2 tracking-[-0.01em] ellipsis text-ink max-md:text-[22px] max-md:leading-7" title={title}>
             {title}
           </h1>
+          {atRoot && data.bucket.only && (
+            <p className="text-small [overflow-wrap:anywhere] text-muted">
+              Kept in your storage <span className="font-mono text-ink">{bucketName}</span>
+            </p>
+          )}
         </div>
         <div className="flex items-center gap-2">
           {showShare && (
@@ -167,6 +173,7 @@ export function LibraryHeader({
         <Select size="sm" aria-label="Sort by" value={sort} onChange={(e) => onSort(e.target.value as Sort)}>
           <option value="name">Name</option>
           <option value="modified">Last change</option>
+          <option value="taken">Date taken</option>
           <option value="size">Size</option>
         </Select>
         <Segmented<ViewMode>

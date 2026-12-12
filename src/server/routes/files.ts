@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import { route, str, strList, json, num, type Ctx } from "../http";
 import { allowsDownload, covers, principalKey, principalLabel, principalUser, requireLinkLive, requireOwner, requireRole, roleAt, scopesOf, can, type Principal } from "@/lib/access";
-import { getBucket } from "@/lib/buckets";
+import { getBucket, listBuckets } from "@/lib/buckets";
 import { s3ErrorMessage, type BucketRow } from "@/lib/s3";
 import { badRequest, conflict, notFound, type HttpError } from "@/lib/errors";
 import { folderExists, folderStats, getObjectRow, hasArchived, isScanning, lastChecked, listChildren, rangeEnd, refreshPrefix, storageRead, type ObjectRow } from "@/lib/indexer";
@@ -115,6 +115,7 @@ route("GET", "/list", async (ctx) => {
     bucket: {
       id: fresh.id,
       name: fresh.name,
+      only: isOwner && listBuckets().length === 1,
       region: isOwner ? fresh.region : null,
       reachable: !!fresh.reachable,
       lastError: isOwner ? fresh.last_error : null,
@@ -149,7 +150,7 @@ route("GET", "/list", async (ctx) => {
       archived: isOwner && hasArchived(bucket.id, f.prefix),
     })),
     archived: isOwner && hasArchived(bucket.id, prefix),
-    files: files.map((o) => ({ ...fileJson(o, shares), starred: stars.has(o.key), previewPending: waiting(o) })),
+    files: files.map((o) => ({ ...fileJson(o, shares), takenAt: o.kind === "image" || o.kind === "video" ? takenWall(o) : null, starred: stars.has(o.key), previewPending: waiting(o) })),
     error: error && !isOwner ? UNAVAILABLE : error,
     scanning: isScanning(bucket.id) || fresh.scan_state === "running",
     scan: { state: fresh.scan_state, listed: fresh.scan_listed, finishedAt: fresh.scan_finished_at },

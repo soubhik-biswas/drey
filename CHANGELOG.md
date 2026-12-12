@@ -19,6 +19,8 @@
 
 ### Fixed
 
+- Photo and video cards in a folder show the date the picture was taken, and the sort control has "Date taken". Other files keep showing their last change.
+- With one storage connected, its first page is headed "Library" with the storage's name underneath, in the breadcrumbs and in the tab title.
 - Photo details read "Storage: Ready to open" instead of "Kept as: Ready", name the camera once ("NIKON Z 6_2", not "NIKON CORPORATION NIKON Z 6_2") and show the shutter speed. Photos already in Drey pick up the shutter speed after a quiet re-read in the background.
 - Home's storage tile says "Ready to open", and leaves the breakdown out when everything is kept the same way.
 - Cost, Settings, Tags, Notifications, Access review and other narrow pages sit in the middle of a very wide window instead of hugging the left edge.

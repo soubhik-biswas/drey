@@ -5,6 +5,7 @@ export type FileItem = {
   name: string;
   size: number;
   lastModified: number;
+  takenAt?: number | null;
   kind: string;
   storageClass: string;
   archived: boolean;
@@ -26,6 +27,7 @@ export type Listing = {
   bucket: {
     id: number;
     name: string;
+    only?: boolean;
     region: string;
     reachable: boolean;
     lastError: string | null;
@@ -47,7 +49,7 @@ export type Listing = {
 
 export type BrowserLinks = { folder: (bucketName: string, prefix: string) => string; file: (bucketName: string, key: string) => string };
 
-export type Sort = "name" | "size" | "modified";
+export type Sort = "name" | "size" | "modified" | "taken";
 
 export type ViewMode = "grid" | "list";
 

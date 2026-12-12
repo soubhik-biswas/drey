@@ -6,7 +6,7 @@ import { formatBytes } from "@/client/format";
 import { Checkbox, FileIcon, IconButton, Menu, MiddleEllipsis, SectionTitle, StatusMark, cn, fileKind } from "@/components/ui";
 import { selectBoxClass, type ItemsViewProps } from "./ListView";
 import { TagDots } from "@/components/tags/TagParts";
-import { modifiedLabel, modifiedTitle, plural, storageState } from "./util";
+import { fileDate, plural, storageState } from "./util";
 import { StarMark } from "./Star";
 
 export const GridView = memo(function GridView({ bucketName, links, folders, files, selected, onToggle, rowMenu, thumbUrl, tagIndex }: ItemsViewProps) {
@@ -91,8 +91,8 @@ export const GridView = memo(function GridView({ bucketName, links, folders, fil
                         {f.starred && <StarMark size={12} />}
                         <MiddleEllipsis text={f.name} className="min-w-0 text-small font-medium text-ink" />
                       </span>
-                      <span className="block text-caption text-muted ellipsis max-sm:sr-only" title={modifiedTitle(f.lastModified)}>
-                        {formatBytes(f.size)} · {modifiedLabel(f.lastModified)}
+                      <span className="block text-caption text-muted ellipsis max-sm:sr-only" title={fileDate(f).title}>
+                        {formatBytes(f.size)} · {fileDate(f).label}
                         {f.shared ? " · Shared" : ""}
                       </span>
                     </span>

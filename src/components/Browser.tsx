@@ -14,7 +14,7 @@ import { fadeSwap, reducedMotion, reflow, removeRows, riseIn } from "@/client/mo
 import { Banner, Button, Fab, Icon, Sheet, toast, useMediaQuery, type MenuEntry } from "@/components/ui";
 import { ShareDialog } from "./ShareDialog";
 import type { BrowserLinks, FileItem, Listing, Panel, Sort, ViewMode } from "./library/types";
-import { listingSignature, nameOfKey, plural } from "./library/util";
+import { listingSignature, nameOfKey, plural, sortFiles } from "./library/util";
 import { LibraryHeader } from "./library/LibraryHeader";
 import { EmptyFolder, LoadErrorState, LoadingFolder, UnreachableState } from "./library/FolderStates";
 import { ListView } from "./library/ListView";
@@ -272,12 +272,10 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
   const files = useMemo(() => {
     const locks = new Map(cold?.locks.map((l) => [l.key, l.until]));
     const back = new Map(cold?.restores.map((r) => [r.key, r]));
-    const list = [...(data?.files ?? [])]
+    const list = (data?.files ?? [])
       .filter((f) => !mine || f.uploadedBy === data?.you)
       .map((f) => ({ ...f, lockedUntil: locks.get(f.key) ?? null, comingBack: back.get(f.key) ?? null }));
-    if (sort === "size") list.sort((a, b) => b.size - a.size);
-    if (sort === "modified") list.sort((a, b) => b.lastModified - a.lastModified);
-    return list;
+    return sortFiles(list, sort);
   }, [data, sort, mine, cold]);
 
   const sizes = useMemo(() => {
