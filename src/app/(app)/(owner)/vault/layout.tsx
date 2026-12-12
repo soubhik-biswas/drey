@@ -1,4 +1,8 @@
-export const metadata = { title: "Vault" };
+import { sectionTitle } from "@/lib/section-title";
+
+export async function generateMetadata() {
+  return sectionTitle("Vault");
+}
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   return children;

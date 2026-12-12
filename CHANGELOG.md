@@ -19,6 +19,7 @@
 
 ### Fixed
 
+- Tab titles keep the name of your Drey on pages inside Settings, Photos, Places, Vault and Access review (for example "Storage · Sen Home").
 - Home is filled in on first paint: the tiles, storage figures and recent files come with the page, and only "A memory" and "Pinned" load afterwards.
 - Home has a "Getting started" list for the owner (add a passkey, set up email, keep deleted files, invite someone, make an album). It takes the place of tiles that have nothing to show yet, ticks steps off as they are done, goes away when all are done, and can be hidden.
 - Clean up says "No exact copies found so far" while your storage is still being read, and only calls the list complete once reading has finished. Counts on its tabs are plain badges, shown when there is something to review.

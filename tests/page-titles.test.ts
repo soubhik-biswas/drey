@@ -25,6 +25,20 @@ describe("tab titles", () => {
     expect(unnamed).toEqual([]);
   });
 
+  it("keeps the name of the app on pages that sit under a titled section", () => {
+    const layouts = (dir: string): string[] =>
+      fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+        const full = path.join(dir, e.name);
+        if (e.isDirectory()) return layouts(full);
+        return e.name === "layout.tsx" ? [full] : [];
+      });
+    const plain = layouts(APP)
+      .filter((l) => /export const metadata/.test(fs.readFileSync(l, "utf8")))
+      .filter((l) => pages(path.dirname(l)).some((p) => path.dirname(p) !== path.dirname(l)))
+      .map((l) => path.relative(APP, l));
+    expect(plain).toEqual([]);
+  });
+
   it("names a folder or file tab after the last part of its path", () => {
     expect(lastSegment(["Trips", "Goa%202024"], "family-drive")).toBe("Goa 2024");
     expect(lastSegment(["Trips", "Goa 2024", "IMG_0042.jpg"], "family-drive")).toBe("IMG_0042.jpg");
