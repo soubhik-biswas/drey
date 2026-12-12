@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { apiUrl } from "@/client/api";
+import { PathTail } from "@/components/admin/PathText";
 import { Badge, Card, FileIcon, Icon, Menu, MiddleEllipsis, Table, TableCell, TableHead, TableHeader, TableRow, cn, fileKind, type IconName } from "@/components/ui";
 import { fileHref, folderHref, formatBytes, formatDate, formatDateTime } from "@/client/format";
 import { TagChips, TagDots, type TagInfo } from "@/components/tags/TagParts";
@@ -180,9 +181,7 @@ export function NameResults({ hits, q, tags = NO_TAGS }: { hits: Hit[]; q: strin
             </span>
           </TableCell>
           <TableCell hideOnPhone muted>
-            <span className="block font-mono text-small ellipsis" title={pathOf(h)}>
-              {pathOf(h)}
-            </span>
+            <PathTail path={pathOf(h)} className="text-left font-mono text-small" />
           </TableCell>
           <TableCell hideOnPhone muted>
             {h.folder ? "Folder" : formatBytes(h.size)}
@@ -222,7 +221,7 @@ function PhotoTile({ h, tags }: { h: Hit; tags: TagMap }) {
         </span>
         <span className="mt-2 block px-0.5">
           <MiddleEllipsis text={h.name} className="text-small font-medium text-ink" />
-          <span className="block font-mono text-caption text-muted ellipsis">{pathOf(h)}</span>
+          <PathTail path={pathOf(h)} className="text-left font-mono text-caption text-muted" />
           <TagChips ids={h.tags} tags={tags} className="mt-1" />
         </span>
       </Link>

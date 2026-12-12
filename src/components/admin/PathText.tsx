@@ -18,3 +18,12 @@ export function PathText({ path, className }: { path: string; className?: string
     </span>
   );
 }
+
+// Cuts a long path at its start, so the folder that tells two results apart stays in view.
+export function PathTail({ path, className }: { path: string; className?: string }) {
+  return (
+    <span className={cn("block ellipsis [direction:rtl]", className)} title={path}>
+      <bdi>{path}</bdi>
+    </span>
+  );
+}

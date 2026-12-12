@@ -19,6 +19,7 @@
 
 ### Fixed
 
+- Search puts names that start with what you typed first, then sorts by name, so numbered photos come back in order. Long paths are cut at the start, keeping the last folder in view, and photos and videos show a small thumbnail in the search box results.
 - The share dialog's title stays on one line: a long folder name is shortened in the middle and shown in full on hover.
 - People and Albums keep a single "Invite someone" or "New album" button in the page at a time, instead of a desktop one and a phone one side by side for assistive tools.
 - The strip under a photo in the viewer runs the full width, shows the photos around the open one, scrolls sideways and keeps the open photo in the middle.

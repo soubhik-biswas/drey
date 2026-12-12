@@ -12,6 +12,7 @@ export type SearchHit = {
   size: number | null;
   lastModified: number | null;
   kind: string | null;
+  thumb?: boolean;
   snippet?: string;
   page?: number | null;
   match: "name" | "content";
@@ -63,17 +64,18 @@ export function search(p: Principal, q: string, opts: { bucketId?: number; kind?
 
   const files = d
     .prepare(
-      `select bucket_id, key, name, size, last_modified, kind from objects
+      `select bucket_id, key, name, size, last_modified, kind, thumb from objects
        where ${likeParts} and ${scope.sql}${extraSql}
-       order by (case when name like ? escape '\\' then 0 else 1 end), last_modified desc limit ?`,
+       order by (case when name like ? escape '\\' then 0 when name like ? escape '\\' then 1 else 2 end), name collate nocase, key limit ?`,
     )
-    .all(...likeArgs, ...scope.args, ...extraArgs, `%${likeEscape(query)}%`, limit) as {
+    .all(...likeArgs, ...scope.args, ...extraArgs, `${likeEscape(query)}%`, `%${likeEscape(query)}%`, limit) as {
     bucket_id: number;
     key: string;
     name: string;
     size: number;
     last_modified: number;
     kind: string;
+    thumb: string | null;
   }[];
   const folderScope = scopeSql(p, "prefix")!;
   const folders = opts.kind || opts.since
@@ -106,6 +108,7 @@ export function search(p: Principal, q: string, opts: { bucketId?: number; kind?
       size: f.size,
       lastModified: f.last_modified,
       kind: f.kind,
+      thumb: !!f.thumb && f.thumb !== "fail" && f.thumb !== "none",
       match: "name" as const,
     })),
   ];

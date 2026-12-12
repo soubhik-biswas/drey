@@ -3,9 +3,10 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
-import { api, errorText } from "@/client/api";
+import { api, apiUrl, errorText } from "@/client/api";
 import { fileHref, folderHref } from "@/client/format";
 import { paletteIn } from "@/client/motion";
+import { PathTail } from "@/components/admin/PathText";
 import { Button, FileIcon, Icon, Kbd, Spinner, cn, fileKind, iconButtonClass, type IconName } from "@/components/ui";
 import { useSingleDialog } from "@/components/ui/dialog-stack";
 import { ACCOUNT_HREF, CONNECT_HREF, navItems, otherPages, type Role } from "./nav";
@@ -17,6 +18,7 @@ type Hit = {
   key: string;
   name: string;
   folder: boolean;
+  thumb?: boolean;
   page?: number | null;
   match: "name" | "content";
 };
@@ -27,7 +29,7 @@ type Command = {
   label: string;
   hint?: string;
   icon?: IconName;
-  file?: { name: string; folder: boolean };
+  file?: { name: string; folder: boolean; thumb?: string };
   href: string;
 };
 
@@ -150,7 +152,14 @@ export function CommandPalette({ role, storage }: { role: Role; storage: { id: n
     const names: Command[] = (hits ?? [])
       .filter((h) => h.match === "name")
       .slice(0, 6)
-      .map((h) => ({ id: `n:${h.bucketId}:${h.key}`, section: "Files", label: h.name, hint: parent(h), file: { name: h.name, folder: h.folder }, href: href(h) }));
+      .map((h) => ({
+        id: `n:${h.bucketId}:${h.key}`,
+        section: "Files",
+        label: h.name,
+        hint: parent(h),
+        file: { name: h.name, folder: h.folder, thumb: h.thumb && !h.folder ? apiUrl("/thumb", { bucket: h.bucketId, key: h.key }) : undefined },
+        href: href(h),
+      }));
     const inside: Command[] = (hits ?? [])
       .filter((h) => h.match === "content")
       .slice(0, 3)
@@ -279,13 +288,16 @@ export function CommandPalette({ role, storage }: { role: Role; storage: { id: n
                       i === active && "bg-sunken",
                     )}
                   >
-                    {c.file ? (
+                    {c.file?.thumb ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={c.file.thumb} alt="" loading="lazy" className="size-8 shrink-0 rounded-[7px] bg-sunken object-cover" />
+                    ) : c.file ? (
                       <FileIcon kind={fileKind(c.file.folder ? c.file.name + "/" : c.file.name)} size="sm" />
                     ) : (
                       <Icon name={c.icon ?? "chev-r"} size={18} className="text-muted" />
                     )}
                     <span className="min-w-0 flex-1 ellipsis">{c.label}</span>
-                    {c.hint && <span className="max-w-[45%] shrink-0 ellipsis pl-3 text-caption font-normal text-muted">{c.hint}</span>}
+                    {c.hint && (c.file ? <PathTail path={c.hint} className="max-w-[45%] shrink-0 pl-3 text-right text-caption font-normal text-muted" /> : <span className="max-w-[45%] shrink-0 ellipsis pl-3 text-caption font-normal text-muted">{c.hint}</span>)}
                   </div>
                 </div>
               );
