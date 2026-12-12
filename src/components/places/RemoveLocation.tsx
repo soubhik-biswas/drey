@@ -67,7 +67,7 @@ export function RemoveLocation({ place, onClose, onDone }: { place: Place; onClo
       for (const s of versionsOff) await api(`/buckets/${s.id}/versioning`, { body: {} });
     } catch (err) {
       setBusy(false);
-      setError(`Couldn't turn on versions. ${errorText(err)}`);
+      setError(`Couldn't turn on “Keep deleted files”. ${errorText(err)}`);
       return;
     }
     await run();
@@ -122,10 +122,10 @@ export function RemoveLocation({ place, onClose, onDone }: { place: Place; onClo
       {versionsOff && (
         <Banner
           tone="warn"
-          title="Versions are off"
+          title="“Keep deleted files” is off"
           action={
             <Button size="sm" icon="versions" loading={busy} onClick={() => void turnOnVersions()}>
-              Turn on versions and continue
+              Turn on and continue
             </Button>
           }
         >

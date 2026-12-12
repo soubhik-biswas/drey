@@ -12,6 +12,7 @@ import {
   REGIONS,
   runChecks,
   testConnection,
+  findRegion,
   updateBucketCredentials,
   validateConnection,
 } from "@/lib/buckets";
@@ -24,6 +25,11 @@ import { refuseIfVaults } from "@/lib/vault";
 const bucketId = (ctx: Ctx) => Number(ctx.params.id);
 
 route("GET", "/regions", () => ({ regions: REGIONS.map(([id, name]) => ({ id, name })) }));
+
+route("POST", "/buckets/region", async (ctx) => {
+  requireOwner(ctx.principal);
+  return findRegion(ctx.body.name);
+});
 
 route("POST", "/buckets/test", async (ctx) => {
   requireOwner(ctx.principal);

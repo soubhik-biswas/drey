@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { Icon, Logo } from "@/components/ui";
 import { themeOf } from "@/client/welcome/art";
+import { BEFORE_YOU_START } from "@/lib/iam-policy";
 import { createWelcomeStage } from "@/client/welcome/stage";
 
 function PauseButton({ which, label }: { which: "l" | "r"; label: string }) {
@@ -50,7 +51,12 @@ export function WelcomeStage({ onStart }: { onStart: () => void }) {
           <button type="button" className="wl-btn" onClick={onStart}>
             Set up Drey
           </button>
-          <p className="wl-tiny">5 minutes · Amazon account</p>
+          <p className="wl-tiny">
+            5 minutes once you have Amazon storage ·{" "}
+            <Link href={BEFORE_YOU_START} className="wl-link">
+              What to have ready
+            </Link>
+          </p>
         </div>
         <div className="wl-ctl" data-w="ctl-l">
           <PauseButton which="l" label="drive animation" />

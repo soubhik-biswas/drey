@@ -46,7 +46,7 @@ What each optional permission is for:
 | Permission | Used for | Without it |
 | --- | --- | --- |
 | `s3:PutBucketCORS` | The "Set it for me" button in setup | Paste the CORS rule in the S3 console yourself |
-| `s3:PutBucketVersioning` | The "Turn on" versioning button | Turn versioning on in the S3 console |
+| `s3:PutBucketVersioning` | The "Turn on" button for "Keep deleted files" (Amazon calls it versioning) | Turn versioning on in the S3 console |
 | `s3:ListBucketVersions`, `s3:GetObjectVersion`, `s3:DeleteObjectVersion` | Recently deleted: list, restore and delete forever | Deleted files can't be listed or restored from Drey |
 | `s3:RestoreObject` | Restoring Glacier and Deep Archive files | Restore them in the S3 console |
 | `s3:GetEncryptionConfiguration` | Showing the encryption check in setup | The check shows a warning |

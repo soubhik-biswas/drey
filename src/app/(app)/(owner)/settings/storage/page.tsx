@@ -37,11 +37,11 @@ type Panel = null | "checks" | "scan" | "rebuild" | "keys" | "remove";
 type Check = { tone: DotTone; state: string; title: string; note?: string; hover?: string };
 
 function versionsCheck(v: string | null): Check {
-  if (v === "Enabled") return { tone: "ok", state: "On", title: "Old versions are kept", note: "Deleted and replaced files can be brought back." };
-  if (v == null) return { tone: "idle", state: "Not checked", title: "Versions not checked" };
-  if (v === "unknown") return { tone: "idle", state: "Unknown", title: "Couldn't read versions", note: "Run Check storage to try again." };
+  if (v === "Enabled") return { tone: "ok", state: "On", title: "Keep deleted files", note: "Deleted and replaced files can be brought back." };
+  if (v == null) return { tone: "idle", state: "Not checked", title: "Keep deleted files: not checked" };
+  if (v === "unknown") return { tone: "idle", state: "Unknown", title: "Keep deleted files: couldn't check", note: "Run Check storage to try again." };
   const paused = v === "Suspended";
-  return { tone: "warn", state: paused ? "Paused" : "Off", title: paused ? "Versions are paused" : "Versions are off", note: "Deleted and replaced files can't be brought back." };
+  return { tone: "warn", state: paused ? "Paused" : "Off", title: paused ? "Keep deleted files is paused" : "Keep deleted files is off", note: "Deleted and replaced files can't be brought back." };
 }
 
 function encryptionCheck(e: string | null): Check {
@@ -129,8 +129,8 @@ function BucketCard({ b, reload, onNavChange, timeZone }: { b: Bucket; reload: (
         />
         <CheckRow tone={versions.tone} state={versions.state} title={versions.title} note={versions.note}>
           {canTurnOnVersions && (
-            <Button size="sm" type="button" icon="versions" loading={busy} onClick={() => void run(() => api(`/buckets/${b.id}/versioning`, { body: {} }).then(() => toast.ok("Versions are on.")))}>
-              Turn on versions
+            <Button size="sm" type="button" icon="versions" loading={busy} onClick={() => void run(() => api(`/buckets/${b.id}/versioning`, { body: {} }).then(() => toast.ok("Deleted files are kept from now on.")))}>
+              Turn on
             </Button>
           )}
         </CheckRow>

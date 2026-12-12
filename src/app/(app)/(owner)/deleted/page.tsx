@@ -195,10 +195,10 @@ export default function DeletedPage() {
             <Banner
               key={b.id}
               tone="warn"
-              title={`${b.name} has versioning off`}
+              title={`“Keep deleted files” is off for ${b.name}`}
               action={
                 <Button type="button" size="sm" icon="versions" loading={busy === "v" + b.id} onClick={() => turnOnVersioning(b)}>
-                  Turn on versioning
+                  Turn on
                 </Button>
               }
             >

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { api, errorText } from "@/client/api";
 import { BucketChecks, BucketConnectForm, IndexProgress, type ConnectDraft, type ConnectedStorage } from "@/components/BucketSetup";
@@ -8,10 +9,18 @@ import { ActionBar, PasswordInput, SetupTopBar, StepHeading } from "@/components
 import { Banner, Button, Field, Input, Logo, Mascot } from "@/components/ui";
 import { WelcomeStage } from "@/components/welcome/WelcomeStage";
 import { flag } from "@/lib/flags";
+import { BEFORE_YOU_START } from "@/lib/iam-policy";
 import { deviceTimeZone, zoneLabel } from "@/client/time-zones";
 import { TimeZonePicker } from "@/components/TimeZonePicker";
 
 const STEPS = ["You", "Storage", "Checks", "Your files"];
+
+const BEFORE: [string, string][] = [
+  ["A storage for your files", "bucket"],
+  ["A user for Drey", "IAM user"],
+  ["Permissions for that user", "policy"],
+  ["A sign-in for that user", "access key"],
+];
 
 function Welcome({ onStart }: { onStart: () => void }) {
   return (
@@ -23,7 +32,12 @@ function Welcome({ onStart }: { onStart: () => void }) {
           <br />
           yours to share.
         </h1>
-        <p className="mt-4 max-w-[420px] text-body-lg text-muted">Let&rsquo;s set up your own drive. It takes about five minutes and an Amazon account.</p>
+        <p className="mt-4 max-w-[420px] text-body-lg text-muted">
+          Let&rsquo;s set up your own drive. It takes about five minutes once you have Amazon storage.{" "}
+          <Link href={BEFORE_YOU_START} className="font-medium text-link underline">
+            See what to have ready
+          </Link>
+        </p>
         <Button variant="primary" size="lg" className="mt-7 min-w-[220px]" onClick={onStart}>
           Set up Drey
         </Button>
@@ -86,7 +100,7 @@ export function SetupWizard({ hasOwner, bucket: initialBucket }: { hasOwner: boo
       setFinishError(errorText(err));
       return;
     }
-    router.push("/library");
+    router.push("/home");
     router.refresh();
   }
 
@@ -115,7 +129,7 @@ export function SetupWizard({ hasOwner, bucket: initialBucket }: { hasOwner: boo
                 <PasswordInput required minLength={12} value={form.password} onChange={set("password")} autoComplete="new-password" />
               </Field>
               <Field label="Name this Drey" optional hint="Guests see this name in invites and on shared links.">
-                <Input value={form.dreyName} onChange={set("dreyName")} placeholder="Sen Home" />
+                <Input value={form.dreyName} onChange={set("dreyName")} placeholder="e.g. Biswas family" />
               </Field>
               {pickingZone ? (
                 <Field label="Your time zone" hint="Dates and times across Drey follow this clock. You can change it later in Settings.">
@@ -153,6 +167,22 @@ export function SetupWizard({ hasOwner, bucket: initialBucket }: { hasOwner: boo
               title="Connect your storage"
               description="Use Amazon S3 storage that’s empty or already full of files. Drey reads what’s there and never moves anything. Drey works with Amazon S3 only for now."
             />
+            <section aria-labelledby="before-start" className="mt-5 rounded-md border border-line bg-surface px-4 py-3">
+              <h2 id="before-start" className="text-small font-semibold text-ink">
+                Before you start
+              </h2>
+              <p className="mt-0.5 text-small text-muted">Have these four things from Amazon ready:</p>
+              <ul className="mt-2 flex list-disc flex-col gap-1 pl-5 text-small text-ink marker:text-muted">
+                {BEFORE.map(([plain, amazon]) => (
+                  <li key={plain}>
+                    {plain} <span className="text-muted">· Amazon calls it “{amazon}”</span>
+                  </li>
+                ))}
+              </ul>
+              <Link href={BEFORE_YOU_START} target="_blank" className="mt-2 inline-flex min-h-11 items-center gap-1 text-small font-medium text-link underline">
+                Step-by-step guide, with the permissions to copy
+              </Link>
+            </section>
             <div className="mt-6">
               <BucketConnectForm
                 layout="page"
@@ -193,7 +223,7 @@ export function SetupWizard({ hasOwner, bucket: initialBucket }: { hasOwner: boo
               onBack={() => setStep(2)}
               actions={
                 <Button type="button" variant="primary" size="lg" iconEnd="chev-r" loading={finishing} onClick={finish}>
-                  Show my files
+                  Go to Home
                 </Button>
               }
             />

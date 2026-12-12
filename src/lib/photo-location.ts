@@ -147,7 +147,7 @@ export async function removePlaceLocation(placeId: number, by: By, buckets: (id:
   if (!todo.length && !after && needsVersions.length) {
     const names = needsVersions.map((v) => v.name).join(", ");
     throw conflict(
-      `Turn on versions for ${names} first. Drey saves each photo again without its location and keeps the original as an earlier version, so nothing is lost.`,
+      `Turn on “Keep deleted files” for ${names} first. Drey saves each photo again without its location and keeps the original as an earlier version, so nothing is lost.`,
       "versions_off",
       { storage: needsVersions },
     );

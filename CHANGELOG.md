@@ -19,6 +19,15 @@
 
 ### Fixed
 
+- Sign-in puts the password button first until someone has a passkey, then offers the passkey first. The password box has a show/hide control.
+- The sign-in page has two sides: the form, centred, and the live drive scene. One logo, and Smart Organise as its own card with "Try it".
+- `/login` goes to the sign-in page. Signed out, the "Nothing here" page offers one button: Sign in.
+- The storage step of setup shows Amazon's own names beside the plain ones ("Bucket name", "Access key ID", "Secret access key") and has a "Where do I find these?" guide with links.
+- Setup finds where your storage lives from its name. The region list only shows when that fails.
+- A "Before you start" list in setup, and a page at `/setup/before` with the four things to have ready from Amazon and the permissions to copy.
+- Setup ends on "Your files are being read" with a live count, then opens Home.
+- One name everywhere for keeping deleted files: "Keep deleted files", with "Turn on".
+- The name box in setup shows an example ("e.g. Biswas family"), and the sidebar no longer repeats "Drey" under the logo.
 - Every page names its browser tab: the page, the open folder or the open file, followed by the name of this Drey.
 - The share dialog shows the owner by name with their own initials, not "YO" for "You".
 - Photos no longer files a new photo under the day it was uploaded while its date is still being read. Those photos wait in a "Being sorted" group with a count and the time left, then move to their month by themselves.

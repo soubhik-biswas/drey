@@ -231,7 +231,7 @@ type RecentDelete = { id: number; target: string; key: string; marker: string; a
 
 export async function undoDeletes(bucket: BucketRow, actor: string, targets: string[]): Promise<{ restored: string[]; files: number; missing: string[] }> {
   if (bucket.versioning !== "Enabled") {
-    throw conflict("Version history is off for this storage, so deletes here can't be undone.", "versioning_off");
+    throw conflict("“Keep deleted files” is off for this storage, so deletes here can't be undone.", "versioning_off");
   }
   const since = now() - UNDO_WINDOW_MS;
   // Claim the rows first so a second, overlapping undo finds nothing to do.

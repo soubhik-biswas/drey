@@ -348,7 +348,7 @@ describe("places", () => {
     const r = await owner.post(`/places/${place.id}/remove-location`);
     expect(r.status).toBe(409);
     expect(r.data.error).toMatchObject({ code: "versions_off", storage: [{ id: bucketId, name: "family-drive", count: 2 }] });
-    expect(r.data.error.message).toMatch(/Turn on versions for family-drive/);
+    expect(r.data.error.message).toMatch(/Turn on “Keep deleted files” for family-drive/);
     expect(fake.buckets.get("family-drive")!.keys.get("Trips/Kolkata/a.jpg")).toHaveLength(1);
   });
 

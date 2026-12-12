@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { ownName } from "./own-name";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Icon, SectionTitle, Sheet, type IconName } from "@/components/ui";
@@ -34,7 +35,7 @@ export function MoreSheet({
     change.current(false);
   }, [path]);
   return (
-    <Sheet open={open} onOpenChange={onOpenChange} title="Everything in Drey" description={dreyName}>
+    <Sheet open={open} onOpenChange={onOpenChange} title="Everything in Drey" description={ownName(dreyName) ?? undefined}>
       <nav aria-label="All pages" className="flex flex-col gap-0.5">
         <NavList me={me} storage={storage} endingSoon={endingSoon} />
         {me.role === "owner" && (

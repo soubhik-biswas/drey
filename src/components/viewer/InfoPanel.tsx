@@ -86,7 +86,7 @@ function Versions({ d }: { d: Detail }) {
   if (d.versions.length === 0)
     return (
       <div className="flex flex-col items-start gap-3 py-2">
-        <p className="text-body text-muted">Your storage isn’t keeping earlier versions, so there’s no history for this file. Turn on versions to keep one from now on.</p>
+        <p className="text-body text-muted">“Keep deleted files” is off for this storage, so there’s no history for this file. Turn it on in Settings, under Storage, to keep earlier versions from now on.</p>
         <Button size="sm" icon="settings" href="/settings/storage">
           Storage settings
         </Button>

@@ -8,6 +8,7 @@ import { NavList, StorageMeter } from "@/components/shell/NavList";
 import { MoreSheet } from "@/components/shell/MoreSheet";
 import { isActive, isViewerPath, navItems, type Me, type StorageItem } from "@/components/shell/nav";
 import { WithNavSearch } from "@/components/shell/nav-search";
+import { ownName } from "@/components/shell/own-name";
 import { inboxCount, inboxLabel, useAccessSummaryPolling, useAccessSummaryValue } from "@/components/access/summary-store";
 import { useWaitingCounts, useWaitingPolling, waitingLabel } from "@/components/storage/waiting-store";
 
@@ -35,9 +36,11 @@ export function Sidebar({ dreyName, me, buckets, endingSoon }: Props) {
             <span className="pt-[3px] font-hand text-[26px] leading-none font-bold tracking-[-0.01em]">drey</span>
             <span className="sr-only">, go to Home</span>
           </Link>
-          <span className="mt-1 ellipsis text-caption font-normal text-muted" title={dreyName}>
-            {dreyName}
-          </span>
+          {ownName(dreyName) && (
+            <span className="mt-1 ellipsis text-caption font-normal text-muted" title={dreyName}>
+              {dreyName}
+            </span>
+          )}
         </div>
         <nav aria-label="Drive" className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overscroll-contain px-3 pb-4">
           <NavList me={me} storage={buckets} endingSoon={endingSoon} />

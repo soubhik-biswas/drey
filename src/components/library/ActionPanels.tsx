@@ -115,7 +115,7 @@ export function DeletePanel({
       title={`Delete ${what}${inside}?`}
       description={
         versioning !== "Enabled"
-          ? "Versioning is off for this storage, so this can't be undone."
+          ? "“Keep deleted files” is off for this storage, so this can't be undone."
           : keys.length > UNDO_LIMIT
             ? "The owner can bring them back from Recently deleted."
             : `You can undo this straight after. Later, the owner can bring ${many ? "them" : "it"} back from Recently deleted.`

@@ -5,6 +5,7 @@ import { api, errorText } from "@/client/api";
 import { riseIn } from "@/client/motion";
 import { Banner, Button, cn, Field, FileIcon, Icon, Input, Progress, RadioGroup, Select, SkeletonRows, Spinner, type FileKind, type IconName } from "@/components/ui";
 import { ActionBar, PasswordInput, StepHeading } from "@/components/setup/WizardChrome";
+import { BEFORE_YOU_START } from "@/lib/iam-policy";
 
 type Region = { id: string; name: string };
 export type Check = { id: string; label: string; status: "pass" | "fail" | "warn"; detail: string; fix?: "cors" | "versioning" };
@@ -19,6 +20,14 @@ const AUTH_OPTIONS: { value: Auth; label: string; description: string }[] = [
 ];
 
 type TestResult = { ok: boolean; error?: string; sample?: number; more?: boolean };
+type RegionResult = { region: string | null; regionName: string | null; missing: boolean };
+type RegionMode = "auto" | "found" | "pick";
+
+const STORAGE_NAME = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/;
+
+function AmazonName({ children }: { children: React.ReactNode }) {
+  return <span className="font-normal text-muted"> · Amazon calls it “{children}”</span>;
+}
 
 export function BucketConnectForm({
   onConnected,
@@ -39,12 +48,16 @@ export function BucketConnectForm({
   const [form, setForm] = useState<ConnectDraft>(() => ({
     auth: initial?.auth ?? existing?.auth ?? "key",
     name: initial?.name ?? existing?.name ?? "",
-    region: initial?.region ?? existing?.region ?? "us-east-1",
+    region: initial?.region ?? existing?.region ?? "",
     accessKeyId: initial?.accessKeyId ?? "",
     secretAccessKey: initial?.secretAccessKey ?? "",
   }));
   const [status, setStatus] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState<"test" | "connect" | null>(null);
+  const [regionMode, setRegionMode] = useState<RegionMode>(form.region ? "found" : "auto");
+  const [regionNote, setRegionNote] = useState("");
+  const [looking, setLooking] = useState(false);
+  const lookedUp = useRef(form.region ? form.name : "");
   const page = layout === "page";
   const reenterSecret = !!existing && !initial?.secretAccessKey;
 
@@ -66,11 +79,48 @@ export function BucketConnectForm({
 
   const set = (k: keyof ConnectDraft) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm({ ...form, [k]: e.target.value });
 
+  // Finds where the storage lives from its name, so the region only has to be picked when that fails.
+  async function findRegion(): Promise<string> {
+    const name = form.name.trim();
+    if (regionMode === "pick" && lookedUp.current === name) return form.region;
+    if (lookedUp.current === name && form.region) return form.region;
+    if (!STORAGE_NAME.test(name)) return form.region;
+    setLooking(true);
+    try {
+      const r = await api<RegionResult>("/buckets/region", { body: { name } });
+      lookedUp.current = name;
+      if (r.region) {
+        setForm((f) => ({ ...f, region: r.region! }));
+        setRegionMode("found");
+        setRegionNote("");
+        return r.region;
+      }
+      setRegionNote(r.missing ? "Amazon has no storage with this name. Check the spelling, or pick where it lives." : "Drey couldn’t find where this storage lives. Pick it here.");
+    } catch {
+      lookedUp.current = name;
+      setRegionNote("Drey couldn’t find where this storage lives. Pick it here.");
+    } finally {
+      setLooking(false);
+    }
+    setForm((f) => ({ ...f, region: "" }));
+    setRegionMode("pick");
+    return "";
+  }
+
+  async function withRegion(): Promise<ConnectDraft | null> {
+    const region = await findRegion();
+    if (region) return { ...form, region };
+    setStatus({ kind: "error", text: "Pick where your storage lives, then try again." });
+    return null;
+  }
+
   async function test() {
     setBusy("test");
     setStatus(null);
     try {
-      const r = await api<TestResult>("/buckets/test", { body: form });
+      const body = await withRegion();
+      if (!body) return;
+      const r = await api<TestResult>("/buckets/test", { body });
       setStatus(
         r.ok
           ? { kind: "ok", text: `Found ${r.more ? `more than ${r.sample?.toLocaleString()}` : r.sample?.toLocaleString()} files already in ${form.name}.` }
@@ -84,17 +134,17 @@ export function BucketConnectForm({
   }
 
   // Going back to this step edits the connection already made instead of adding a second one.
-  async function save(): Promise<ConnectedStorage | null> {
-    if (!existing) return (await api<{ bucket: ConnectedStorage }>("/buckets", { body: form })).bucket;
-    if (form.name.trim() === existing.name) return (await api<{ bucket: ConnectedStorage }>(`/buckets/${existing.id}`, { method: "PATCH", body: form })).bucket;
-    const t = await api<TestResult>("/buckets/test", { body: form });
+  async function save(body: ConnectDraft): Promise<ConnectedStorage | null> {
+    if (!existing) return (await api<{ bucket: ConnectedStorage }>("/buckets", { body })).bucket;
+    if (body.name.trim() === existing.name) return (await api<{ bucket: ConnectedStorage }>(`/buckets/${existing.id}`, { method: "PATCH", body })).bucket;
+    const t = await api<TestResult>("/buckets/test", { body });
     if (!t.ok) {
       setStatus({ kind: "error", text: t.error ?? "Couldn't connect." });
       return null;
     }
     await api(`/buckets/${existing.id}`, { method: "DELETE", body: { confirm: existing.name } });
     onDisconnected?.();
-    return (await api<{ bucket: ConnectedStorage }>("/buckets", { body: form })).bucket;
+    return (await api<{ bucket: ConnectedStorage }>("/buckets", { body })).bucket;
   }
 
   async function connect(e: React.FormEvent) {
@@ -102,8 +152,10 @@ export function BucketConnectForm({
     setBusy("connect");
     setStatus(null);
     try {
-      const storage = await save();
-      if (storage) onConnected(storage, form);
+      const body = await withRegion();
+      if (!body) return;
+      const storage = await save(body);
+      if (storage) onConnected(storage, body);
     } catch (err) {
       setStatus({ kind: "error", text: errorText(err) });
     } finally {
@@ -122,46 +174,122 @@ export function BucketConnectForm({
           value={form.auth}
           onValueChange={(v) => setForm({ ...form, auth: v })}
         />
-        <Field label="Storage name" hint="The name you gave it in Amazon S3.">
-          <Input inputClassName="font-mono" required value={form.name} onChange={set("name")} autoCapitalize="off" autoCorrect="off" spellCheck={false} />
-        </Field>
         <Field
-          label="Where it lives"
-          hint="The region you picked in Amazon. The one closest to you makes photos faster."
-          error={regionsError ? "Couldn't load the list of regions." : undefined}
-          fix={
-            <Button type="button" size="sm" variant="ghost" icon="refresh" onClick={retryRegions}>
-              Try again
-            </Button>
+          label={
+            <>
+              Storage name<AmazonName>Bucket name</AmazonName>
+            </>
           }
+          hint="The name you gave it in Amazon S3."
         >
-          <Select block value={form.region} onChange={set("region")}>
-            {regions ? (
-              regions.map((r) => (
+          <Input
+            inputClassName="font-mono"
+            required
+            value={form.name}
+            onChange={set("name")}
+            onBlur={() => void findRegion()}
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
+          />
+        </Field>
+        {regionMode === "pick" ? (
+          <Field
+            label={
+              <>
+                Where it lives<AmazonName>AWS Region</AmazonName>
+              </>
+            }
+            hint={regionNote || "The region you picked in Amazon."}
+            error={regionsError ? "Couldn't load the list of regions." : undefined}
+            fix={
+              <Button type="button" size="sm" variant="ghost" icon="refresh" onClick={retryRegions}>
+                Try again
+              </Button>
+            }
+          >
+            <Select block required value={form.region} onChange={set("region")}>
+              <option value="">Pick a region</option>
+              {(regions ?? []).map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.name} · {r.id}
                 </option>
-              ))
+              ))}
+            </Select>
+          </Field>
+        ) : (
+          <p className="flex min-h-11 flex-wrap items-center gap-x-2 text-small text-muted" aria-live="polite">
+            {looking ? (
+              <>
+                <Spinner size={16} />
+                Finding where this storage lives
+              </>
+            ) : regionMode === "found" ? (
+              <>
+                <span>
+                  Where it lives: <span className="font-semibold text-ink">{regions?.find((r) => r.id === form.region)?.name ?? form.region}</span> <span className="font-mono">({form.region})</span>
+                </span>
+                <Button type="button" variant="ghost" size="sm" onClick={() => setRegionMode("pick")}>
+                  Change
+                </Button>
+              </>
             ) : (
-              <option value={form.region}>{form.region}</option>
+              "Drey finds where your storage lives from its name."
             )}
-          </Select>
-        </Field>
+          </p>
+        )}
         {form.auth === "key" && (
           <>
-            <Field label="Sign-in ID">
+            <Field
+              label={
+                <>
+                  Sign-in ID<AmazonName>Access key ID</AmazonName>
+                </>
+              }
+              hint="It starts with AKIA."
+            >
               <Input inputClassName="font-mono" required value={form.accessKeyId} onChange={set("accessKeyId")} autoComplete="off" autoCapitalize="off" spellCheck={false} />
             </Field>
             <Field
-              label="Sign-in secret"
-              hint={
-                reenterSecret
-                  ? "Drey never shows a saved secret, so enter it again to save changes."
-                  : "Stored encrypted on this server. The smallest set of permissions Drey needs is in docs/iam-policy.md."
+              label={
+                <>
+                  Sign-in secret<AmazonName>Secret access key</AmazonName>
+                </>
               }
+              hint={reenterSecret ? "Drey never shows a saved secret, so enter it again to save changes." : "Not your Amazon password. Stored encrypted on this server."}
             >
               <PasswordInput required value={form.secretAccessKey} onChange={set("secretAccessKey")} autoComplete="off" spellCheck={false} />
             </Field>
+            <details className="rounded-md border border-line bg-surface px-4 py-3 text-small">
+              <summary className="inline-flex cursor-pointer items-center gap-1 rounded-xs font-semibold text-link pointer-coarse:min-h-11">
+                <Icon name="chev-d" size={16} />
+                Where do I find these?
+              </summary>
+              <ol className="mt-2 flex list-decimal flex-col gap-2 pl-5 text-ink marker:text-muted">
+                <li>
+                  The storage name is in{" "}
+                  <a className="font-medium text-link underline" href="https://console.aws.amazon.com/s3/buckets" target="_blank" rel="noreferrer">
+                    Amazon S3, under Buckets
+                  </a>
+                  . Copy the name exactly.
+                </li>
+                <li>
+                  Open{" "}
+                  <a className="font-medium text-link underline" href="https://console.aws.amazon.com/iam/home#/users" target="_blank" rel="noreferrer">
+                    Amazon IAM, under Users
+                  </a>
+                  , choose the user you made for Drey, then Security credentials, then Create access key.
+                </li>
+                <li>Copy the Access key ID and the Secret access key into the two boxes above. Amazon shows the secret only once.</li>
+              </ol>
+              <p className="mt-2 text-muted">
+                No user for Drey yet? The permissions it needs are listed in{" "}
+                <a className="font-medium text-link underline" href={BEFORE_YOU_START} target="_blank" rel="noreferrer">
+                  the permissions guide
+                </a>
+                .
+              </p>
+            </details>
           </>
         )}
       </div>
@@ -219,7 +347,7 @@ function describe(c: Check): { title: string; note?: string } {
         ? { title: "Browsers can upload straight to your storage" }
         : { title: "Browsers can't upload straight to your storage yet", note: "Without this, uploads and previews won't work." };
     case "versioning":
-      return pass ? { title: "Deleted files can come back" } : { title: "Deleted files can't come back yet", note: "Turn on versions so Trash and Undo always work." };
+      return pass ? { title: "Deleted files are kept" } : { title: "Deleted files aren't kept yet", note: "Turn on “Keep deleted files” so Recently deleted and Undo always work." };
     default:
       return { title: c.label };
   }
@@ -363,7 +491,13 @@ export function BucketChecks({
                     disabled={!!busy}
                     onClick={() => run(c.fix === "cors" ? "cors" : "versioning")}
                   >
-                    {c.fix === "versioning" ? "Turn on versions" : "Fix it for me"}
+                    {c.fix === "versioning" ? (
+                      <>
+                        Turn on<span className="sr-only"> Keep deleted files</span>
+                      </>
+                    ) : (
+                      "Fix it for me"
+                    )}
                   </Button>
                 )}
               </li>
@@ -481,9 +615,9 @@ export function IndexProgress({
   const page = layout === "page";
   const s = info?.bucket.scan;
   const running = s?.state === "running";
-  const title = !s ? "Getting ready to read your storage" : running ? "Reading your storage" : s.state === "error" ? "The index stopped" : s.listed ? `You already have ${plural(s.listed, "file", "files")}` : "Your storage is empty";
+  const title = !s ? "Getting ready to read your files" : running ? "Your files are being read" : s.state === "error" ? "The index stopped" : s.listed ? `You already have ${plural(s.listed, "file", "files")}` : "Your storage is empty";
   const description = !s || running
-    ? "You can open your files now. Folders fill in as they're read, and nothing in your storage changes while Drey reads it."
+    ? "You can carry on now. Folders fill in as they're read, and nothing in your storage changes while Drey reads it."
     : s.state === "error"
       ? "What was read so far is kept. You can read it again from Storage in Settings."
       : s.listed

@@ -28,11 +28,41 @@ export const REGIONS: [string, string][] = [
   ["af-south-1", "Cape Town"],
 ];
 
+const STORAGE_NAME = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/;
+const REGION_ID = /^[a-z]{2}(-[a-z]+)+-\d$/;
+
+type RegionAnswer = { status: number; region: string | null };
+type RegionLookup = (name: string) => Promise<RegionAnswer>;
+
+// Amazon says where a storage lives to anyone who asks by name, so no sign-in is needed for this.
+const askAmazon: RegionLookup = async (name) => {
+  const r = await fetch(`https://s3.amazonaws.com/${name}`, { method: "HEAD", redirect: "manual", signal: AbortSignal.timeout(6000) });
+  return { status: r.status, region: r.headers.get("x-amz-bucket-region") };
+};
+
+let regionLookup: RegionLookup = askAmazon;
+
+export function setRegionLookup(f: RegionLookup | null) {
+  regionLookup = f ?? askAmazon;
+}
+
+export async function findRegion(nameInput: unknown): Promise<{ region: string | null; regionName: string | null; missing: boolean }> {
+  const name = String(nameInput ?? "").trim();
+  if (!STORAGE_NAME.test(name)) throw badRequest("Storage names are 3 to 63 lowercase letters, numbers, dots and hyphens.");
+  try {
+    const r = await regionLookup(name);
+    const region = r.region && REGION_ID.test(r.region) ? r.region : null;
+    return { region, regionName: REGIONS.find(([id]) => id === region)?.[1] ?? null, missing: !region && r.status === 404 };
+  } catch {
+    return { region: null, regionName: null, missing: false };
+  }
+}
+
 export function validateConnection(input: Record<string, unknown>): BucketConnection {
   const name = String(input.name ?? "").trim();
-  if (!/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(name)) throw badRequest("Storage names are 3 to 63 lowercase letters, numbers, dots and hyphens.");
+  if (!STORAGE_NAME.test(name)) throw badRequest("Storage names are 3 to 63 lowercase letters, numbers, dots and hyphens.");
   const region = String(input.region ?? "").trim();
-  if (!/^[a-z]{2}(-[a-z]+)+-\d$/.test(region)) throw badRequest("Pick the region this storage is in.");
+  if (!REGION_ID.test(region)) throw badRequest("Pick the region this storage is in.");
   const auth = input.auth === "role" ? "role" : "key";
   const accessKeyId = auth === "key" ? String(input.accessKeyId ?? "").trim() : null;
   const secret = auth === "key" ? String(input.secretAccessKey ?? "").trim() : null;
@@ -303,7 +333,7 @@ export async function enableVersioning(bucket: BucketRow) {
   try {
     await s3(bucket).send(new PutBucketVersioningCommand({ Bucket: bucket.name, VersioningConfiguration: { Status: "Enabled" } }));
   } catch (err) {
-    throw badRequest(`Versions couldn't be turned on: ${s3ErrorMessage(err)}`, "versioning_denied");
+    throw badRequest(`“Keep deleted files” couldn't be turned on: ${s3ErrorMessage(err)}`, "versioning_denied");
   }
   getDb().prepare("update buckets set versioning = 'Enabled' where id = ?").run(bucket.id);
 }

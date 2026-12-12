@@ -28,7 +28,7 @@ const LABELS: Record<string, string> = {
   "bucket.disconnect": "disconnected storage",
   "bucket.credentials": "changed the sign-in details for",
   "bucket.cors": "set up browser access for",
-  "bucket.versioning": "turned on versioning for",
+  "bucket.versioning": "turned on Keep deleted files for",
   "bucket.scan": "started a scan of",
   "bucket.rebuild": "rebuilt the index of",
   "bucket.unreachable": "lost access to",
