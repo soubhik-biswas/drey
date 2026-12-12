@@ -237,9 +237,10 @@ function csvName(from: number | undefined, to: number | undefined) {
 }
 
 route("GET", "/activity", (ctx) => {
-  requireOwner(ctx.principal);
+  const owner = requireOwner(ctx.principal);
   const actors = getDb().prepare("select distinct actor from activity order by actor collate nocase").all() as { actor: string }[];
-  return { items: listActivity({ ...activityFilter(ctx), limit: 100 }), actors: actors.map((a) => a.actor) };
+  const items = listActivity({ ...activityFilter(ctx), limit: 100 }).map((r) => ({ ...r, mine: r.user_id === owner.id }));
+  return { items, actors: actors.map((a) => a.actor) };
 });
 
 route("GET", "/activity.csv", (ctx) => {

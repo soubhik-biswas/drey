@@ -2,13 +2,14 @@
 
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { actorLabel, sourceLabel } from "@/client/activity-labels";
 import { api, errorText } from "@/client/api";
 import { formatDateTime, formatDay, formatTime, ROLE_LABEL } from "@/client/format";
 import { Badge, Banner, Button, EmptyState, PageHeader, Select, SkeletonRows, Table, TableCell, TableRow } from "@/components/ui";
 import { PathText } from "@/components/admin/PathText";
 import { dayHeading } from "@/components/admin/rows";
 
-type Row = { id: number; at: number; actor: string; action: string; bucket_name: string | null; key: string | null; detail: string | null; source: string | null };
+type Row = { id: number; at: number; actor: string; action: string; bucket_name: string | null; key: string | null; detail: string | null; source: string | null; mine?: boolean };
 
 const LABELS: Record<string, string> = {
   "setup.owner": "finished setup",
@@ -187,7 +188,7 @@ function setRangeInUrl(range: Range) {
   window.history.replaceState(null, "", `${window.location.pathname}${s ? `?${s}` : ""}`);
 }
 
-const COLUMNS = "88px minmax(0,1fr) 100px";
+const COLUMNS = "88px minmax(0,1fr) 200px";
 const PHONE_COLUMNS = "64px minmax(0,1fr)";
 
 function describe(r: Row): string {
@@ -286,7 +287,7 @@ function Activity() {
             <option value="">Anyone</option>
             {actors.map((a) => (
               <option key={a} value={a}>
-                {a}
+                {actorLabel(a, a === "Worker" ? "worker" : null)}
               </option>
             ))}
           </Select>
@@ -364,7 +365,7 @@ function Activity() {
               {list.map((r, i) => {
                 const where = r.bucket_name ? `${r.bucket_name}/${r.key ?? ""}` : (r.key ?? "");
                 const detail = describe(r);
-                const source = r.source ?? "web";
+                const source = sourceLabel(r.source, !!r.mine);
                 return (
                   <TableRow key={r.id} columns={COLUMNS} phoneColumns={PHONE_COLUMNS} className={i === 0 ? "border-t-0 py-2.5" : "py-2.5"}>
                     <TableCell muted className="text-small whitespace-nowrap">
@@ -374,7 +375,7 @@ function Activity() {
                     </TableCell>
                     <TableCell>
                       <p className="text-body text-ink">
-                        <b className="font-semibold">{r.actor}</b> {LABELS[r.action] ?? r.action} {where && <PathText path={where} className="text-small" />}
+                        <b className="font-semibold">{actorLabel(r.actor, r.source)}</b> {LABELS[r.action] ?? r.action} {where && <PathText path={where} className="text-small" />}
                       </p>
                       <p className={detail ? "mt-0.5 text-small text-muted" : "mt-0.5 text-small text-muted md:hidden"}>
                         {detail}
