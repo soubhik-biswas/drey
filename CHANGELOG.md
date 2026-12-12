@@ -19,6 +19,7 @@
 
 ### Fixed
 
+- Opening an address for a folder that does not exist no longer adds an empty folder of that name to search and the Library until the next full check.
 - Search puts names that start with what you typed first, then sorts by name, so numbered photos come back in order. Long paths are cut at the start, keeping the last folder in view, and photos and videos show a small thumbnail in the search box results.
 - The share dialog's title stays on one line: a long folder name is shortened in the middle and shown in full on hover.
 - People and Albums keep a single "Invite someone" or "New album" button in the page at a time, instead of a desktop one and a phone one side by side for assistive tools.

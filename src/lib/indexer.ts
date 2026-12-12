@@ -204,6 +204,7 @@ export async function refreshPrefix(bucket: BucketRow, prefix: string, opts: { f
   const client = s3(bucket);
   const files: S3Item[] = [];
   const folders: string[] = [];
+  let found = false;
   let token: string | undefined;
   let pages = 0;
   try {
@@ -211,6 +212,7 @@ export async function refreshPrefix(bucket: BucketRow, prefix: string, opts: { f
       const page = await client.send(
         new ListObjectsV2Command({ Bucket: bucket.name, Prefix: prefix || undefined, Delimiter: "/", ContinuationToken: token, MaxKeys: 1000 }),
       );
+      if (page.Contents?.length || page.CommonPrefixes?.length) found = true;
       for (const o of page.Contents ?? []) if (o.Key && o.Key !== prefix) files.push(o);
       for (const cp of page.CommonPrefixes ?? []) if (cp.Prefix) folders.push(cp.Prefix);
       token = page.IsTruncated ? page.NextContinuationToken : undefined;
@@ -227,7 +229,8 @@ export async function refreshPrefix(bucket: BucketRow, prefix: string, opts: { f
   tx(() => {
     const gen = getBucket(bucket.id).scan_generation;
     const seen = new Set<string>();
-    if (prefix) for (const a of [...ancestorsOf(prefix), prefix]) upsertFolderRow(bucket.id, a, gen);
+    // A path with nothing under it is not a folder; indexing it would show a folder that isn't there.
+    if (prefix && found) for (const a of [...ancestorsOf(prefix), prefix]) upsertFolderRow(bucket.id, a, gen);
     for (const f of files) recordItem(bucket.id, f, gen, seen);
     for (const p of folders) if (!isHidden(p)) upsertFolderRow(bucket.id, p, gen);
     if (truncated) return;
