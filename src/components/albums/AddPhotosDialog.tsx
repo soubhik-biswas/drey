@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { api, apiUrl, errorText } from "@/client/api";
-import { formatDateTime } from "@/client/format";
+import { formatDateTime, WALL_CLOCK } from "@/client/format";
 import { Banner, Button, Dialog, DialogClose, EmptyState, Icon, Spinner, cn } from "@/components/ui";
 import { Thumb } from "./MediaTile";
 
@@ -135,7 +135,7 @@ export function AddPhotosDialog({
                     type="button"
                     disabled={inAlbum}
                     aria-pressed={on}
-                    aria-label={`${p.name}, ${formatDateTime(p.at)}${inAlbum ? ", already in this album" : ""}`}
+                    aria-label={`${p.name}, ${formatDateTime(p.at, WALL_CLOCK)}${inAlbum ? ", already in this album" : ""}`}
                     onClick={() => toggle(p)}
                     className={cn("block size-full disabled:opacity-50", on && "outline-3 -outline-offset-3 outline-link")}
                   >

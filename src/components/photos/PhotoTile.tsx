@@ -2,7 +2,7 @@ import Link from "next/link";
 import { memo } from "react";
 import { Icon, FileIcon, cn, fileKind } from "@/components/ui";
 import { apiUrl } from "@/client/api";
-import { fileHref, formatDateTime } from "@/client/format";
+import { fileHref, formatDateTime, WALL_CLOCK } from "@/client/format";
 import { TagDots, type TagInfo } from "@/components/tags/TagParts";
 
 export type PhotoItem = { key: string; name: string; kind: string; at: number; thumb: boolean; bucketId: number; bucketName: string; tags?: number[] };
@@ -64,7 +64,7 @@ export const PhotoTile = memo(function PhotoTile({
       <button
         type="button"
         aria-pressed={!!selected}
-        title={`${item.key} · ${formatDateTime(item.at)}`}
+        title={`${item.key} · ${formatDateTime(item.at, WALL_CLOCK)}`}
         onClick={() => onToggle?.(item)}
         className={cn("group relative block aspect-square w-full overflow-hidden rounded-xs bg-sunken", selected && "outline-3 -outline-offset-3 outline-link")}
       >
@@ -82,7 +82,7 @@ export const PhotoTile = memo(function PhotoTile({
     );
   }
   return (
-    <Link href={fileHref(item.bucketName, item.key)} title={`${item.key} · ${formatDateTime(item.at)}`} className="group relative block aspect-square overflow-hidden rounded-xs bg-sunken">
+    <Link href={fileHref(item.bucketName, item.key)} title={`${item.key} · ${formatDateTime(item.at, WALL_CLOCK)}`} className="group relative block aspect-square overflow-hidden rounded-xs bg-sunken">
       {body}
     </Link>
   );

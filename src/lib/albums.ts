@@ -5,6 +5,7 @@ import { principalForUser, roleAt, type Principal } from "./access";
 import { getUser, type User } from "./auth";
 import { isScanning, rangeEnd } from "./indexer";
 import { validateEndsAt } from "./shares";
+import { shownAt } from "./wall-clock";
 
 export const ALBUM_NAME_MAX = 120;
 export const ALBUM_ITEMS_MAX = 20_000;
@@ -133,7 +134,7 @@ export function visibleItems(albumId: number, viewer: Principal): AlbumItem[] {
       key: r.key,
       name: r.name,
       kind: r.kind,
-      at: r.taken_at ?? r.last_modified ?? r.added_at,
+      at: shownAt({ kind: r.kind, taken_at: r.taken_at, last_modified: r.last_modified ?? r.added_at }),
       thumb: !!r.thumb && r.thumb !== "fail" && r.thumb !== "none",
       archived: ARCHIVED.has(r.storage_class ?? ""),
       size: r.size ?? 0,

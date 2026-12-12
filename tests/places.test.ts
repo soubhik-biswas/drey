@@ -119,7 +119,7 @@ describe("exif", () => {
     expect(e.model).toBe("iPhone 15");
     expect(e.lat).toBeCloseTo(KOLKATA.lat, 4);
     expect(e.lon).toBeCloseTo(KOLKATA.lon, 4);
-    expect(e.takenAt).toBe(new Date(2024, 2, 2, 10, 15, 0).getTime());
+    expect(e.takenAt).toBe(Date.UTC(2024, 2, 2, 10, 15, 0));
     const south = await readExif(photo(-33.8688, -151.2093));
     expect(south.lat).toBeCloseTo(-33.8688, 4);
     expect(south.lon).toBeCloseTo(-151.2093, 4);
@@ -150,8 +150,8 @@ describe("places", () => {
     expect(r.data.places).toHaveLength(2);
     const [kolkata, goa] = r.data.places;
     expect(kolkata).toMatchObject({ name: "Kolkata", count: 3, renamed: false, hidden: false });
-    expect(kolkata.from).toBe(new Date(2023, 11, 25, 18).getTime());
-    expect(kolkata.to).toBe(new Date(2024, 2, 2, 10, 15).getTime());
+    expect(kolkata.from).toBe(Date.UTC(2023, 11, 25, 18));
+    expect(kolkata.to).toBe(Date.UTC(2024, 2, 2, 10, 15));
     expect(kolkata.cover).toMatchObject({ key: "Phone backup/2024/03/c.jpg" });
     expect(goa).toMatchObject({ name: "Goa", count: 1 });
     expect(r.data.located).toBe(4);

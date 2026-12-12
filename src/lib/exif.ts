@@ -4,13 +4,19 @@ export type PhotoTags = Exif & { focal35: number | null; fNumber: number | null;
 
 const EMPTY: PhotoTags = { takenAt: null, make: null, model: null, lat: null, lon: null, focal35: null, fNumber: null, iso: null, width: null, height: null };
 
+// Camera times carry no zone, so the wall clock is kept as if it were UTC and nothing can shift it.
 export function exifDate(v: unknown): number | null {
-  if (v instanceof Date && !Number.isNaN(v.getTime())) return v.getTime();
+  if (v instanceof Date && !Number.isNaN(v.getTime())) return wall(v.getFullYear(), v.getMonth() + 1, v.getDate(), v.getHours(), v.getMinutes(), v.getSeconds());
   if (typeof v === "string") {
     const m = /^(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):(\d{2})/.exec(v);
-    if (m) return new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime();
+    if (m) return wall(+m[1], +m[2], +m[3], +m[4], +m[5], +m[6]);
   }
   return null;
+}
+
+function wall(y: number, mo: number, d: number, h: number, mi: number, s: number): number | null {
+  if (y < 1900 || mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+  return Date.UTC(y, mo - 1, d, h, mi, s);
 }
 
 function text(v: unknown): string | null {

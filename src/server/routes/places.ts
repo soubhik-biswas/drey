@@ -7,6 +7,7 @@ import { badRequest } from "@/lib/errors";
 import { getDb } from "@/lib/db";
 import { cleanPlaceName, getPlace, listPlaces, placePhotos, updatePlace } from "@/lib/places";
 import { fileJson } from "./files";
+import { shownAt, takenWall } from "@/lib/wall-clock";
 
 function placeId(raw: string): number {
   const id = Number(raw);
@@ -31,7 +32,7 @@ route("GET", "/places/:id", (ctx) => {
   return {
     place,
     canEdit: ctx.principal.type === "owner",
-    items: rows.map((o) => ({ ...fileJson(o, new Map()), takenAt: o.taken_at ?? null, at: o.taken_at ?? o.last_modified, bucketId: o.bucket_id, bucketName: names.get(o.bucket_id) })),
+    items: rows.map((o) => ({ ...fileJson(o, new Map()), takenAt: takenWall(o), at: shownAt(o), bucketId: o.bucket_id, bucketName: names.get(o.bucket_id) })),
     next,
   };
 });

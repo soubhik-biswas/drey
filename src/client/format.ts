@@ -13,6 +13,9 @@ export function formatBytes(n: number | null | undefined): string {
 
 export type DateOptions = { timeZone?: string; now?: number };
 
+// Photo dates arrive as the clock time where the photo was taken, so they are shown without a zone.
+export const WALL_CLOCK: DateOptions = { timeZone: "UTC" };
+
 type Parts = { year: number; month: number; day: number; weekday: string; monthName: string; monthShort: string; hour: string; minute: string; period: string };
 
 const partsFormatters = new Map<string, Intl.DateTimeFormat>();
@@ -162,11 +165,9 @@ export function fromDateInput(value: string): number {
   return new Date(y, m - 1, d, 23, 59, 59).getTime();
 }
 
-let monthFormat: Intl.DateTimeFormat | null = null;
-
-export function monthLabel(ms: number): string {
-  monthFormat ??= new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric" });
-  return monthFormat.format(new Date(ms));
+export function monthLabel(ms: number, opts: DateOptions = {}): string {
+  const p = parts(ms, opts.timeZone);
+  return `${p.monthName} ${p.year}`;
 }
 
 export const ROLE_LABEL: Record<string, string> = { viewer: "Viewer", uploader: "Uploader", editor: "Editor", owner: "Owner" };

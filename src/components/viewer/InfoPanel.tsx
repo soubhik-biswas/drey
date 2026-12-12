@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { apiUrl } from "@/client/api";
-import { ROLE_LABEL, formatBytes, formatDateTime, formatDay, formatWhen } from "@/client/format";
+import { ROLE_LABEL, WALL_CLOCK, formatBytes, formatDateTime, formatDay, formatWhen } from "@/client/format";
 import { Badge, Button, StatusMark, Tabs } from "@/components/ui";
 import { storageName, storageState } from "@/components/library/util";
 import { type Detail, kindLabel, lengthWords, whereLabel } from "./detail";
@@ -38,7 +38,7 @@ function Details({ d }: { d: Detail }) {
   const mark = storageState(d.storageClass);
   return (
     <dl className="m-0">
-      {m?.takenAt && <Row label={d.kind === "video" ? "Recorded" : "Taken"}>{formatDateTime(m.takenAt)}</Row>}
+      {m?.takenAt && <Row label={d.kind === "video" ? "Recorded" : "Taken"}>{formatDateTime(m.takenAt, WALL_CLOCK)}</Row>}
       {m?.camera && <Row label="Camera">{m.camera}</Row>}
       {m?.duration && <Row label="Length">{lengthWords(m.duration)}</Row>}
       {m?.info && <Row label="Format">{m.info}</Row>}

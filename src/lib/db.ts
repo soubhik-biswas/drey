@@ -834,6 +834,10 @@ export const MIGRATIONS: string[] = [
     created_at integer not null
   );
   `,
+  `
+  update objects set taken_at = cast(strftime('%s', datetime(taken_at / 1000, 'unixepoch', 'localtime')) as integer) * 1000
+    where taken_at is not null and kind != 'video';
+  `,
 ];
 
 let db: DatabaseSync | null = null;

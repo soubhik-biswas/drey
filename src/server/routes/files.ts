@@ -37,6 +37,7 @@ import { assertUnlocked, lockedUntil } from "@/lib/storage-classes";
 import { assertLinkDownload, checkGuestUpload, linkDownloadPaused, recordGuestUpload, recordSent } from "@/lib/usage";
 import { pauseDelete, shouldPause, waitingPauseFor } from "@/lib/paused-deletes";
 import { getOwner } from "@/lib/auth";
+import { shownAt, takenWall } from "@/lib/wall-clock";
 
 function bucketFrom(ctx: Ctx, source: "query" | "body" = "query"): BucketRow {
   const raw = source === "query" ? ctx.query.get("bucket") : ctx.body.bucket;
@@ -215,7 +216,7 @@ route("GET", "/object", async (ctx) => {
     uploadedBy: row?.uploaded_by ?? null,
     uploadedVia: row?.uploaded_via ?? null,
     media: row
-      ? { takenAt: row.taken_at, width: row.width, height: row.height, camera: row.camera, duration: row.duration, info: row.media_info }
+      ? { takenAt: takenWall(row), width: row.width, height: row.height, camera: row.camera, duration: row.duration, info: row.media_info }
       : null,
     position: index >= 0 ? { index: index + 1, total: siblings.length } : null,
     versions,
@@ -482,7 +483,7 @@ route("GET", "/photos", (ctx) => {
   return {
     items: withTags(
       ctx.principal,
-      rows.map((o) => ({ ...fileJson(o, new Map()), takenAt: o.taken_at, at: o.taken_at ?? o.last_modified, bucketId: o.bucket_id, bucketName: names.get(o.bucket_id) })),
+      rows.map((o) => ({ ...fileJson(o, new Map()), takenAt: takenWall(o), at: shownAt(o), bucketId: o.bucket_id, bucketName: names.get(o.bucket_id) })),
     ),
     tagCounts: photoTagCounts(ctx.principal, bucketParam),
     next: rows.length === 300 ? (rows[rows.length - 1].taken_at ?? rows[rows.length - 1].last_modified) : null,

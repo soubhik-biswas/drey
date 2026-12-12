@@ -19,6 +19,12 @@ export type CloudScan = { files: FileFacts[]; dirs: string[][]; truncated: boole
 
 const segments = (rel: string) => rel.split("/").filter(Boolean);
 
+// Drey keeps a photo's camera time as a wall clock; the rules read dates on this device's clock.
+function localMoment(wall: number): number {
+  const t = new Date(wall);
+  return new Date(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate(), t.getUTCHours(), t.getUTCMinutes(), t.getUTCSeconds()).getTime();
+}
+
 export async function scanCloud(bucket: number, prefix: string, recursive: boolean): Promise<CloudScan> {
   const q = new URLSearchParams({ bucket: String(bucket), prefix, recursive: recursive ? "1" : "0" });
   const r = await api<Listed>(`/organise/facts?${q}`);
@@ -31,7 +37,7 @@ export async function scanCloud(bucket: number, prefix: string, recursive: boole
     const name = parts.pop()!;
     if (!name || name.startsWith(".") || parts.some((p) => p.startsWith("."))) continue;
     const f: FileFacts = { id: rel, dir: parts, name, ext: extOf(name), kind: kindOf(name), size: o.size, modified: o.modified };
-    if (o.taken) f.taken = o.taken;
+    if (o.taken) f.taken = f.kind === "video" ? o.taken : localMoment(o.taken);
     if (o.camera) f.camera = o.camera;
     if (o.width && o.height) {
       f.width = o.width;

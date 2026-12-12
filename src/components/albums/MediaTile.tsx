@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { formatDateTime } from "@/client/format";
+import { formatDateTime, WALL_CLOCK } from "@/client/format";
 import { Avatar, FileIcon, Icon, StatusMark, cn } from "@/components/ui";
 import type { ViewerItem } from "./types";
 
@@ -50,7 +50,7 @@ export function MediaTile({
   by?: string | null;
   fresh?: boolean;
 }) {
-  const label = `${item.name}, ${item.kind === "video" ? "video" : "photo"}, ${formatDateTime(item.at)}${by ? `, added by ${by}` : ""}`;
+  const label = `${item.name}, ${item.kind === "video" ? "video" : "photo"}, ${formatDateTime(item.at, WALL_CLOCK)}${by ? `, added by ${by}` : ""}`;
   return (
     <div className={cn("group relative aspect-square overflow-hidden rounded-xs bg-sunken sm:rounded-sm", fresh && "motion-safe:animate-rise-in")}>
       <button

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { apiUrl, errorText } from "@/client/api";
-import { formatBytes, formatDay, formatShortDate } from "@/client/format";
+import { formatBytes, formatDay, formatShortDate, WALL_CLOCK } from "@/client/format";
 import { Banner, Button, Card, Icon, IconButton, Mascot, Spinner, StatusMark, fileKind } from "@/components/ui";
 import { storageState } from "@/components/library/util";
 import { type Detail, clock, extensionOf, kindLabel, whereLabel } from "./detail";
@@ -79,7 +79,7 @@ export function AudioPlayer({ d, url, onFail }: { d: Detail; url: string; onFail
     if (audio.current) audio.current.playbackRate = r;
   };
 
-  const meta = [whereLabel(d), length ? clock(length) : null, d.media?.takenAt ? `recorded ${formatDay(d.media.takenAt)}` : null].filter(Boolean).join(" · ");
+  const meta = [whereLabel(d), length ? clock(length) : null, d.media?.takenAt ? `recorded ${formatDay(d.media.takenAt, WALL_CLOCK)}` : null].filter(Boolean).join(" · ");
 
   return (
     <div className="mx-auto flex w-full max-w-[960px] items-center gap-8 px-12 py-12 max-lg:px-6 max-md:flex-col max-md:items-stretch max-md:gap-6 max-md:px-4 max-md:py-6">

@@ -23,11 +23,15 @@ function json<T>(key: string, fallback: T): T {
   }
 }
 
+export function installTimeZone(): string {
+  return getMeta("time_zone") || Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+}
+
 export function getSettings(): Settings {
   const mail = json<{ host?: string; port?: number; user?: string; from?: string; secure?: boolean; password?: string }>("mail", {});
   return {
     dreyName: getMeta("drey_name") || "Drey",
-    timeZone: getMeta("time_zone") || Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+    timeZone: installTimeZone(),
     sessionDays: Number(getMeta("session_days")) || 30,
     reminders: getMeta("reminders") !== "off",
     passkeys: { owner: getMeta("passkey_owner") === "on", guests: getMeta("passkey_guests") === "on" },

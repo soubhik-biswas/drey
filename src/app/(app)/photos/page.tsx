@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, errorText } from "@/client/api";
-import { monthLabel } from "@/client/format";
+import { monthLabel, WALL_CLOCK } from "@/client/format";
 import { Banner, Button, Chip, EmptyState, Icon, PageHeader, Select, Skeleton } from "@/components/ui";
 import { PhotoTile, type PhotoItem } from "@/components/photos/PhotoTile";
 import { TagDot, useTagMap } from "@/components/tags/TagParts";
@@ -79,16 +79,16 @@ export default function PhotosPage() {
 
   function jump(y: number) {
     setYear(y);
-    void load(new Date(y + 1, 0, 1).getTime(), true);
+    void load(Date.UTC(y + 1, 0, 1), true);
   }
 
   const groups = useMemo(() => {
     const out: { id: string; label: string; list: Item[] }[] = [];
     for (const i of items) {
       const t = new Date(i.at);
-      const id = `${t.getFullYear()}-${t.getMonth()}`;
+      const id = `${t.getUTCFullYear()}-${t.getUTCMonth()}`;
       let g = out[out.length - 1];
-      if (!g || g.id !== id) out.push((g = { id, label: monthLabel(i.at), list: [] }));
+      if (!g || g.id !== id) out.push((g = { id, label: monthLabel(i.at, WALL_CLOCK), list: [] }));
       g.list.push(i);
     }
     return out;

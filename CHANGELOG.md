@@ -19,4 +19,5 @@
 
 ### Fixed
 
+- A photo's Taken time is now the time on the camera's clock. It used to be moved by the gap between the server's time zone and yours (5 hours 30 minutes in India). Photos, Memories, Places, albums, date search and Smart Organise all read the same time. Photos already in the library are corrected on the next start; nothing is re-downloaded.
 - Opening Smart Organise with sample files or from a storage folder could stop before loading when the page mounted twice.

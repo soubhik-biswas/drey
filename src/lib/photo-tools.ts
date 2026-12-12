@@ -1,9 +1,10 @@
 import { getDb } from "./db";
 import { scopesOf, type Principal } from "./access";
 import { rangeEnd, type ObjectRow } from "./indexer";
-import { getSettings } from "./settings";
+import { getSettings, installTimeZone } from "./settings";
 import { ARCHIVED } from "./files";
 import { badRequest } from "./errors";
+import { momentOf, shownAt, takenWall } from "./wall-clock";
 
 const WHEN = "coalesce(taken_at, last_modified)";
 const CAMERA = "trim(case when instr(camera, ' · ') > 0 then substr(camera, 1, instr(camera, ' · ') - 1) else camera end)";
@@ -39,8 +40,8 @@ export function photoJson(o: ObjectRow, names: Map<number, string>) {
     name: o.name,
     kind: o.kind,
     size: o.size,
-    at: o.taken_at ?? o.last_modified,
-    takenAt: o.taken_at ?? null,
+    at: shownAt(o),
+    takenAt: takenWall(o),
     camera: cameraOf(o.camera),
     thumb: !!o.thumb && !["fail", "none"].includes(o.thumb),
     archived: ARCHIVED.has(o.storage_class ?? ""),
@@ -69,12 +70,9 @@ function partsIn(ms: number, timeZone: string): { y: number; m: number; d: numbe
 }
 
 // EXIF dates have no zone and were stored as server-local wall clock, so read them back the same way.
-function calendarOf(o: Pick<ObjectRow, "taken_at" | "last_modified">, timeZone: string) {
-  if (o.taken_at != null) {
-    const t = new Date(o.taken_at);
-    return { y: t.getFullYear(), m: t.getMonth() + 1, d: t.getDate() };
-  }
-  return partsIn(o.last_modified, timeZone);
+function calendarOf(o: Pick<ObjectRow, "kind" | "taken_at" | "last_modified">, timeZone: string) {
+  const t = new Date(shownAt(o, timeZone));
+  return { y: t.getUTCFullYear(), m: t.getUTCMonth() + 1, d: t.getUTCDate() };
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -157,19 +155,23 @@ export function searchPhotos(p: Principal, f: PhotoSearch) {
   if (f.kind) (where.push("kind = ?"), args.push(f.kind));
   const terms = (f.q ?? "").trim().split(/\s+/).filter(Boolean).slice(0, 8);
   for (const t of terms) (where.push("name like ? escape '\\'"), args.push(`%${likeEscape(t)}%`));
+  const tz = installTimeZone();
+  // Camera times are compared as wall clocks; everything else as a moment in this Drey's time zone.
+  const bound = (wall: number, op: ">=" | "<") => {
+    where.push(`(case when taken_at is not null and kind != 'video' then taken_at ${op} ? else ${WHEN} ${op} ? end)`);
+    args.push(wall, momentOf(wall, tz));
+  };
   let fromMs: number | null = null;
   if (f.from) {
     const d = parseDay(f.from, "The start date");
-    fromMs = new Date(d.y, d.m - 1, d.d).getTime();
-    where.push(`${WHEN} >= ?`);
-    args.push(fromMs);
+    fromMs = Date.UTC(d.y, d.m - 1, d.d);
+    bound(fromMs, ">=");
   }
   if (f.to) {
     const d = parseDay(f.to, "The end date");
-    const toMs = new Date(d.y, d.m - 1, d.d + 1).getTime();
+    const toMs = Date.UTC(d.y, d.m - 1, d.d + 1);
     if (fromMs != null && toMs <= fromMs) throw badRequest("The end date is before the start date.");
-    where.push(`${WHEN} < ?`);
-    args.push(toMs);
+    bound(toMs, "<");
   }
   if (f.camera) (where.push(`${CAMERA} = ?`), args.push(f.camera.trim()));
   const sql = where.join(" and ");

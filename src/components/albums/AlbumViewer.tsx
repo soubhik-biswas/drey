@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { formatWhen } from "@/client/format";
+import { formatDateTime, WALL_CLOCK } from "@/client/format";
 import { Button, EmptyState, Icon, IconButton, Menu, cn, type IconName, type MenuEntry } from "@/components/ui";
 import { useSingleDialog } from "@/components/ui/dialog-stack";
 import type { ViewerItem } from "./types";
@@ -183,7 +183,7 @@ export function AlbumViewer(props: AlbumViewerProps) {
             {item.name}
           </h2>
           <p className="ellipsis text-caption text-muted">
-            {index + 1} of {items.length.toLocaleString("en-GB")} · {formatWhen(item.at)}
+            {index + 1} of {items.length.toLocaleString("en-GB")} · {formatDateTime(item.at, WALL_CLOCK)}
           </p>
         </div>
         <p className="sr-only" aria-live="polite">

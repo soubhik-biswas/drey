@@ -1,5 +1,5 @@
 import { api } from "@/client/api";
-import { formatDay, monthLabel } from "@/client/format";
+import { formatDay, monthLabel, WALL_CLOCK } from "@/client/format";
 
 export type Place = {
   id: number;
@@ -20,14 +20,14 @@ export function photoCount(n: number) {
 }
 
 export function monthRange(from: number, to: number) {
-  const a = monthLabel(from);
-  const b = monthLabel(to);
+  const a = monthLabel(from, WALL_CLOCK);
+  const b = monthLabel(to, WALL_CLOCK);
   return a === b ? a : `${a} – ${b}`;
 }
 
 export function dayRange(from: number, to: number) {
-  const a = formatDay(from);
-  const b = formatDay(to);
+  const a = formatDay(from, WALL_CLOCK);
+  const b = formatDay(to, WALL_CLOCK);
   return a === b ? a : `${a} – ${b}`;
 }
 

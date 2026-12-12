@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { api, errorText } from "@/client/api";
-import { formatBytes, formatDateTime } from "@/client/format";
+import { formatBytes, formatDateTime, WALL_CLOCK } from "@/client/format";
 import { Banner, Button, Card, FileIcon, Skeleton, StatusMark, Tabs, fileKind } from "@/components/ui";
 import { PathText } from "@/components/admin/PathText";
 import { AccessList, type ShareSummary } from "@/components/viewer/AccessList";
@@ -122,7 +122,7 @@ export function DetailsPanel({
             </>
           ) : (
             <>
-              {d.media?.takenAt && <Row label="Taken">{formatDateTime(d.media.takenAt)}</Row>}
+              {d.media?.takenAt && <Row label="Taken">{formatDateTime(d.media.takenAt, WALL_CLOCK)}</Row>}
               {d.media?.camera && <Row label="Camera">{d.media.camera}</Row>}
               <Row label="Size">
                 {formatBytes(d.size)}

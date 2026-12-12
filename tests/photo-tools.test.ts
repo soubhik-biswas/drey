@@ -31,7 +31,7 @@ describe("memories", () => {
     fake.put("family-drive", "Trips/this-year.jpg", "e", "STANDARD", local(2026, 11, 21));
     fake.put("family-drive", "Docs/notes.txt", "f", "STANDARD", local(2024, 11, 21));
     await scan(owner, bucketId);
-    setMeta("Old/scan.jpg", local(2019, 11, 21, 9).getTime(), "Canon EOS 5D · 50 mm");
+    setMeta("Old/scan.jpg", Date.UTC(2019, 10, 21, 9), "Canon EOS 5D · 50 mm");
 
     const r = await owner.get("/memories?date=2026-11-21");
     expect(r.status).toBe(200);
@@ -74,7 +74,7 @@ describe("photo search", () => {
     fake.put("family-drive", "Trips/beach.jpg", "d", "STANDARD", local(2023, 7, 1));
     fake.put("family-drive", "Docs/haldi.pdf", "e", "STANDARD", local(2024, 2, 10));
     await scan(owner, bucketId);
-    setMeta("Wedding/haldi-01.jpg", local(2022, 12, 31).getTime(), "Apple iPhone 15 Pro · 26 mm · f/1.8");
+    setMeta("Wedding/haldi-01.jpg", Date.UTC(2022, 11, 31, 12), "Apple iPhone 15 Pro · 26 mm · f/1.8");
     setMeta("Trips/beach.jpg", null, "FUJIFILM X100V");
 
     const all = await owner.get("/photos/search");

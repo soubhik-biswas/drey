@@ -252,7 +252,7 @@ describe("one place for photo locations", () => {
   it("reads location, date and camera in one pass", async () => {
     const bytes = await jpeg(4, { gps: KOLKATA, taken: "2023:12:25 18:00:00" });
     const tags = await readPhotoTags(bytes);
-    expect(tags).toMatchObject({ make: "Apple", model: "iPhone 15", fNumber: 1.8, takenAt: new Date(2023, 11, 25, 18).getTime() });
+    expect(tags).toMatchObject({ make: "Apple", model: "iPhone 15", fNumber: 1.8, takenAt: Date.UTC(2023, 11, 25, 18) });
     expect(tags.lat).toBeCloseTo(KOLKATA.lat, 3);
     const meta = await imageMeta(bytes);
     expect(meta).toMatchObject({ width: 640, height: 480, camera: "Apple iPhone 15 · f/1.8", takenAt: tags.takenAt });
@@ -271,7 +271,7 @@ describe("one place for photo locations", () => {
   it("writes a copy without GPS that keeps the date and camera", async () => {
     const out = await withoutLocation(await jpeg(4, { gps: KOLKATA }), "jpg");
     const after = await readPhotoTags(out);
-    expect(after).toMatchObject({ lat: null, lon: null, make: "Apple", model: "iPhone 15", fNumber: 1.8, takenAt: new Date(2024, 2, 2, 10, 15).getTime() });
+    expect(after).toMatchObject({ lat: null, lon: null, make: "Apple", model: "iPhone 15", fNumber: 1.8, takenAt: Date.UTC(2024, 2, 2, 10, 15) });
     const pngOut = await withoutLocation(await sharp(await jpeg(4, { gps: KOLKATA })).keepExif().png().toBuffer(), "png");
     expect((await readExif(pngOut)).lat).toBeNull();
   });
