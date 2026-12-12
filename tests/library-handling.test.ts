@@ -1,0 +1,88 @@
+import { describe, expect, it } from "vitest";
+import { boxHits, boxOf, dragWords, draggedKeys, dropPlan, rangeBetween, renameProblem, stemEnd } from "@/components/library/handling";
+
+const order = ["a/", "b/", "1.jpg", "2.jpg", "3.jpg", "4.jpg"];
+
+describe("selecting a run with Shift", () => {
+  it("takes everything between the last pick and this one, in the order shown, either way round", () => {
+    expect(rangeBetween(order, "1.jpg", "3.jpg")).toEqual(["1.jpg", "2.jpg", "3.jpg"]);
+    expect(rangeBetween(order, "3.jpg", "b/")).toEqual(["b/", "1.jpg", "2.jpg", "3.jpg"]);
+  });
+
+  it("picks just the one when nothing was picked before or the last pick is gone", () => {
+    expect(rangeBetween(order, null, "2.jpg")).toEqual(["2.jpg"]);
+    expect(rangeBetween(order, "gone.jpg", "2.jpg")).toEqual(["2.jpg"]);
+    expect(rangeBetween(order, "1.jpg", "gone.jpg")).toEqual([]);
+  });
+});
+
+describe("selecting with a dragged box", () => {
+  const items = [
+    { key: "1.jpg", box: { left: 0, top: 0, right: 100, bottom: 80 } },
+    { key: "2.jpg", box: { left: 120, top: 0, right: 220, bottom: 80 } },
+    { key: "3.jpg", box: { left: 0, top: 100, right: 100, bottom: 180 } },
+  ];
+
+  it("selects everything the box touches, whichever corner the drag started from", () => {
+    expect(boxHits(boxOf(110, 90, 50, 40), items)).toEqual(["1.jpg"]);
+    expect(boxHits(boxOf(50, 40, 130, 120), items)).toEqual(["1.jpg", "2.jpg", "3.jpg"]);
+    expect(boxHits(boxOf(100, 80, 104, 84), items)).toEqual(["1.jpg"]);
+  });
+
+  it("selects nothing in the gaps", () => {
+    expect(boxHits(boxOf(104, 84, 116, 96), items)).toEqual([]);
+  });
+});
+
+describe("dragging files onto a folder", () => {
+  it("drags the whole selection when the dragged one is part of it, otherwise only that one", () => {
+    expect(draggedKeys("2.jpg", new Set(["1.jpg", "2.jpg"]))).toEqual(["1.jpg", "2.jpg"]);
+    expect(draggedKeys("3.jpg", new Set(["1.jpg", "2.jpg"]))).toEqual(["3.jpg"]);
+  });
+
+  it("says what is being dragged", () => {
+    expect(dragWords(["1.jpg"])).toBe("1 file");
+    expect(dragWords(["1.jpg", "2.jpg", "3.jpg"])).toBe("3 files");
+    expect(dragWords(["a/", "b/"])).toBe("2 folders");
+    expect(dragWords(["a/", "1.jpg"])).toBe("2 items");
+  });
+
+  it("moves into the folder under the pointer", () => {
+    expect(dropPlan(["Photos/1.jpg", "Photos/2.jpg"], "Photos/Goa/", "Photos/")).toEqual({ keys: ["Photos/1.jpg", "Photos/2.jpg"], dest: "Photos/Goa/" });
+    expect(dropPlan(["Photos/1.jpg"], "", "Photos/")).toEqual({ keys: ["Photos/1.jpg"], dest: "" });
+  });
+
+  it("does nothing when dropped nowhere, where the files already are, or on one of the dragged folders", () => {
+    expect(dropPlan(["Photos/1.jpg"], null, "Photos/")).toBeNull();
+    expect(dropPlan(["Photos/1.jpg"], "Photos/", "Photos/")).toBeNull();
+    expect(dropPlan(["Photos/Goa/", "Photos/1.jpg"], "Photos/Goa/", "Photos/")).toBeNull();
+  });
+
+  it("never moves a folder into itself", () => {
+    expect(dropPlan(["Photos/Goa/"], "Photos/Goa/Day 1/", "Photos/")).toBeNull();
+    expect(dropPlan(["Photos/Goa/", "Photos/1.jpg"], "Photos/Goa/Day 1/", "Photos/")).toEqual({ keys: ["Photos/1.jpg"], dest: "Photos/Goa/Day 1/" });
+  });
+});
+
+describe("renaming in place", () => {
+  it("selects the part before the file type, and the whole name for folders and dot files", () => {
+    expect(stemEnd("Beach walk.mp4", false)).toBe(10);
+    expect(stemEnd("archive.tar.gz", false)).toBe(11);
+    expect(stemEnd("Goa 2026.old", true)).toBe(12);
+    expect(stemEnd(".env", false)).toBe(4);
+    expect(stemEnd("README", false)).toBe(6);
+  });
+
+  it("explains a name that cannot be used, in the server's words", () => {
+    expect(renameProblem("   ")).toBe("Give it a name.");
+    expect(renameProblem("a/b.jpg")).toBe("Names can't contain a slash.");
+    expect(renameProblem("..")).toBe("That name isn't allowed.");
+    expect(renameProblem("é".repeat(128))).toBe("That name is too long.");
+    expect(renameProblem("Sunset.jpg")).toBeNull();
+  });
+
+  it("refuses a name that something else here already has, so nothing is overwritten", () => {
+    expect(renameProblem(" Tickets.pdf ", new Set(["Tickets.pdf"]))).toBe("“Tickets.pdf” is already here. Pick another name.");
+    expect(renameProblem("tickets.pdf", new Set(["Tickets.pdf"]))).toBeNull();
+  });
+});

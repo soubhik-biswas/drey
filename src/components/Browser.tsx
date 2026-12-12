@@ -11,10 +11,12 @@ import { downloadItems, saveToFolder } from "@/client/download";
 import { isStarShortcut, setStarred, starPending } from "@/client/stars";
 import { fileHref, folderHref } from "@/client/format";
 import { fadeSwap, reducedMotion, reflow, removeRows, riseIn } from "@/client/motion";
-import { Banner, Button, Fab, Icon, Sheet, toast, useMediaQuery, type MenuEntry } from "@/components/ui";
+import { Banner, Button, Fab, Icon, Sheet, cn, toast, useMediaQuery, type MenuEntry } from "@/components/ui";
 import { ShareDialog } from "./ShareDialog";
 import type { BrowserLinks, FileItem, Listing, Panel, Sort, ViewMode } from "./library/types";
 import { listingSignature, nameOfKey, plural, sortFiles } from "./library/util";
+import { rangeBetween } from "./library/handling";
+import { useHandling } from "./library/useHandling";
 import { LibraryHeader } from "./library/LibraryHeader";
 import { EmptyFolder, LoadErrorState, LoadingFolder, UnreachableState } from "./library/FolderStates";
 import { ListView } from "./library/ListView";
@@ -85,6 +87,8 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
   const fileInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
   const itemsRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const anchor = useRef<string | null>(null);
   const panelsRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const returnTo = useRef<{ el: HTMLElement | null; key: string | null }>({ el: null, key: null });
@@ -285,6 +289,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
     return m;
   }, [data]);
 
+  const order = useMemo(() => [...(data?.folders ?? []).map((f) => f.key), ...files.map((f) => f.key)], [data, files]);
   const selectedKeys = useMemo(() => [...selected], [selected]);
   const selectedBytes = useMemo(() => selectedKeys.reduce((a, k) => a + (sizes.get(k) ?? 0), 0), [selectedKeys, sizes]);
   const single = selectedKeys.length === 1 ? selectedKeys[0] : null;
@@ -310,6 +315,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
       else next.add(key);
       return next;
     });
+    anchor.current = key;
     setActionError("");
   }, []);
 
@@ -531,6 +537,76 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
     }
   }
 
+  async function moveTo(keys: string[], dest: string, cameFrom: string | null) {
+    if (!data) return;
+    const back = cameFrom === null;
+    const what = keys.length === 1 ? nameOfKey(keys[0]) : plural(keys.length, "item");
+    const destName = dest ? nameOfKey(dest) : data.bucket.only ? "Library" : data.bucket.name;
+    const id = toast.busy(back ? `Putting ${what} back` : `Moving ${what} to ${destName}`);
+    try {
+      const r = await api<{ moved: number; to: string[] }>("/files/move", { body: { bucket: bucketId, keys, dest } });
+      if (!back && viewRef.current?.bucketId === bucketId && viewRef.current.prefix === cameFrom) {
+        await animateOut(keys);
+        setSelected(new Set());
+      }
+      let undone = false;
+      toast.update(id, back ? `Put ${what} back` : `Moved ${what} to ${destName}`, {
+        tone: "ok",
+        action:
+          !back && r.to.length
+            ? {
+                label: "Undo",
+                onClick: () => {
+                  if (undone) return;
+                  undone = true;
+                  void moveTo(r.to, cameFrom, null);
+                },
+              }
+            : undefined,
+      });
+    } catch (err) {
+      toast.update(id, back ? `Couldn't put ${what} back` : `Couldn't move ${what}`, { tone: "bad", description: errorText(err), timeout: 8000 });
+    }
+    // The person may have opened another folder while this ran.
+    void latestLoad.current();
+  }
+
+  const handling = useHandling({
+    zone: itemsRef,
+    root: rootRef,
+    from: prefix,
+    canMove: !!data?.can.modify,
+    selected,
+    crumbDest: (href) =>
+      data?.crumbs.find((c, i) => i < data.crumbs.length - 1 && c.accessible && c.prefix.length >= rootPrefix.length && links.folder(data.bucket.name, c.prefix) === href)?.prefix ?? null,
+    onSelect: (keys) => setSelected(new Set(keys)),
+    onRange: (key) => {
+      setSelected((prev) => new Set([...prev, ...rangeBetween(order, anchor.current, key)]));
+      anchor.current = key;
+    },
+    onToggle: toggle,
+    onMove: (keys, dest) => void moveTo(keys, dest, prefix),
+  });
+
+  const keysRef = useRef<(e: KeyboardEvent) => void>(() => {});
+  keysRef.current = (e) => {
+    const a = document.activeElement;
+    if (e.defaultPrevented || !data || a?.matches("input:not([type='checkbox']), textarea, select, [contenteditable='true']")) return;
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "a") {
+      if (!order.length || !(a === document.body || itemsRef.current?.contains(a))) return;
+      e.preventDefault();
+      setSelected(new Set(order));
+    } else if (e.key === "Escape" && selected.size && !panel && !document.querySelector("[role='menu'], [role='dialog'], [role='alertdialog']")) {
+      e.preventDefault();
+      setSelected(new Set());
+    }
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => keysRef.current(e);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   const pickFiles = () => fileInput.current?.click();
   const pickFolder = () => folderInput.current?.click();
   const home = links === appLinks ? { href: "/library", label: "Back to your files" } : prefix !== rootPrefix ? { href: links.folder("", rootPrefix), label: "Back to the shared folder" } : undefined;
@@ -643,6 +719,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
 
   return (
     <div
+      ref={rootRef}
       className={bottomPad}
       onDragOver={(e) => {
         if (!data.can.upload) return;
@@ -923,7 +1000,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
         )}
 
         <div className={showDetails && wide ? "mt-5 grid grid-cols-[minmax(0,1fr)_320px] items-start gap-5" : "mt-5"}>
-          <div ref={itemsRef} className="min-w-0">
+          <div ref={itemsRef} className={cn("min-w-0", (data.folders.length > 0 || files.length > 0) && "md:min-h-[40vh]")} {...handling}>
             {(data.folders.length > 0 || files.length > 0) &&
               (view === "grid" ? (
                 <GridView

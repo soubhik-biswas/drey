@@ -1,0 +1,50 @@
+export type Box = { left: number; top: number; right: number; bottom: number };
+
+export const boxOf = (ax: number, ay: number, bx: number, by: number): Box => ({
+  left: Math.min(ax, bx),
+  top: Math.min(ay, by),
+  right: Math.max(ax, bx),
+  bottom: Math.max(ay, by),
+});
+
+export function boxHits(box: Box, items: { key: string; box: Box }[]): string[] {
+  return items.filter((i) => i.box.left <= box.right && i.box.right >= box.left && i.box.top <= box.bottom && i.box.bottom >= box.top).map((i) => i.key);
+}
+
+export function rangeBetween(order: string[], from: string | null, to: string): string[] {
+  const b = order.indexOf(to);
+  if (b < 0) return [];
+  const a = from === null ? -1 : order.indexOf(from);
+  if (a < 0) return [to];
+  return order.slice(Math.min(a, b), Math.max(a, b) + 1);
+}
+
+export const draggedKeys = (key: string, selected: ReadonlySet<string>): string[] => (selected.has(key) ? [...selected] : [key]);
+
+export function dragWords(keys: string[]): string {
+  const folders = keys.filter((k) => k.endsWith("/")).length;
+  const word = folders === keys.length ? "folder" : folders ? "item" : "file";
+  return `${keys.length.toLocaleString()} ${word}${keys.length === 1 ? "" : "s"}`;
+}
+
+// A drop does nothing on the folder the items are already in, on one of the dragged items, or with nothing left to move.
+export function dropPlan(dragged: string[], target: string | null, from: string): { keys: string[]; dest: string } | null {
+  if (target === null || target === from || dragged.includes(target)) return null;
+  const keys = dragged.filter((k) => !(k.endsWith("/") && target.startsWith(k)));
+  return keys.length ? { keys, dest: target } : null;
+}
+
+export function stemEnd(name: string, folder: boolean): number {
+  const dot = name.lastIndexOf(".");
+  return folder || dot <= 0 ? name.length : dot;
+}
+
+export function renameProblem(next: string, taken: ReadonlySet<string> = new Set()): string | null {
+  const n = next.trim();
+  if (!n) return "Give it a name.";
+  if (n.includes("/")) return "Names can't contain a slash.";
+  if (n === "." || n === "..") return "That name isn't allowed.";
+  if (new TextEncoder().encode(n).length > 255) return "That name is too long.";
+  if (taken.has(n)) return `“${n}” is already here. Pick another name.`;
+  return null;
+}
