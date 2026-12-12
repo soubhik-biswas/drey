@@ -32,5 +32,6 @@ import "./routes/zip-unpack";
 import "./routes/updater";
 import "./routes/big-videos";
 import "./routes/notification-folders";
+import "./routes/organise";
 
 export { handle } from "./http";
