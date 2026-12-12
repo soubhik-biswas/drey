@@ -104,13 +104,13 @@ export function SignInForm({ dreyName, host, next, emailLinks = false }: { dreyN
           />
         </AuthCard>
         <p className="mt-6 text-center text-caption text-muted">Drey · open source drive</p>
-      {flag("organise") && (
-        <p className="mt-2 text-center text-small">
-          <a href="/organise" className="font-semibold text-link underline-offset-2 hover:underline">
-            Tidy a folder on this computer, no sign-in needed
-          </a>
-        </p>
-      )}
+        {flag("organise") && (
+          <p className="mt-2 text-center text-small">
+            <a href="/organise" className="font-semibold text-link underline-offset-2 hover:underline">
+              Tidy a folder on this computer, no sign-in needed
+            </a>
+          </p>
+        )}
       </AuthShell>
     );
 
