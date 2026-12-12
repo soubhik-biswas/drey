@@ -62,7 +62,7 @@ export default function SharedWithMePage() {
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-2">
                       <span className="font-semibold ellipsis">{s.targetName}</span>
-                      {over && <Badge tone="trash">Ended</Badge>}
+                      {over && <Badge tone="bad">Ended</Badge>}
                     </span>
                     <span className="mt-0.5 block text-caption font-normal text-muted" title={formatDateTime(s.endsAt)}>
                       {ownerName ? `From ${ownerName}` : targetLabel(s.targetType)} · {roleOf(s.role)} · {endsLong(s)}

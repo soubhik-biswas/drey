@@ -1,7 +1,7 @@
 import { cn } from "./cn";
 import { Icon, type IconName } from "./Icon";
 
-export type BadgeTone = "neutral" | "link" | "ok" | "warn" | "bad" | "archive" | "freeze" | "locked" | "vault" | "trash";
+export type BadgeTone = "neutral" | "link" | "ok" | "warn" | "bad" | "shared" | "archive" | "freeze" | "locked" | "vault" | "trash";
 
 const badgeTones: Record<BadgeTone, string> = {
   neutral: "bg-sunken text-muted",
@@ -9,6 +9,7 @@ const badgeTones: Record<BadgeTone, string> = {
   ok: "bg-ok-tint text-ok",
   warn: "bg-warn-tint text-warn",
   bad: "bg-bad-tint text-bad",
+  shared: "bg-group-sharing-tint text-group-sharing",
   archive: "bg-archive-tint text-archive",
   freeze: "bg-freeze-tint text-freeze",
   locked: "bg-locked-tint text-locked",

@@ -92,7 +92,7 @@ export function ShareRow({ share, onChange }: { share: Share; onChange: () => vo
             <span className="ellipsis">{who}</span>
             {share.status === "pending" && <Badge tone="warn">Invite pending</Badge>}
             {share.status === "paused" && <PausedMark />}
-            {isOver(share) && <Badge tone="trash">{stopped ? "Stopped" : "Ended"}</Badge>}
+            {isOver(share) && <Badge tone="bad">{stopped ? "Stopped" : "Ended"}</Badge>}
           </p>
           <p className="text-caption font-normal text-muted">
             {bits.join(" · ")}

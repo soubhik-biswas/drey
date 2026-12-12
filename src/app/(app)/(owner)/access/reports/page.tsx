@@ -87,7 +87,7 @@ function ReportRow({ report, busy, run }: { report: Report; busy: string; run: R
                 Paused
               </Badge>
             )}
-            {(report.link.state === "stopped" || report.link.state === "ended") && <Badge tone="trash">Ended</Badge>}
+            {(report.link.state === "stopped" || report.link.state === "ended") && <Badge tone="bad">Ended</Badge>}
             {address?.blocked && (
               <Badge tone="bad" icon="shield-check">
                 Sender blocked

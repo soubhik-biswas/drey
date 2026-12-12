@@ -166,7 +166,7 @@ export function NameResults({ hits, q, tags = NO_TAGS }: { hits: Hit[]; q: strin
                     <Highlight text={h.name} q={q} />
                   </Link>
                   {h.shared && (
-                    <Badge tone="link" icon="shared">
+                    <Badge tone="shared" icon="shared">
                       Shared
                     </Badge>
                   )}
@@ -213,7 +213,7 @@ function PhotoTile({ h, tags }: { h: Hit; tags: TagMap }) {
           )}
           {h.shared && (
             <span className="absolute top-2 right-2">
-              <Badge tone="link" icon="shared">
+              <Badge tone="shared" icon="shared">
                 Shared
               </Badge>
             </span>
