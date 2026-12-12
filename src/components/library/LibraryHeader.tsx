@@ -92,7 +92,7 @@ export function LibraryHeader({
   if (folderMenu.length) phoneMenu.push(...(phoneMenu.length ? ["separator" as const] : []), ...folderMenu);
 
   return (
-    <header className="grid gap-3">
+    <header className="grid grid-cols-1 gap-3">
       <div className="flex flex-wrap items-end gap-3">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           {crumbs.length > 1 && <Breadcrumbs items={crumbs} />}

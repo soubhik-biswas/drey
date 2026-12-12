@@ -19,6 +19,7 @@
 
 ### Fixed
 
+- - On a phone, a folder with a long name no longer pushes the "More" button off the screen, and the folders above it keep their full names in the path at the top.
 - - A file name that is shortened in the middle keeps the space between its words: "Read me first.md" no longer shows as "Read mefirst.md".
 - Inviting someone while email is not set up says so before you send: "Email isn't set up, so you'll get a link to copy", and the button reads "Make invite link".
 - "Forgot your password?" explains what to do when this Drey cannot send email, and shows the owner the reset command that fits how this Drey is hosted, with what it does.

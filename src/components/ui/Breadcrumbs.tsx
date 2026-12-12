@@ -13,6 +13,8 @@ export function Breadcrumbs({ items, max = 4, className }: { items: Crumb[]; max
   const hidden = collapse ? items.slice(1, items.length - (max - 2)) : [];
   const tail = collapse ? items.slice(items.length - (max - 2)) : [];
   const sep = <Icon name="chev-r" size={14} className="text-muted" />;
+  // The open folder is also the page heading, so it gives up room before the folders above it.
+  const row = "flex min-w-0 items-center gap-1.5";
   const crumb = (c: Crumb, last: boolean) =>
     last || !c.href ? (
       <span aria-current={last ? "page" : undefined} title={c.label} className={cn("min-w-0 max-w-[28ch] ellipsis", last ? "font-semibold text-ink" : "text-muted")}>
@@ -27,7 +29,7 @@ export function Breadcrumbs({ items, max = 4, className }: { items: Crumb[]; max
     <nav aria-label="Breadcrumb" className={cn("min-w-0", className)}>
       <ol className="flex min-w-0 items-center gap-1.5 text-body">
         {head.map((c, i) => (
-          <li key={`h${i}`} className="flex min-w-0 items-center gap-1.5">
+          <li key={`h${i}`} className={cn(row, !collapse && i === items.length - 1 && "flex-1")}>
             {i > 0 && sep}
             {crumb(c, !collapse && i === items.length - 1)}
           </li>
@@ -47,7 +49,7 @@ export function Breadcrumbs({ items, max = 4, className }: { items: Crumb[]; max
           </li>
         )}
         {tail.map((c, i) => (
-          <li key={`t${i}`} className="flex min-w-0 items-center gap-1.5">
+          <li key={`t${i}`} className={cn(row, i === tail.length - 1 && "flex-1")}>
             {sep}
             {crumb(c, i === tail.length - 1)}
           </li>
