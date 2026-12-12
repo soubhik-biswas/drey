@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isActive, navGroups, navItems, otherPages } from "@/components/shell/nav";
+import { isActive, navGroups, navItems, otherPages, uploadFloatsOn } from "@/components/shell/nav";
 
 const labels = (role: "owner" | "guest") => Object.fromEntries(navGroups(role).map((g) => [g.label, g.items.map((i) => i.label)]));
 
@@ -36,5 +36,9 @@ describe("sidebar groups", () => {
     expect(current("/settings/storage/connect")).toEqual(["Settings"]);
     expect(current("/photos/search")).toEqual([]);
     expect(current("/photos")).toEqual(["Photos"]);
+  });
+
+  it("floats Upload on a phone only where adding files is the point", () => {
+    expect(["/home", "/photos", "/photos/search", "/settings", "/shares", "/cleanup", "/memories"].filter(uploadFloatsOn)).toEqual(["/photos"]);
   });
 });

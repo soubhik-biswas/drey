@@ -83,6 +83,9 @@ export function otherPages(role: Role): { href: string; label: string; icon: Ico
   ];
 }
 
+// On a phone, Upload floats only where adding files is the point of the page. Folders and albums bring their own button.
+export const uploadFloatsOn = (path: string) => path === "/photos";
+
 export const CONNECT_HREF = "/settings/storage/connect";
 export const isViewerPath = (path: string) => path.startsWith("/v/");
 export const ACCOUNT_HREF = "/account";

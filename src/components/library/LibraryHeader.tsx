@@ -68,11 +68,11 @@ export function LibraryHeader({
   const phoneMenu: MenuEntry[] = [
     ...(data.can.upload
       ? [
+          { label: "Upload files", icon: "upload" as const, onSelect: onUploadFiles },
           { label: "Upload a folder", icon: "folder-open" as const, onSelect: onUploadFolder },
           { label: "New folder", icon: "folder-plus" as const, onSelect: onNewFolder },
         ]
       : []),
-    ...(showShare ? [{ label: shareLabel, icon: "share" as const, onSelect: onShare }] : []),
     ...(showDownloadAll ? [{ label: "Download all", icon: "download" as const, onSelect: onDownloadAll, disabled: busy }] : []),
   ];
 
@@ -101,7 +101,7 @@ export function LibraryHeader({
         </div>
         <div className="flex items-center gap-2">
           {showShare && (
-            <Button type="button" icon="share" onClick={onShare} aria-label={shareLabel} className="max-md:hidden">
+            <Button type="button" icon="share" onClick={onShare} aria-label={shareLabel}>
               Share
             </Button>
           )}

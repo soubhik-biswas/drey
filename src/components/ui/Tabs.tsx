@@ -75,23 +75,38 @@ export function TabLinks({ items, className, ...aria }: { items: TabLinkItem[]; 
   const path = usePathname();
   const ref = useRef<HTMLDivElement>(null);
   const [bar, setBar] = useState<{ x: number; w: number } | null>(null);
+  const [more, setMore] = useState({ before: false, after: false });
   const isActive = (t: TabLinkItem) => t.active ?? (path === t.href || path.startsWith(t.href + "/"));
   const activeIndex = items.findIndex(isActive);
   useLayoutEffect(() => {
     const root = ref.current;
     if (!root) return;
+    const edges = () => {
+      const before = root.scrollLeft > 2;
+      const after = root.scrollLeft + root.clientWidth < root.scrollWidth - 2;
+      setMore((m) => (m.before === before && m.after === after ? m : { before, after }));
+    };
     const measure = () => {
       const el = root.querySelector<HTMLElement>('[aria-current="page"]');
       setBar(el ? { x: el.offsetLeft, w: el.offsetWidth } : null);
+      edges();
     };
+    const el = root.querySelector<HTMLElement>('[aria-current="page"]');
+    if (el) root.scrollLeft = el.offsetLeft - (root.clientWidth - el.offsetWidth) / 2;
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(root);
-    return () => ro.disconnect();
+    root.addEventListener("scroll", edges, { passive: true });
+    return () => {
+      ro.disconnect();
+      root.removeEventListener("scroll", edges);
+    };
   }, [activeIndex, items.length]);
+  // Tabs that run off an edge fade out there, so a cut-off label reads as "more this way".
+  const fade = more.before || more.after ? `linear-gradient(to right, ${more.before ? "transparent, #000 40px" : "#000, #000"}, ${more.after ? "#000 calc(100% - 40px), transparent" : "#000"})` : undefined;
   return (
     <nav aria-label={aria["aria-label"]} className={cn("min-w-0", className)}>
-      <div ref={ref} className="relative flex gap-1 overflow-x-auto border-b border-line">
+      <div ref={ref} className="relative flex gap-1 overflow-x-auto border-b border-line [scrollbar-width:none]" style={{ maskImage: fade, WebkitMaskImage: fade }}>
         {items.map((t, i) => (
           <Link
             key={t.href}

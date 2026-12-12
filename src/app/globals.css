@@ -7,6 +7,12 @@
 @import "@fontsource/kalam/400.css";
 @import "@fontsource/kalam/700.css";
 
+@custom-variant pointer-coarse {
+  @media (pointer: coarse), (max-width: 767px) {
+    @slot;
+  }
+}
+
 @custom-variant dark {
   &:where([data-theme="dark"], [data-theme="dark"] *) {
     @slot;
@@ -235,7 +241,7 @@
   &:where(:not(.absolute, .fixed, .sticky)) {
     position: relative;
   }
-  @media (pointer: coarse) {
+  @media (pointer: coarse), (max-width: 767px) {
     &::after {
       content: "";
       position: absolute;
