@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { api, errorText } from "@/client/api";
+import { updateSteps } from "@/client/hosting-help";
+import type { Hosting } from "@/lib/hosting";
 import { formatDay, formatWhen } from "@/client/format";
 import { Banner, Button, Card, CardHeader, Icon, PageHeader, Skeleton, SkeletonRows } from "@/components/ui";
 import { SettingRow } from "@/components/settings/parts";
@@ -18,6 +20,7 @@ type About = {
   instance: string;
   updateFeed: boolean;
   updateCommand?: boolean;
+  hosting: Hosting;
   source?: string | null;
 };
 
@@ -27,17 +30,22 @@ type Update =
   | { state: "available"; latest: string; notes: string[]; url: string | null; publishedAt: number | null; checkedAt: number }
   | { state: "error"; error: string; checkedAt: number };
 
-const STEPS: { title: string; code: string }[] = [
-  { title: "With Docker (the deploy folder)", code: "git pull\ncd deploy\ndocker compose up -d --build" },
-  { title: "Running without Docker", code: "git pull\nnpm install\nnpm run build\nnpm start" },
-];
-
-function HowToUpdate({ intro }: { intro: React.ReactNode }) {
+function HowToUpdate({ intro, hosting }: { intro: React.ReactNode; hosting: Hosting }) {
+  const steps = updateSteps(hosting);
+  if (!steps.length)
+    return (
+      <>
+        <p className="mt-1 text-small text-muted">
+          {intro} Drey runs on {hosting.name}, which installs new versions for you: deploy the newest version from {hosting.name}.
+        </p>
+        <p className="mt-3 text-small text-muted">Your database and settings stay in the data folder, so nothing is lost. The database updates itself the first time the new version starts. People see an error page for the minute or so it takes to restart.</p>
+      </>
+    );
   return (
     <>
       <p className="mt-1 text-small text-muted">{intro}</p>
-      <div className="mt-4 grid gap-3 md:grid-cols-2">
-        {STEPS.map((s) => (
+      <div className="mt-4 grid gap-3">
+        {steps.map((s) => (
           <div key={s.title} className="min-w-0">
             <p className="mb-1.5 text-small font-semibold text-ink">{s.title}</p>
             <pre className="overflow-x-auto rounded-md border border-line bg-sunken px-3 py-2.5 font-mono text-small text-ink">{s.code}</pre>
@@ -109,9 +117,10 @@ function UpdateCard({ about, onUpdated }: { about: About; onUpdated: () => void 
           </>
         ) : (
           <HowToUpdate
+            hosting={about.hosting}
             intro={
               <>
-                Drey doesn't look for new versions by itself. To see them here, set <code className="font-mono">DREY_UPDATE_URL</code> on the server to your release feed. To update now:
+                Drey doesn't look for new versions by itself. To see them here, set <code className="font-mono">DREY_UPDATE_URL</code> on the server to your release feed.
               </>
             }
           />
@@ -126,7 +135,7 @@ function UpdateCard({ about, onUpdated }: { about: About; onUpdated: () => void 
         <Banner tone="warn" className="mt-3" title="Couldn't reach the release feed">
           {update.error} Checked {formatWhen(update.checkedAt, { style: "sentence" })}.
         </Banner>
-        {about.updateCommand ? runner(true) : <HowToUpdate intro="You can still update by hand:" />}
+        {about.updateCommand ? runner(true) : <HowToUpdate hosting={about.hosting} intro="You can still update by hand." />}
       </Card>
     );
 
@@ -167,7 +176,7 @@ function UpdateCard({ about, onUpdated }: { about: About; onUpdated: () => void 
       ) : (
         <div className="mt-5 border-t border-line pt-4">
           <p className="font-semibold text-ink">How to update</p>
-          <HowToUpdate intro="Run these on the server where Drey lives:" />
+          <HowToUpdate hosting={about.hosting} intro={about.hosting.kind === "host" ? null : "Run these on the server where Drey lives."} />
         </div>
       )}
     </Card>

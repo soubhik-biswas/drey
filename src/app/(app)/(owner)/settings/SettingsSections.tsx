@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { addressHelp } from "@/client/hosting-help";
 import { api, errorText } from "@/client/api";
 import { ROLE_LABEL, formatShortDate, formatWhen } from "@/client/format";
 import { TimeZonePicker } from "@/components/TimeZonePicker";
@@ -177,13 +178,21 @@ export function SettingsSections({ section }: { section: SettingsSection }) {
                   <p className="text-small font-semibold text-ink">Address</p>
                   <p className="mt-1 flex flex-wrap items-center gap-2">
                     <PathText path={env.publicUrl} className="text-small text-ink" />
-                    {env.publicUrlFromEnv ? <Badge tone="ok" icon="check">Set on the server</Badge> : <Badge tone="warn" icon="warning">Guessed</Badge>}
+                    {env.publicUrlFromEnv ? (
+                      <Badge tone="ok" icon="check">
+                        {env.hosting.kind === "host" ? "Set by your host" : "Set on the server"}
+                      </Badge>
+                    ) : (
+                      <Badge tone="warn" icon="warning">Guessed</Badge>
+                    )}
                   </p>
                   {env.publicUrlFromEnv ? (
-                    <p className="mt-1 text-small text-muted">Set by DREY_PUBLIC_URL. With Docker, set DREY_DOMAIN in deploy/.env and Caddy renews the certificate.</p>
+                    <p className="mt-1 text-small text-muted">{addressHelp(env.hosting)}</p>
                   ) : (
                     <Banner tone="warn" className="mt-3" title="Guessed from this request">
-                      Set DREY_PUBLIC_URL on the server so links in emails always point to the right place.
+                      {env.hosting.kind === "host"
+                        ? `Set the address in ${env.hosting.name}, in the setting named DREY_PUBLIC_URL, so links in emails always point to the right place.`
+                        : "Set the address on the server, in the setting named DREY_PUBLIC_URL, so links in emails always point to the right place."}
                     </Banner>
                   )}
                 </div>

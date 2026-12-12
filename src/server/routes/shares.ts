@@ -1,3 +1,4 @@
+import { hosting } from "@/lib/hosting";
 import { parseCookies, route, str, num, type Ctx } from "../http";
 import { principalForUser, requireOwner, requireUser, type ShareRow } from "@/lib/access";
 import { getDb, now } from "@/lib/db";
@@ -267,6 +268,7 @@ route("GET", "/settings", (ctx) => {
     environment: {
       publicUrl: publicUrl(ctx.origin),
       publicUrlFromEnv: !!process.env.DREY_PUBLIC_URL,
+      hosting: hosting(),
       mail: mailEnabled(),
       mailFromEnv: !!process.env.SMTP_URL,
       ffmpeg: hasTool("ffmpeg"),

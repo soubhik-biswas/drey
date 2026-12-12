@@ -1,3 +1,4 @@
+import { hosting } from "./hosting";
 import pkg from "../../package.json";
 import { getDb } from "./db";
 import { publicUrl } from "./config";
@@ -63,6 +64,7 @@ export function aboutInfo(origin?: string) {
     updateFeed: !!process.env.DREY_UPDATE_URL,
     updateCommand: !!process.env.DREY_UPDATE_COMMAND?.trim(),
     source: sourceUrl(),
+    hosting: hosting(),
   };
 }
 
