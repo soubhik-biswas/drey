@@ -5,6 +5,7 @@ import { startAuthentication } from "@simplewebauthn/browser";
 import { api, ApiError, errorText } from "@/client/api";
 import { formatTime } from "@/client/format";
 import { safeNext } from "@/client/redirect";
+import { flag } from "@/lib/flags";
 import { Banner, Button, Field, InlinePanel, Input, Logo } from "@/components/ui";
 import { AuthCard, AuthShell } from "@/components/auth/AuthShell";
 import { TwoStepForm } from "@/components/auth/TwoStepForm";
@@ -103,6 +104,13 @@ export function SignInForm({ dreyName, host, next, emailLinks = false }: { dreyN
           />
         </AuthCard>
         <p className="mt-6 text-center text-caption text-muted">Drey · open source drive</p>
+      {flag("organise") && (
+        <p className="mt-2 text-center text-small">
+          <a href="/organise" className="font-semibold text-link underline-offset-2 hover:underline">
+            Tidy a folder on this computer, no sign-in needed
+          </a>
+        </p>
+      )}
       </AuthShell>
     );
 
@@ -259,6 +267,13 @@ export function SignInForm({ dreyName, host, next, emailLinks = false }: { dreyN
         )}
       </AuthCard>
       <p className="mt-6 text-center text-caption text-muted">Drey · open source drive</p>
+      {flag("organise") && (
+        <p className="mt-2 text-center text-small">
+          <a href="/organise" className="font-semibold text-link underline-offset-2 hover:underline">
+            Tidy a folder on this computer, no sign-in needed
+          </a>
+        </p>
+      )}
     </AuthShell>
   );
 }

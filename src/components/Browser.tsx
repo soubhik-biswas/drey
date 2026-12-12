@@ -1,5 +1,6 @@
 "use client";
 
+import { flag } from "@/lib/flags";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
@@ -657,6 +658,11 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
                   onBringBack: () => openPanel("bring-back", null, data.prefix),
                   onLock: () => openPanel("lock", null, data.prefix),
                 }
+              : null
+          }
+          organiseHref={
+            links === appLinks && data.can.modify && flag("organise.cloud")
+              ? `/organise?${new URLSearchParams({ bucket: String(bucketId), prefix: data.prefix, name: data.crumbs[data.crumbs.length - 1]?.name ?? data.bucket.name })}`
               : null
           }
           headingRef={headingRef}
