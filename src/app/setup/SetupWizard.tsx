@@ -6,6 +6,8 @@ import { api, errorText } from "@/client/api";
 import { BucketChecks, BucketConnectForm, IndexProgress, type ConnectDraft, type ConnectedStorage } from "@/components/BucketSetup";
 import { ActionBar, PasswordInput, SetupTopBar, StepHeading } from "@/components/setup/WizardChrome";
 import { Banner, Button, Field, Input, Logo, Mascot } from "@/components/ui";
+import { WelcomeStage } from "@/components/welcome/WelcomeStage";
+import { flag } from "@/lib/flags";
 
 const STEPS = ["You", "Storage", "Checks", "Your files"];
 
@@ -83,7 +85,7 @@ export function SetupWizard({ hasOwner, bucket: initialBucket }: { hasOwner: boo
 
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.target.value });
 
-  if (welcome) return <Welcome onStart={() => setWelcome(false)} />;
+  if (welcome) return flag("organise") ? <WelcomeStage onStart={() => setWelcome(false)} /> : <Welcome onStart={() => setWelcome(false)} />;
 
   return (
     <div className="min-h-dvh bg-paper">

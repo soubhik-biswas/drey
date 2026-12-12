@@ -11,3 +11,9 @@
 - Organise this folder, in a library folder's More menu, sorts files in your storage with the photo analysis Drey already has.
 - A read-only `GET /api/v1/organise/facts` that lists a folder's files with the facts rules need.
 - Feature flags through `NEXT_PUBLIC_DREY_FLAGS`.
+- A new first screen for fresh installs: your own drive and Smart Organise side by side, each as a scene you can play with (hover, click to share, drag photos into folders, Sort, Replay, pause). Phones stack them and go straight to sample photos.
+- `/organise?demo=1` opens Smart Organise with sample files.
+
+### Fixed
+
+- Opening Smart Organise with sample files or from a storage folder could stop before loading when the page mounted twice.
