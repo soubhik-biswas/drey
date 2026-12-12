@@ -47,6 +47,10 @@ export function conditionMatches(c: Condition, f: FileFacts, now: number): boole
       return !!f.screenshot === (c.op === "is");
     case "duplicate":
       return !!f.duplicateOf === (c.op === "is");
+    case "similar":
+      return !!f.similarOf === (c.op === "is");
+    case "blurry":
+      return !!f.blurry === (c.op === "is");
     case "folder":
       if (c.op === "top") return f.dir.length === 0;
       return f.dir.some((d) => lower(d) === lower(c.value ?? ""));
@@ -79,6 +83,8 @@ export function facetsNeeded(rules: Rule[]): Set<Facet> {
       if (c.field === "date" || c.field === "location") need.add("exif");
       if (c.field === "tone") need.add("tone");
       if (c.field === "duplicate") need.add("duplicates");
+      if (c.field === "similar") need.add("duplicates").add("similar");
+      if (c.field === "blurry") need.add("sharpness");
       if (c.field === "duration") need.add("duration");
       if (c.field === "orientation" || c.field === "screenshot") need.add("dimensions");
     }
@@ -141,6 +147,10 @@ export function describeCondition(c: Condition): string {
       return c.op === "is" ? "that are screenshots" : "that aren't screenshots";
     case "duplicate":
       return c.op === "is" ? "that are duplicate copies" : "that aren't duplicate copies";
+    case "similar":
+      return c.op === "is" ? "that are near-identical shots of a better photo" : "that aren't near-identical shots";
+    case "blurry":
+      return c.op === "is" ? "that are blurry photos" : "that are sharp photos";
     case "folder":
       return c.op === "top" ? "at the top of the folder" : `inside a folder named “${c.value}”`;
   }

@@ -109,6 +109,8 @@ function condition(v: unknown, where: string, p: Problems): Condition | null {
       break;
     case "screenshot":
     case "duplicate":
+    case "similar":
+    case "blurry":
       onlyKeys(v, ["field", "op"], where, p);
       if (oneOf(v.op, ["is", "is-not"] as const, where, p)) c = { field, op: v.op as "is" | "is-not" };
       break;

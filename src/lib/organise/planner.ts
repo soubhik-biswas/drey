@@ -96,34 +96,13 @@ export function makePlan(files: FileFacts[], rules: Rule[], opts: PlanOptions): 
     }
   }
 
-  const newDirs = new Set<string>();
-  for (const s of folders.values()) {
-    for (let i = 1; i <= s.dir.length; i++) {
-      const k = pathKey(s.dir.slice(0, i));
-      if (!existingDirKeys.has(k)) newDirs.add(k);
-    }
-  }
-
   return {
     ops,
     blocked,
     unmatched,
     alreadyInPlace,
     folders: [...folders.values()].sort((a, b) => b.count - a.count || a.path.localeCompare(b.path)),
-    newFolders: newDirs.size,
     clashes,
     byRule,
   };
-}
-
-export function planHeadline(plan: Plan): { verb: "Move" | "Copy" | "Rename" | "Tag" | "Flag" | "Organise"; count: number } {
-  const counts = new Map<string, number>();
-  for (const op of plan.ops) counts.set(op.kind, (counts.get(op.kind) ?? 0) + 1);
-  const total = plan.ops.length;
-  if (counts.size === 1) {
-    const only = [...counts.keys()][0];
-    const verb = (only[0].toUpperCase() + only.slice(1)) as "Move" | "Copy" | "Rename" | "Tag" | "Flag";
-    return { verb, count: total };
-  }
-  return { verb: "Organise", count: total };
 }

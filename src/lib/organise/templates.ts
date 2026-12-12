@@ -15,6 +15,8 @@ function recipe(id: string, name: string, blurb: string, rules: Rule[]): Recipe 
 }
 
 const duplicates = () => rule("Duplicate copies", [{ field: "duplicate", op: "is" }], { type: "move", to: "Duplicates" });
+const similar = () => rule("Similar shots", [{ field: "similar", op: "is" }], { type: "move", to: "Similar shots" });
+const blurry = () => rule("Blurry photos", [{ field: "blurry", op: "is" }], { type: "move", to: "Blurry" });
 const screenshots = () => rule("Screenshots", [{ field: "screenshot", op: "is" }], { type: "move", to: "Screenshots/{year}" });
 
 export const RECIPES: Recipe[] = [
@@ -36,8 +38,16 @@ export const RECIPES: Recipe[] = [
     rule("Videos and audio", [kind("video", "audio")], { type: "move", to: "{kind}" }),
     rule("Everything else", [], { type: "move", to: "Other" }),
   ]),
+  recipe("cleanup", "Photo clean-up", "Copies, near-identical shots and blurry photos set aside. The best shot of each moment stays.", [
+    duplicates(),
+    similar(),
+    blurry(),
+    screenshots(),
+  ]),
   recipe("photographer", "Photographer", "Shoots by date, RAW files beside their JPEGs, and camera names kept.", [
     duplicates(),
+    similar(),
+    blurry(),
     rule("RAW files", [kind("raw")], { type: "move", to: "Shoots/{year}/{date}/RAW" }),
     rule("Photos", [kind("image")], { type: "move", to: "Shoots/{year}/{date}" }),
     rule("Videos", [kind("video")], { type: "move", to: "Shoots/{year}/{date}/Video" }),
@@ -72,6 +82,8 @@ export const RECIPES: Recipe[] = [
   ]),
   recipe("colour", "Colour story", "Photos grouped by their light: golden hour, night, sky and sea. Videos by length.", [
     duplicates(),
+    similar(),
+    blurry(),
     screenshots(),
     rule("Night", [kind("image"), { field: "tone", op: "is", value: ["dark"] }], { type: "move", to: "Photos/Night and moody" }),
     rule("Golden hour", [kind("image"), { field: "tone", op: "is", value: ["warm"] }], { type: "move", to: "Photos/Golden hour" }),

@@ -64,8 +64,6 @@ export function kindOf(name: string, mime = ""): Kind {
   return "other";
 }
 
-export const isVisual = (kind: Kind) => kind === "image" || kind === "raw" || kind === "video";
-
 const SCREENSHOT_NAME = /screen ?shot|screen recording|screencap|bildschirmfoto|captura de pantalla|capture d.écran|schermata|スクリーンショット|屏幕截图|截屏|스크린샷|снимок экрана/i;
 
 function phoneShaped(w: number, h: number) {
@@ -89,17 +87,6 @@ export function orientationOf(w?: number, h?: number): Orientation | undefined {
   if (r > 1.05) return "landscape";
   if (r < 0.95) return "portrait";
   return "square";
-}
-
-// r, g, b are 0..255 averages over a small thumbnail.
-export function toneOf(r: number, g: number, b: number): Tone {
-  const brightness = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  if (brightness < 0.3) return "dark";
-  if (r > b * 1.2 && r - b > 20 && r >= g * 0.95) return "warm";
-  if (g > r * 1.08 && g > b * 1.08) return "green";
-  if (b > r && b >= g * 0.92) return "cool";
-  if (brightness > 0.78) return "bright";
-  return "neutral";
 }
 
 // EXIF dates have no zone; they are wall-clock times where the photo was taken.

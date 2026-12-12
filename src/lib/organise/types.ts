@@ -37,6 +37,9 @@ export type FileFacts = {
   tone?: Tone;
   screenshot?: boolean;
   duplicateOf?: string;
+  similarOf?: string;
+  sharpness?: number;
+  blurry?: boolean;
 };
 
 export type Condition =
@@ -51,6 +54,8 @@ export type Condition =
   | { field: "orientation"; op: "is"; value: Orientation }
   | { field: "screenshot"; op: "is" | "is-not" }
   | { field: "duplicate"; op: "is" | "is-not" }
+  | { field: "similar"; op: "is" | "is-not" }
+  | { field: "blurry"; op: "is" | "is-not" }
   | { field: "duration"; op: "over" | "under"; value: number }
   | { field: "folder"; op: "top" | "inside"; value?: string };
 
@@ -101,9 +106,8 @@ export type Plan = {
   unmatched: number;
   alreadyInPlace: number;
   folders: FolderSummary[];
-  newFolders: number;
   clashes: number;
   byRule: Record<string, number>;
 };
 
-export type Facet = "exif" | "tone" | "duplicates" | "duration" | "dimensions";
+export type Facet = "exif" | "tone" | "duplicates" | "similar" | "sharpness" | "duration" | "dimensions";

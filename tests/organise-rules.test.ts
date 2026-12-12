@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { kindOf, looksLikeScreenshot, parseExifDate, toneOf, orientationOf } from "@/lib/organise/facts";
+import { kindOf, looksLikeScreenshot, parseExifDate, orientationOf } from "@/lib/organise/facts";
 import { cleanFileName, cleanSegment, destinationDir, renamed, withNumber, unknownTokens } from "@/lib/organise/pattern";
 import { validatePack, validateRule } from "@/lib/organise/schema";
 import { describeRule, facetsNeeded, firstMatch, conditionMatches } from "@/lib/organise/engine";
@@ -38,13 +38,7 @@ describe("file facts", () => {
     expect(looksLikeScreenshot(file("a.png", { width: 1170, height: 2532, camera: "iPhone 15" }))).toBe(false);
     expect(looksLikeScreenshot(file("holiday.jpg", { width: 4032, height: 3024 }))).toBe(false);
   });
-  it("reads colour tone and shape", () => {
-    expect(toneOf(20, 20, 30)).toBe("dark");
-    expect(toneOf(230, 150, 80)).toBe("warm");
-    expect(toneOf(90, 140, 210)).toBe("cool");
-    expect(toneOf(80, 160, 70)).toBe("green");
-    expect(toneOf(235, 235, 230)).toBe("bright");
-    expect(toneOf(128, 120, 118)).toBe("neutral");
+  it("reads shape", () => {
     expect(orientationOf(3000, 4000)).toBe("portrait");
     expect(orientationOf(4000, 3000)).toBe("landscape");
     expect(orientationOf(1000, 1000)).toBe("square");
@@ -165,7 +159,7 @@ describe("rule engine", () => {
   });
   it("asks only for the facts the rules need", () => {
     expect([...facetsNeeded(rules)].sort()).toEqual(["duplicates"]);
-    expect([...facetsNeeded(RECIPES.find((r) => r.id === "colour")!.pack.rules)].sort()).toEqual(["dimensions", "duplicates", "duration", "exif", "tone"]);
+    expect([...facetsNeeded(RECIPES.find((r) => r.id === "colour")!.pack.rules)].sort()).toEqual(["dimensions", "duplicates", "duration", "exif", "sharpness", "similar", "tone"]);
   });
   it("describes rules in words", () => {
     expect(describeRule(rules[0])).toBe("Files that are duplicate copies: move to Duplicates");
@@ -221,5 +215,27 @@ describe("plain language", () => {
     for (const t of ["into {place}", "move to ../../", "rename to {evil}", "", "?!", "copy copy copy"]) {
       for (const r of readRules(t, makeId)) if (r.rule) expect(validateRule(r.rule).ok).toBe(true);
     }
+  });
+});
+
+describe("photo sense in rules", () => {
+  it("matches similar shots and blurry photos", () => {
+    const shot = file("IMG_2.jpg", { similarOf: "IMG_1.jpg", blurry: true });
+    expect(conditionMatches({ field: "similar", op: "is" }, shot, NOW)).toBe(true);
+    expect(conditionMatches({ field: "similar", op: "is-not" }, file("IMG_1.jpg"), NOW)).toBe(true);
+    expect(conditionMatches({ field: "blurry", op: "is" }, shot, NOW)).toBe(true);
+    expect(conditionMatches({ field: "blurry", op: "is-not" }, file("IMG_1.jpg", { blurry: false }), NOW)).toBe(true);
+  });
+  it("understands similar and blurry in plain words", () => {
+    const [blurry] = readRules("Move blurry photos into Review", () => "x");
+    expect(blurry.rule?.when).toEqual(expect.arrayContaining([{ field: "blurry", op: "is" }]));
+    expect(blurry.rule?.then).toMatchObject({ type: "move", to: "Review" });
+    const [burst] = readRules("near duplicates to Similar", () => "y");
+    expect(burst.rule?.when).toEqual([{ field: "similar", op: "is" }]);
+  });
+  it("accepts the new conditions in shared rules", () => {
+    const pack = { version: 1, name: "Clean", rules: [{ id: "a", name: "Blurry", enabled: true, match: "all", when: [{ field: "blurry", op: "is" }], then: { type: "move", to: "Blurry" } }] };
+    expect(validatePack(pack).ok).toBe(true);
+    expect(validatePack({ ...pack, rules: [{ ...pack.rules[0], when: [{ field: "blurry", op: "maybe" }] }] }).ok).toBe(false);
   });
 });

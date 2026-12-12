@@ -175,6 +175,16 @@ function parseSentence(sentence: string, makeId: () => string): Reading {
     subject ||= "Screenshots";
     used(m);
   }
+  if ((m = /\b(similar (?:photos|pictures|pics|shots|images)|similar|near[- ]duplicates?|near[- ]identical(?: shots| photos)?|lookalikes?|burst(?: shots| photos)?)\b/.exec(rest))) {
+    when.push({ field: "similar", op: "is" });
+    subject ||= "Similar shots";
+    used(m);
+  }
+  if ((m = /\b(blurry|blurred|out of focus|out-of-focus|shaky)\b/.exec(rest))) {
+    when.push({ field: "blurry", op: "is" });
+    subject ||= "Blurry photos";
+    used(m);
+  }
   if ((m = /\b(duplicates?|dupes|duplicate copies|exact copies)\b/.exec(rest))) {
     when.push({ field: "duplicate", op: "is" });
     subject ||= "Duplicates";
