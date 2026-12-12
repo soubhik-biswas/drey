@@ -8,7 +8,7 @@ import { fileHref, folderHref } from "@/client/format";
 import { paletteIn } from "@/client/motion";
 import { Button, FileIcon, Icon, Kbd, Spinner, cn, fileKind, iconButtonClass, type IconName } from "@/components/ui";
 import { useSingleDialog } from "@/components/ui/dialog-stack";
-import { ACCOUNT_HREF, CONNECT_HREF, navItems, type Role } from "./nav";
+import { ACCOUNT_HREF, CONNECT_HREF, navItems, otherPages, type Role } from "./nav";
 import { setPaletteOpen, togglePalette, usePaletteOpen, useShortcutLabel } from "./palette-store";
 
 type Hit = {
@@ -106,7 +106,7 @@ export function CommandPalette({ role, storage }: { role: Role; storage: { id: n
   const commands = useMemo(() => {
     const term = q.trim().toLowerCase();
     const pages: Command[] = [
-      ...navItems(role).map((n) => ({ id: `go:${n.href}`, section: "Go to", label: n.label, icon: n.icon, href: n.href })),
+      ...[...navItems(role), ...otherPages(role)].map((n) => ({ id: `go:${n.href}`, section: "Go to", label: n.label, icon: n.icon, href: n.href })),
       { id: "go:account", section: "Go to", label: "Your account", icon: "user" as IconName, href: ACCOUNT_HREF },
       { id: "go:two-step", section: "Go to", label: "Two-step sign-in", icon: "shield-check" as IconName, href: `${ACCOUNT_HREF}#two-step` },
       { id: "go:notification-settings", section: "Go to", label: "Notification settings", icon: "bell" as IconName, href: `${ACCOUNT_HREF}#notifications` },
@@ -116,9 +116,9 @@ export function CommandPalette({ role, storage }: { role: Role; storage: { id: n
         ? [
             ...storage.map((s) => ({ id: `storage:${s.id}`, section: "Go to", label: s.name, hint: "Storage", icon: "drive" as IconName, href: folderHref(s.name, "") })),
             { id: "go:connect", section: "Go to", label: "Connect storage", icon: "plus" as IconName, href: CONNECT_HREF },
-            { id: "go:two-step-policy", section: "Go to", label: "Two-step policy", icon: "shield-check" as IconName, href: "/settings#two-step" },
-            { id: "go:sign-in-methods", section: "Go to", label: "Sign-in methods", hint: "Settings", icon: "passkey" as IconName, href: "/settings#sign-in" },
-            { id: "go:email-sign-in", section: "Go to", label: "Email sign-in links", hint: "Settings", icon: "mail" as IconName, href: "/settings#sign-in" },
+            { id: "go:two-step-policy", section: "Go to", label: "Two-step policy", icon: "shield-check" as IconName, href: "/settings/two-step" },
+            { id: "go:sign-in-methods", section: "Go to", label: "Sign-in methods", hint: "Settings", icon: "passkey" as IconName, href: "/settings/sign-in" },
+            { id: "go:email-sign-in", section: "Go to", label: "Email sign-in links", hint: "Settings", icon: "mail" as IconName, href: "/settings/sign-in" },
             { id: "go:access-requests", section: "Go to", label: "Access requests", hint: "Access", icon: "hand" as IconName, href: "/access/requests" },
             { id: "go:reports", section: "Go to", label: "Reports", hint: "Access", icon: "flag" as IconName, href: "/access/reports" },
             { id: "go:blocked", section: "Go to", label: "Blocked addresses", hint: "Access", icon: "shield-check" as IconName, href: "/access/reports#blocked" },

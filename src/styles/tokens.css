@@ -37,6 +37,16 @@
   --vault-tint: #ECE5F5;
   --trash: #6B4F45;
   --trash-tint: #EFE7E3;
+  --group-files: var(--link);
+  --group-files-tint: var(--selected);
+  --group-photos: var(--warn);
+  --group-photos-tint: var(--warn-tint);
+  --group-sharing: var(--ok);
+  --group-sharing-tint: var(--ok-tint);
+  --group-protect: var(--vault);
+  --group-protect-tint: var(--vault-tint);
+  --group-manage: #1F6B66;
+  --group-manage-tint: #DDEFEC;
 
   --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
   --font-hand: 'Kalam', ui-rounded, cursive;
@@ -134,6 +144,8 @@
     --locked-tint: #23262C;
     --vault: #B9A0E0;
     --vault-tint: #251D33;
+    --group-manage: #7FCFC8;
+    --group-manage-tint: #14292A;
     --trash: #D3BDB3;
     --trash-tint: #2A2421;
   }
@@ -175,6 +187,8 @@
   --locked-tint: #23262C;
   --vault: #B9A0E0;
   --vault-tint: #251D33;
+  --group-manage: #7FCFC8;
+  --group-manage-tint: #14292A;
   --trash: #D3BDB3;
   --trash-tint: #2A2421;
 }

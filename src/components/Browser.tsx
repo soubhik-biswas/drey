@@ -20,7 +20,6 @@ import { EmptyFolder, LoadErrorState, LoadingFolder, UnreachableState } from "./
 import { ListView } from "./library/ListView";
 import { GridView } from "./library/GridView";
 import { RecentCard } from "./library/RecentCard";
-import { ContinueRow } from "./notifications/ContinueRow";
 import { MemoriesCard } from "./photos/Memories";
 import { SelectionBar } from "./library/SelectionBar";
 import { DeletePanel, MoveDialog, NewFolderPanel, RenamePanel } from "./library/ActionPanels";
@@ -912,12 +911,6 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
         {isEmpty && (
           <div className="mt-5">
             <EmptyFolder data={data} prefix={prefix} onUploadFiles={pickFiles} onUploadFolder={pickFolder} onInvite={() => openPanel("share")} />
-          </div>
-        )}
-
-        {!prefix && links === appLinks && (
-          <div className="mt-5">
-            <ContinueRow />
           </div>
         )}
 

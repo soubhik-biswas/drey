@@ -36,6 +36,16 @@
   --color-trash: var(--trash);
   --color-trash-tint: var(--trash-tint);
   --color-scrim: var(--scrim);
+  --color-group-files: var(--group-files);
+  --color-group-files-tint: var(--group-files-tint);
+  --color-group-photos: var(--group-photos);
+  --color-group-photos-tint: var(--group-photos-tint);
+  --color-group-sharing: var(--group-sharing);
+  --color-group-sharing-tint: var(--group-sharing-tint);
+  --color-group-protect: var(--group-protect);
+  --color-group-protect-tint: var(--group-protect-tint);
+  --color-group-manage: var(--group-manage);
+  --color-group-manage-tint: var(--group-manage-tint);
 
   --font-sans: var(--font-sans);
   --font-hand: var(--font-hand);
