@@ -21,6 +21,7 @@ import {
   Select,
   Sheet,
   SkeletonRows,
+  MiddleEllipsis,
   Switch,
   Textarea,
   useMediaQuery,
@@ -201,7 +202,12 @@ export function ShareDialog({
   const presetOn = (days: number) => ends === toDateInput(Date.now() + days * DAY);
   const custom = picking || !PRESETS.some(presetOn);
   const tz = zoneLabel(deviceTimeZone());
-  const title = kind === "request" ? `Ask for files in “${targetName}”` : `Share “${targetName}”`;
+  const title = (
+    <span className="flex min-w-0 items-baseline gap-[0.3em]">
+      <span className="shrink-0">{kind === "request" ? "Ask for files in" : "Share"}</span>
+      <MiddleEllipsis text={targetName} tail={10} className="min-w-0" />
+    </span>
+  );
   const description = target ? <PathText path={target} className="text-small" /> : "Everything in this drive";
 
   const modes = (

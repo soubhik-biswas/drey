@@ -19,6 +19,8 @@
 
 ### Fixed
 
+- The share dialog's title stays on one line: a long folder name is shortened in the middle and shown in full on hover.
+- People and Albums keep a single "Invite someone" or "New album" button in the page at a time, instead of a desktop one and a phone one side by side for assistive tools.
 - The strip under a photo in the viewer runs the full width, shows the photos around the open one, scrolls sideways and keeps the open photo in the middle.
 - Photo and video cards in a folder show the date the picture was taken, and the sort control has "Date taken". Other files keep showing their last change.
 - With one storage connected, its first page is headed "Library" with the storage's name underneath, in the breadcrumbs and in the tab title.

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, apiUrl, errorText } from "@/client/api";
-import { Banner, Button, EmptyState, Fab, Field, Icon, IconButton, InlinePanel, Input, Menu, PageHeader, SectionTitle, Skeleton, cn, toast, type MenuEntry } from "@/components/ui";
+import { Banner, Button, EmptyState, Fab, Field, Icon, IconButton, InlinePanel, Input, Menu, PageHeader, SectionTitle, Skeleton, cn, toast, useWideScreen, type MenuEntry } from "@/components/ui";
 import { Thumb } from "./MediaTile";
 import { albumHref, countLabel, type AlbumItem, type AlbumSummary } from "./types";
 
@@ -195,6 +195,7 @@ export function AlbumsList() {
     a.hidden ? [{ label: "Show in Albums", icon: "eye", onSelect: () => void setHidden(a, false) }] : [{ label: "Hide album", icon: "eye-off", onSelect: () => void setHidden(a, true) }];
 
   const nothing = albums && !visible.length && !shared.length && !creating;
+  const wide = useWideScreen();
 
   return (
     <div>
@@ -203,9 +204,11 @@ export function AlbumsList() {
         description="Photos and videos from any folder, gathered in one place. Adding to an album never copies or moves a file."
         actions={
           <>
-            <Button variant={creating ? "default" : "primary"} icon="plus" onClick={open} className="max-md:hidden">
-              New album
-            </Button>
+            {wide !== false && (
+              <Button variant={creating ? "default" : "primary"} icon="plus" onClick={open} className="max-md:hidden">
+                New album
+              </Button>
+            )}
             <Menu trigger={<IconButton icon="more" label="More options" variant="outline" />} items={pageMenu} align="end" />
           </>
         }
@@ -317,7 +320,7 @@ export function AlbumsList() {
         </section>
       )}
 
-      {!creating && <Fab icon="plus" label="New album" onClick={open} />}
+      {!creating && wide !== true && <Fab icon="plus" label="New album" onClick={open} />}
     </div>
   );
 }

@@ -46,4 +46,4 @@ export { Mascot, mascotPoses, type MascotPose, type MascotProps } from "./Mascot
 export { ThemeControl, DensityControl } from "./ThemeControl";
 export { Fab, type FabProps } from "./Fab";
 export { KitProvider } from "./KitProvider";
-export { useMediaQuery } from "./useMediaQuery";
+export { useMediaQuery, useWideScreen } from "./useMediaQuery";

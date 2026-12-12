@@ -27,6 +27,7 @@ import {
   TableHeader,
   TableRow,
   toast,
+  useWideScreen,
 } from "@/components/ui";
 import { PathText } from "@/components/admin/PathText";
 import { exitRows, seenLabel } from "@/components/admin/rows";
@@ -190,6 +191,7 @@ export default function PeoplePage() {
 
   const total = data ? 1 + data.people.length + data.pending.length : 0;
   const nobody = data && !data.people.length && !data.pending.length;
+  const wide = useWideScreen();
 
   return (
     <div className="mx-auto w-full max-w-[1120px] pb-28 md:pb-8">
@@ -198,14 +200,15 @@ export default function PeoplePage() {
         description={data ? `${total} ${total === 1 ? "person" : "people"} · guests only see what you share with them. You're the only owner.` : "Guests only see what you share with them. You're the only owner."}
         actions={
           !inviting &&
-          confirm === null && (
+          confirm === null &&
+          wide !== false && (
             <Button variant="primary" icon="user-plus" className="max-md:hidden" onClick={() => setInviting(true)}>
               Invite someone
             </Button>
           )
         }
       />
-      {!inviting && confirm === null && <Fab icon="user-plus" label="Invite someone" onClick={() => setInviting(true)} />}
+      {!inviting && confirm === null && wide !== true && <Fab icon="user-plus" label="Invite someone" onClick={() => setInviting(true)} />}
 
       {data && (
         <dl className="mb-4 flex flex-wrap gap-x-6 gap-y-1 text-small text-muted">
