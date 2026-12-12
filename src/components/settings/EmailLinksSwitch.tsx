@@ -40,7 +40,7 @@ export function EmailLinksSwitch() {
   const description = !state
     ? "A one-time link by email. Easy for guests."
     : !state.mail
-      ? "Set up email below first. Until then nobody sees this option."
+      ? "Set up email first, under Email in Settings. Until then nobody sees this option."
       : !state.address
         ? "Set DREY_PUBLIC_URL on the server first, so the link in the email always points here. Until then nobody sees this option."
         : `A one-time link by email that works for ${state.minutes} minutes. Easy for guests.`;

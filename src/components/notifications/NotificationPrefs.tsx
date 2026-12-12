@@ -208,7 +208,7 @@ export function NotificationPrefs() {
                 tone="info"
                 title="Email isn’t set up yet"
                 action={
-                  <Button size="sm" href="/settings#email" icon="mail">
+                  <Button size="sm" href="/settings/email" icon="mail">
                     Set up email
                   </Button>
                 }

@@ -4,28 +4,24 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Icon, SectionTitle, TabLinks, cn, type IconName } from "@/components/ui";
 
-type NavItem = { href: string; label: string; icon: IconName; page?: boolean };
+type NavItem = { href: string; label: string; icon: IconName };
 
 const ITEMS: NavItem[] = [
-  { href: "/settings", label: "General", icon: "settings", page: true },
-  { href: "/settings#sign-in", label: "Sign-in methods", icon: "passkey" },
-  { href: "/settings#two-step", label: "Two-step policy", icon: "shield-check" },
-  { href: "/settings#email", label: "Email", icon: "mail" },
-  { href: "/settings#tokens", label: "Access tokens", icon: "token" },
-  { href: "/settings/storage", label: "Storage", icon: "drive", page: true },
-  { href: "/people#groups", label: "Groups", icon: "group" },
-  { href: "/settings/addons", label: "Add-ons", icon: "sparkle", page: true },
-  { href: "/settings/protection", label: "Protection", icon: "shield-check", page: true },
-  { href: "/settings/protection#guests", label: "Guest limits", icon: "pause-shield" },
-  { href: "/settings/safety", label: "Safety net", icon: "restore", page: true },
-  { href: "/settings/webhooks", label: "Webhooks", icon: "webhook", page: true },
-  { href: "/settings/status", label: "Status", icon: "health", page: true },
-  { href: "/settings/about", label: "About and update", icon: "update", page: true },
-  { href: "/account", label: "Your account", icon: "user", page: true },
+  { href: "/settings", label: "General", icon: "settings" },
+  { href: "/settings/sign-in", label: "Sign-in methods", icon: "passkey" },
+  { href: "/settings/two-step", label: "Two-step policy", icon: "shield-check" },
+  { href: "/settings/email", label: "Email", icon: "mail" },
+  { href: "/settings/tokens", label: "Access tokens", icon: "token" },
+  { href: "/settings/storage", label: "Storage", icon: "drive" },
+  { href: "/settings/addons", label: "Add-ons", icon: "sparkle" },
+  { href: "/settings/protection", label: "Protection", icon: "pause-shield" },
+  { href: "/settings/safety", label: "Safety net", icon: "restore" },
+  { href: "/settings/webhooks", label: "Webhooks", icon: "webhook" },
+  { href: "/settings/status", label: "Status", icon: "health" },
+  { href: "/settings/about", label: "About and update", icon: "update" },
 ];
 
 function isActive(path: string, item: NavItem) {
-  if (!item.page) return false;
   if (item.href === "/settings") return path === "/settings";
   return path === item.href || path.startsWith(item.href + "/");
 }
@@ -57,7 +53,7 @@ export function SettingsNav() {
       <TabLinks
         aria-label="Settings"
         className="mb-5 lg:hidden"
-        items={ITEMS.filter((i) => i.page).map((i) => ({ href: i.href, label: i.label, icon: i.icon, active: isActive(path, i) }))}
+        items={ITEMS.map((i) => ({ href: i.href, label: i.label, icon: i.icon, active: isActive(path, i) }))}
       />
     </>
   );

@@ -21,7 +21,7 @@ export type Opened = { bucketId: number; bucketName: string; key: string; name: 
 
 export const START_INFO: Record<StartId, { label: string; why: string; href: string; icon: IconName }> = {
   passkey: { label: "Add a passkey", why: "Sign in with your fingerprint, face or screen lock instead of typing a password.", href: "/account", icon: "passkey" },
-  email: { label: "Set up email", why: "So Drey can send invites, sign-in links and password resets for you.", href: "/settings#email", icon: "mail" },
+  email: { label: "Set up email", why: "So Drey can send invites, sign-in links and password resets for you.", href: "/settings/email", icon: "mail" },
   deleted: { label: "Keep deleted files", why: "Anything deleted or replaced by mistake can be brought back.", href: "/settings/storage", icon: "restore" },
   invite: { label: "Invite someone", why: "Give family or a teammate their own sign-in to the folders you choose.", href: "/people", icon: "user-plus" },
   album: { label: "Make an album", why: "Gather photos from any folder in one place.", href: "/albums", icon: "album" },
