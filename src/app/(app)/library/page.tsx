@@ -3,6 +3,8 @@ import { requirePageUser } from "@/lib/server-session";
 import { listBuckets } from "@/lib/buckets";
 import { folderHref } from "@/client/format";
 
+export const metadata = { title: "Library" };
+
 export default async function LibraryPage() {
   const me = await requirePageUser();
   if (me.role !== "owner") redirect("/shared");

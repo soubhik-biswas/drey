@@ -1,6 +1,8 @@
 import { Button, PageHeader } from "@/components/ui";
 import { PendingMoves } from "@/components/storage/PendingMoves";
 
+export const metadata = { title: "Pending moves" };
+
 export default function MovesPage() {
   return (
     <div className="max-w-[880px]">
