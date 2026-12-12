@@ -19,6 +19,7 @@
 
 ### Fixed
 
+- Phone backup opened on a computer shows a QR code and "Open Drey on your phone", with "Back up from this computer instead" underneath. On a phone it opens the backup form as before.
 - Settings and About show help for the way this Drey is hosted. Docker steps only appear on a Docker install; on a hosting service such as Railway the address reads "Set by your host" and updating points to the host.
 - Activity says where each thing happened in plain words: "You, in the browser", "On a phone", "Through a shared link" or "Drey, in the background", instead of "web" and "worker".
 - In the photo viewer on a phone, tap the picture to hide or show the bars, double-tap or pinch to zoom, and drag to move around a zoomed picture. Swiping to the next photo is off while zoomed.

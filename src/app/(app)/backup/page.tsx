@@ -6,7 +6,8 @@ import { uploads } from "@/client/uploader";
 import { useUploads } from "@/components/UploadPanel";
 import { destinations, type Dest } from "@/client/destinations";
 import { formatBytes, formatWhen } from "@/client/format";
-import { Banner, Button, Card, EmptyState, Field, Icon, Input, Mascot, PageHeader, Progress, Select, SkeletonRows, Switch, buttonClass } from "@/components/ui";
+import { Banner, Button, Card, EmptyState, Field, Icon, Input, Mascot, PageHeader, Progress, Select, SkeletonRows, Switch, buttonClass, useMediaQuery } from "@/components/ui";
+import { QrCode } from "@/components/account/QrCode";
 import { JustSaved } from "@/components/photos/JustSaved";
 
 function pad(n: number) {
@@ -29,6 +30,9 @@ export default function BackupPage() {
   const [editing, setEditing] = useState(false);
   const [destsFailed, setDestsFailed] = useState(false);
   const jobs = useUploads();
+  const computer = useMediaQuery("(hover: hover) and (pointer: fine)");
+  const [here, setHere] = useState(false);
+  const fromPhone = computer && !here && !jobs.length;
 
   function loadDests() {
     setDestsFailed(false);
@@ -134,7 +138,13 @@ export default function BackupPage() {
     <div className="mx-auto w-full max-w-[560px]">
       <PageHeader
         title="Phone backup"
-        description="Pick photos and videos from your camera roll. Drey uploads them straight to your storage and skips any already there with the same name and size."
+        description={
+          fromPhone
+            ? "Back up the photos and videos on your phone. Drey uploads them straight to your storage and skips any already there with the same name and size."
+            : computer
+              ? "Pick photos and videos from this computer. Drey uploads them straight to your storage and skips any already there with the same name and size."
+              : "Pick photos and videos from your camera roll. Drey uploads them straight to your storage and skips any already there with the same name and size."
+        }
       />
 
       {error && (
@@ -185,7 +195,23 @@ export default function BackupPage() {
         />
       )}
 
-      {ready && dests.length > 0 && (
+      {ready && dests.length > 0 && fromPhone && (
+        <Card padding="lg" className="mt-6 flex flex-col items-center text-center">
+          <QrCode text={`${window.location.origin}/backup`} label="QR code that opens Phone backup on your phone" size={184} />
+          <h2 className="mt-5 text-h3 text-ink">Open Drey on your phone</h2>
+          <p className="mt-1.5 max-w-[40ch] text-body text-muted">
+            Point your phone’s camera at this code, sign in, and choose what to back up. Your camera roll is on the phone, so the backup starts there.
+          </p>
+          <p className="mt-3 max-w-[44ch] text-small text-muted">
+            No camera to hand? Open <span className="font-mono [overflow-wrap:anywhere] text-ink">{`${window.location.host}/backup`}</span> in your phone’s browser.
+          </p>
+          <Button type="button" variant="ghost" className="mt-4" onClick={() => setHere(true)}>
+            Back up from this computer instead
+          </Button>
+        </Card>
+      )}
+
+      {ready && dests.length > 0 && !fromPhone && (
         <>
           <div className="mt-4 flex justify-center">
             <Mascot pose={finished ? "celebrating" : jobs.length ? "carrying" : "hello"} size={100} hop={finished} />
