@@ -841,6 +841,11 @@ export const MIGRATIONS: string[] = [
   `
   create index objects_class on objects(bucket_id, storage_class, key);
   `,
+  `
+  update objects set meta_state = null where kind = 'image' and camera is not null and taken_at is not null
+    and lower(name) not like '%.heic' and lower(name) not like '%.heif' and lower(name) not like '%.avif' and lower(name) not like '%.png'
+    and lower(name) not like '%.webp' and lower(name) not like '%.tif' and lower(name) not like '%.tiff';
+  `,
 ];
 
 let db: DatabaseSync | null = null;

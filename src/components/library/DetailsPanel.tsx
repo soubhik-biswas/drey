@@ -1,5 +1,6 @@
 "use client";
 
+import { tidyCameraLabel } from "@/lib/camera-name";
 import { useEffect, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { formatBytes, formatDateTime, WALL_CLOCK } from "@/client/format";
@@ -123,14 +124,14 @@ export function DetailsPanel({
           ) : (
             <>
               {d.media?.takenAt && <Row label="Taken">{formatDateTime(d.media.takenAt, WALL_CLOCK)}</Row>}
-              {d.media?.camera && <Row label="Camera">{d.media.camera}</Row>}
+              {d.media?.camera && <Row label="Camera">{tidyCameraLabel(d.media.camera)}</Row>}
               <Row label="Size">
                 {formatBytes(d.size)}
                 {d.media?.width && d.media?.height ? ` · ${d.media.width} × ${d.media.height}` : ""}
               </Row>
               <Row label="Last change">{formatDateTime(d.lastModified)}</Row>
               <Row label="Type">{kindLabel(name, d.contentType)}</Row>
-              <Row label="Kept as">{mark ? <StatusMark state={mark} label={storageName(d.storageClass)} /> : storageName(d.storageClass)}</Row>
+              <Row label="Storage">{mark ? <StatusMark state={mark} label={storageName(d.storageClass)} /> : storageName(d.storageClass)}</Row>
             </>
           )}
         </dl>

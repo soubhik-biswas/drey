@@ -1,5 +1,6 @@
 "use client";
 
+import { tidyCameraLabel } from "@/lib/camera-name";
 import { useState } from "react";
 import { apiUrl } from "@/client/api";
 import { ROLE_LABEL, WALL_CLOCK, formatBytes, formatDateTime, formatDay, formatWhen } from "@/client/format";
@@ -39,7 +40,7 @@ function Details({ d }: { d: Detail }) {
   return (
     <dl className="m-0">
       {m?.takenAt && <Row label={d.kind === "video" ? "Recorded" : "Taken"}>{formatDateTime(m.takenAt, WALL_CLOCK)}</Row>}
-      {m?.camera && <Row label="Camera">{m.camera}</Row>}
+      {m?.camera && <Row label="Camera">{tidyCameraLabel(m.camera)}</Row>}
       {m?.duration && <Row label="Length">{lengthWords(m.duration)}</Row>}
       {m?.info && <Row label="Format">{m.info}</Row>}
       <Row label="Size">
@@ -58,7 +59,7 @@ function Details({ d }: { d: Detail }) {
       <Row label="Real name in storage">
         <PathText path={d.key} className="text-caption" />
       </Row>
-      <Row label="Kept as">
+      <Row label="Storage">
         {mark ? <StatusMark state={mark} label={storageName(d.storageClass)} /> : storageName(d.storageClass)}
         {d.restore === "restored" && <span className="mt-1 block text-small text-muted">A restored copy is ready to open.</span>}
       </Row>

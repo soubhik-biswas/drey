@@ -357,7 +357,7 @@ export function StorageTile({ storage }: { storage: StorageGlance | null }) {
   const segments: MeterSegment[] = [];
   if (storage) {
     const add = (value: number, tone: MeterSegment["tone"], label: string) => value > 0 && segments.push({ value, tone, label, display: formatBytes(value) });
-    add(storage.ready, "action", "Ready");
+    add(storage.ready, "action", "Ready to open");
     add(storage.archive, "archive", "Archive");
     add(storage.freeze, "freeze", "Deep freeze");
     add(storage.other, "muted", "Other");
@@ -380,16 +380,20 @@ export function StorageTile({ storage }: { storage: StorageGlance | null }) {
             <b className="text-[28px] leading-9 font-semibold tracking-[-0.02em] text-ink tnum">{formatBytes(storage.bytes)}</b>
             <span className="text-small text-muted">{perMonth(storage.usd)}</span>
           </p>
-          <Meter className="mt-3" label="Storage" segments={segments} legend={false} animateKey="home" />
-          <ul className="mt-3 grid gap-2 text-small">
-            {segments.map((s) => (
-              <li key={s.label} className="flex items-center gap-2">
-                <span aria-hidden="true" className={cn("size-2.5 rounded-full", { action: "bg-action", archive: "bg-archive", freeze: "bg-freeze", muted: "bg-muted" }[s.tone as string])} />
-                <span className="flex-1 text-ink">{s.label}</span>
-                <b className="font-semibold text-ink tnum">{s.display}</b>
-              </li>
-            ))}
-          </ul>
+          {segments.length > 1 && (
+            <>
+              <Meter className="mt-3" label="Storage" segments={segments} legend={false} animateKey="home" />
+              <ul className="mt-3 grid gap-2 text-small">
+                {segments.map((s) => (
+                  <li key={s.label} className="flex items-center gap-2">
+                    <span aria-hidden="true" className={cn("size-2.5 rounded-full", { action: "bg-action", archive: "bg-archive", freeze: "bg-freeze", muted: "bg-muted" }[s.tone as string])} />
+                    <span className="flex-1 text-ink">{s.label}</span>
+                    <b className="font-semibold text-ink tnum">{s.display}</b>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
           {storage.storages > 1 && <p className="mt-2 text-caption text-muted">Across {storage.storages} storage connections</p>}
         </>
       )}

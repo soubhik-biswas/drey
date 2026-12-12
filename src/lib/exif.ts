@@ -1,8 +1,10 @@
+import { shutterLabel, tidyCamera } from "./camera-name";
+
 export type Exif = { takenAt: number | null; make: string | null; model: string | null; lat: number | null; lon: number | null };
 
-export type PhotoTags = Exif & { focal35: number | null; fNumber: number | null; iso: number | null; width: number | null; height: number | null };
+export type PhotoTags = Exif & { focal35: number | null; fNumber: number | null; exposure: number | null; iso: number | null; width: number | null; height: number | null };
 
-const EMPTY: PhotoTags = { takenAt: null, make: null, model: null, lat: null, lon: null, focal35: null, fNumber: null, iso: null, width: null, height: null };
+const EMPTY: PhotoTags = { takenAt: null, make: null, model: null, lat: null, lon: null, focal35: null, fNumber: null, exposure: null, iso: null, width: null, height: null };
 
 // Camera times carry no zone, so the wall clock is kept as if it were UTC and nothing can shift it.
 export function exifDate(v: unknown): number | null {
@@ -67,6 +69,7 @@ export async function readPhotoTags(buffer: Buffer | Uint8Array): Promise<PhotoT
       lon: located ? (lon as number) : null,
       focal35: positive(tags.FocalLengthIn35mmFormat),
       fNumber: positive(tags.FNumber),
+      exposure: positive(tags.ExposureTime),
       iso: positive(tags.ISO),
       width: width && height ? width : null,
       height: width && height ? height : null,
@@ -81,12 +84,12 @@ export async function readExif(buffer: Buffer | Uint8Array): Promise<Exif> {
   return { takenAt: t.takenAt, make: t.make, model: t.model, lat: t.lat, lon: t.lon };
 }
 
-export function cameraLabel(t: Pick<PhotoTags, "make" | "model" | "focal35" | "fNumber" | "iso">): string | null {
+export function cameraLabel(t: Pick<PhotoTags, "make" | "model" | "focal35" | "fNumber" | "iso"> & { exposure?: number | null }): string | null {
   const make = t.make ?? "";
   const model = t.model ?? "";
   const joined = [make, model].filter(Boolean).join(" ").trim();
-  const camera = joined.startsWith(make + " " + make) ? joined.slice(make.length + 1) : make && model.startsWith(make) ? model : joined;
-  const lens = [t.focal35 ? `${t.focal35} mm` : null, t.fNumber ? `f/${t.fNumber}` : null, t.iso ? `ISO ${t.iso}` : null].filter(Boolean).join(" · ");
+  const camera = make && model.startsWith(make) ? model : tidyCamera(joined);
+  const lens = [t.focal35 ? `${t.focal35} mm` : null, t.fNumber ? `f/${t.fNumber}` : null, t.exposure ? shutterLabel(t.exposure) : null, t.iso ? `ISO ${t.iso}` : null].filter(Boolean).join(" · ");
   return [camera, lens].filter(Boolean).join(" · ") || null;
 }
 

@@ -31,7 +31,7 @@ export function storageState(storageClass: string | null | undefined): Extract<S
 }
 
 const CLASS_NAMES: Record<string, string> = {
-  STANDARD: "Ready",
+  STANDARD: "Ready to open",
   STANDARD_IA: "Ready, less often used",
   ONEZONE_IA: "Ready, one zone",
   INTELLIGENT_TIERING: "Ready, priced by use",
