@@ -12,7 +12,20 @@ export type Suggestion =
 
 export type StorageGlance = { bytes: number; ready: number; archive: number; freeze: number; other: number; usd: number; storages: number };
 
-export type HomeData = { layout: Layout; tiles: TileId[]; suggestion: Suggestion | null; storage: StorageGlance | null };
+export type StartId = "passkey" | "email" | "deleted" | "invite" | "album";
+export type StartStep = { id: StartId; done: boolean };
+
+export type HomeData = { layout: Layout; tiles: TileId[]; suggestion: Suggestion | null; storage: StorageGlance | null; started?: StartStep[] | null };
+
+export type Opened = { bucketId: number; bucketName: string; key: string; name: string; size: number; kind: string; folder: string; thumb: boolean; openedAt: number };
+
+export const START_INFO: Record<StartId, { label: string; why: string; href: string; icon: IconName }> = {
+  passkey: { label: "Add a passkey", why: "Sign in with your fingerprint, face or screen lock instead of typing a password.", href: "/account", icon: "passkey" },
+  email: { label: "Set up email", why: "So Drey can send invites, sign-in links and password resets for you.", href: "/settings#email", icon: "mail" },
+  deleted: { label: "Keep deleted files", why: "Anything deleted or replaced by mistake can be brought back.", href: "/settings/storage", icon: "restore" },
+  invite: { label: "Invite someone", why: "Give family or a teammate their own sign-in to the folders you choose.", href: "/people", icon: "user-plus" },
+  album: { label: "Make an album", why: "Gather photos from any folder in one place.", href: "/albums", icon: "album" },
+};
 
 export const TILE_INFO: Record<TileId, { label: string; description: string; icon: IconName }> = {
   continue: { label: "Continue where you left off", description: "Files you opened lately", icon: "recent" },

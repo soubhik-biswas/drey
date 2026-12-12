@@ -5,22 +5,25 @@ import { useCallback, useEffect, useState } from "react";
 import { api, apiUrl, errorText } from "@/client/api";
 import { useCurrency } from "@/client/currency";
 import { fileHref, folderHref, formatBytes, formatDateTime, formatRelative, formatWhen } from "@/client/format";
-import { Banner, Button, Card, FileIcon, Icon, Meter, Skeleton, cn, fileKind, toast, type MeterSegment } from "@/components/ui";
+import { Banner, Button, Card, FileIcon, Icon, Meter, Progress, Skeleton, cn, fileKind, toast, type MeterSegment } from "@/components/ui";
 import { plural } from "@/components/library/util";
 import { MemoryCover, dayAndMonth, memoryNote, memoryTitle, type MemoriesResp, type MemoryGroup } from "@/components/photos/Memories";
 import { itemHref, placeLabel, type StarredItem } from "@/components/starred/StarredItems";
-import { TILE_INFO, type StorageGlance, type Suggestion, type TileId } from "./types";
+import { START_INFO, TILE_INFO, type Opened, type StartStep, type StorageGlance, type Suggestion, type TileId } from "./types";
 
 const tileClass = "flex min-w-0 flex-col";
 
-function useLoad<T>(path: string) {
-  const [data, setData] = useState<T | null>(null);
+function useLoad<T>(path: string, initial?: T) {
+  const [data, setData] = useState<T | null>(initial ?? null);
   const [error, setError] = useState("");
   const load = useCallback(() => {
     setError("");
     api<T>(path).then(setData, (e) => setError(errorText(e)));
   }, [path]);
-  useEffect(load, [load]);
+  useEffect(() => {
+    if (initial === undefined) load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [load]);
   return { data, error, retry: load };
 }
 
@@ -70,7 +73,6 @@ function Quiet({ children }: { children: React.ReactNode }) {
   return <p className="text-body text-muted">{children}</p>;
 }
 
-type Opened = { bucketId: number; bucketName: string; key: string; name: string; size: number; kind: string; folder: string; thumb: boolean; openedAt: number };
 
 function Thumb({ bucketId, fileKey, name, thumb }: { bucketId: number; fileKey: string; name: string; thumb: boolean }) {
   const [failed, setFailed] = useState(false);
@@ -88,8 +90,8 @@ function Thumb({ bucketId, fileKey, name, thumb }: { bucketId: number; fileKey: 
   );
 }
 
-export function ContinueTile() {
-  const { data, error, retry } = useLoad<{ files: Opened[] }>("/opens?limit=3");
+export function ContinueTile({ initial }: { initial?: Opened[] }) {
+  const { data, error, retry } = useLoad<{ files: Opened[] }>("/opens?limit=3", initial && { files: initial });
   return (
     <Card as="section" padding="md" aria-labelledby="tile-continue" className={tileClass}>
       <TileTitle id="continue" />
@@ -138,9 +140,10 @@ function pinnedSub(i: StarredItem) {
   return `${formatBytes(i.size)} · ${placeLabel(i)}`;
 }
 
-export function PinnedTile() {
+export function PinnedTile({ quiet }: { quiet?: boolean }) {
   const { data, error, retry } = useLoad<{ items: StarredItem[] }>("/stars");
   const items = data?.items.slice(0, PINNED_SHOWN) ?? [];
+  if (quiet && !items.length) return null;
   return (
     <Card as="section" padding="md" aria-labelledby="tile-pinned" className={tileClass}>
       <TileTitle
@@ -203,9 +206,10 @@ function Collage({ group }: { group: MemoryGroup }) {
   );
 }
 
-export function MemoryTile() {
+export function MemoryTile({ quiet }: { quiet?: boolean }) {
   const { data, error, retry } = useLoad<MemoriesResp>("/memories?perYear=6");
   const group = data?.groups[0];
+  if (quiet && !group) return null;
   return (
     <Card as="section" padding="md" aria-labelledby="tile-memory" className={cn(tileClass, "lg:row-span-2")}>
       <TileTitle
@@ -389,6 +393,63 @@ export function StorageTile({ storage }: { storage: StorageGlance | null }) {
           {storage.storages > 1 && <p className="mt-2 text-caption text-muted">Across {storage.storages} storage connections</p>}
         </>
       )}
+    </Card>
+  );
+}
+
+export function StartTile({ steps, onHide }: { steps: StartStep[]; onHide: () => void }) {
+  const done = steps.filter((s) => s.done).length;
+  return (
+    <Card as="section" padding="md" aria-labelledby="tile-start" className={cn(tileClass, "lg:row-span-2")}>
+      <div className="mb-2 flex items-baseline gap-3">
+        <h2 id="tile-start" className="min-w-0 flex-1 text-h3 text-ink">
+          Getting started
+        </h2>
+        <span className="shrink-0 text-small text-muted tnum">
+          {done} of {steps.length} done
+        </span>
+      </div>
+      <Progress value={(done / steps.length) * 100} label="Getting started" className="mb-2" />
+      <ul className="grid">
+        {steps.map((s) => {
+          const info = START_INFO[s.id];
+          const mark = (
+            <span
+              aria-hidden="true"
+              className={cn("flex size-9 shrink-0 items-center justify-center rounded-full", s.done ? "bg-ok-tint text-ok" : "bg-sunken text-ink")}
+            >
+              <Icon name={s.done ? "check" : info.icon} size={18} />
+            </span>
+          );
+          return (
+            <li key={s.id} className="border-t border-line first:border-t-0">
+              {s.done ? (
+                <p className="flex min-h-14 items-center gap-3 py-2 text-muted">
+                  {mark}
+                  <span className="min-w-0 flex-1">
+                    {info.label}
+                    <span className="sr-only">, done</span>
+                  </span>
+                </p>
+              ) : (
+                <Link href={info.href} className="group -mx-2 flex min-h-14 items-center gap-3 rounded-md px-2 py-2 text-ink no-underline hover:bg-sunken">
+                  {mark}
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-semibold">{info.label}</span>
+                    <span className="block text-small text-muted">{info.why}</span>
+                  </span>
+                  <Icon name="chev-r" size={16} className="shrink-0 text-muted" />
+                </Link>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <div className="mt-2">
+        <Button type="button" variant="ghost" size="sm" className="-ml-2.5" onClick={onHide}>
+          Hide this list
+        </Button>
+      </div>
     </Card>
   );
 }

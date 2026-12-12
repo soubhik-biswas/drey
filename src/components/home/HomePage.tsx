@@ -4,9 +4,9 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { api, errorText } from "@/client/api";
 import { partOfDay as partOfDayAt, type PartOfDay } from "@/client/format";
 import { riseIn } from "@/client/motion";
-import { Banner, Button, EmptyState, IconButton, InlinePanel, Mascot, Menu, Skeleton, Switch, cn } from "@/components/ui";
-import { ContinueTile, MemoryTile, PinnedTile, StorageTile, SuggestionTile, TileIcon } from "./HomeTiles";
-import { TILE_INFO, type HomeData, type Layout, type Suggestion, type TileId } from "./types";
+import { Banner, Button, EmptyState, IconButton, InlinePanel, Mascot, Menu, Skeleton, Switch, cn, toast } from "@/components/ui";
+import { ContinueTile, MemoryTile, PinnedTile, StartTile, StorageTile, SuggestionTile, TileIcon } from "./HomeTiles";
+import { TILE_INFO, type HomeData, type Layout, type Opened, type Suggestion, type TileId } from "./types";
 
 
 const GRID = "grid grid-flow-row-dense grid-cols-1 items-start gap-4 md:grid-cols-2 lg:grid-cols-[1.2fr_1fr_1fr]";
@@ -119,16 +119,16 @@ function Customise({
   );
 }
 
-export function HomePage({ firstName, partOfDay }: { firstName: string; partOfDay: PartOfDay }) {
+export function HomePage({ firstName, partOfDay, initial, opens }: { firstName: string; partOfDay: PartOfDay; initial?: HomeData; opens?: Opened[] }) {
   const [part, setPart] = useState(partOfDay);
-  const [data, setData] = useState<HomeData | null>(null);
+  const [data, setData] = useState<HomeData | null>(initial ?? null);
   const [error, setError] = useState("");
   const [customising, setCustomising] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [pending, setPending] = useState<Layout | null>(null);
   const grid = useRef<HTMLDivElement>(null);
-  const arrived = useRef(false);
+  const arrived = useRef(!!initial);
   const saveSeq = useRef(0);
 
   useEffect(() => {
@@ -139,7 +139,10 @@ export function HomePage({ firstName, partOfDay }: { firstName: string; partOfDa
     setError("");
     api<HomeData>("/home").then(setData, (e) => setError(errorText(e)));
   }, []);
-  useEffect(load, [load]);
+  useEffect(() => {
+    if (!initial) load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [load]);
 
   useLayoutEffect(() => {
     if (!data || arrived.current || !grid.current) return;
@@ -196,12 +199,23 @@ export function HomePage({ firstName, partOfDay }: { firstName: string; partOfDa
 
   const setSuggestion = (s: Suggestion | null) => setData((d) => (d ? { ...d, suggestion: s } : d));
 
+  const hideStart = async () => {
+    try {
+      await api("/home/getting-started/hide", { method: "POST" });
+      setData((d) => (d ? { ...d, started: null } : d));
+    } catch (err) {
+      toast.error("Couldn’t hide the list", { description: errorText(err) });
+    }
+  };
+
+  // While the getting-started list shows, tiles with nothing in them stay out of the way.
+  const starting = !!data?.started;
   const tile = (id: TileId) => {
     if (!data) return null;
-    if (id === "continue") return <ContinueTile key={id} />;
-    if (id === "pinned") return <PinnedTile key={id} />;
-    if (id === "memory") return <MemoryTile key={id} />;
-    if (id === "suggestion") return <SuggestionTile key={id} suggestion={data.suggestion} onChange={setSuggestion} />;
+    if (id === "continue") return <ContinueTile key={id} initial={opens} />;
+    if (id === "pinned") return <PinnedTile key={id} quiet={starting} />;
+    if (id === "memory") return <MemoryTile key={id} quiet={starting} />;
+    if (id === "suggestion") return starting && !data.suggestion ? null : <SuggestionTile key={id} suggestion={data.suggestion} onChange={setSuggestion} />;
     return <StorageTile key={id} storage={data.storage} />;
   };
 
@@ -258,7 +272,7 @@ export function HomePage({ firstName, partOfDay }: { firstName: string; partOfDa
         </div>
       )}
 
-      {data && !visible.length && (
+      {data && !visible.length && !data.started && (
         <EmptyState
           pose="sleeping"
           drawKey="home-empty"
@@ -272,8 +286,9 @@ export function HomePage({ firstName, partOfDay }: { firstName: string; partOfDa
         />
       )}
 
-      {data && visible.length > 0 && (
+      {data && (visible.length > 0 || data.started) && (
         <div ref={grid} className={GRID}>
+          {data.started && <StartTile steps={data.started} onHide={hideStart} />}
           {visible.map(tile)}
         </div>
       )}

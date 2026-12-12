@@ -1,6 +1,6 @@
 import { route } from "../http";
 import { requireUser } from "@/lib/access";
-import { dismissSuggestion, getHomeLayout, homeData, resetHomeLayout, saveHomeLayout } from "@/lib/home";
+import { dismissSuggestion, getHomeLayout, hideGettingStarted, homeData, resetHomeLayout, saveHomeLayout } from "@/lib/home";
 
 route("GET", "/home", (ctx) => homeData(ctx.principal, requireUser(ctx.principal)));
 
@@ -13,4 +13,9 @@ route("DELETE", "/home/layout", (ctx) => ({ layout: resetHomeLayout(requireUser(
 route("POST", "/home/suggestion/dismiss", (ctx) => {
   const user = requireUser(ctx.principal);
   return { suggestion: dismissSuggestion(ctx.principal, user, ctx.body.id) };
+});
+
+route("POST", "/home/getting-started/hide", (ctx) => {
+  hideGettingStarted(requireUser(ctx.principal));
+  return { started: null };
 });

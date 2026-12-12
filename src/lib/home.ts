@@ -1,8 +1,9 @@
 import { getDb, now } from "./db";
 import { sharesOf, type Principal } from "./access";
-import type { User } from "./auth";
+import { passkeyCount, type User } from "./auth";
 import { estimate } from "./cost";
 import { badRequest, notFound } from "./errors";
+import { mailEnabled } from "./mail";
 import { nameOf } from "./paths";
 import { placeOf } from "./storage-classes";
 
@@ -210,14 +211,39 @@ export function dismissSuggestion(p: Principal, user: User, rawId: unknown): Sug
     .filter(([, until]) => until > at)
     .sort((a, b) => b[1] - a[1])
     .slice(0, MAX_DISMISSED - 1);
-  const dismissed = JSON.stringify(Object.fromEntries([...kept, [id, found.until]]));
+  putOff(user, [...kept, [id, found.until]]);
+  return currentSuggestion(p, user);
+}
+
+function putOff(user: User, entries: [string, number][]) {
   getDb()
     .prepare(
       `insert into home_layouts (user_id, tiles, hidden, dismissed, updated_at) values (?, '[]', '[]', ?, ?)
        on conflict(user_id) do update set dismissed = excluded.dismissed`,
     )
-    .run(user.id, dismissed, at);
-  return currentSuggestion(p, user);
+    .run(user.id, JSON.stringify(Object.fromEntries(entries)), now());
+}
+
+const START_HIDDEN = "getting-started";
+export type StartStep = { id: "passkey" | "email" | "deleted" | "invite" | "album"; done: boolean };
+
+export function gettingStarted(user: User): StartStep[] | null {
+  if (user.role !== "owner" || parseDismissed(row(user.id)?.dismissed)[START_HIDDEN] > now()) return null;
+  const has = (sql: string, ...args: number[]) => !!getDb().prepare(sql).get(...args);
+  const steps: StartStep[] = [
+    { id: "passkey", done: passkeyCount(user.id) > 0 },
+    { id: "email", done: mailEnabled() },
+    { id: "deleted", done: has("select 1 from buckets limit 1") && !has("select 1 from buckets where coalesce(versioning, '') != 'Enabled' limit 1") },
+    { id: "invite", done: has("select 1 from users where id != ? limit 1", user.id) || has("select 1 from shares limit 1") },
+    { id: "album", done: has("select 1 from albums limit 1") },
+  ];
+  return steps.every((s) => s.done) ? null : steps;
+}
+
+export function hideGettingStarted(user: User) {
+  const at = now();
+  const kept = Object.entries(parseDismissed(row(user.id)?.dismissed)).filter(([id, until]) => until > at && id !== START_HIDDEN);
+  putOff(user, [...kept, [START_HIDDEN, at + 20 * 365 * DAY]]);
 }
 
 export type StorageGlance = { bytes: number; ready: number; archive: number; freeze: number; other: number; usd: number; storages: number };
@@ -242,5 +268,6 @@ export function homeData(p: Principal, user: User) {
     tiles: tilesFor(user),
     suggestion: currentSuggestion(p, user),
     storage: user.role === "owner" ? storageGlance() : null,
+    started: gettingStarted(user),
   };
 }
