@@ -1,4 +1,5 @@
 import { cn } from "./cn";
+import { ICON_FILL } from "./icon-fills";
 import type { IconName } from "./icon-names";
 
 export type { IconName } from "./icon-names";
@@ -9,9 +10,11 @@ export type IconProps = {
   size?: number;
   className?: string;
   label?: string;
+  duo?: boolean;
 };
 
-export function Icon({ name, size = 18, className, label }: IconProps) {
+export function Icon({ name, size = 18, className, label, duo }: IconProps) {
+  const fill = duo ? ICON_FILL[name] : undefined;
   return (
     <svg
       width={size}
@@ -21,6 +24,7 @@ export function Icon({ name, size = 18, className, label }: IconProps) {
       focusable="false"
       {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}
     >
+      {fill && <path d={fill} fill="currentColor" fillOpacity={0.18} />}
       <use href={`/icons.svg#i-${name}`} />
     </svg>
   );

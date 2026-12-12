@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import { Icon, cn, useMediaQuery } from "@/components/ui";
 import { MoreSheet } from "./MoreSheet";
 import { UploadButton } from "./UploadButton";
-import { isActive, isViewerPath, navItems, uploadFloatsOn, type Me, type StorageItem } from "./nav";
+import { GROUP_TONE, isActive, isViewerPath, navItems, uploadFloatsOn, type Me, type StorageItem } from "./nav";
 import { inboxCount, inboxLabel, useAccessSummaryValue } from "@/components/access/summary-store";
 
 const BAR_HREFS = { owner: ["/home", "/library", "/photos", "/shares"], guest: ["/home", "/shared", "/photos", "/backup"] };
@@ -58,7 +58,8 @@ export function PhoneBottomBar({ me, storage, endingSoon, dreyName }: { me: Me; 
           return (
             <Link key={i.href} href={i.href} aria-current={active ? "page" : undefined} className={cls(active)}>
               <span className="relative">
-                <Icon name={i.icon} size={22} />
+                {active && <span aria-hidden="true" className={cn("absolute -inset-x-3 -inset-y-0.5 rounded-full", GROUP_TONE[i.group].pill)} />}
+                <Icon name={i.icon} size={22} duo className={cn("relative", GROUP_TONE[i.group].icon)} />
                 {count > 0 && (
                   <span
                     aria-hidden="true"

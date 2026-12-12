@@ -24,12 +24,12 @@ export const NAV_GROUPS: { id: GroupId; label: string }[] = [
   { id: "manage", label: "Manage" },
 ];
 
-export const GROUP_TONE: Record<GroupId, { icon: string; hover: string; pill: string; dot: string }> = {
-  files: { icon: "text-group-files", hover: "group-hover/item:text-group-files", pill: "bg-group-files-tint", dot: "bg-group-files" },
-  photos: { icon: "text-group-photos", hover: "group-hover/item:text-group-photos", pill: "bg-group-photos-tint", dot: "bg-group-photos" },
-  sharing: { icon: "text-group-sharing", hover: "group-hover/item:text-group-sharing", pill: "bg-group-sharing-tint", dot: "bg-group-sharing" },
-  protect: { icon: "text-group-protect", hover: "group-hover/item:text-group-protect", pill: "bg-group-protect-tint", dot: "bg-group-protect" },
-  manage: { icon: "text-group-manage", hover: "group-hover/item:text-group-manage", pill: "bg-group-manage-tint", dot: "bg-group-manage" },
+export const GROUP_TONE: Record<GroupId, { icon: string; pill: string; dot: string }> = {
+  files: { icon: "text-group-files", pill: "bg-group-files-tint", dot: "bg-group-files" },
+  photos: { icon: "text-group-photos", pill: "bg-group-photos-tint", dot: "bg-group-photos" },
+  sharing: { icon: "text-group-sharing", pill: "bg-group-sharing-tint", dot: "bg-group-sharing" },
+  protect: { icon: "text-group-protect", pill: "bg-group-protect-tint", dot: "bg-group-protect" },
+  manage: { icon: "text-group-manage", pill: "bg-group-manage-tint", dot: "bg-group-manage" },
 };
 
 const under = (href: string) => (path: string) => path === href || path.startsWith(href + "/");

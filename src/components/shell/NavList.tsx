@@ -16,8 +16,6 @@ export const sideItemClass = (active: boolean, tone?: GroupId) =>
     active ? cn("font-semibold text-ink", tone ? GROUP_TONE[tone].pill : "bg-sunken") : "bg-transparent font-medium text-muted hover:bg-sunken hover:text-ink",
   );
 
-const iconTone = (active: boolean, tone?: GroupId) => (tone ? (active ? GROUP_TONE[tone].icon : GROUP_TONE[tone].hover) : undefined);
-
 function SideLink({
   href,
   icon,
@@ -37,7 +35,7 @@ function SideLink({
 }) {
   return (
     <Link href={href} aria-current={active ? "page" : undefined} className={cn(sideItemClass(active, tone), className)} title={typeof children === "string" ? children : undefined}>
-      <Icon name={icon} size={18} className={cn("shrink-0 transition-colors duration-(--duration-quick) ease-drey", iconTone(active, tone))} />
+      <Icon name={icon} size={18} duo={!!tone} className={tone && GROUP_TONE[tone].icon} />
       <span className="min-w-0 flex-1 ellipsis">{children}</span>
       {end}
     </Link>

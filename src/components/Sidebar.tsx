@@ -68,7 +68,8 @@ const railItem = "flex w-full flex-col items-center gap-1 rounded-md border-0 bg
 const railBox = (active: boolean, tone: GroupId) =>
   cn(
     "relative inline-flex size-10 items-center justify-center rounded-md transition-[background-color,color] duration-(--duration-quick) ease-drey",
-    active ? cn(GROUP_TONE[tone].pill, GROUP_TONE[tone].icon) : cn("group-hover/item:bg-sunken", GROUP_TONE[tone].hover),
+    GROUP_TONE[tone].icon,
+    active ? GROUP_TONE[tone].pill : "group-hover/item:bg-sunken",
   );
 const railCount = "absolute -top-1.5 -right-2.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1.5 text-[11px] leading-none font-semibold tnum";
 
@@ -106,7 +107,7 @@ function Rail({ dreyName, me, buckets, endingSoon }: Props) {
               className={cn("group/item", railItem, active ? "text-ink" : "text-muted hover:text-ink", n > 0 && items[n - 1].group !== i.group && "mt-2 border-t border-line pt-3")}
             >
               <span className={railBox(active, i.group)}>
-                <Icon name={i.icon} size={18} />
+                <Icon name={i.icon} size={18} duo />
                 {count && (
                   <span aria-hidden="true" className={cn(railCount, count.tone)}>
                     {count.n > 99 ? "99+" : count.n}
