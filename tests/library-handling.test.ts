@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boxHits, boxOf, carriesFiles, dragWords, draggedKeys, dropPlan, rangeBetween, renameProblem, stemEnd } from "@/components/library/handling";
+import { boxHits, boxOf, carriesFiles, dragWords, draggedKeys, dropPlan, namesBut, rangeBetween, renameProblem, stemEnd } from "@/components/library/handling";
 
 const order = ["a/", "b/", "1.jpg", "2.jpg", "3.jpg", "4.jpg"];
 
@@ -92,5 +92,15 @@ describe("renaming in place", () => {
   it("refuses a name that something else here already has, so nothing is overwritten", () => {
     expect(renameProblem(" Tickets.pdf ", new Set(["Tickets.pdf"]))).toBe("“Tickets.pdf” is already here. Pick another name.");
     expect(renameProblem("tickets.pdf", new Set(["Tickets.pdf"]))).toBeNull();
+  });
+
+  it("checks against the other names here, not the item's own", () => {
+    const files = [
+      { key: "Photos/a.jpg", name: "a.jpg" },
+      { key: "Photos/b.jpg", name: "b.jpg" },
+    ];
+    expect([...namesBut(files, "Photos/a.jpg")]).toEqual(["b.jpg"]);
+    expect(renameProblem("a.jpg", namesBut(files, "Photos/a.jpg"))).toBeNull();
+    expect(renameProblem("b.jpg", namesBut(files, "Photos/a.jpg"))).not.toBeNull();
   });
 });

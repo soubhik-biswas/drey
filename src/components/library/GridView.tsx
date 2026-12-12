@@ -8,8 +8,10 @@ import { selectBoxClass, type ItemsViewProps } from "./ListView";
 import { TagDots } from "@/components/tags/TagParts";
 import { fileDate, plural, storageState } from "./util";
 import { StarMark } from "./Star";
+import { namesBut } from "./handling";
+import { RenameField } from "./RenameField";
 
-export const GridView = memo(function GridView({ bucketName, links, folders, files, selected, onToggle, rowMenu, thumbUrl, tagIndex }: ItemsViewProps) {
+export const GridView = memo(function GridView({ bucketName, links, folders, files, selected, onToggle, rowMenu, thumbUrl, tagIndex, renaming }: ItemsViewProps) {
   const any = selected.size > 0;
   return (
     <div className="grid gap-6">
@@ -19,6 +21,13 @@ export const GridView = memo(function GridView({ bucketName, links, folders, fil
           <ul className="mt-2.5 grid grid-cols-1 gap-2 md:grid-cols-3 md:gap-3">
             {folders.map((f) => {
               const on = selected.has(f.key);
+              if (renaming?.key === f.key)
+                return (
+                  <li key={f.key} data-key={f.key} data-flip-id={f.key} className="flex min-h-16 items-center gap-3 rounded-lg border border-link bg-surface px-3.5 py-3">
+                    <FileIcon kind="folder" />
+                    <RenameField name={f.name} folder taken={namesBut(folders, f.key)} renaming={renaming} className="flex-1" />
+                  </li>
+                );
               return (
                 <li
                   key={f.key}
@@ -59,6 +68,7 @@ export const GridView = memo(function GridView({ bucketName, links, folders, fil
               const mark = f.lockedUntil ? "locked" : storageState(f.storageClass);
               const kind = fileKind(f.name);
               const ext = f.name.includes(".") ? f.name.split(".").pop()?.toUpperCase() : "";
+              const editing = renaming?.key === f.key ? renaming : null;
               return (
                 <li key={f.key} data-key={f.key} data-flip-id={f.key} className="group relative min-w-0">
                   <Link href={links.file(bucketName, f.key)} className="block rounded-md text-ink no-underline">
@@ -86,17 +96,20 @@ export const GridView = memo(function GridView({ bucketName, links, folders, fil
                       )}
                       {on && <span aria-hidden="true" className="absolute inset-0 rounded-md shadow-[inset_0_0_0_3px_var(--link)]" />}
                     </span>
-                    <span className="mt-2 block px-0.5">
-                      <span className="flex min-w-0 items-center gap-1">
-                        {f.starred && <StarMark size={12} />}
-                        <MiddleEllipsis text={f.name} className="min-w-0 text-small font-medium text-ink" />
+                    {!editing && (
+                      <span className="mt-2 block px-0.5">
+                        <span className="flex min-w-0 items-center gap-1">
+                          {f.starred && <StarMark size={12} />}
+                          <MiddleEllipsis text={f.name} className="min-w-0 text-small font-medium text-ink" />
+                        </span>
+                        <span className="block text-caption text-muted ellipsis max-sm:sr-only" title={fileDate(f).title}>
+                          {formatBytes(f.size)} · {fileDate(f).label}
+                          {f.shared ? " · Shared" : ""}
+                        </span>
                       </span>
-                      <span className="block text-caption text-muted ellipsis max-sm:sr-only" title={fileDate(f).title}>
-                        {formatBytes(f.size)} · {fileDate(f).label}
-                        {f.shared ? " · Shared" : ""}
-                      </span>
-                    </span>
+                    )}
                   </Link>
+                  {editing && <RenameField name={f.name} folder={false} taken={namesBut(files, f.key)} renaming={editing} className="mt-2" />}
                   <span className={cn("absolute top-2 left-2 rounded-[5px] bg-surface/90", selectBoxClass(on, any))}>
                     <Checkbox checked={on} onCheckedChange={() => onToggle(f.key)} aria-label={`Select ${f.name}`} />
                   </span>

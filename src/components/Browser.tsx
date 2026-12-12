@@ -24,7 +24,7 @@ import { GridView } from "./library/GridView";
 import { RecentCard } from "./library/RecentCard";
 import { MemoriesCard } from "./photos/Memories";
 import { SelectionBar } from "./library/SelectionBar";
-import { DeletePanel, MoveDialog, NewFolderPanel, RenamePanel } from "./library/ActionPanels";
+import { DeletePanel, MoveDialog, NewFolderPanel } from "./library/ActionPanels";
 import { DetailsPanel } from "./library/DetailsPanel";
 import type { TagInfo } from "./tags/TagParts";
 import { AddToAlbumDialog } from "./albums/AddToAlbumDialog";
@@ -71,6 +71,8 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
   const [view, setView] = useViewMode();
   const [sort, setSort] = useState<Sort>("name");
   const [dropInto, setDropInto] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<{ key: string; busy: boolean; error: string } | null>(null);
+  const [said, setSaid] = useState("");
   const dragDepth = useRef(0);
   const [panel, setPanel] = useState<Panel>(null);
   const [panelFolder, setPanelFolder] = useState<string | null>(null);
@@ -181,6 +183,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
     latestLoad.current = load;
     setSelected(new Set());
     setPanel(null);
+    setRenaming(null);
     setDetailsKey(null);
     setTagsFor(null);
     void load();
@@ -222,7 +225,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
 
   // Row menus open these panels from far down the list, so bring them into view.
   useEffect(() => {
-    if (panel !== "folder" && panel !== "rename" && panel !== "delete") return;
+    if (panel !== "folder" && panel !== "delete") return;
     const el = panelsRef.current;
     if (!el) return;
     el.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
@@ -360,6 +363,53 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
     restoreFocus();
   }, [restoreFocus]);
 
+  const startRename = useCallback(
+    (key: string) => {
+      remember(key);
+      setSelected(new Set());
+      setPanel(null);
+      setActionError("");
+      setRenaming({ key, busy: false, error: "" });
+    },
+    [remember],
+  );
+
+  async function saveRename(key: string, name: string, leaving: boolean) {
+    setRenaming({ key, busy: true, error: "" });
+    try {
+      const r = await api<{ to?: string[] }>("/files/rename", { body: { bucket: bucketId, key, name } });
+      await latestLoad.current();
+      setRenaming((cur) => (cur?.key === key ? null : cur));
+      setSaid(`Renamed ${nameOfKey(key)} to ${name}`);
+      // Someone who clicked away to finish keeps their focus where they put it.
+      if (leaving) returnTo.current = { el: null, key: null };
+      else restoreFocus(r.to?.[0]);
+    } catch (err) {
+      setRenaming((cur) => (cur?.key === key ? { key, busy: false, error: errorText(err) } : cur));
+    }
+  }
+
+  function cancelRename(leaving: boolean) {
+    const key = renaming?.key;
+    setRenaming(null);
+    if (leaving) returnTo.current = { el: null, key: null };
+    else restoreFocus(key);
+  }
+
+  const renameRef = useRef({ save: saveRename, cancel: cancelRename });
+  useLayoutEffect(() => {
+    renameRef.current = { save: saveRename, cancel: cancelRename };
+  });
+  const renamingItem = useMemo(
+    () =>
+      renaming && {
+        ...renaming,
+        onSubmit: (name: string, leaving: boolean) => void renameRef.current.save(renaming.key, name, leaving),
+        onCancel: (leaving: boolean) => renameRef.current.cancel(leaving),
+      },
+    [renaming],
+  );
+
   const act = async (fn: () => Promise<Done>) => {
     setBusy(true);
     setActionError("");
@@ -442,7 +492,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
         entries.push(
           { label: "Move", icon: "move", onSelect: () => (only(key), openPanel("move", key)) },
           { label: "Copy", icon: "copy", onSelect: () => (only(key), openPanel("copy", key)) },
-          { label: "Rename", icon: "rename", onSelect: () => (only(key), openPanel("rename", key)) },
+          { label: "Rename", icon: "rename", shortcut: "F2", onSelect: () => startRename(key) },
         );
         if (owner) keeping.push({ label: file?.archived ? "Change where it’s kept" : "Store for less", icon: "archive", onSelect: () => (only(key), openPanel("storage", key)) });
         else if (links === appLinks && !file?.archived)
@@ -467,7 +517,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
       if (data.can.modify && !locked) entries.push("separator", { label: "Delete", icon: "trash", danger: true, onSelect: () => (only(key), openPanel("delete", key)) });
       return entries;
     },
-    [data, busy, links, only, openPanel, files, askedMoves],
+    [data, busy, links, only, openPanel, startRename, files, askedMoves],
   );
 
   const thumbUrl = useCallback((key: string) => apiUrl("/thumb", { bucket: bucketId, key }), [bucketId]);
@@ -608,6 +658,11 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
     } else if (e.key === "Escape" && selected.size && !panel && !document.querySelector("[role='menu'], [role='dialog'], [role='alertdialog']")) {
       e.preventDefault();
       setSelected(new Set());
+    } else if (e.key === "F2" && data.can.modify && !renaming) {
+      const key = (a instanceof HTMLElement ? a.closest<HTMLElement>("[data-key]")?.dataset.key : undefined) ?? single;
+      if (!key || files.find((f) => f.key === key)?.lockedUntil) return;
+      e.preventDefault();
+      startRename(key);
     }
   };
   useEffect(() => {
@@ -868,21 +923,6 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
               }
             />
           )}
-          {panel === "rename" && single && (
-            <RenamePanel
-              key={single}
-              current={nameOfKey(single)}
-              busy={busy}
-              error={actionError}
-              onCancel={closePanel}
-              onSubmit={(name) =>
-                act(async () => {
-                  const r = await api<{ to?: string[] }>("/files/rename", { body: { bucket: bucketId, key: single, name } });
-                  return { focus: r.to?.[0] };
-                })
-              }
-            />
-          )}
           {panel === "delete" && (
             <DeletePanel
               keys={selectedKeys}
@@ -1030,6 +1070,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
                   rowMenu={rowMenu}
                   thumbUrl={thumbUrl}
                   tagIndex={tagIndex}
+                  renaming={renamingItem}
                 />
               ) : (
                 <ListView
@@ -1042,6 +1083,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
                   rowMenu={rowMenu}
                   thumbUrl={thumbUrl}
                   tagIndex={tagIndex}
+                  renaming={renamingItem}
                 />
               ))}
             {data.files.some((f) => f.archived) && (
@@ -1078,7 +1120,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
           onAddToAlbum={albumRefs.length ? () => setAlbumPicker(true) : undefined}
           onMove={data.can.modify ? () => openPanel("move", firstSelected) : undefined}
           onCopy={data.can.upload ? () => openPanel("copy", firstSelected) : undefined}
-          onRename={data.can.modify && single ? () => openPanel("rename", single) : undefined}
+          onRename={data.can.modify && single ? () => startRename(single) : undefined}
           onDelete={data.can.modify ? () => openPanel("delete", firstSelected) : undefined}
           onDetails={single ? () => setDetailsKey(showDetails ? null : single) : undefined}
           detailsOn={showDetails}
@@ -1089,6 +1131,10 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
           }}
         />
       )}
+
+      <p role="status" className="sr-only">
+        {said}
+      </p>
 
       {showFab && <Fab icon="upload" label="Upload files" onClick={pickFiles} />}
       {albumRefs.length > 0 && (

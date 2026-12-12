@@ -6,6 +6,7 @@ import { formatBytes, formatShortDate } from "@/client/format";
 import { readyWords } from "@/components/storage/words";
 import {
   Checkbox,
+  FileIcon,
   FileName,
   IconButton,
   LIBRARY_COLUMNS,
@@ -26,6 +27,8 @@ import type { BrowserLinks, FileItem, Folder } from "./types";
 import { fileDate, modifiedLabel, modifiedTitle, plural, storageState } from "./util";
 import { StarMark } from "./Star";
 import { TagChips, TagDots, type TagInfo } from "@/components/tags/TagParts";
+import { namesBut } from "./handling";
+import { RenameField, type Renaming } from "./RenameField";
 
 export type ItemsViewProps = {
   bucketName: string;
@@ -37,6 +40,7 @@ export type ItemsViewProps = {
   rowMenu: (key: string, name: string) => MenuEntry[];
   thumbUrl: (key: string) => string;
   tagIndex?: { tags: Map<number, TagInfo>; files: Record<string, number[]> } | null;
+  renaming?: Renaming | null;
 };
 
 export function selectBoxClass(on: boolean, any: boolean) {
@@ -56,7 +60,7 @@ function SharingCell({ shared }: { shared: number }) {
   );
 }
 
-export const ListView = memo(function ListView({ bucketName, links, folders, files, selected, onToggle, rowMenu, tagIndex }: ItemsViewProps) {
+export const ListView = memo(function ListView({ bucketName, links, folders, files, selected, onToggle, rowMenu, tagIndex, renaming }: ItemsViewProps) {
   const any = selected.size > 0;
   const rowClass = "group max-md:min-h-16";
   return (
@@ -78,22 +82,29 @@ export const ListView = memo(function ListView({ bucketName, links, folders, fil
               <span className={selectBoxClass(on, any)}>
                 <Checkbox checked={on} onCheckedChange={() => onToggle(f.key)} aria-label={`Select ${f.name}`} />
               </span>
-              <Link href={links.folder(bucketName, f.key)} className="flex min-w-0 flex-1 rounded-sm text-ink no-underline">
-                <FileName
-                  name={f.name}
-                  kind="folder"
-                  sub={
-                    <>
-                      {plural(f.items, "item")}
-                      <span className="md:hidden">
-                        {" · "}
-                        {formatBytes(f.bytes)}
-                        {f.shared ? ` · ${plural(f.shared, "share")}` : ""}
-                      </span>
-                    </>
-                  }
-                />
-              </Link>
+              {renaming?.key === f.key ? (
+                <span className="flex min-w-0 flex-1 items-center gap-3">
+                  <FileIcon kind="folder" />
+                  <RenameField name={f.name} folder taken={namesBut(folders, f.key)} renaming={renaming} className="flex-1" />
+                </span>
+              ) : (
+                <Link href={links.folder(bucketName, f.key)} className="flex min-w-0 flex-1 rounded-sm text-ink no-underline">
+                  <FileName
+                    name={f.name}
+                    kind="folder"
+                    sub={
+                      <>
+                        {plural(f.items, "item")}
+                        <span className="md:hidden">
+                          {" · "}
+                          {formatBytes(f.bytes)}
+                          {f.shared ? ` · ${plural(f.shared, "share")}` : ""}
+                        </span>
+                      </>
+                    }
+                  />
+                </Link>
+              )}
               {f.starred && <StarMark />}
             </TableCell>
             <TableCell hideOnPhone className="text-small">
@@ -120,40 +131,47 @@ export const ListView = memo(function ListView({ bucketName, links, folders, fil
               <span className={selectBoxClass(on, any)}>
                 <Checkbox checked={on} onCheckedChange={() => onToggle(f.key)} aria-label={`Select ${f.name}`} />
               </span>
-              <Link href={links.file(bucketName, f.key)} className="flex min-w-0 flex-1 rounded-sm text-ink no-underline">
-                <FileName
-                  name={f.name}
-                  kind={fileKind(f.name)}
-                  sub={
-                    f.comingBack?.state === "restoring" ? (
-                      <>
-                        Coming back · ready by {readyWords(f.comingBack.readyBy)}
-                        <span className="md:hidden"> · {formatBytes(f.size)}</span>
-                      </>
-                    ) : f.comingBack?.state === "restored" ? (
-                      <>
-                        Back{f.comingBack.expiresAt ? ` until ${readyWords(f.comingBack.expiresAt)}` : ""}
-                        <span className="md:hidden"> · {formatBytes(f.size)}</span>
-                      </>
-                    ) : f.lockedUntil ? (
-                      <>
-                        Locked until {formatShortDate(f.lockedUntil)}
-                        <span className="md:hidden"> · {formatBytes(f.size)}</span>
-                      </>
-                    ) : f.archived ? (
-                      <>
-                        Open it to bring it back
-                        <span className="md:hidden"> · {formatBytes(f.size)}</span>
-                      </>
-                    ) : (
-                      <span className="md:hidden">
-                        {formatBytes(f.size)} · {fileDate(f).label}
-                        {f.shared ? ` · ${plural(f.shared, "share")}` : ""}
-                      </span>
-                    )
-                  }
-                />
-              </Link>
+              {renaming?.key === f.key ? (
+                <span className="flex min-w-0 flex-1 items-center gap-3">
+                  <FileIcon kind={fileKind(f.name)} />
+                  <RenameField name={f.name} folder={false} taken={namesBut(files, f.key)} renaming={renaming} className="flex-1" />
+                </span>
+              ) : (
+                <Link href={links.file(bucketName, f.key)} className="flex min-w-0 flex-1 rounded-sm text-ink no-underline">
+                  <FileName
+                    name={f.name}
+                    kind={fileKind(f.name)}
+                    sub={
+                      f.comingBack?.state === "restoring" ? (
+                        <>
+                          Coming back · ready by {readyWords(f.comingBack.readyBy)}
+                          <span className="md:hidden"> · {formatBytes(f.size)}</span>
+                        </>
+                      ) : f.comingBack?.state === "restored" ? (
+                        <>
+                          Back{f.comingBack.expiresAt ? ` until ${readyWords(f.comingBack.expiresAt)}` : ""}
+                          <span className="md:hidden"> · {formatBytes(f.size)}</span>
+                        </>
+                      ) : f.lockedUntil ? (
+                        <>
+                          Locked until {formatShortDate(f.lockedUntil)}
+                          <span className="md:hidden"> · {formatBytes(f.size)}</span>
+                        </>
+                      ) : f.archived ? (
+                        <>
+                          Open it to bring it back
+                          <span className="md:hidden"> · {formatBytes(f.size)}</span>
+                        </>
+                      ) : (
+                        <span className="md:hidden">
+                          {formatBytes(f.size)} · {fileDate(f).label}
+                          {f.shared ? ` · ${plural(f.shared, "share")}` : ""}
+                        </span>
+                      )
+                    }
+                  />
+                </Link>
+              )}
               {f.starred && <StarMark />}
               {tagIndex && <TagChips ids={tagIndex.files[f.key]} tags={tagIndex.tags} className="max-lg:hidden" />}
               {tagIndex && <TagDots ids={tagIndex.files[f.key]} tags={tagIndex.tags} className="lg:hidden" />}
