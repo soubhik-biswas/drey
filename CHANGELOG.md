@@ -19,6 +19,7 @@
 
 ### Fixed
 
+- - A file name that is shortened in the middle keeps the space between its words: "Read me first.md" no longer shows as "Read mefirst.md".
 - Inviting someone while email is not set up says so before you send: "Email isn't set up, so you'll get a link to copy", and the button reads "Make invite link".
 - "Forgot your password?" explains what to do when this Drey cannot send email, and shows the owner the reset command that fits how this Drey is hosted, with what it does.
 - The checks list in setup and the first-read progress rows can no longer be left invisible when their entrance animation is cut short, for example by a result arriving while the rows are still appearing.

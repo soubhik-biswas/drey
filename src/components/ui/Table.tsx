@@ -1,5 +1,6 @@
 import { cn } from "./cn";
 import { Icon, type IconName } from "./Icon";
+import { splitName } from "./middle-ellipsis";
 
 export const LIBRARY_COLUMNS = "minmax(0,1fr) 200px 110px 130px 40px";
 export const LIBRARY_COLUMNS_PHONE = "minmax(0,1fr) 40px";
@@ -91,10 +92,8 @@ export function TableCell({
 }
 
 export function MiddleEllipsis({ text, tail = 8, className }: { text: string; tail?: number; className?: string }) {
-  const dot = text.lastIndexOf(".");
-  const ext = dot > 0 && text.length - dot <= 8 ? text.length - dot : 0;
-  const keep = Math.max(tail, ext + 3);
-  if (text.length <= keep + 4) {
+  const parts = splitName(text, tail);
+  if (!parts) {
     return (
       <span className={cn("block ellipsis", className)} title={text}>
         {text}
@@ -105,10 +104,10 @@ export function MiddleEllipsis({ text, tail = 8, className }: { text: string; ta
     <span className={cn("flex min-w-0", className)} title={text}>
       <span className="sr-only">{text}</span>
       <span aria-hidden="true" className="min-w-0 ellipsis">
-        {text.slice(0, text.length - keep)}
+        {parts[0]}
       </span>
       <span aria-hidden="true" className="shrink-0 whitespace-pre">
-        {text.slice(text.length - keep)}
+        {parts[1]}
       </span>
     </span>
   );
