@@ -19,6 +19,7 @@
 
 ### Fixed
 
+- The checks list in setup and the first-read progress rows can no longer be left invisible when their entrance animation is cut short, for example by a result arriving while the rows are still appearing.
 - Opening an address for a folder that does not exist no longer adds an empty folder of that name to search and the Library until the next full check.
 - Search puts names that start with what you typed first, then sorts by name, so numbered photos come back in order. Long paths are cut at the start, keeping the last folder in view, and photos and videos show a small thumbnail in the search box results.
 - The share dialog's title stays on one line: a long folder name is shortened in the middle and shown in full on hover.

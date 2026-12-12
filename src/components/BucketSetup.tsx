@@ -406,9 +406,8 @@ export function BucketChecks({
     if (!checks || shown.current || !listRef.current) return;
     shown.current = true;
     const t = riseIn(listRef.current.children, { stagger: 0.04 });
-    return () => {
-      t?.kill();
-    };
+    // Finish before stopping: a half-played entrance would leave the rows hidden.
+    return () => void t?.progress(1).kill();
   }, [checks]);
 
   const total = checks?.length ?? 0;
@@ -607,9 +606,7 @@ export function IndexProgress({
     if (!info || shown.current || !rowsRef.current) return;
     shown.current = true;
     const t = riseIn(rowsRef.current.children, { stagger: 0.04 });
-    return () => {
-      t?.kill();
-    };
+    return () => void t?.progress(1).kill();
   }, [info]);
 
   const page = layout === "page";
