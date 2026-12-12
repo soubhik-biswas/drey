@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { Client, freshEnv, setupOwner } from "./helpers";
 import type { FakeS3 } from "./fake-s3";
 import { timeZoneChosen } from "@/lib/settings";
+import { setMeta } from "@/lib/db";
 import { partOfDay } from "@/client/format";
 import { zoneCity, zoneGroups, zoneLabel } from "@/client/time-zones";
 
@@ -38,6 +39,15 @@ describe("a Drey set up before it asked for a time zone", () => {
     expect((await c.post("/settings/time-zone/adopt", { timeZone: "Europe/Paris" })).data).toEqual({ adopted: false, timeZone: "Asia/Kolkata" });
     expect((await c.patch("/settings", { timeZone: "Asia/Tokyo" })).status).toBe(200);
     expect((await c.post("/settings/time-zone/adopt", { timeZone: "Asia/Kolkata" })).data).toEqual({ adopted: false, timeZone: "Asia/Tokyo" });
+  });
+
+  it("re-checks a zone the old list saved by mistake, once", async () => {
+    const { owner: c } = await setupOwner(fake);
+    setMeta("time_zone", "Africa/Abidjan");
+    expect(timeZoneChosen()).toBe(false);
+    expect((await c.post("/settings/time-zone/adopt", { timeZone: "Asia/Kolkata" })).data).toEqual({ adopted: true, timeZone: "Asia/Kolkata" });
+    expect((await c.patch("/settings", { timeZone: "Africa/Abidjan" })).status).toBe(200);
+    expect((await c.post("/settings/time-zone/adopt", { timeZone: "Asia/Kolkata" })).data).toEqual({ adopted: false, timeZone: "Africa/Abidjan" });
   });
 
   it("is only for the owner", async () => {

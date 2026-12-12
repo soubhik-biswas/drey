@@ -69,14 +69,19 @@ function knownTimeZone(zone: string): boolean {
   }
 }
 
+// The old picker showed the first zone of its list when none was saved, and saving the form stored it by mistake.
+const SAVED_BY_MISTAKE = "Africa/Abidjan";
+
 export function timeZoneChosen(): boolean {
-  return !!getMeta("time_zone");
+  const zone = getMeta("time_zone");
+  return !!zone && (zone !== SAVED_BY_MISTAKE || getMeta("time_zone_confirmed") === "1");
 }
 
 // A zone reported by the owner's browser is taken only while none has been chosen.
 export function adoptTimeZone(zone: string): boolean {
   if (timeZoneChosen() || !zone || !knownTimeZone(zone)) return false;
   setMeta("time_zone", zone);
+  setMeta("time_zone_confirmed", "1");
   return true;
 }
 
@@ -88,6 +93,7 @@ export function updateSettings(patch: SettingsPatch, sealPassword?: (plain: stri
   if (patch.timeZone !== undefined) {
     if (!knownTimeZone(patch.timeZone)) throw badRequest("That time zone isn't known.");
     setMeta("time_zone", patch.timeZone);
+    setMeta("time_zone_confirmed", "1");
   }
   if (patch.sessionDays !== undefined) {
     const d = Math.round(Number(patch.sessionDays));
