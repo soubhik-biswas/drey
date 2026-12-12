@@ -2,454 +2,562 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { facetsNeeded } from "@/lib/organise/engine";
-import { canWrite, localSource, type DirLike, type FileLike } from "@/lib/organise/local-source";
-import { memoryFolder, type MemDir } from "@/lib/organise/memory-dir";
+import { canWrite, localSource, type DirLike } from "@/lib/organise/local-source";
 import { memoryJournal } from "@/lib/organise/journal-memory";
 import { makePlan } from "@/lib/organise/planner";
-import { applyRun, startRun, undoRun, type JournalStore, type RunRecord, type RunSummary, type Source, type SourceRef } from "@/lib/organise/runner";
-import { scanFolder } from "@/lib/organise/scan";
+import { addDescribed, type Described } from "@/lib/organise/rows";
+import { applyRun, retryFailed, startRun, undoRun, type Failure, type JournalOp, type JournalStore, type RunRecord, type RunSummary, type Source, type SourceRef } from "@/lib/organise/runner";
+import { folderStats, pickTiles, planCounts, stageModel, type FolderStats, type Mode } from "@/lib/organise/summary";
 import { clonePack, recipeById } from "@/lib/organise/templates";
-import type { Facet, FileFacts, Rule, RulePack } from "@/lib/organise/types";
-import { FactsReader } from "@/client/organise/facts-reader";
-import { idbJournal, journalAvailable } from "@/client/organise/journal-idb";
-import { makeDemo } from "@/client/organise/demo";
+import type { Facet, FileFacts, Rule } from "@/lib/organise/types";
 import { dreySource, scanCloud } from "@/client/organise/drey-source";
-import type { SceneTile } from "@/client/organise/sort-scene";
-import { KIND_HUE } from "./labels";
+import { FactsReader, type Thumb } from "@/client/organise/facts-reader";
+import { idbJournal, journalAvailable } from "@/client/organise/journal-idb";
+import { SAMPLE_COUNT, SAMPLE_NAME, makeSample, openSample } from "@/client/organise/sample";
+import { fileOpener, startScan, type Scan } from "@/client/organise/scan";
+import type { Tile } from "@/client/organise/stage";
+import { warmWorkers } from "@/client/organise/workers";
 
-export type Phase = "start" | "preparing" | "scanning" | "ready" | "applying" | "applied" | "undoing" | "undone";
+export type Phase = "start" | "reading" | "plan" | "applying" | "undoing" | "done" | "undone" | "error";
+
+// access: permission went away part way. failed: some files could not be moved. resume: the tab closed mid-move and the files are back.
+// locked: an interrupted run is waiting for permission to put files back. empty: nothing to sort.
+export type Trouble = "access" | "failed" | "resume" | "locked" | "empty";
 
 export type Origin =
-  | { kind: "local"; handle: DirLike; name: string }
-  | { kind: "demo"; root: MemDir; name: string; hints: Map<string, Partial<FileFacts>>; thumbs: Map<string, HTMLCanvasElement> }
-  | { kind: "readonly"; root: MemDir; name: string }
+  | { kind: "local"; root: DirLike; name: string }
+  | { kind: "sample"; root: DirLike; name: string; durable: boolean }
   | { kind: "drey"; bucket: number; prefix: string; name: string };
 
-export type Busy = { label: string; done: number; total: number } | null;
+export type Reading = { making: boolean; n: number; total: number; frac: number; files: number; photos: number; videos: number };
+export type Work = { kind: "apply" | "undo"; done: number; total: number };
+export type Outcome = { moved: number; folders: number; foldersMade: number; renamed: number; duplicates: number; ms: number; failed: Failure[] };
+export type Undone = { back: number; foldersRemoved: number; kept: Failure[] };
+export type ThumbListener = (index: number, thumb: Thumb | null) => void;
 
-const TILE_LIMIT = 420;
-const DISMISSED = "drey-organise-dismissed";
-const now = () => Date.now();
+type After = "plan" | "resume" | "undone";
+type Tiles = { ids: string[]; looks: Tile[] };
 
-function pickTiles(files: FileFacts[]): FileFacts[] {
-  if (files.length <= TILE_LIMIT) return files;
-  const visual = files.filter((f) => f.kind === "image" || f.kind === "raw" || f.kind === "video");
-  const rest = files.filter((f) => !visual.includes(f));
-  const step = (list: FileFacts[], n: number) => (list.length <= n ? list : Array.from({ length: n }, (_, i) => list[Math.floor((i * list.length) / n)]));
-  const v = step(visual, Math.round(TILE_LIMIT * 0.8));
-  return [...v, ...step(rest, TILE_LIMIT - v.length)];
-}
+const WEEK = 7 * 86_400_000;
+const NO_READING: Reading = { making: false, n: 0, total: 0, frac: 0, files: 0, photos: 0, videos: 0 };
+const NO_TILES: Tiles = { ids: [], looks: [] };
+const ALL_FACETS: Facet[] = ["exif", "tone", "duplicates", "similar", "sharpness", "duration", "dimensions"];
 
 let memoryStore: JournalStore | null = null;
-const START_RECIPE = "downloads";
-const demoJournal = () => (memoryStore ??= memoryJournal());
+let ruleSerial = 0;
+const makeRuleId = () => `said-${Date.now().toString(36)}-${ruleSerial++}`;
+
+function lookOf(f: FileFacts): Tile["look"] {
+  if (f.kind === "image" || f.kind === "raw") return "photo";
+  if (f.kind === "video") return "video";
+  if (f.kind === "document" || f.kind === "spreadsheet" || f.kind === "presentation") return "doc";
+  return "other";
+}
+
+function setupFor(o: Origin): { source: Source; ref: SourceRef; store: JournalStore } {
+  if (o.kind === "drey") return { source: dreySource(o.bucket, o.prefix, o.name), ref: { kind: "drey", bucket: o.bucket, prefix: o.prefix, name: o.name }, store: idbJournal() };
+  const durable = (o.kind === "local" || o.durable) && journalAvailable();
+  return {
+    source: localSource(o.root, o.name),
+    ref: o.kind === "local" ? { kind: "local", handle: o.root, name: o.name } : { kind: "sample", name: o.name },
+    store: durable ? idbJournal() : (memoryStore ??= memoryJournal()),
+  };
+}
+
+async function originOf(source: SourceRef): Promise<Origin | null> {
+  if (source.kind === "drey") return { kind: "drey", bucket: source.bucket, prefix: source.prefix, name: source.name };
+  if (source.kind === "local") return source.handle ? { kind: "local", root: source.handle as DirLike, name: source.name } : null;
+  const root = await openSample();
+  return root ? { kind: "sample", root, name: source.name, durable: true } : null;
+}
+
+const reasonOf = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 
 export function useOrganiser() {
   const [phase, setPhase] = useState<Phase>("start");
+  const [trouble, setTrouble] = useState<Trouble | null>(null);
   const [origin, setOrigin] = useState<Origin | null>(null);
   const [files, setFiles] = useState<FileFacts[]>([]);
   const [dirs, setDirs] = useState<string[][]>([]);
-  const [scanNote, setScanNote] = useState<{ skipped: number; unreadable: number; truncated: boolean }>({ skipped: 0, unreadable: 0, truncated: false });
-  const [recursive, setRecursive] = useState(false);
-  const [pack, setPack] = useState<RulePack>(() => clonePack(recipeById(START_RECIPE)!.pack));
-  const [recipeId, setRecipeId] = useState<string | null>(START_RECIPE);
-  const [copyInstead, setCopyInstead] = useState(false);
-  const [factsVersion, setFactsVersion] = useState(0);
-  const [busy, setBusy] = useState<Busy>(null);
-  const [reads, setReads] = useState(0);
-  const [error, setError] = useState<string | null>(null);
-  const [summary, setSummary] = useState<RunSummary | null>(null);
+  const [tiles, setTiles] = useState<Tiles>(NO_TILES);
+  const [rules, setRuleList] = useState<Rule[]>(() => clonePack(recipeById("downloads")!.pack).rules);
+  const [recipeId, setRecipeId] = useState("downloads");
+  const [mode, setMode] = useState<Mode>("move");
+  const [version, setVersion] = useState(0);
+  const [reading, setReading] = useState<Reading>(NO_READING);
+  const [work, setWork] = useState<Work>({ kind: "apply", done: 0, total: 0 });
+  const [busy, setBusy] = useState(0);
   const [run, setRun] = useState<RunRecord | null>(null);
-  const [resume, setResume] = useState<RunRecord | null>(null);
-  const [tiles, setTiles] = useState<SceneTile[]>([]);
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const [undone, setUndone] = useState<Undone | null>(null);
+  const [restored, setRestored] = useState(0);
+  const [message, setMessage] = useState<string | null>(null);
+  const [previous, setPrevious] = useState<RunRecord | null>(null);
+  const [canPick, setCanPick] = useState(true);
 
-  const reader = useRef<FactsReader | null>(null);
-  const handles = useRef(new Map<string, FileLike>());
   const generation = useRef(0);
-  const stopRef = useRef(false);
+  const scan = useRef<Scan | null>(null);
+  const reader = useRef<FactsReader | null>(null);
   const facetsDone = useRef(new Set<Facet>());
-  const tileById = useRef(new Map<string, SceneTile>());
-  const pending = useRef<Busy>(null);
+  const planTime = useRef(0);
+  const rulesNow = useRef(rules);
+  const filesNow = useRef(files);
+  const after = useRef<After>("plan");
+  const thumbs = useRef({ list: [] as (Thumb | null | undefined)[], listeners: new Set<ThumbListener>() });
+  const pending = useRef<{ reading?: Reading; work?: Work }>({});
   const frame = useRef(0);
+  rulesNow.current = rules;
+  filesNow.current = files;
 
-  const report = useCallback((b: Busy) => {
-    pending.current = b;
-    if (frame.current) return;
-    frame.current = requestAnimationFrame(() => {
-      frame.current = 0;
-      setBusy(pending.current);
-    });
+  // Progress arrives far faster than the screen needs it: keep the latest and paint once a frame.
+  const flush = useCallback(() => {
+    frame.current = 0;
+    const p = pending.current;
+    pending.current = {};
+    if (p.reading) setReading(p.reading);
+    if (p.work) setWork(p.work);
   }, []);
-
-  const rules = pack.rules;
-  const plan = useMemo(
-    () => makePlan(files, rules, { now: now(), copyInstead, existingDirs: dirs }),
-    // factsVersion stands for facts filled in place as they arrive.
-    [files, rules, copyInstead, dirs, factsVersion],
+  const report = useCallback(
+    (p: { reading?: Reading; work?: Work }) => {
+      Object.assign(pending.current, p);
+      frame.current ||= requestAnimationFrame(flush);
+    },
+    [flush],
   );
 
-  const readFacts = useCallback(async (list: FileFacts[], need: Set<Facet>, gen: number, thumbIds?: Set<string>) => {
-    const r = reader.current;
-    if (!r) return;
-    const label = need.has("duplicates") ? "Looking for duplicate copies" : need.has("tone") ? "Reading colours" : need.has("duration") ? "Reading video lengths" : "Reading photo dates";
-    setReads((n) => n + 1);
-    try {
-      await r.read(list, need, {
-        thumbIds,
-        stop: () => gen !== generation.current,
-        onProgress: (done, total) => {
-          if (gen !== generation.current) return;
-          report(total ? { label, done, total } : null);
-          if (done % 40 === 0) setFactsVersion((v) => v + 1);
-        },
-      });
-      if (gen !== generation.current) return;
-      for (const f of need) facetsDone.current.add(f);
-      for (const [id, thumb] of r.thumbs) {
-        const t = tileById.current.get(id);
-        if (t && !t.thumb) t.thumb = thumb;
-      }
-      report(null);
-      setFactsVersion((v) => v + 1);
-    } finally {
-      setReads((n) => n - 1);
-    }
-  }, [report]);
+  const plan = useMemo(
+    () => makePlan(files, rules, { now: planTime.current, copyInstead: mode === "copy", existingDirs: dirs }),
+    // version stands for facts filled in place as they arrive.
+    [files, rules, mode, dirs, version],
+  );
+  const counts = useMemo(() => planCounts(plan, files.length), [plan, files.length]);
+  const model = useMemo(() => stageModel(plan, tiles.ids, files.length, rules.map((r) => r.id)), [plan, tiles, files.length, rules]);
+  const stats: FolderStats = useMemo(
+    () => (phase === "reading" ? { files: reading.files, photos: reading.photos, videos: reading.videos, duplicates: 0, spaceToFree: 0 } : folderStats(files)),
+    [phase, reading, files, version],
+  );
+
+  const watchThumbs = useCallback((fn: ThumbListener) => {
+    const t = thumbs.current;
+    t.list.forEach((thumb, i) => thumb !== undefined && fn(i, thumb));
+    t.listeners.add(fn);
+    return () => void t.listeners.delete(fn);
+  }, []);
+
+  const stopReading = useCallback(() => {
+    generation.current++;
+    scan.current?.cancel();
+    scan.current = null;
+    reader.current?.dispose();
+    reader.current = null;
+    thumbs.current.list = [];
+  }, []);
+
+  const toStart = useCallback(
+    (why: string | null) => {
+      stopReading();
+      setOrigin(null);
+      setFiles([]);
+      setTiles(NO_TILES);
+      setTrouble(null);
+      setOutcome(null);
+      setUndone(null);
+      setRun(null);
+      setBusy(0);
+      setMessage(why);
+      setPhase("start");
+    },
+    [stopReading],
+  );
 
   const load = useCallback(
-    async (next: Origin, deep: boolean) => {
-      const gen = ++generation.current;
-      reader.current?.dispose();
-      reader.current = null;
+    async (next: Origin, then: After = "plan") => {
+      stopReading();
+      const gen = generation.current;
+      const live = () => gen === generation.current;
       facetsDone.current = new Set();
-      tileById.current = new Map();
+      planTime.current = Date.now();
+      after.current = then;
       setOrigin(next);
-      setError(null);
-      setSummary(null);
-      setRun(null);
-      setTiles([]);
+      setTrouble(null);
+      setMessage(null);
       setFiles([]);
-      setPhase("scanning");
-      report({ label: "Looking through the folder", done: 0, total: 0 });
+      setDirs([]);
+      setTiles(NO_TILES);
+      setBusy(0);
+      setReading(NO_READING);
+      setPhase("reading");
+      let frac = 0;
+      const progress = (r: Omit<Reading, "making" | "n" | "frac">, part: number) => {
+        frac = Math.max(frac, part);
+        report({ reading: { ...r, making: false, frac, n: Math.floor(frac * r.total) } });
+      };
       try {
         let found: FileFacts[];
         let foundDirs: string[][];
         if (next.kind === "drey") {
-          const r = await scanCloud(next.bucket, next.prefix, deep);
+          const r = await scanCloud(next.bucket, next.prefix, false);
           found = r.files;
           foundDirs = r.dirs;
-          setScanNote({ skipped: 0, unreadable: 0, truncated: r.truncated });
-          handles.current = new Map();
         } else {
-          const root = next.kind === "local" ? next.handle : next.root;
-          const r = await scanFolder(root, { recursive: deep, stop: () => gen !== generation.current, onProgress: (n) => report({ label: "Looking through the folder", done: n, total: 0 }) });
+          const s = startScan(next.root, false, (p) => live() && progress({ total: p.listed, files: p.read, photos: p.photos, videos: p.videos }, p.read / Math.max(1, p.listed + p.photos + p.videos)));
+          scan.current = s;
+          const r = await s.result;
           found = r.files;
           foundDirs = r.dirs;
-          handles.current = r.handles;
-          setScanNote({ skipped: r.skipped, unreadable: r.unreadable, truncated: r.truncated });
-          if (next.kind === "demo") {
-            for (const f of found) Object.assign(f, next.hints.get(f.id));
-          }
         }
-        if (gen !== generation.current) return;
-        const sample = pickTiles(found);
-        const list: SceneTile[] = sample.map((f) => {
-          const t: SceneTile = { id: f.id, label: f.ext || f.kind, hue: KIND_HUE[f.kind], thumb: next.kind === "demo" ? next.thumbs.get(f.id) : undefined };
-          tileById.current.set(f.id, t);
-          return t;
-        });
+        if (!live()) return;
+        if (!found.length) {
+          setTrouble("empty");
+          setPhase("error");
+          return;
+        }
+        const shown = pickTiles(found);
+        const ids = shown.map((f) => f.id);
+        const total = found.length;
+        const seen = folderStats(found);
+        thumbs.current.list = new Array(ids.length).fill(undefined);
         setFiles(found);
         setDirs(foundDirs);
-        setTiles(list);
-        setPhase("ready");
-        report(null);
-        if (next.kind !== "drey") {
-          reader.current = new FactsReader(async (id) => {
-            const h = handles.current.get(id);
-            if (!h) throw new Error("gone");
-            return h.getFile();
-          });
-          const need = new Set<Facet>(["exif", ...facetsNeeded(pack.rules)]);
-          await readFacts(found, need, gen, new Set(sample.filter((f) => !tileById.current.get(f.id)?.thumb).map((f) => f.id)));
+        setTiles({ ids, looks: shown.map((f, i) => ({ look: lookOf(f), seed: 1000 + i * 7919 })) });
+        const emit: ThumbListener = (i, thumb) => {
+          thumbs.current.list[i] = thumb;
+          for (const fn of thumbs.current.listeners) fn(i, thumb);
+        };
+        if (next.kind === "drey") {
+          for (const f of ALL_FACETS) facetsDone.current.add(f);
+          ids.forEach((_, i) => emit(i, null));
         } else {
-          for (const f of ["exif", "tone", "duplicates", "duration", "dimensions"] as Facet[]) facetsDone.current.add(f);
+          const r = new FactsReader(fileOpener(next.root));
+          reader.current = r;
+          const need = new Set<Facet>(["exif", "duplicates", ...facetsNeeded(rulesNow.current)]);
+          const index = new Map(ids.map((id, i) => [id, i]));
+          await r.read(found, need, {
+            thumbIds: new Set(ids),
+            stop: () => !live(),
+            onThumb: (id, thumb) => live() && emit(index.get(id)!, thumb),
+            onProgress: (done, jobs) => live() && progress({ total, files: total, photos: seen.photos, videos: seen.videos }, (total + done) / (total + jobs)),
+          });
+          if (!live()) return;
+          for (const f of need) facetsDone.current.add(f);
         }
+        if (frame.current) cancelAnimationFrame(frame.current);
+        frame.current = 0;
+        pending.current = {};
+        setReading({ making: false, n: total, total, frac: 1, files: total, photos: seen.photos, videos: seen.videos });
+        setVersion((v) => v + 1);
+        if (then === "resume") setTrouble("resume");
+        setPhase(then === "resume" ? "error" : then);
       } catch (e) {
-        if (gen !== generation.current) return;
-        setPhase("start");
-        report(null);
-        setError(e instanceof Error && e.message ? e.message : "That folder couldn't be read.");
+        if (live()) toStart(reasonOf(e, "That folder couldn't be read. Try again, or pick a folder inside your home folder."));
       }
     },
-    [pack.rules, readFacts, report],
+    [report, stopReading, toStart],
   );
 
-  // Rules that need new facts (colours, lengths, duplicates) read them as soon as they are added.
+  // Rules that need facts nobody has read yet (colours, sizes in pixels) read them as soon as they are switched on.
   useEffect(() => {
-    if (phase !== "ready" || !origin || origin.kind === "drey" || !reader.current) return;
+    const r = reader.current;
+    if (phase !== "plan" || !r) return;
     const need = new Set([...facetsNeeded(rules)].filter((f) => !facetsDone.current.has(f)));
     if (!need.size) return;
-    void readFacts(files, need, generation.current);
-  }, [rules, phase, origin, files, readFacts]);
-
-  useEffect(() => {
-    if (!journalAvailable()) return;
-    idbJournal()
-      .latest()
-      .then((r) => {
-        if (!r) return;
-        const dismissed = localStorage.getItem(DISMISSED);
-        const interrupted = r.state === "applying" || r.state === "undoing";
-        const recent = r.state === "applied" && now() - (r.finished ?? r.created) < 7 * 86_400_000 && dismissed !== r.id;
-        if (interrupted || recent) setResume(r);
-      })
-      .catch(() => {});
-    return () => {
-      generation.current++;
-      reader.current?.dispose();
-    };
-  }, []);
-
-  const chooseFolder = useCallback(async () => {
-    setError(null);
-    const picker = (window as unknown as { showDirectoryPicker?: (o: object) => Promise<DirLike> }).showDirectoryPicker;
-    if (picker) {
-      try {
-        const handle = await picker({ mode: "readwrite", id: "drey-organise" });
-        await load({ kind: "local", handle, name: handle.name }, recursive);
-      } catch (e) {
-        if ((e as { name?: string }).name !== "AbortError") setError("That folder couldn't be opened. Try again, or pick a folder inside your home folder.");
-      }
-      return;
-    }
-    const input = document.createElement("input");
-    input.type = "file";
-    input.multiple = true;
-    input.setAttribute("webkitdirectory", "");
-    input.onchange = () => {
-      const list = [...(input.files ?? [])];
-      if (!list.length) return;
-      const top = list[0].webkitRelativePath.split("/")[0] || "Folder";
-      const root = memoryFolder(top);
-      for (const f of list) {
-        const rel = f.webkitRelativePath.split("/").slice(1).join("/");
-        if (rel) root.add(rel, f, f.lastModified);
-      }
-      void load({ kind: "readonly", root, name: top }, true);
-    };
-    input.click();
-  }, [load, recursive]);
-
-  const dropFolder = useCallback(
-    async (dt: DataTransfer) => {
-      const item = [...dt.items].find((i) => i.kind === "file");
-      if (!item) return;
-      const get = (item as DataTransferItem & { getAsFileSystemHandle?: () => Promise<{ kind: string; name: string } | null> }).getAsFileSystemHandle;
-      if (get) {
-        const h = await get.call(item);
-        if (h?.kind === "directory") return load({ kind: "local", handle: h as unknown as DirLike, name: h.name }, recursive);
-      }
-      setError("Drop a folder, not a single file. In Safari and Firefox, use Choose a folder instead.");
-    },
-    [load, recursive],
-  );
+    for (const f of need) facetsDone.current.add(f);
+    const gen = generation.current;
+    setBusy((n) => n + 1);
+    r.read(filesNow.current, need, { stop: () => gen !== generation.current })
+      .then(() => gen === generation.current && setVersion((v) => v + 1))
+      .finally(() => gen === generation.current && setBusy((n) => Math.max(0, n - 1)));
+  }, [rules, phase]);
 
   const pickRecipe = useCallback((id: string) => {
     const r = recipeById(id);
     if (!r) return;
     setRecipeId(id);
-    setPack(clonePack(r.pack));
+    setRuleList(clonePack(r.pack).rules);
   }, []);
 
-  const tryDemo = useCallback(async () => {
-    setError(null);
-    const gen = ++generation.current;
-    setPhase("preparing");
-    report({ label: "Making sample files", done: 0, total: 0 });
-    const demo = await makeDemo((done, total) => report({ label: "Making sample files", done, total }));
-    if (gen !== generation.current) return;
-    // Sample photos show off the colour sort best, unless the visitor already chose rules.
-    if (recipeId === START_RECIPE) pickRecipe("colour");
-    await load({ kind: "demo", root: demo.root, name: demo.root.name, hints: demo.hints, thumbs: demo.thumbs }, false);
-  }, [load, report, recipeId, pickRecipe]);
+  const setRules = useCallback((next: Rule[]) => setRuleList(next), []);
+
+  const describe = useCallback((text: string): Described => {
+    const result = addDescribed(rulesNow.current, text, makeRuleId);
+    if (result.ok) setRuleList(result.rules);
+    return result;
+  }, []);
+
+  const choose = useCallback(async () => {
+    const picker = (window as unknown as { showDirectoryPicker?: (o: object) => Promise<DirLike> }).showDirectoryPicker;
+    if (!picker) return;
+    setMessage(null);
+    try {
+      const root = await picker({ mode: "readwrite", id: "drey-organise" });
+      pickRecipe("downloads");
+      await load({ kind: "local", root, name: root.name });
+    } catch (e) {
+      if ((e as { name?: string }).name !== "AbortError") setMessage("That folder couldn't be opened. Try again, or pick a folder inside your home folder.");
+    }
+  }, [load, pickRecipe]);
+
+  const sample = useCallback(async () => {
+    stopReading();
+    const gen = generation.current;
+    pickRecipe("photos");
+    setMessage(null);
+    setTrouble(null);
+    setOrigin(null);
+    setFiles([]);
+    setTiles(NO_TILES);
+    setReading({ ...NO_READING, making: true, total: SAMPLE_COUNT });
+    setPhase("reading");
+    try {
+      const made = await makeSample((n, total) => gen === generation.current && report({ reading: { ...NO_READING, making: true, n, total, frac: (n / total) * 0.2 } }));
+      if (gen !== generation.current) return;
+      await load({ kind: "sample", root: made.root, name: SAMPLE_NAME, durable: made.durable });
+    } catch {
+      if (gen === generation.current) toStart("The sample photos couldn't be made in this browser.");
+    }
+  }, [load, pickRecipe, report, stopReading, toStart]);
 
   const openCloud = useCallback(
-    (bucket: number, prefix: string, name: string) => load({ kind: "drey", bucket, prefix, name }, recursive),
-    [load, recursive],
-  );
-
-  const changeRecursive = useCallback(
-    (deep: boolean) => {
-      setRecursive(deep);
-      if (origin && phase === "ready") void load(origin, deep);
+    (bucket: number, prefix: string, name: string) => {
+      pickRecipe("downloads");
+      return load({ kind: "drey", bucket, prefix, name });
     },
-    [origin, phase, load],
+    [load, pickRecipe],
   );
-
-  const rescan = useCallback(() => origin && load(origin, recursive), [origin, recursive, load]);
-
-  const setRules = useCallback((next: Rule[], name?: string) => {
-    setRecipeId(null);
-    setPack((p) => ({ version: 1, name: name ?? p.name, rules: next }));
-  }, []);
-
-  const loadPack = useCallback((p: RulePack) => {
-    setRecipeId(null);
-    setPack(p);
-  }, []);
-
-  function sourceFor(o: Origin): { source: Source; ref: SourceRef; store: JournalStore } | null {
-    if (o.kind === "local") return { source: localSource(o.handle), ref: { kind: "local", handle: o.handle, name: o.name }, store: journalAvailable() ? idbJournal() : demoJournal() };
-    if (o.kind === "demo") return { source: localSource(o.root), ref: { kind: "demo", name: o.name }, store: demoJournal() };
-    if (o.kind === "drey") return { source: dreySource(o.bucket, o.prefix, o.name), ref: { kind: "drey", bucket: o.bucket, prefix: o.prefix, name: o.name }, store: idbJournal() };
-    return null;
-  }
 
   const execute = useCallback(
-    async (mode: "apply" | "undo", runId: string, setup: { source: Source; store: JournalStore }) => {
-      stopRef.current = false;
-      setError(null);
-      setPhase(mode === "apply" ? "applying" : "undoing");
-      const label = mode === "apply" ? "Organising" : "Putting files back";
-      report({ label, done: 0, total: 0 });
+    async (kind: "apply" | "undo", id: string, o: Origin, earlier = 0) => {
+      const setup = setupFor(o);
+      setTrouble(null);
+      setMessage(null);
+      setWork((w) => ({ kind, done: w.kind === kind ? w.done : 0, total: w.total }));
+      setPhase(kind === "apply" ? "applying" : "undoing");
       try {
-        const fn = mode === "apply" ? applyRun : undoRun;
-        const s = await fn(setup.store, setup.source, runId, { onProgress: (done, total) => report({ label, done, total }), stop: () => stopRef.current });
-        setSummary(s);
-        const rec = await setup.store.getRun(runId);
+        const s: RunSummary = await (kind === "apply" ? applyRun : undoRun)(setup.store, setup.source, id, { onProgress: (done, total) => report({ work: { kind, done, total } }) });
+        const rec = await setup.store.getRun(id);
+        const ops: JournalOp[] = rec?.ops ?? [];
+        if (frame.current) cancelAnimationFrame(frame.current);
+        frame.current = 0;
+        pending.current = {};
         setRun(rec?.run ?? null);
-        setResume(null);
-        setPhase(mode === "apply" ? "applied" : "undone");
+        setWork({ kind, done: s.done, total: ops.length });
+        if (kind === "undo") {
+          setUndone({ back: s.done, foldersRemoved: s.foldersRemoved, kept: s.failed });
+          setPrevious(null);
+          setTrouble(s.stopped ? "access" : null);
+          setPhase(s.stopped ? "error" : "undone");
+          return;
+        }
+        const copies = new Set(filesNow.current.filter((f) => f.duplicateOf).map((f) => f.id));
+        const finished = ops.filter((op) => op.status === "done");
+        setOutcome({
+          moved: s.done,
+          folders: new Set(finished.map((op) => op.to?.dir.join("/"))).size,
+          foldersMade: rec?.run.createdDirs.length ?? s.foldersMade,
+          renamed: s.renamed,
+          duplicates: finished.filter((op) => copies.has(op.fileId)).length,
+          ms: earlier + s.ms,
+          failed: s.failed,
+        });
+        if (rec && o.kind !== "sample") setPrevious(rec.run);
+        setTrouble(s.stopped ? "access" : s.failed.length ? "failed" : null);
+        setPhase(s.stopped || s.failed.length ? "error" : "done");
       } catch (e) {
-        setError(e instanceof Error && e.message ? e.message : "Something went wrong. Nothing else was changed.");
-        setPhase("ready");
-      } finally {
-        report(null);
+        setMessage(reasonOf(e, "Something went wrong. Nothing else was changed."));
+        setPhase(kind === "apply" ? "plan" : "done");
       }
     },
     [report],
   );
 
   const apply = useCallback(async () => {
-    if (!origin || !plan.ops.length || reads) return;
-    if (origin.kind === "local" && !(await canWrite(origin.handle, true).catch(() => false))) {
-      setError(`Drey needs permission to edit “${origin.name}”. Choose Allow when the browser asks, then try again.`);
-      return;
+    if (!origin || busy || !counts.moved) return;
+    const ops = plan.ops.filter((op) => op.kind === "move" || op.kind === "copy");
+    const setup = setupFor(origin);
+    try {
+      const rec = await startRun(setup.store, setup.ref, ops, undefined, { rules, copy: mode === "copy" });
+      setRun(rec);
+      setOutcome(null);
+      setWork({ kind: "apply", done: 0, total: ops.length });
+      await execute("apply", rec.id, origin);
+    } catch (e) {
+      setMessage(reasonOf(e, "The plan couldn't be saved, so nothing was moved."));
     }
-    const setup = sourceFor(origin);
-    if (!setup) return;
-    const rec = await startRun(setup.store, setup.ref, plan.ops);
-    setRun(rec);
-    await execute("apply", rec.id, setup);
-  }, [origin, plan.ops, execute]);
+  }, [origin, busy, counts.moved, plan.ops, rules, mode, execute]);
 
   const undo = useCallback(async () => {
-    if (!origin || !run) return;
-    const setup = sourceFor(origin);
-    if (!setup) return;
-    if (origin.kind === "local" && !(await canWrite(origin.handle, true).catch(() => false))) {
-      setError(`Drey needs permission to edit “${origin.name}” to put files back. Choose Allow when the browser asks.`);
-      return;
-    }
-    await execute("undo", run.id, setup);
+    if (origin && run) await execute("undo", run.id, origin);
   }, [origin, run, execute]);
 
-  const finish = useCallback(async () => {
+  const retry = useCallback(async () => {
     if (!origin || !run) return;
-    const setup = sourceFor(origin);
-    if (!setup) return;
-    if (origin.kind === "local" && !(await canWrite(origin.handle, true).catch(() => false))) {
-      setError(`Drey needs permission to edit “${origin.name}”. Choose Allow when the browser asks.`);
-      return;
-    }
-    await execute(phase === "undone" ? "undo" : "apply", run.id, setup);
-  }, [origin, run, phase, execute]);
+    await retryFailed(setupFor(origin).store, run.id);
+    await execute("apply", run.id, origin, outcome?.ms ?? 0);
+  }, [origin, run, outcome, execute]);
 
-  const continueRun = useCallback(
-    async (mode: "apply" | "undo") => {
-      const r = resume;
-      if (!r) return;
-      const store = idbJournal();
-      let o: Origin | null = null;
-      if (r.source.kind === "local" && r.source.handle) {
-        const handle = r.source.handle as DirLike;
-        if (!(await canWrite(handle, true).catch(() => false))) {
-          setError(`Drey needs permission to edit “${r.source.name}”. Choose Allow when the browser asks.`);
+  // Finishes putting files back for a run the journal still holds, then reads the folder again.
+  const restore = useCallback(
+    async (r: RunRecord, o: Origin, then: After) => {
+      const setup = setupFor(o);
+      setRun(r);
+      setOrigin(o);
+      setTrouble(null);
+      setMessage(null);
+      setWork({ kind: "undo", done: 0, total: r.total });
+      setPhase("undoing");
+      try {
+        const s = await undoRun(setup.store, setup.source, r.id, { onProgress: (done, total) => report({ work: { kind: "undo", done, total } }) });
+        if (s.stopped) {
+          setTrouble("locked");
+          setPhase("error");
           return;
         }
-        o = { kind: "local", handle, name: r.source.name };
-      } else if (r.source.kind === "drey") {
-        o = { kind: "drey", bucket: r.source.bucket, prefix: r.source.prefix, name: r.source.name };
+        setRestored(s.done);
+        setUndone({ back: s.done, foldersRemoved: s.foldersRemoved, kept: s.failed });
+        setPrevious(null);
+        await load(o, then);
+      } catch (e) {
+        toStart(reasonOf(e, "The files couldn't be put back. They are still where the move left them."));
       }
-      if (!o) return;
-      const setup = sourceFor(o);
-      if (!setup) return;
-      setOrigin(o);
-      setRun(r);
-      await execute(mode, r.id, { source: setup.source, store });
     },
-    [resume, execute],
+    [load, report, toStart],
   );
 
-  const dismissResume = useCallback(() => {
-    if (resume) localStorage.setItem(DISMISSED, resume.id);
-    setResume(null);
-  }, [resume]);
-
-  const stop = useCallback(() => {
-    stopRef.current = true;
+  const adopt = useCallback((r: RunRecord) => {
+    if (!r.intent) return;
+    setRuleList(r.intent.rules);
+    setMode(r.intent.copy ? "copy" : "move");
   }, []);
 
-  const reset = useCallback(() => {
-    generation.current++;
-    reader.current?.dispose();
-    reader.current = null;
-    setOrigin(null);
-    setFiles([]);
-    setTiles([]);
-    setSummary(null);
-    setRun(null);
-    setError(null);
-    setPhase("start");
+  // Looks in the journal for a run the last visit left unfinished. Returns true when it took over the screen.
+  const recover = useCallback(async (): Promise<boolean> => {
+    if (!journalAvailable()) return false;
+    try {
+      const store = idbJournal();
+      const r = await store.latest();
+      if (!r) return false;
+      const o = await originOf(r.source);
+      if (r.state === "applied") {
+        if (o && o.kind !== "sample" && Date.now() - (r.finished ?? r.created) < WEEK) setPrevious(r);
+        return false;
+      }
+      if (r.state === "undone") return false;
+      if (!o) {
+        await store.remove(r.id);
+        return false;
+      }
+      adopt(r);
+      const then: After = r.state === "undoing" ? "undone" : "resume";
+      if (o.kind === "local" && !(await canWrite(o.root, false).catch(() => false))) {
+        after.current = then;
+        setRun(r);
+        setOrigin(o);
+        setTrouble("locked");
+        setPhase("error");
+        return true;
+      }
+      void restore(r, o, then);
+      return true;
+    } catch {
+      return false;
+    }
+  }, [adopt, restore]);
+
+  const allow = useCallback(async () => {
+    if (!origin || !run) return;
+    if (origin.kind === "local" && !(await canWrite(origin.root, true).catch(() => false))) return;
+    if (trouble === "locked") await restore(run, origin, after.current);
+    else await execute(work.kind, run.id, origin, outcome?.ms ?? 0);
+  }, [origin, run, trouble, work.kind, outcome, restore, execute]);
+
+  // Keeps what was done so far. The run is closed, so the next visit does not roll it back.
+  const stopHere = useCallback(async () => {
+    if (!origin || !run) return;
+    if (work.kind === "apply") await setupFor(origin).store.updateRun(run.id, { state: "applied", finished: Date.now(), stopped: undefined }).catch(() => {});
+    setTrouble(null);
+    setPhase(work.kind === "apply" ? "done" : "undone");
+  }, [origin, run, work.kind]);
+
+  const leaveFailed = useCallback(() => {
+    setTrouble(null);
+    setPhase("done");
+  }, []);
+
+  const leaveAsItWas = useCallback(() => {
+    setTrouble(null);
+    setPhase("plan");
+  }, []);
+
+  const undoPrevious = useCallback(async () => {
+    const r = previous;
+    if (!r) return;
+    const o = await originOf(r.source);
+    if (!o) return setPrevious(null);
+    if (o.kind === "local" && !(await canWrite(o.root, true).catch(() => false))) {
+      setMessage(`Drey needs permission to edit “${o.name}” to put the files back. Choose Allow when the browser asks.`);
+      return;
+    }
+    adopt(r);
+    await restore(r, o, "undone");
+  }, [previous, adopt, restore]);
+
+  const rescan = useCallback(() => origin && load(origin), [origin, load]);
+  const home = useCallback(() => toStart(null), [toStart]);
+
+  useEffect(() => {
+    setCanPick(typeof (window as { showDirectoryPicker?: unknown }).showDirectoryPicker === "function");
+    warmWorkers();
+    return () => {
+      generation.current++;
+      scan.current?.cancel();
+      reader.current?.dispose();
+      if (frame.current) cancelAnimationFrame(frame.current);
+      frame.current = 0;
+    };
   }, []);
 
   return {
     phase,
+    trouble,
     origin,
-    files,
-    scanNote,
-    recursive,
-    pack,
+    folderName: origin?.name ?? (reading.making ? SAMPLE_NAME : ""),
+    total: files.length,
+    stats,
+    reading,
+    work,
+    rules,
     recipeId,
-    copyInstead,
-    plan,
-    busy,
-    reading: reads > 0,
-    error,
-    summary,
+    mode,
+    counts,
+    model,
+    tiles: tiles.looks,
+    busy: busy > 0,
     run,
-    resume,
-    tiles,
-    facts: factsVersion,
-    canApply: !!origin && origin.kind !== "readonly",
-    setError,
-    chooseFolder,
-    dropFolder,
-    tryDemo,
+    outcome,
+    undone,
+    restored,
+    message,
+    previous,
+    canPick,
+    watchThumbs,
+    choose,
+    sample,
     openCloud,
-    changeRecursive,
+    recover,
+    home,
     rescan,
     pickRecipe,
     setRules,
-    loadPack,
-    setCopyInstead,
+    describe,
+    setMode,
     apply,
     undo,
-    finish,
-    stop,
-    continueRun,
-    dismissResume,
-    reset,
+    retry,
+    allow,
+    stopHere,
+    leaveFailed,
+    leaveAsItWas,
+    undoPrevious,
   };
 }
 

@@ -154,6 +154,7 @@ function parseSentence(sentence: string, makeId: () => string): Reading {
       if (rest.slice(start).trim()) {
         dest = original.slice(start, rest.trimEnd().length).trim();
         blank(into.index, rest.length - into.index);
+        const ownFolder = /^((their|its|his|her) )?(own |separate |new |different )?(sub)?folders?$/i.test(dest);
         dest = dest
           .replace(/^(a|an|the|my|our|their)\s+/i, "")
           .replace(/^(new\s+)?folders?\s+(called|named)\s+/i, "")
@@ -161,7 +162,7 @@ function parseSentence(sentence: string, makeId: () => string): Reading {
           .replace(/\s+folders?$/i, "")
           .replace(/^["'“]|["'”]$/g, "")
           .trim();
-        if (/^((their|its|his|her) )?(own |separate |new |different )?(sub)?folders?$/i.test(dest)) dest = "";
+        if (ownFolder) dest = "";
       }
     }
   }

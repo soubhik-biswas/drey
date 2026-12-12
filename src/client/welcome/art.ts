@@ -467,8 +467,85 @@ const shot: Painter = (g, S, r) => {
   }
 };
 
+const video: Painter = (g, S, r) => {
+  pick(r, [sea, sunset, hills, night])(g, S, r);
+  g.fillStyle = "rgba(10,14,24,0.55)";
+  disc(g, S / 2, S / 2, S * 0.2);
+  g.fillStyle = "#FFFFFF";
+  g.beginPath();
+  g.moveTo(S * 0.44, S * 0.39);
+  g.lineTo(S * 0.44, S * 0.61);
+  g.lineTo(S * 0.64, S * 0.5);
+  g.closePath();
+  g.fill();
+  g.fillStyle = "rgba(10,14,24,0.62)";
+  rr(g, S * 0.6, S * 0.81, S * 0.34, S * 0.13, S * 0.04);
+  g.fill();
+  g.fillStyle = "#FFFFFF";
+  rr(g, S * 0.66, S * 0.86, S * 0.22, S * 0.035, S * 0.017);
+  g.fill();
+};
+
+const page = (g: G, S: number, r: Rand, accents: string[]) => {
+  const acc = pick(r, accents);
+  const u = S / 100;
+  g.fillStyle = "#E7E3DA";
+  g.fillRect(0, 0, S, S);
+  g.fillStyle = "rgba(20,27,43,0.12)";
+  rr(g, 23 * u, 13 * u, 58 * u, 78 * u, 3 * u);
+  g.fill();
+  g.fillStyle = "#FFFFFF";
+  g.beginPath();
+  g.moveTo(21 * u, 10 * u);
+  g.lineTo(64 * u, 10 * u);
+  g.lineTo(79 * u, 25 * u);
+  g.lineTo(79 * u, 88 * u);
+  g.lineTo(21 * u, 88 * u);
+  g.closePath();
+  g.fill();
+  g.fillStyle = "#D9D4C9";
+  g.beginPath();
+  g.moveTo(64 * u, 10 * u);
+  g.lineTo(64 * u, 25 * u);
+  g.lineTo(79 * u, 25 * u);
+  g.closePath();
+  g.fill();
+  if (r() < 0.35) {
+    g.fillStyle = "#E4E7EC";
+    for (let i = 0; i < 4; i++) g.fillRect(28 * u, (34 + i * 9) * u, 44 * u, 0.8 * u);
+    for (let i = 0; i < 4; i++) g.fillRect((28 + i * 14.6) * u, 30 * u, 0.8 * u, 36 * u);
+    g.fillStyle = acc;
+    g.fillRect(28 * u, 30 * u, 44 * u, 5 * u);
+  } else {
+    g.fillStyle = "#2A303B";
+    rr(g, 28 * u, 31 * u, 30 * u, 4 * u, 2 * u);
+    g.fill();
+    g.fillStyle = "#B9C0CC";
+    for (let i = 0; i < 5; i++) {
+      rr(g, 28 * u, (41 + i * 6.5) * u, (26 + r() * 18) * u, 2.6 * u, 1.3 * u);
+      g.fill();
+    }
+  }
+  g.fillStyle = acc;
+  rr(g, 28 * u, 73 * u, 24 * u, 9 * u, 2 * u);
+  g.fill();
+  g.fillStyle = "#FFFFFF";
+  rr(g, 31 * u, 76.2 * u, 18 * u, 2.6 * u, 1.3 * u);
+  g.fill();
+};
+
+const doc: Painter = (g, S, r) => page(g, S, r, ["#D6453D", "#2F6FDB", "#22A06B", "#E0862A"]);
+const other: Painter = (g, S, r) => page(g, S, r, ["#6B7385", "#8A8478"]);
+
 const PAINT = { sunset, dusk, sea, hills, night, shot };
 type Kind = keyof typeof PAINT;
+
+const SCENES = { ...PAINT, video, doc, other };
+export type Scene = keyof typeof SCENES;
+
+export function paintScene(g: G, scene: Scene, size: number, seed: number) {
+  SCENES[scene](g, size, rng(seed));
+}
 
 const CATEGORY: Record<Kind, number> = { sunset: 0, dusk: 0, sea: 1, hills: 1, night: 2, shot: 3 };
 const COUNTS: Record<Kind, number> = { sunset: 18, dusk: 8, sea: 16, hills: 10, night: 20, shot: 18 };

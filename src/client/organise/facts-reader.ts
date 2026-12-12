@@ -2,8 +2,10 @@
 
 import { bestFirst, blurLimit, groupSimilar, type Shot } from "@/lib/organise/vision";
 import { looksLikeScreenshot } from "@/lib/organise/facts";
+import { hashCandidates, markDuplicates } from "@/lib/organise/duplicates";
 import type { Facet, FileFacts } from "@/lib/organise/types";
 import type { FactsReply, FactsRequest } from "./facts.worker";
+import { factsWorkers } from "./workers";
 
 export type Thumb = ImageBitmap | HTMLCanvasElement;
 
@@ -51,11 +53,18 @@ function markBlurry(files: FileFacts[]) {
   for (const f of files) f.blurry = f.sharpness !== undefined && f.sharpness < limit;
 }
 
-type ReadOptions = { thumbIds?: Set<string>; onProgress?: (done: number, total: number) => void; stop?: () => boolean };
+type ReadOptions = {
+  thumbIds?: Set<string>;
+  onProgress?: (done: number, total: number) => void;
+  // Called once for every file in thumbIds that was looked at, with its picture or null when there is none to show.
+  onThumb?: (id: string, thumb: Thumb | null) => void;
+  stop?: () => boolean;
+};
+
+let nextToken = 1;
 
 export class FactsReader {
   private steps = new Map<string, Set<Step>>();
-  private workers: Worker[] = [];
   private waiting = new Set<() => void>();
   private disposed = false;
   private hashes = new Map<string, string>();
@@ -74,14 +83,6 @@ export class FactsReader {
     this.steps.set(id, s);
   }
 
-  private pool(): Worker[] {
-    if (!this.workers.length) {
-      const n = Math.max(1, Math.min(4, Math.floor((navigator.hardwareConcurrency || 4) / 2)));
-      for (let i = 0; i < n; i++) this.workers.push(new Worker(new URL("./facts.worker.ts", import.meta.url), { type: "module" }));
-    }
-    return this.workers;
-  }
-
   private queue: Promise<void> = Promise.resolve();
 
   // Reads share the workers, so a second read waits for the first and then skips what it already learned.
@@ -93,10 +94,9 @@ export class FactsReader {
 
   private async readNow(files: FileFacts[], need: Set<Facet>, opts: ReadOptions) {
     if (this.disposed) return;
-    const bySize = new Map<number, number>();
-    if (need.has("duplicates")) for (const f of files) if (f.size > 0) bySize.set(f.size, (bySize.get(f.size) ?? 0) + 1);
+    const sameSize = need.has("duplicates") ? hashCandidates(files) : new Set<string>();
 
-    type Job = { f: FileFacts; req: Omit<FactsRequest, "file">; steps: Step[]; video: boolean };
+    type Job = { f: FileFacts; req: Omit<FactsRequest, "file" | "token">; steps: Step[]; video: boolean };
     const jobs: Job[] = [];
     for (const f of files) {
       const photo = f.kind === "image" || f.kind === "raw";
@@ -106,7 +106,7 @@ export class FactsReader {
       if (photo && (need.has("tone") || need.has("similar") || need.has("sharpness")) && !this.has(f.id, "pixels")) steps.push("pixels");
       if (photo && need.has("dimensions") && !this.has(f.id, "dims")) steps.push("dims", "exif");
       if (photo && wantThumb) steps.push("thumb");
-      if (need.has("duplicates") && (bySize.get(f.size) ?? 0) > 1 && !this.has(f.id, "hash")) steps.push("hash");
+      if (sameSize.has(f.id) && !this.has(f.id, "hash")) steps.push("hash");
       const video = f.kind === "video" && ((need.has("duration") && !this.has(f.id, "duration")) || wantThumb);
       if (!steps.length && !video) continue;
       jobs.push({
@@ -127,7 +127,8 @@ export class FactsReader {
     const total = jobs.filter((j) => j.steps.length).length + jobs.filter((j) => j.video).length;
     opts.onProgress?.(0, total);
 
-    const apply = (f: FileFacts, r: FactsReply) => {
+    const stopped = () => this.disposed || !!opts.stop?.();
+    const apply = (f: FileFacts, r: Omit<FactsReply, "token">) => {
       if (r.taken !== undefined) f.taken = r.taken;
       if (r.camera) f.camera = r.camera;
       if (r.hasLocation !== undefined) f.hasLocation = r.hasLocation;
@@ -145,72 +146,61 @@ export class FactsReader {
       f.screenshot = looksLikeScreenshot(f);
     };
 
-    const workerJobs = jobs.filter((j) => j.steps.length);
+    // Pictures for the stage go first, so the pile fills in while the rest is still being read.
+    const workerJobs = jobs.filter((j) => j.steps.length).sort((a, b) => Number(b.req.thumb) - Number(a.req.thumb));
     const videoJobs = jobs.filter((j) => j.video);
     let next = 0;
     const runWorker = async (w: Worker) => {
-      while (next < workerJobs.length && !opts.stop?.()) {
+      while (next < workerJobs.length && !stopped()) {
         const job = workerJobs[next++];
         try {
           const file = await this.fileFor(job.f.id);
-          const reply = await new Promise<FactsReply>((resolve) => {
+          const token = nextToken++;
+          const reply = await new Promise<Omit<FactsReply, "token">>((resolve) => {
             const give = () => resolve({ id: job.f.id });
             this.waiting.add(give);
-            const settle = (r: FactsReply) => {
+            const settle = (r: Omit<FactsReply, "token">) => {
               this.waiting.delete(give);
               resolve(r);
             };
-            w.onmessage = (e: MessageEvent<FactsReply>) => e.data.id === job.f.id && settle(e.data);
+            w.onmessage = (e: MessageEvent<FactsReply>) => e.data.token === token && settle(e.data);
             w.onerror = () => settle({ id: job.f.id });
-            w.postMessage({ ...job.req, file } satisfies FactsRequest);
+            w.postMessage({ ...job.req, token, file } satisfies FactsRequest);
           });
+          if (this.disposed) return void reply.thumb?.close();
           apply(job.f, reply);
         } catch {
           // An unreadable file keeps the facts from its name, size and date.
         }
         this.mark(job.f.id, job.steps);
+        if (job.req.thumb) opts.onThumb?.(job.f.id, this.thumbs.get(job.f.id) ?? null);
         opts.onProgress?.(++finished, total);
       }
     };
     let nextVideo = 0;
     const runVideo = async () => {
-      while (nextVideo < videoJobs.length && !opts.stop?.()) {
+      while (nextVideo < videoJobs.length && !stopped()) {
         const job = videoJobs[nextVideo++];
+        const wantThumb = !!opts.thumbIds?.has(job.f.id);
         try {
-          const r = await videoFacts(await this.fileFor(job.f.id), !!opts.thumbIds?.has(job.f.id));
+          const r = await videoFacts(await this.fileFor(job.f.id), wantThumb);
+          if (this.disposed) return;
           if (r.duration !== undefined) job.f.duration = r.duration;
           if (r.thumb) this.thumbs.set(job.f.id, r.thumb);
         } catch {
           // Length unknown: rules about length won't match this video.
         }
         this.mark(job.f.id, ["duration"]);
+        if (wantThumb) opts.onThumb?.(job.f.id, this.thumbs.get(job.f.id) ?? null);
         opts.onProgress?.(++finished, total);
       }
     };
-    await Promise.all([...(workerJobs.length ? this.pool().map(runWorker) : []), runVideo(), runVideo()]);
+    await Promise.all([...(workerJobs.length ? factsWorkers().map(runWorker) : []), runVideo(), runVideo()]);
+    if (stopped()) return;
 
-    if (need.has("duplicates")) this.markDuplicates(files);
+    if (need.has("duplicates")) markDuplicates(files, this.hashes);
     if (need.has("similar")) this.markSimilar(files);
     if (need.has("sharpness")) markBlurry(files);
-  }
-
-  private markDuplicates(files: FileFacts[]) {
-    const groups = new Map<string, FileFacts[]>();
-    for (const f of files) {
-      delete f.duplicateOf;
-      const h = this.hashes.get(f.id);
-      if (!h) continue;
-      const k = `${f.size}:${h}`;
-      const g = groups.get(k) ?? [];
-      g.push(f);
-      groups.set(k, g);
-    }
-    for (const g of groups.values()) {
-      if (g.length < 2) continue;
-      // The copy with the shortest name and path is kept as the original.
-      g.sort((a, b) => a.id.length - b.id.length || a.id.localeCompare(b.id));
-      for (const f of g.slice(1)) f.duplicateOf = g[0].id;
-    }
   }
 
   // Of each burst or near-identical group, the biggest and sharpest shot stays where it is.
@@ -231,9 +221,7 @@ export class FactsReader {
 
   dispose() {
     this.disposed = true;
-    for (const w of this.workers) w.terminate();
-    this.workers = [];
-    // A terminated worker never answers, so release whoever was waiting on it.
+    // The workers are shared and stay alive; whoever was waiting on one is released and its late answer is ignored.
     for (const give of this.waiting) give();
     this.waiting.clear();
     for (const t of this.thumbs.values()) if (t instanceof ImageBitmap) t.close();

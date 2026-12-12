@@ -159,7 +159,8 @@ describe("rule engine", () => {
   });
   it("asks only for the facts the rules need", () => {
     expect([...facetsNeeded(rules)].sort()).toEqual(["duplicates"]);
-    expect([...facetsNeeded(RECIPES.find((r) => r.id === "colour")!.pack.rules)].sort()).toEqual(["dimensions", "duplicates", "duration", "exif", "sharpness", "similar", "tone"]);
+    expect([...facetsNeeded(RECIPES.find((r) => r.id === "colour")!.pack.rules)].sort()).toEqual(["dimensions", "tone"]);
+    expect([...facetsNeeded(RECIPES.find((r) => r.id === "months")!.pack.rules)].sort()).toEqual(["exif"]);
   });
   it("describes rules in words", () => {
     expect(describeRule(rules[0])).toBe("Files that are duplicate copies: move to Duplicates");

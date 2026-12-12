@@ -9,11 +9,11 @@ const POINTS: { title: string; body: string }[] = [
   },
   {
     title: "Only what the rules need is read",
-    body: "Names, sizes and dates are always read. Photo details (date taken, camera, whether there is a location) are read from the start of each photo. Colours, video lengths and duplicate checks are only worked out when a rule asks for them.",
+    body: "Names, sizes and dates are always read. Photos are also read for the date they were taken, files of the same size are compared to find exact copies, and small pictures are made for the preview. Colours are only worked out when a rule asks for them. All of it happens in this browser.",
   },
   {
     title: "Nothing moves until you say so",
-    body: "You see where every file will go, and how many, before anything changes. The browser asks you separately for permission to read the folder and to change it.",
+    body: "You see every folder and how many files go into it before anything changes. The browser asks for your permission to change the folder when you choose it.",
   },
   {
     title: "Nothing is deleted or replaced",
@@ -24,8 +24,12 @@ const POINTS: { title: string; body: string }[] = [
     body: "Every step is written to a journal in your browser's own storage before it happens, so a run can be finished or put back even after the tab closes. The journal keeps your last five runs, and you can clear it by clearing this site's data.",
   },
   {
-    title: "Rules you share carry no files",
-    body: "A shared rules link holds only the rules, in the part of the address browsers never send to a server. Opening it changes nothing until you choose a folder and apply.",
+    title: "Sample photos are made in your browser",
+    body: "Try with sample photos paints a made-up folder inside this browser's own private storage. The move and the undo are real, and they never touch your own files.",
+  },
+  {
+    title: "The reel is yours",
+    body: "The 9:16 video is recorded in your browser from the preview. It shows pictures, folder names and counts, never a file name, and it goes nowhere unless you save it and share it yourself.",
   },
   {
     title: "In your Drey storage",

@@ -10,16 +10,18 @@ const SKIP_DIRS = /^(node_modules|__pycache__|\$recycle\.bin|system volume infor
 export type ScanResult = {
   files: FileFacts[];
   dirs: string[][];
-  handles: Map<string, FileLike>;
   skipped: number;
   unreadable: number;
   truncated: boolean;
 };
 
+// listed: files found so far; read: how many of them have their size, type and date.
+export type ScanProgress = { listed: number; read: number; photos: number; videos: number };
+
 export type ScanOptions = {
   recursive: boolean;
   limit?: number;
-  onProgress?: (found: number) => void;
+  onProgress?: (p: ScanProgress) => void;
   stop?: () => boolean;
 };
 
@@ -28,12 +30,14 @@ export const SCAN_LIMIT = 200_000;
 export async function scanFolder(root: DirLike, opts: ScanOptions): Promise<ScanResult> {
   const files: FileFacts[] = [];
   const dirs: string[][] = [];
-  const handles = new Map<string, FileLike>();
   const limit = opts.limit ?? SCAN_LIMIT;
   let skipped = 0;
   let unreadable = 0;
   let truncated = false;
   let sinceYield = 0;
+  let photos = 0;
+  let videos = 0;
+  const report = () => opts.onProgress?.({ listed: pending.length, read: files.length + unreadable, photos, videos });
 
   const pending: { handle: FileLike; dir: string[] }[] = [];
   const walk = async (dir: DirLike, path: string[]) => {
@@ -59,7 +63,7 @@ export async function scanFolder(root: DirLike, opts: ScanOptions): Promise<Scan
       pending.push({ handle: entry, dir: path });
       if (++sinceYield >= 250) {
         sinceYield = 0;
-        opts.onProgress?.(pending.length);
+        report();
         await new Promise((r) => setTimeout(r, 0));
       }
     }
@@ -76,15 +80,16 @@ export async function scanFolder(root: DirLike, opts: ScanOptions): Promise<Scan
         const f: FileFacts = { id, dir, name: handle.name, ext: extOf(handle.name), kind: kindOf(handle.name, file.type), size: file.size, modified: file.lastModified };
         f.screenshot = looksLikeScreenshot(f);
         files.push(f);
-        handles.set(id, handle);
+        if (f.kind === "image" || f.kind === "raw") photos++;
+        else if (f.kind === "video") videos++;
       } catch {
         unreadable++;
       }
-      if (files.length % 250 === 0) opts.onProgress?.(files.length);
+      if ((files.length + unreadable) % 50 === 0) report();
     }
   };
   await Promise.all(Array.from({ length: 16 }, worker));
   files.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  opts.onProgress?.(files.length);
-  return { files, dirs, handles, skipped, unreadable, truncated };
+  report();
+  return { files, dirs, skipped, unreadable, truncated };
 }

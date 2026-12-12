@@ -4,8 +4,9 @@ import { parseExifDate } from "@/lib/organise/facts";
 import { HASH_SIDE, SHARP_SIDE, brightnessOf, perceptualHash, sharpness, toGray, toneOfPixels } from "@/lib/organise/vision";
 import type { Tone } from "@/lib/organise/types";
 
-export type FactsRequest = { id: string; file: File; exif: boolean; pixels: boolean; thumb: boolean; hash: boolean };
+export type FactsRequest = { token: number; id: string; file: File; exif: boolean; pixels: boolean; thumb: boolean; hash: boolean };
 export type FactsReply = {
+  token: number;
   id: string;
   taken?: number;
   camera?: string;
@@ -123,7 +124,7 @@ const attempt = async (step: () => Promise<void>) => {
 
 self.onmessage = async (ev: MessageEvent<FactsRequest>) => {
   const req = ev.data;
-  const out: FactsReply = { id: req.id };
+  const out: FactsReply = { token: req.token, id: req.id };
   if (req.exif) await attempt(() => readExif(req.file, out));
   if (req.pixels || req.thumb)
     await attempt(async () => {

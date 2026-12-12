@@ -36,11 +36,11 @@ export const KIND_LABEL: Record<Kind, string> = {
 };
 
 export const TONE_LABEL: Record<Tone, string> = {
-  dark: "Night and moody",
-  bright: "Bright and airy",
+  dark: "Night & moody",
+  bright: "Bright & airy",
   warm: "Golden hour",
-  cool: "Sky and sea",
-  green: "Green and leafy",
+  cool: "Sky & sea",
+  green: "Green hills",
   neutral: "Everyday",
 };
 

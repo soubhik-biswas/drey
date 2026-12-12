@@ -1,5 +1,5 @@
 import { withNumber } from "./pattern";
-import type { OpKind, Place, PlannedOp } from "./types";
+import type { OpKind, Place, PlannedOp, Rule } from "./types";
 
 export type Stat = { kind: "file"; size: number } | { kind: "dir" } | null;
 
@@ -39,7 +39,10 @@ export type JournalOp = PlannedOp & { index: number; status: OpStatus; error?: s
 
 export type RunState = "applying" | "applied" | "undoing" | "undone";
 
-export type SourceRef = { kind: "local"; handle?: unknown; name: string } | { kind: "drey"; bucket: number; prefix: string; name: string } | { kind: "demo"; name: string };
+export type SourceRef = { kind: "local"; handle?: unknown; name: string } | { kind: "drey"; bucket: number; prefix: string; name: string } | { kind: "sample"; name: string };
+
+// The rules and mode a run was planned with, so the same plan can be offered again after the tab was closed.
+export type Intent = { rules: Rule[]; copy: boolean };
 
 export type RunRecord = {
   id: string;
@@ -50,6 +53,7 @@ export type RunRecord = {
   createdDirs: string[][];
   finished?: number;
   stopped?: string;
+  intent?: Intent;
 };
 
 export interface JournalStore {
@@ -67,6 +71,7 @@ export type RunSummary = {
   done: number;
   failed: Failure[];
   skipped: Failure[];
+  renamed: number;
   foldersMade: number;
   foldersRemoved: number;
   stopped: string | null;
@@ -141,10 +146,20 @@ async function settle(source: Source, op: JournalOp): Promise<"done" | "redo"> {
   return "redo";
 }
 
-export async function startRun(store: JournalStore, source: SourceRef, ops: PlannedOp[], id = newRunId()): Promise<RunRecord> {
-  const run: RunRecord = { id, source, created: Date.now(), state: "applying", total: ops.length, createdDirs: [] };
+export async function startRun(store: JournalStore, source: SourceRef, ops: PlannedOp[], id = newRunId(), intent?: Intent): Promise<RunRecord> {
+  const run: RunRecord = { id, source, created: Date.now(), state: "applying", total: ops.length, createdDirs: [], ...(intent ? { intent } : {}) };
   await store.createRun(run, ops.map((op, index) => ({ ...op, index, status: "pending" })));
   return run;
+}
+
+// Puts the files that failed back in the queue, so applying the run again tries only those.
+export async function retryFailed(store: JournalStore, runId: string): Promise<number> {
+  const loaded = await store.getRun(runId);
+  if (!loaded) throw new Error("That run isn't in the journal any more.");
+  const failed = loaded.ops.filter((o) => o.status === "failed");
+  for (const op of failed) await store.updateOp(runId, { ...op, status: "pending", error: undefined });
+  if (failed.length) await store.updateRun(runId, { state: "applying" });
+  return failed.length;
 }
 
 export async function applyRun(
@@ -351,10 +366,12 @@ function summarise(ops: JournalOp[], foldersMade: number, foldersRemoved: number
   const failed: Failure[] = [];
   const skipped: Failure[] = [];
   let done = 0;
+  let renamed = 0;
   for (const op of ops) {
+    if (op.status === "done" && op.kind !== "rename" && op.to && op.to.name !== op.from.name) renamed++;
     if (op.status === "done" || op.status === "undone") done++;
     else if (op.status === "failed" || op.status === "kept") failed.push({ name: op.from.name, reason: op.error ?? "Something went wrong." });
     else if (op.status === "skipped" && op.error) skipped.push({ name: op.from.name, reason: op.error });
   }
-  return { done, failed, skipped, foldersMade, foldersRemoved, stopped, ms: performance.now() - t0 };
+  return { done, failed, skipped, renamed, foldersMade, foldersRemoved, stopped, ms: performance.now() - t0 };
 }

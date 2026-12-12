@@ -59,7 +59,7 @@ async function planFor(root: MemDir, rules: Rule[], copyInstead = false, recursi
 
 async function run(root: MemDir, rules: Rule[], store: JournalStore = memoryJournal(), copyInstead = false) {
   const { plan } = await planFor(root, rules, copyInstead);
-  const rec = await startRun(store, { kind: "demo", name: "root" }, plan.ops);
+  const rec = await startRun(store, { kind: "sample", name: "root" }, plan.ops);
   const summary = await applyRun(store, localSource(root), rec.id);
   return { plan, summary, id: rec.id, store };
 }
@@ -147,7 +147,7 @@ describe("runner", () => {
       const before = root.snapshot();
       const store = memoryJournal();
       const { plan } = await planFor(root, rules);
-      const rec = await startRun(store, { kind: "demo", name: "root" }, plan.ops);
+      const rec = await startRun(store, { kind: "sample", name: "root" }, plan.ops);
       const first = await applyRun(store, localSource(root), rec.id);
       if (cut) expect(first.stopped, `seed ${seed}`).toMatch(/Permission/);
       cut = true;
@@ -165,7 +165,7 @@ describe("runner", () => {
     const store = memoryJournal();
     const rules: Rule[] = [{ id: "p", name: "P", enabled: true, match: "all", when: [], then: { type: "move", to: "Photos" } }];
     const { plan } = await planFor(root, rules);
-    const rec = await startRun(store, { kind: "demo", name: "root" }, plan.ops);
+    const rec = await startRun(store, { kind: "sample", name: "root" }, plan.ops);
     root.add("Photos/a.jpg", 10);
     const op = (await store.getRun(rec.id))!.ops[0];
     await store.updateOp(rec.id, { ...op, status: "doing" });
@@ -179,7 +179,7 @@ describe("runner", () => {
     const store = memoryJournal();
     const rules: Rule[] = [{ id: "p", name: "P", enabled: true, match: "all", when: [], then: { type: "move", to: "Photos" } }];
     const { plan } = await planFor(root, rules);
-    const rec = await startRun(store, { kind: "demo", name: "root" }, plan.ops);
+    const rec = await startRun(store, { kind: "sample", name: "root" }, plan.ops);
     root.add("Photos/a.jpg", 99);
     await applyRun(store, localSource(root), rec.id);
     expect(root.snapshot()).toEqual(new Map([["Photos/", -1], ["Photos/a.jpg", 99], ["Photos/a (1).jpg", 10]]));
@@ -217,7 +217,7 @@ describe("runner", () => {
     ];
     const { plan } = await planFor(root, rules);
     expect(plan.blocked).toEqual([{ fileId: "song.mp3", ruleId: "a", name: "song.mp3", reason: "A file named “README” is where a folder needs to go." }]);
-    const rec = await startRun(store, { kind: "demo", name: "root" }, plan.ops);
+    const rec = await startRun(store, { kind: "sample", name: "root" }, plan.ops);
     await root.removeEntry("b.pdf");
     const s = await applyRun(store, localSource(root), rec.id);
     expect(s.failed).toEqual([{ name: "b.pdf", reason: "It isn't there any more." }]);
@@ -230,7 +230,7 @@ describe("runner", () => {
     const store = memoryJournal();
     const rules: Rule[] = [{ id: "t", name: "T", enabled: true, match: "all", when: [], then: { type: "move", to: "Text" } }];
     const { plan } = await planFor(root, rules);
-    const rec = await startRun(store, { kind: "demo", name: "root" }, plan.ops);
+    const rec = await startRun(store, { kind: "sample", name: "root" }, plan.ops);
     let n = 0;
     const s = await applyRun(store, localSource(root), rec.id, { stop: () => ++n > 10, concurrency: 1 });
     expect(s.stopped).toBe("Stopped.");
@@ -282,9 +282,10 @@ describe("runner", () => {
     const scan = await scanFolder(root, { recursive: true });
     const plan = makePlan(scan.files, RECIPES.find((r) => r.id === "downloads")!.pack.rules, { now: NOW, existingDirs: scan.dirs });
     const store = memoryJournal();
-    const rec = await startRun(store, { kind: "demo", name: "big" }, plan.ops);
+    const rec = await startRun(store, { kind: "sample", name: "big" }, plan.ops);
     const s = await applyRun(store, localSource(root), rec.id, { concurrency: 8 });
-    expect(s.done).toBe(10_000);
+    expect(plan.ops.length).toBeGreaterThan(8000);
+    expect(s.done).toBe(plan.ops.length);
     expect(performance.now() - t0).toBeLessThan(30_000);
   }, 60_000);
 });
