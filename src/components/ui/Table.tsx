@@ -1,6 +1,9 @@
 import { cn } from "./cn";
-import { Icon, type IconName } from "./Icon";
+import { Icon } from "./Icon";
+import { BADGE_TONE, badgeKind, fileKind, kindIcon, type FileKind } from "./file-kind";
 import { splitName } from "./middle-ellipsis";
+
+export { fileKind, type FileKind } from "./file-kind";
 
 export const LIBRARY_COLUMNS = "minmax(0,1fr) 200px 110px 130px 40px";
 export const LIBRARY_COLUMNS_PHONE = "minmax(0,1fr) 40px";
@@ -113,47 +116,6 @@ export function MiddleEllipsis({ text, tail = 8, className }: { text: string; ta
   );
 }
 
-export type FileKind = "folder" | "image" | "video" | "audio" | "pdf" | "doc" | "sheet" | "slides" | "code" | "markdown" | "text" | "file";
-
-const kindIcon: Record<FileKind, IconName> = {
-  folder: "folder",
-  image: "image",
-  video: "video",
-  audio: "audio",
-  pdf: "pdf",
-  doc: "doc",
-  sheet: "sheet",
-  slides: "slides",
-  code: "code",
-  markdown: "markdown",
-  text: "doc",
-  file: "file",
-};
-
-const ext: [RegExp, FileKind][] = [
-  [/\.(jpe?g|png|gif|webp|avif|heic|heif|bmp|tiff?|svg|raw|cr2|nef|dng)$/i, "image"],
-  [/\.(mp4|mov|m4v|webm|mkv|avi|3gp)$/i, "video"],
-  [/\.(mp3|m4a|wav|flac|aac|ogg|opus)$/i, "audio"],
-  [/\.pdf$/i, "pdf"],
-  [/\.(docx?|odt|rtf|pages)$/i, "doc"],
-  [/\.(xlsx?|ods|csv|tsv|numbers)$/i, "sheet"],
-  [/\.(pptx?|odp|key)$/i, "slides"],
-  [/\.(md|markdown)$/i, "markdown"],
-  [/\.(txt|log)$/i, "text"],
-  [/\.(js|ts|tsx|jsx|json|py|rb|go|rs|java|c|cpp|h|css|html|sh|ya?ml|toml|sql)$/i, "code"],
-];
-
-export function fileKind(name: string, mime?: string | null): FileKind {
-  if (name.endsWith("/")) return "folder";
-  if (mime) {
-    if (mime.startsWith("image/")) return "image";
-    if (mime.startsWith("video/")) return "video";
-    if (mime.startsWith("audio/")) return "audio";
-    if (mime === "application/pdf") return "pdf";
-  }
-  return ext.find(([re]) => re.test(name))?.[1] ?? "file";
-}
-
 export function FileIcon({ kind, size = "md", className }: { kind: FileKind; size?: "sm" | "md"; className?: string }) {
   return (
     <span
@@ -161,7 +123,7 @@ export function FileIcon({ kind, size = "md", className }: { kind: FileKind; siz
       className={cn(
         "inline-flex shrink-0 items-center justify-center",
         size === "md" ? "size-9 rounded-[9px]" : "size-7 rounded-[7px]",
-        kind === "folder" ? "bg-selected text-link" : "bg-sunken text-muted",
+        BADGE_TONE[badgeKind(kind)],
         className,
       )}
     >

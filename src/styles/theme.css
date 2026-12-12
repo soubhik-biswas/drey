@@ -46,6 +46,12 @@
   --color-group-protect-tint: var(--group-protect-tint);
   --color-group-manage: var(--group-manage);
   --color-group-manage-tint: var(--group-manage-tint);
+  --color-kind-video: var(--kind-video);
+  --color-kind-video-tint: var(--kind-video-tint);
+  --color-kind-archive: var(--kind-archive);
+  --color-kind-archive-tint: var(--kind-archive-tint);
+  --color-kind-other: var(--kind-other);
+  --color-kind-other-tint: var(--kind-other-tint);
 
   --font-sans: var(--font-sans);
   --font-hand: var(--font-hand);

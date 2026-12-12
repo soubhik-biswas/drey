@@ -47,6 +47,12 @@
   --group-protect-tint: var(--vault-tint);
   --group-manage: #1F6B66;
   --group-manage-tint: #DDEFEC;
+  --kind-video: #9B3D68;
+  --kind-video-tint: #F7E3EC;
+  --kind-archive: #7A5A2E;
+  --kind-archive-tint: #F1E7D6;
+  --kind-other: #4F5663;
+  --kind-other-tint: #E8EAEE;
 
   --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
   --font-hand: 'Kalam', ui-rounded, cursive;
@@ -146,6 +152,12 @@
     --vault-tint: #251D33;
     --group-manage: #7FCFC8;
     --group-manage-tint: #14292A;
+    --kind-video: #F0A3C4;
+    --kind-video-tint: #33192A;
+    --kind-archive: #D8B77E;
+    --kind-archive-tint: #2C2418;
+    --kind-other: #B7BDC8;
+    --kind-other-tint: #23262C;
     --trash: #D3BDB3;
     --trash-tint: #2A2421;
   }
@@ -189,6 +201,12 @@
   --vault-tint: #251D33;
   --group-manage: #7FCFC8;
   --group-manage-tint: #14292A;
+  --kind-video: #F0A3C4;
+  --kind-video-tint: #33192A;
+  --kind-archive: #D8B77E;
+  --kind-archive-tint: #2C2418;
+  --kind-other: #B7BDC8;
+  --kind-other-tint: #23262C;
   --trash: #D3BDB3;
   --trash-tint: #2A2421;
 }
