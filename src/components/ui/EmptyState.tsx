@@ -3,12 +3,15 @@
 import { useEffect, useRef } from "react";
 import { drawIn } from "@/client/motion";
 import { cn } from "./cn";
+import { GROUP_ART, type GroupTone } from "./group-tone";
 import { Mascot, type MascotPose } from "./Mascot";
+import { useTone } from "./ToneScope";
 
 export type EmptyStateProps = {
   title: React.ReactNode;
   description?: React.ReactNode;
   pose?: MascotPose;
+  tone?: GroupTone;
   actions?: React.ReactNode;
   drawKey?: string;
   size?: "default" | "compact";
@@ -16,7 +19,9 @@ export type EmptyStateProps = {
   className?: string;
 };
 
-export function EmptyState({ title, description, pose = "carrying", actions, drawKey, size = "default", bare, className }: EmptyStateProps) {
+export function EmptyState({ title, description, pose = "carrying", tone, actions, drawKey, size = "default", bare, className }: EmptyStateProps) {
+  const page = useTone();
+  const hue = tone ?? page;
   const art = useRef<HTMLDivElement>(null);
   const text = useRef<HTMLDivElement>(null);
   const key = drawKey ?? (typeof title === "string" ? title : undefined);
@@ -35,7 +40,7 @@ export function EmptyState({ title, description, pose = "carrying", actions, dra
         className,
       )}
     >
-      <div ref={art}>
+      <div ref={art} className={hue ? GROUP_ART[hue] : undefined}>
         <Mascot pose={pose} size={size === "compact" ? 72 : 96} />
       </div>
       <div ref={text} className="mt-2 flex flex-col items-center">

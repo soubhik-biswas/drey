@@ -94,6 +94,10 @@ export function isActive(item: { href: string; match?: NavItem["match"] }, path:
   return item.match ? item.match(path) : under(item.href)(path);
 }
 
+export function groupOfPath(path: string, role: Role): GroupId | null {
+  return navItems(role).find((i) => isActive(i, path))?.group ?? null;
+}
+
 export async function signOut() {
   await api("/auth/signout", { body: {} });
   location.href = "/signin";

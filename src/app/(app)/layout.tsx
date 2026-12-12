@@ -8,6 +8,7 @@ import { PhoneAppBar } from "@/components/shell/PhoneAppBar";
 import { PhoneBottomBar } from "@/components/shell/PhoneBottomBar";
 import { CommandPalette } from "@/components/shell/CommandPalette";
 import { OfflineBanner } from "@/components/shell/OfflineBanner";
+import { PageTone } from "@/components/shell/PageTone";
 import { ShellUploadPanel } from "@/components/shell/ShellUploadPanel";
 import { TwoStepNotice } from "@/components/shell/TwoStepNotice";
 import { BudgetBanner } from "@/components/cost/BudgetBanner";
@@ -42,7 +43,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           className="min-w-0 flex-1 px-4 pt-1 pb-[calc(var(--bottombar-height)+var(--safe-bottom)+88px)] outline-none md:px-6 md:pt-6 md:pb-24 lg:px-8 lg:pt-7"
         >
           <TwoStepNotice user={me} />
-          {children}
+          <PageTone role={me.role}>{children}</PageTone>
         </main>
       </div>
       <PhoneBottomBar me={who} storage={buckets} endingSoon={endingSoon} dreyName={name} />

@@ -22,6 +22,8 @@ export { Meter, type MeterProps, type MeterSegment, type MeterTone } from "./Met
 export { Avatar, AvatarStack, initials, type AvatarProps } from "./Avatar";
 export { Skeleton, SkeletonRows } from "./Skeleton";
 export { EmptyState, type EmptyStateProps } from "./EmptyState";
+export { GROUP_ART, type GroupTone } from "./group-tone";
+export { ToneScope, useTone } from "./ToneScope";
 export { Card, CardHeader, cardClass, type CardProps, type CardPadding } from "./Card";
 export {
   Table,
