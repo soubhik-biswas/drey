@@ -235,11 +235,13 @@ export default function CostPage() {
             <Button variant="primary" icon="budget" href="/settings/protection">
               {budgetSet ? "Change budget" : "Set a budget"}
             </Button>
+            <Button type="button" icon="coin" aria-expanded={currencyOpen} aria-label={`Currency: ${currency.name} (${currency.code}). Change it`} onClick={() => setCurrencyOpen(true)}>
+              {currency.code}
+            </Button>
             <Menu
               trigger={<IconButton icon="more" label="More options" variant="outline" />}
               align="end"
               items={[
-                { label: "Change currency", icon: "coin", onSelect: () => setCurrencyOpen(true) },
                 { label: "Prices by region", icon: "globe", href: "#prices" },
                 { label: "Cost guards", icon: "pause-shield", href: "/settings/protection#guards" },
               ]}
