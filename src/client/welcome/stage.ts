@@ -18,7 +18,9 @@ export type WelcomeStage = {
 export const PHONE_BELOW = 700;
 const SORTED_NOTE = "Sorted in 4.4 s · sample photos";
 
-export function createWelcomeStage(stage: HTMLElement, opts: { theme: "light" | "dark" }): WelcomeStage {
+// With solo, only the drive half runs and it fills the stage; the other half's elements stay hidden.
+export function createWelcomeStage(stage: HTMLElement, opts: { theme: "light" | "dark"; solo?: boolean }): WelcomeStage {
+  const solo = !!opts.solo;
   const doc = stage.ownerDocument;
   const win = doc.defaultView ?? window;
   const q = <T extends Element>(n: string) => stage.querySelector<T>(`[data-w="${n}"]`)!;
@@ -164,7 +166,7 @@ export function createWelcomeStage(stage: HTMLElement, opts: { theme: "light" | 
 
   // Each half is 60% wide; the right one slides so the visible split runs from 44/56 to 56/44.
   function applySplit() {
-    if (M.mode === "phone") {
+    if (M.mode === "phone" || solo) {
       M.visL = M.visR = M.W;
       el.halfR.style.transform = "";
       el.ctlL.style.transform = "";
@@ -191,7 +193,7 @@ export function createWelcomeStage(stage: HTMLElement, opts: { theme: "light" | 
   }
 
   function setActive() {
-    const a: Half = M.mode === "phone" ? "" : hoverHalf || kbHalf || "";
+    const a: Half = M.mode === "phone" || solo ? "" : hoverHalf || kbHalf || "";
     if (a === active) return;
     active = a;
     stage.dataset.active = a;
@@ -1105,7 +1107,7 @@ export function createWelcomeStage(stage: HTMLElement, opts: { theme: "light" | 
 
   function renderAll() {
     drive.render();
-    organise.render();
+    if (!solo) organise.render();
   }
 
   function setPaused(which: "l" | "r", v: boolean) {
@@ -1122,7 +1124,7 @@ export function createWelcomeStage(stage: HTMLElement, opts: { theme: "light" | 
     M.dpr = Math.min(2, win.devicePixelRatio || 1);
     M.panelW = el.cvL.clientWidth || M.W;
     M.panelH = el.cvL.clientHeight || M.H;
-    for (const c of [el.cvL, el.cvR]) {
+    for (const c of solo ? [el.cvL] : [el.cvL, el.cvR]) {
       const w = Math.max(1, Math.round(M.panelW * M.dpr));
       const h = Math.max(1, Math.round(M.panelH * M.dpr));
       if (c.width !== w || c.height !== h) {
@@ -1182,7 +1184,8 @@ export function createWelcomeStage(stage: HTMLElement, opts: { theme: "light" | 
     { threshold: 0.01 },
   );
   io.observe(el.halfL);
-  io.observe(el.halfR);
+  if (solo) organise.loop.visible = false;
+  else io.observe(el.halfR);
   on(doc, "visibilitychange", () => {
     tabHidden = doc.hidden;
     if (tabHidden) return;
@@ -1221,7 +1224,7 @@ export function createWelcomeStage(stage: HTMLElement, opts: { theme: "light" | 
   on(stage, "keydown", (ev) => {
     const e = ev as KeyboardEvent;
     if (e.code !== "Space" || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
-    if ((e.target as Element).closest("button,a,input,select,textarea,[contenteditable='true']")) return;
+    if (solo || (e.target as Element).closest("button,a,input,select,textarea,[contenteditable='true']")) return;
     e.preventDefault();
     organise.sortNow();
   });
@@ -1237,13 +1240,13 @@ export function createWelcomeStage(stage: HTMLElement, opts: { theme: "light" | 
     setPaused("l", false);
     setPaused("r", false);
     drive.restart();
-    organise.restart();
+    if (!solo) organise.restart();
   });
   void doc.fonts.ready.then(() => {
     if (!dead) renderAll();
   });
   drive.restart();
-  organise.restart();
+  if (!solo) organise.restart();
 
   return {
     setTheme(t) {

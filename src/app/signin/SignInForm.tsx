@@ -6,13 +6,64 @@ import { api, ApiError, errorText } from "@/client/api";
 import { formatTime } from "@/client/format";
 import { safeNext } from "@/client/redirect";
 import { flag } from "@/lib/flags";
-import { Banner, Button, Field, InlinePanel, Input, Logo } from "@/components/ui";
-import { AuthCard, AuthShell } from "@/components/auth/AuthShell";
+import { Banner, Button, Field, Icon, InlinePanel, Input, Logo, buttonClass, useMediaQuery } from "@/components/ui";
+import { AuthCard } from "@/components/auth/AuthShell";
 import { TwoStepForm } from "@/components/auth/TwoStepForm";
+import { PasswordInput } from "@/components/setup/WizardChrome";
+import { DriveScene } from "@/components/welcome/DriveScene";
 
 type Mode = "link" | "password";
 
-export function SignInForm({ dreyName, host, next, emailLinks = false }: { dreyName: string; host: string; next?: string; emailLinks?: boolean }) {
+function Shell({ children }: { children: React.ReactNode }) {
+  const wide = useMediaQuery("(min-width: 1024px)");
+  return (
+    <div className="grid min-h-dvh lg:grid-cols-[minmax(440px,560px)_1fr]">
+      <main className="paper-dots flex min-w-0 flex-col justify-center px-6 pt-[calc(40px+var(--safe-top))] pb-[calc(40px+var(--safe-bottom))] max-sm:px-4">
+        <div className="mx-auto w-full max-w-[440px]">
+          {children}
+          <p className="mt-6 text-center text-caption text-muted">Drey · open source drive</p>
+        </div>
+      </main>
+      {wide && (
+        <aside aria-label="A look at your drive" className="relative min-w-0 border-l border-line">
+          <DriveScene />
+        </aside>
+      )}
+    </div>
+  );
+}
+
+function OrganiseCard() {
+  return (
+    <a
+      href="/organise"
+      className="mt-4 flex items-center gap-3 rounded-lg border border-line bg-surface p-4 text-ink no-underline transition-colors duration-(--duration-quick) ease-drey hover:border-line-strong focus-visible:focus-ring"
+    >
+      <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-full bg-sunken text-ink">
+        <Icon name="wand" size={20} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-semibold">Smart Organise</span>
+        <span className="block text-small text-muted">Tidy a folder on this computer. No sign-in needed.</span>
+      </span>
+      <span className={buttonClass({ size: "sm" })}>Try it</span>
+    </a>
+  );
+}
+
+export function SignInForm({
+  dreyName,
+  host,
+  next,
+  emailLinks = false,
+  passkeys = false,
+}: {
+  dreyName: string;
+  host: string;
+  next?: string;
+  emailLinks?: boolean;
+  passkeys?: boolean;
+}) {
   const [mode, setMode] = useState<Mode>(emailLinks ? "link" : "password");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -90,7 +141,7 @@ export function SignInForm({ dreyName, host, next, emailLinks = false }: { dreyN
 
   if (ticket)
     return (
-      <AuthShell>
+      <Shell>
         <AuthCard>
           <TwoStepForm
             ticket={ticket}
@@ -103,21 +154,14 @@ export function SignInForm({ dreyName, host, next, emailLinks = false }: { dreyN
             initialMode={recoveryNext ? "recovery" : "code"}
           />
         </AuthCard>
-        <p className="mt-6 text-center text-caption text-muted">Drey · open source drive</p>
-        {flag("organise") && (
-          <p className="mt-2 text-center text-small">
-            <a href="/organise" className="font-semibold text-link underline-offset-2 hover:underline">
-              Tidy a folder on this computer, no sign-in needed
-            </a>
-          </p>
-        )}
-      </AuthShell>
+        {flag("organise") && <OrganiseCard />}
+      </Shell>
     );
 
   const textLink = "hit-area relative rounded-xs text-link underline underline-offset-[3px] hover:text-ink";
 
   return (
-    <AuthShell>
+    <Shell>
       <AuthCard>
         <div className="flex flex-col items-center text-center">
           <Logo size={56} draw decorative />
@@ -125,15 +169,20 @@ export function SignInForm({ dreyName, host, next, emailLinks = false }: { dreyN
           {host && <p className="mt-1 text-small text-muted">{host}</p>}
         </div>
 
-        <Button variant="primary" size="lg" block icon="passkey" type="button" onClick={passkey} disabled={!!busy} loading={busy === "passkey"} className="mt-6">
-          {busy === "passkey" ? "Waiting for your passkey" : "Continue with passkey"}
-        </Button>
-
-        <div className="my-5 flex items-center gap-3 text-small text-muted" aria-hidden="true">
-          <span className="h-px flex-1 bg-line" />
-          or
-          <span className="h-px flex-1 bg-line" />
-        </div>
+        {passkeys ? (
+          <>
+            <Button variant="primary" size="lg" block icon="passkey" type="button" onClick={passkey} disabled={!!busy} loading={busy === "passkey"} className="mt-6">
+              {busy === "passkey" ? "Waiting for your passkey" : "Continue with passkey"}
+            </Button>
+            <div className="my-5 flex items-center gap-3 text-small text-muted" aria-hidden="true">
+              <span className="h-px flex-1 bg-line" />
+              or
+              <span className="h-px flex-1 bg-line" />
+            </div>
+          </>
+        ) : (
+          <div className="mt-6" />
+        )}
 
         {mode === "link" && sent ? (
           <div role="status">
@@ -176,7 +225,7 @@ export function SignInForm({ dreyName, host, next, emailLinks = false }: { dreyN
                 {error}
               </Banner>
             )}
-            <Button type="submit" size="lg" block icon="mail" disabled={!!busy} loading={busy === "link"} className="mt-1">
+            <Button type="submit" variant={passkeys ? "default" : "primary"} size="lg" block icon="mail" disabled={!!busy} loading={busy === "link"} className="mt-1">
               {busy === "link" ? "Sending link" : "Email me a sign-in link"}
             </Button>
           </form>
@@ -191,7 +240,7 @@ export function SignInForm({ dreyName, host, next, emailLinks = false }: { dreyN
               <Input ref={emailRef} type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username webauthn" />
             </Field>
             <Field label="Password">
-              <Input ref={passwordRef} type="password" required value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+              <PasswordInput ref={passwordRef} required value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
             </Field>
             {error && (
               <Banner
@@ -213,7 +262,7 @@ export function SignInForm({ dreyName, host, next, emailLinks = false }: { dreyN
                 {error}
               </Banner>
             )}
-            <Button type="submit" size="lg" block disabled={!!busy} loading={busy === "password"} className="mt-1">
+            <Button type="submit" variant={passkeys ? "default" : "primary"} size="lg" block disabled={!!busy} loading={busy === "password"} className="mt-1">
               {busy === "password" ? "Signing in" : "Sign in"}
             </Button>
           </form>
@@ -266,14 +315,7 @@ export function SignInForm({ dreyName, host, next, emailLinks = false }: { dreyN
           </InlinePanel>
         )}
       </AuthCard>
-      <p className="mt-6 text-center text-caption text-muted">Drey · open source drive</p>
-      {flag("organise") && (
-        <p className="mt-2 text-center text-small">
-          <a href="/organise" className="font-semibold text-link underline-offset-2 hover:underline">
-            Tidy a folder on this computer, no sign-in needed
-          </a>
-        </p>
-      )}
-    </AuthShell>
+      {flag("organise") && <OrganiseCard />}
+    </Shell>
   );
 }

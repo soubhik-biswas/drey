@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { dreyName, getOwner } from "@/lib/auth";
+import { anyPasskey, dreyName, getOwner } from "@/lib/auth";
 import { currentUser } from "@/lib/server-session";
 import { publicUrl } from "@/lib/config";
 import { safeNext } from "@/client/redirect";
@@ -19,5 +19,5 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
       return "";
     }
   })();
-  return <SignInForm dreyName={dreyName()} host={host} next={next} emailLinks={emailLinksAvailable()} />;
+  return <SignInForm dreyName={dreyName()} host={host} next={next} emailLinks={emailLinksAvailable()} passkeys={anyPasskey()} />;
 }

@@ -181,6 +181,10 @@ export function useResetLink(token: string, password: string): User {
   return user;
 }
 
+export function anyPasskey(): boolean {
+  return !!getDb().prepare("select 1 from passkeys limit 1").get();
+}
+
 export function passkeyCount(userId: number): number {
   return (getDb().prepare("select count(*) as n from passkeys where user_id = ?").get(userId) as { n: number }).n;
 }
