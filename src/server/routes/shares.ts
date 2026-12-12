@@ -39,11 +39,11 @@ import { getBucket } from "@/lib/buckets";
 import { normalizePrefix } from "@/lib/paths";
 
 route("GET", "/shares", (ctx) => {
-  requireOwner(ctx.principal);
+  const owner = requireOwner(ctx.principal);
   const bucketId = Number(ctx.query.get("bucket")) || undefined;
   const target = ctx.query.has("target") ? str(ctx.query.get("target")) : undefined;
   const includeEnded = ctx.query.get("all") === "1";
-  return { shares: listShares({ bucketId, target, includeEnded }).map((s) => publicShare(s, ctx.origin)) };
+  return { shares: listShares({ bucketId, target, includeEnded }).map((s) => publicShare(s, ctx.origin)), owner: { name: owner.name, email: owner.email } };
 });
 
 route("POST", "/shares", async (ctx) => {

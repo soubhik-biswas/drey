@@ -150,6 +150,7 @@ export function ShareDialog({
   const formId = useId();
   const wide = useMediaQuery("(min-width: 768px)");
   const [shares, setShares] = useState<Share[] | null>(null);
+  const [owner, setOwner] = useState<{ name: string; email: string } | null>(null);
   const [loadError, setLoadError] = useState("");
   const [kind, setKind] = useState<"user" | "link" | "request">(isFile && initialKind === "request" ? "user" : initialKind);
   const [requestBusy, setRequestBusy] = useState(false);
@@ -168,8 +169,8 @@ export function ShareDialog({
 
   const load = () => {
     setLoadError("");
-    return api<{ shares: Share[] }>(`/shares?bucket=${bucketId}&target=${encodeURIComponent(target)}`)
-      .then((r) => setShares(r.shares))
+    return api<{ shares: Share[]; owner: { name: string; email: string } }>(`/shares?bucket=${bucketId}&target=${encodeURIComponent(target)}`)
+      .then((r) => (setShares(r.shares), setOwner(r.owner)))
       .catch((err) => setLoadError(errorText(err)));
   };
 
@@ -339,9 +340,9 @@ export function ShareDialog({
       <SectionTitle className="mt-6 mb-1">People with access</SectionTitle>
       <ul className="m-0 list-none p-0">
         <li className="flex items-center gap-3 py-2.5">
-          <Avatar name="You" seed="owner" size="md" decorative />
+          {owner ? <Avatar name={owner.name || owner.email} seed={owner.email} size="md" decorative /> : <span aria-hidden="true" className="size-8 shrink-0 rounded-full bg-sunken" />}
           <div className="min-w-0 flex-1">
-            <p className="font-semibold text-ink">You</p>
+            <p className="ellipsis font-semibold text-ink">{owner?.name ? `${owner.name} (you)` : "You"}</p>
             <p className="text-caption font-normal text-muted">Owner · everything</p>
           </div>
           <Badge>Owner</Badge>
