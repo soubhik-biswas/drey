@@ -7,12 +7,12 @@ New screens that need a design. Drey's existing pages are already designed and s
 | Screen | Design | Built |
 | --- | --- | --- |
 | First screen (setup welcome: drive and Smart Organise side by side) | Done, "Drey first screen" in Claude Design | Yes |
-| Smart Organise: start, reading, plan, play, apply, applying, done, undone, error states | Prompt ready, waiting for the design | No |
+| Smart Organise: start, reading, plan, play, apply, applying, done, undone, error states | Done, in the "Drey first screen" project in Claude Design | Yes |
 | Smart Organise: privacy page | Part of the Smart Organise design | No |
-| Smart Organise result: "Set up your own drive" card (no account yet) | Part of the Smart Organise design | No |
+| Smart Organise result: "Set up your own drive" card (no account yet) | Part of the Smart Organise design | Yes |
 | Main navigation entry for Smart Organise (signed-in users) | Small; follows the existing sidebar | No |
 
-Status: the first screen is built from the approved design. The Smart Organise screens wait for their design.
+Status: the first screen and the Smart Organise screens are built from the approved design. The privacy page keeps its earlier layout.
 
 ## Problem
 

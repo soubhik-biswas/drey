@@ -47,15 +47,15 @@ Links can have a password. Guests set a password once when they accept an invite
 
 ## Smart Organise
 
-Tidy any folder in the browser at `/organise`, with no account and no setup. Pick a folder on your computer (or try the sample files), choose a recipe or write rules in plain words ("Move blurry photos into Review"), watch a preview of every file flying into its new folder, then apply. Nothing is deleted or replaced, and one click puts everything back, even after the tab was closed.
+Tidy any folder in the browser at `/organise`, with no account and no setup. Choose a folder on your computer (or try the sample photos), pick a recipe or describe a rule in plain words ("put screenshots in their own folder"), see every destination folder with its exact count, watch the sort play, then move or copy. Nothing is deleted or replaced, and one click puts everything back, even after the tab was closed.
 
-- **Rules:** when a file matches (type, name, size, date, location, colour, shape, screenshot, duplicate copy, similar shot, blurry, video length, where it is), move, copy, rename, tag or flag it, into folders like `Photos/{year}/{month} {month-name}`. Rules run top to bottom and the first match wins. Recipes: Downloads clean-up, Photo clean-up, Photos by date, By type, Photographer, Creator, Freelancer, Student and Colour story. Rules save as a file or share as a link; the rules travel in the link's `#` part, so they never reach a server.
-- **Photo sense, on this device:** exact copies by content hash; similar shots of the same moment by a 64-bit perceptual (DCT) hash, capture time, shape and light, keeping the biggest, sharpest shot; blurry photos by Laplacian variance in the sharpest part of the frame, against a limit set by the folder's own photos; colour by a saturation-weighted hue reading, so a sunset over a dark beach still counts as golden.
-- **Safe by design:** a write-ahead journal in IndexedDB records every step, so a run stopped by a closed tab resumes or undoes cleanly. A name already taken gets a number, a file already in place is left alone, and undo never removes a file someone changed since.
-- **Show it off:** the sort plays as an animation, and a 9:16 video of it can be saved and shared.
-- **Inside Drey:** a folder's More menu has Organise this folder. It sorts files in your storage with Drey's own move, copy, rename and tag actions, using the photo analysis Drey already has, so nothing is downloaded to be sorted.
+- **Rules:** each rule is which files and the folder they go to: a named folder, one folder per month, or one per colour. Rules run top to bottom and the first match wins; drag them or use the arrow keys to reorder. Recipes: Downloads clean-up, Photo clean-up, Colour story, By year and month, Photographer, Student, Creator and Freelancer. "Describe it" turns a sentence into a rule on the device, with no AI service and no network.
+- **Photo sense, on this device:** exact copies by size and then content hash, moved to a Duplicates folder and never deleted; colour by a saturation-weighted hue reading; similar shots and blurry photos when a described rule asks for them.
+- **Safe by design:** a journal in IndexedDB records every step before it happens. A move the tab closed on is put back on the next visit and can be resumed. A name already taken becomes `name (1).jpg`. Files that can't be moved are listed with the reason while the rest carry on.
+- **Show it off:** the sort plays as an animation, and a 9:16 reel of it can be saved. File names never appear in it.
+- **Inside Drey:** a folder's More menu has Organise this folder. It sorts files in your storage with Drey's own move and copy actions, using what Drey already knows about the files, so nothing is downloaded to be sorted.
 
-In Chrome and Edge it changes the folder; Safari and Firefox can preview only. Turn it off with `NEXT_PUBLIC_DREY_FLAGS=-organise`. The research, decisions and design are in [`docs/smart-organise/`](docs/smart-organise/), and how to use it is in [the guide](docs/smart-organise/guide.md).
+Chrome and Edge on a computer can sort a real folder; Safari, Firefox and phones sort the sample photos. Turn it off with `NEXT_PUBLIC_DREY_FLAGS=-organise`. The research, decisions and design are in [`docs/smart-organise/`](docs/smart-organise/), and how to use it is in [the guide](docs/smart-organise/guide.md). Browser tests: `npm run test:e2e` (first run: `npx playwright install chromium`).
 
 ## Design
 
