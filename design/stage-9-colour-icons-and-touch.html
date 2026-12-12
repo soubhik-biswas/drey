@@ -1,0 +1,704 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drey · Stage 9 · Colour, icons and touch</title>
+<style>
+:root {
+  color-scheme: light;
+  --paper: #F7F5F0; --surface: #FFFEFB; --sunken: #EFECE5; --line: #E2DED5; --line-strong: #CFC9BE;
+  --ink: #141B2B; --muted: #545A66; --action: #193F74; --action-hover: #122F59; --on-action: #FFFFFF;
+  --link: #285495; --selected: #EAF0FA; --focus: #285495; --marker: #F3DFA6; --scrim: rgba(20,27,43,.42);
+  --files: #285495; --files-tint: #EAF0FA;
+  --photos: #8A5A00; --photos-tint: #FBEFD2;
+  --sharing: #2F6B3F; --sharing-tint: #E4F0E3;
+  --protect: #5B3F86; --protect-tint: #ECE5F5;
+  --manage: #1F6B66; --manage-tint: #DDEFEC;
+  --danger: #A3312A; --danger-tint: #F9E3E0; --danger-on-ink: #F6A49B;
+  --video: #9B3D68; --video-tint: #F7E3EC;
+  --archive: #7A5A2E; --archive-tint: #F1E7D6;
+  --other: #4F5663; --other-tint: #E8EAEE;
+  --shadow-sm: 0 2px 8px rgba(20,27,43,.08); --shadow-md: 0 10px 30px rgba(20,27,43,.10); --shadow-xl: 0 24px 64px rgba(20,27,43,.28);
+  --ease: cubic-bezier(.2,.8,.2,1); --move: cubic-bezier(.65,0,.35,1);
+  --sans: 'Inter', ui-sans-serif, system-ui, sans-serif; --hand: 'Kalam', ui-rounded, cursive; --mono: ui-monospace, 'SF Mono', Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --paper: #0F131A; --surface: #171C25; --sunken: #1F2530; --line: #2A3241; --line-strong: #3A4356;
+    --ink: #F1EEE7; --muted: #A3A9B5; --action: #99C0F8; --action-hover: #B6D2FA; --on-action: #0F131A;
+    --link: #A9CBFA; --selected: #16294A; --focus: #A9CBFA; --marker: #5A4316; --scrim: rgba(0,0,0,.6);
+    --files: #A9CBFA; --files-tint: #16294A;
+    --photos: #E8B65A; --photos-tint: #2E2512;
+    --sharing: #8FCB98; --sharing-tint: #1D2A1F;
+    --protect: #B9A0E0; --protect-tint: #251D33;
+    --manage: #7FCFC8; --manage-tint: #14292A;
+    --danger: #F08C82; --danger-tint: #33191A; --danger-on-ink: #A3312A;
+    --video: #F0A3C4; --video-tint: #33192A;
+    --archive: #D8B77E; --archive-tint: #2C2418;
+    --other: #B7BDC8; --other-tint: #23262C;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #0F131A; --surface: #171C25; --sunken: #1F2530; --line: #2A3241; --line-strong: #3A4356;
+  --ink: #F1EEE7; --muted: #A3A9B5; --action: #99C0F8; --action-hover: #B6D2FA; --on-action: #0F131A;
+  --link: #A9CBFA; --selected: #16294A; --focus: #A9CBFA; --marker: #5A4316; --scrim: rgba(0,0,0,.6);
+  --files: #A9CBFA; --files-tint: #16294A;
+  --photos: #E8B65A; --photos-tint: #2E2512;
+  --sharing: #8FCB98; --sharing-tint: #1D2A1F;
+  --protect: #B9A0E0; --protect-tint: #251D33;
+  --manage: #7FCFC8; --manage-tint: #14292A;
+  --danger: #F08C82; --danger-tint: #33191A; --danger-on-ink: #A3312A;
+  --video: #F0A3C4; --video-tint: #33192A;
+  --archive: #D8B77E; --archive-tint: #2C2418;
+  --other: #B7BDC8; --other-tint: #23262C;
+}
+* { box-sizing: border-box; }
+html { background: var(--paper); }
+body { margin: 0; font: 400 14px/20px var(--sans); color: var(--ink); -webkit-font-smoothing: antialiased; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 32px 24px 96px; }
+.top { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px; margin-bottom: 8px; }
+.top h1 { flex: 1 1 420px; margin: 0; font: 600 32px/38px var(--sans); letter-spacing: -.01em; }
+.eyebrow { font: 600 11px/14px var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.lede { max-width: 72ch; margin: 8px 0 0; font-size: 16px; line-height: 24px; color: var(--muted); }
+.seg { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--sunken); }
+.seg button { min-height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; font-weight: 500; color: var(--muted); }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-sm); }
+.board { margin-top: 40px; }
+.board > header { display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 8px 12px; margin-bottom: 12px; }
+.board h2 { margin: 0; font: 600 24px/30px var(--sans); }
+.id { padding: 2px 8px; border-radius: 6px; background: var(--marker); font: 600 12px/18px var(--mono); }
+.why { grid-column: 1 / -1; max-width: 78ch; margin: 0; color: var(--muted); }
+.card { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.pad { padding: 20px; }
+.grid2 { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+.note { margin: 12px 0 0; font-size: 13px; line-height: 18px; color: var(--muted); }
+.try { margin: 0 0 12px; padding: 8px 12px; border-radius: 10px; background: var(--sunken); font-size: 13px; line-height: 24px; }
+.try b { font-weight: 600; }
+kbd { display: inline-block; min-width: 22px; padding: 1px 6px; border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 6px; background: var(--surface); font: 500 12px/16px var(--mono); text-align: center; }
+svg.i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+svg.i .f { fill: currentColor; fill-opacity: .18; stroke: none; }
+
+.hues { width: 100%; min-width: 680px; border-collapse: collapse; }
+.hues th { padding: 0 12px 8px 0; font: 600 11px/14px var(--sans); letter-spacing: .06em; text-transform: uppercase; text-align: left; color: var(--muted); }
+.hues td { padding: 10px 12px 10px 0; border-top: 1px solid var(--line); vertical-align: middle; }
+.sw { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.sw i { width: 28px; height: 28px; border-radius: 8px; background: var(--h); box-shadow: inset 0 0 0 6px var(--t); }
+.pill { display: inline-flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 12px; border-radius: 10px; background: var(--t); font-weight: 600; }
+.pill svg { color: var(--h); }
+.chip { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; border-radius: 6px; background: var(--t); color: var(--h); font: 600 12px/16px var(--sans); white-space: nowrap; }
+.chip svg { width: 14px; height: 14px; }
+.art { display: block; width: 56px; height: 48px; }
+.art .cap { fill: var(--h); }
+.art .nut { fill: var(--t); }
+.art path { stroke: var(--ink); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+.navdemo { display: grid; gap: 4px; }
+.navdemo .row { display: flex; align-items: center; gap: 12px; min-height: 36px; padding: 0 12px; border-radius: 10px; font-weight: 500; color: var(--muted); }
+.navdemo .row svg { color: var(--muted); }
+.navdemo.duo .row svg { color: var(--h); }
+.navdemo .row.on { background: var(--t); color: var(--ink); font-weight: 600; }
+.navdemo .row.on svg { color: var(--h); }
+.navdemo .cap { margin: 10px 12px 2px; font: 600 11px/14px var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+
+.badges { display: flex; flex-wrap: wrap; gap: 12px; }
+.type { display: flex; align-items: center; gap: 10px; min-width: 150px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.tb { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; background: var(--t); color: var(--h); }
+.tb.sm { width: 22px; height: 22px; border-radius: 6px; }
+.tb.sm svg { width: 14px; height: 14px; }
+.type small { display: block; color: var(--muted); }
+
+.lib { position: relative; min-height: 640px; padding: 20px; overflow: hidden; user-select: none; -webkit-user-select: none; touch-action: pan-y; }
+.lib.drop { box-shadow: inset 0 0 0 3px var(--files); background: var(--files-tint); }
+.lib h3 { margin: 0 0 10px; font: 600 11px/14px var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.folders { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); margin-bottom: 24px; }
+.folder { position: relative; display: flex; gap: 12px; align-items: center; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); transition: box-shadow 160ms var(--ease), transform 160ms var(--ease), background-color 160ms var(--ease); }
+.folder:hover { box-shadow: var(--shadow-sm); transform: translateY(-1px); }
+.folder.open { z-index: 5; }
+.folder.target { background: var(--files-tint); box-shadow: 0 0 0 2px var(--files); transform: scale(1.02); }
+.cover { position: relative; flex: none; width: 64px; height: 64px; border-radius: 10px; overflow: hidden; background: var(--sunken); }
+.cover.mosaic { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
+.cover.mosaic span { background-size: cover; }
+.cover.one span { position: absolute; inset: 0; }
+.cover.kinds { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 7px; place-items: center; }
+.cover .tint { position: absolute; inset: 0; display: grid; place-items: center; background: var(--t); color: var(--h); font-size: 28px; }
+.folder .name { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folder .meta { display: block; font-size: 13px; color: var(--muted); }
+.folder .txt { min-width: 0; flex: 1; }
+.more { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); }
+.more:hover { background: var(--sunken); color: var(--ink); }
+.menu { position: absolute; z-index: 5; top: 52px; right: 8px; width: 216px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-md); }
+.menu p { margin: 0 0 6px; font: 600 11px/14px var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.dots, .emojis { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.dots button { width: 28px; height: 28px; border: 2px solid var(--surface); border-radius: 50%; background: var(--h); box-shadow: 0 0 0 1px var(--line-strong); }
+.dots button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--ink); }
+.emojis button { width: 32px; height: 32px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font-size: 16px; }
+.emojis button[aria-pressed="true"] { border-color: var(--ink); background: var(--sunken); }
+.tiles { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); padding-bottom: 200px; }
+.tile { position: relative; border-radius: 12px; outline-offset: 3px; }
+.tile .pic { position: relative; display: block; aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden; background: var(--sunken); background-size: cover; transition: transform 160ms var(--ease), box-shadow 160ms var(--ease); }
+.tile:hover .pic { transform: translateY(-2px); box-shadow: var(--shadow-sm); }
+.tile[aria-selected="true"] .pic { box-shadow: 0 0 0 3px var(--files); }
+.tile.ghosted { opacity: .35; }
+.tile .glyph { position: absolute; inset: 0; display: grid; place-items: center; }
+.tile .glyph .tb { width: 48px; height: 48px; border-radius: 12px; }
+.tile .glyph svg { width: 24px; height: 24px; }
+.tile .corner { position: absolute; left: 8px; bottom: 8px; }
+.tile .tick { position: absolute; top: 8px; left: 8px; display: grid; place-items: center; width: 22px; height: 22px; border: 1.8px solid #fff; border-radius: 6px; background: rgba(20,27,43,.35); color: #fff; opacity: 0; transition: opacity 120ms; }
+.tile:hover .tick, .tile[aria-selected="true"] .tick, .lib.picking .tick { opacity: 1; }
+.tile[aria-selected="true"] .tick { background: var(--files); border-color: var(--files); color: var(--surface); }
+.tile .tick svg { width: 14px; height: 14px; opacity: 0; }
+.tile[aria-selected="true"] .tick svg { opacity: 1; }
+.scrub { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255,255,255,.35); opacity: 0; }
+.scrub i { display: block; height: 100%; width: 0; background: #fff; }
+.tile.scrubbing .scrub { opacity: 1; }
+.time { position: absolute; right: 8px; bottom: 10px; padding: 1px 6px; border-radius: 6px; background: rgba(20,27,43,.7); color: #fff; font: 500 12px/16px var(--mono); }
+.label { display: flex; align-items: center; gap: 6px; margin-top: 8px; padding: 0 2px; }
+.label .n { min-width: 0; font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.label input { width: 100%; height: 26px; padding: 0 6px; border: 1.5px solid var(--focus); border-radius: 6px; background: var(--surface); font-size: 13px; font-weight: 500; user-select: text; -webkit-user-select: text; }
+.sub { padding: 0 2px; font-size: 12px; line-height: 16px; color: var(--muted); }
+.band { position: absolute; z-index: 4; border: 1.5px solid var(--files); border-radius: 4px; background: color-mix(in srgb, var(--files) 14%, transparent); pointer-events: none; }
+.ghost { position: fixed; z-index: 50; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 10px; background: var(--ink); color: var(--paper); font-weight: 600; box-shadow: var(--shadow-xl); pointer-events: none; transform: translate(12px, 12px) rotate(-2deg); }
+.bar { position: absolute; z-index: 6; left: 50%; bottom: 20px; display: flex; align-items: center; gap: 4px; padding: 6px 6px 6px 14px; border-radius: 14px; background: var(--ink); color: var(--paper); box-shadow: var(--shadow-xl); transform: translate(-50%, 24px); opacity: 0; pointer-events: none; transition: transform 200ms var(--ease), opacity 160ms; white-space: nowrap; }
+.bar.on { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
+.bar b { margin-right: 10px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.bar button { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 10px; border: 0; border-radius: 9px; background: transparent; color: inherit; font-weight: 500; }
+.bar button:hover { background: color-mix(in srgb, var(--paper) 16%, transparent); }
+.bar button.del { color: var(--danger-on-ink); }
+.pop { position: absolute; z-index: 7; left: 50%; bottom: 76px; width: 240px; padding: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-md); transform: translateX(-50%); }
+.pop button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; text-align: left; }
+.pop button:hover { background: var(--sunken); }
+.tray { position: absolute; z-index: 6; right: 16px; bottom: 16px; width: 300px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow-md); overflow: hidden; }
+.tray > button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 14px; border: 0; background: transparent; font-weight: 600; text-align: left; }
+.tray > button span { flex: 1; }
+.tray ul { margin: 0; padding: 0 14px 6px; list-style: none; }
+.tray li { padding: 10px 0; border-top: 1px solid var(--line); }
+.tray .r { display: flex; align-items: center; gap: 8px; }
+.tray .r span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tray .undo { min-height: 28px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); font-weight: 600; font-size: 13px; }
+.meter { height: 4px; margin-top: 8px; border-radius: 4px; background: var(--sunken); overflow: hidden; }
+.meter i { display: block; height: 100%; border-radius: 4px; background: var(--action); transition: width 400ms var(--ease); }
+.tray small { color: var(--muted); }
+.viewer { position: fixed; z-index: 60; inset: 0; display: none; place-items: center; background: var(--scrim); }
+.viewer.on { display: grid; }
+.viewer .stage { width: min(86vw, 960px); aspect-ratio: 4 / 3; border-radius: 12px; background-size: cover; box-shadow: var(--shadow-xl); }
+.viewer .x { position: absolute; top: 20px; right: 20px; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 12px; background: var(--surface); }
+.sheet { position: fixed; z-index: 70; inset: 0; display: none; place-items: center; background: var(--scrim); }
+.sheet.on { display: grid; }
+.sheet .in { width: min(92vw, 620px); max-height: 86vh; overflow: auto; padding: 24px; border-radius: 20px; background: var(--surface); box-shadow: var(--shadow-xl); }
+.sheet h3 { margin: 0 0 4px; font: 600 24px/30px var(--sans); }
+.keys { display: grid; gap: 0 24px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); margin-top: 12px; }
+.keys div { display: flex; align-items: center; gap: 8px; min-height: 36px; border-top: 1px solid var(--line); }
+.keys span { flex: 1; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); font-weight: 600; }
+.btn.primary { border-color: var(--action); background: var(--action); color: var(--on-action); }
+.btn:hover { background: var(--sunken); }
+.btn.primary:hover { background: var(--action-hover); }
+
+.home { padding: 20px; }
+.hello { margin: 0 0 14px; font: 700 32px/38px var(--hand); }
+.strip { position: relative; display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 6px; height: 220px; border-radius: 14px; overflow: hidden; }
+.strip span { background-size: cover; background-position: center; transition: transform 400ms var(--ease); }
+.strip:hover span { transform: scale(1.03); }
+.strip .cap { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: flex-end; gap: 12px; padding: 40px 16px 14px; background: linear-gradient(transparent, rgba(15,19,26,.78)); color: #fff; }
+.strip .cap b { display: block; font: 600 18px/26px var(--sans); }
+.strip .cap small { opacity: .85; }
+.strip .cap .btn { margin-left: auto; border-color: transparent; background: #fff; color: #141B2B; }
+.quick { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin: 16px 0; }
+.quick button { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 0 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); text-align: left; transition: transform 160ms var(--ease), box-shadow 160ms var(--ease); }
+.quick button:hover { transform: translateY(-2px); box-shadow: var(--shadow-sm); }
+.quick .tb { flex: none; }
+.quick small { display: block; color: var(--muted); }
+.recent { display: grid; gap: 0; }
+.recent div { display: flex; align-items: center; gap: 12px; min-height: 52px; border-top: 1px solid var(--line); }
+.recent .th { flex: none; width: 36px; height: 36px; border-radius: 8px; background-size: cover; }
+.recent .w { flex: 1; min-width: 0; }
+.recent small { color: var(--muted); }
+
+table.plan { width: 100%; min-width: 600px; border-collapse: collapse; }
+table.plan th, table.plan td { padding: 10px 12px 10px 0; border-top: 1px solid var(--line); text-align: left; vertical-align: top; }
+table.plan th { border-top: 0; font: 600 11px/14px var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (pointer: coarse) { .more, .dots button, .emojis button { width: 44px; height: 44px; } .bar button { min-height: 44px; } }
+@media (max-width: 900px) { .tray { transition: bottom 200ms var(--ease); } .lib.picking .tray { bottom: 76px; } }
+@media (max-width: 640px) { .wrap { padding: 20px 14px 80px; } .strip { grid-template-columns: 1fr 1fr; height: 200px; } .tray { width: calc(100% - 32px); } .bar { left: 16px; right: 16px; transform: translateY(24px); overflow-x: auto; } .bar.on { transform: none; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 1ms !important; animation-duration: 1ms !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div style="flex:1 1 420px">
+      <p class="eyebrow">Drey design · Stage 9 · proposal, nothing here is built yet</p>
+      <h1>More colour, more icons, more to touch</h1>
+    </div>
+    <div class="seg" role="group" aria-label="Theme">
+      <button type="button" data-theme-pick="auto" aria-pressed="true">Auto</button>
+      <button type="button" data-theme-pick="light" aria-pressed="false">Light</button>
+      <button type="button" data-theme-pick="dark" aria-pressed="false">Dark</button>
+    </div>
+  </div>
+  <p class="lede">Twelve proposals, each with an ID so it can be approved or dropped by itself. Boards 4 to 10 are one working library: every gesture described there can be tried with a mouse, a finger or the keyboard.</p>
+
+  <section class="board" aria-labelledby="b1">
+    <header><span class="id">L1</span><h2 id="b1">Colour that carries meaning</h2>
+      <p class="why">Six hues, each allowed in four places only: the sidebar icon, the pill of the page you are on, the empty-state drawing and status chips. Words stay ink-coloured, so contrast holds in both themes. The sidebar and its pill already work this way; the drawings and chips are new.</p></header>
+    <div class="card pad" style="overflow-x:auto">
+      <table class="hues"><thead><tr><th>Area</th><th>Sidebar and pill</th><th>Empty-state drawing</th><th>Status chips</th><th>Used for</th></tr></thead><tbody id="hues"></tbody></table>
+    </div>
+  </section>
+
+  <section class="board" aria-labelledby="b2">
+    <header><span class="id">L2</span><h2 id="b2">Sidebar icons in two tones</h2>
+      <p class="why">Today every icon is a grey outline until its page is open. In two tones each icon carries its group's colour all the time, with a soft fill, so the five groups can be told apart at a glance and the open page still stands out through its pill.</p></header>
+    <div class="grid2">
+      <div class="card pad"><p class="eyebrow" style="margin:0 0 8px">Today</p><div class="navdemo" id="navNow"></div></div>
+      <div class="card pad"><p class="eyebrow" style="margin:0 0 8px">Proposed</p><div class="navdemo duo" id="navDuo"></div></div>
+    </div>
+  </section>
+
+  <section class="board" aria-labelledby="b3">
+    <header><span class="id">L3</span><h2 id="b3">A badge for each kind of file</h2>
+      <p class="why">Six kinds, each with one shape and one colour everywhere: lists, tiles, search results and folder cards. The shape does the telling; the colour only speeds it up, so the badges still work for people who cannot tell the colours apart.</p></header>
+    <div class="card pad"><div class="badges" id="badges"></div></div>
+  </section>
+
+  <section class="board" aria-labelledby="b4">
+    <header><span class="id">L4 to L10</span><h2 id="b4">A library you can handle</h2>
+      <p class="why">One working board for seven proposals. <b>L4</b> folder cards that show what is inside. <b>L5</b> a colour or emoji for a folder, from its menu. <b>L6</b> hover to look inside: folders cycle their cover, videos scrub. <b>L7</b> drag files onto a folder, or drop files from your computer onto the page. <b>L8</b> drag a box or shift-click to select, with a bar for the count and size. <b>L9</b> rename in place. <b>L10</b> a tray for uploads and background work, with Undo.</p></header>
+    <p class="try"><b>Try:</b> drag a box over tiles · drag tiles onto a folder · <kbd>Shift</kbd>-click · double-click a name or press <kbd>F2</kbd> · hover the video and a folder · open a folder's <b>…</b> · double-click a photo · press <kbd>?</kbd></p>
+    <div class="card lib" id="lib" tabindex="-1">
+      <h3>Folders</h3>
+      <div class="folders" id="folders"></div>
+      <h3>Files</h3>
+      <div class="tiles" id="tiles" role="listbox" aria-multiselectable="true" aria-label="Files"></div>
+      <div class="bar" id="bar" role="toolbar" aria-label="Selected files">
+        <b id="barText"></b>
+        <button type="button" data-act="share"></button>
+        <button type="button" data-act="move"></button>
+        <button type="button" class="del" data-act="delete"></button>
+        <button type="button" data-act="clear" aria-label="Clear selection"></button>
+      </div>
+      <div class="tray" id="tray"></div>
+    </div>
+    <p class="sr" id="live" aria-live="polite"></p>
+    <p class="note">Decisions shown here: a click still opens a file, as it does today; selecting is the tick, Shift-click, Ctrl or ⌘-click, or a dragged box. Everything a drag can do is also in the selection bar's Move, so nothing needs a mouse. Folder colours and emoji are saved in Drey's own records, never in your storage, so no file is renamed or touched.</p>
+  </section>
+
+  <section class="board" aria-labelledby="b11">
+    <header><span class="id">L11</span><h2 id="b11">From a tile into the viewer, and a sheet of shortcuts</h2>
+      <p class="why">Opening a photo grows it from its tile and closing sends it back, so the eye never loses its place. Pressing <kbd>?</kbd> anywhere lists every shortcut for the page you are on. Both are in the board above: double-click a photo, or press <kbd>?</kbd>.</p></header>
+    <div class="card pad"><button type="button" class="btn" id="openKeys">Show the shortcut sheet</button></div>
+  </section>
+
+  <section class="board" aria-labelledby="b12">
+    <header><span class="id">L12</span><h2 id="b12">A Home with something to see</h2>
+      <p class="why">Home opens on your newest album or folder as a strip of covers, then three things people come to do, then recent files. A new Drey with nothing in it shows the getting-started list instead, which is already built.</p></header>
+    <div class="card home">
+      <p class="hello">Good evening, Ritika</p>
+      <div class="strip" id="strip"></div>
+      <div class="quick" id="quick"></div>
+      <p class="eyebrow" style="margin:8px 0 4px">Recent</p>
+      <div class="recent" id="recent"></div>
+    </div>
+  </section>
+
+  <section class="board" aria-labelledby="b13">
+    <header><span class="id">Plan</span><h2 id="b13">What each one costs to build</h2>
+      <p class="why">Suggested order, smallest and safest first. Nothing changes how files are stored, named or shared.</p></header>
+    <div class="card pad" style="overflow-x:auto">
+      <table class="plan"><thead><tr><th>Order</th><th>Proposal</th><th>Size</th><th>What it needs</th></tr></thead><tbody>
+        <tr><td>1</td><td><b>L1, L2, L3</b> colour rules, two-tone icons, file badges</td><td>Small</td><td>Design-system work only. One new hue for video.</td></tr>
+        <tr><td>2</td><td><b>L8, L9, L11</b> selection box and bar, rename in place, shortcut sheet, tile-to-viewer motion</td><td>Medium</td><td>Front-end only. Reuses today's move, rename and delete.</td></tr>
+        <tr><td>3</td><td><b>L4, L5</b> folder covers, folder colour and emoji</td><td>Medium</td><td>Covers come from previews Drey already makes. Colour and emoji need one new table in Drey's records.</td></tr>
+        <tr><td>4</td><td><b>L7, L10</b> drag to move, drop to upload, the tray with Undo</td><td>Medium to large</td><td>Undo for a move is a move back. Undo for a delete works only where "Keep deleted files" is on; elsewhere the tray says so.</td></tr>
+        <tr><td>5</td><td><b>L12</b> Home cover strip and quick actions</td><td>Small</td><td>Uses albums and recent files Drey already has.</td></tr>
+        <tr><td>6</td><td><b>L6</b> hover to scrub a video, cycle a folder</td><td>Large</td><td>Folder cycling is cheap. Scrubbing needs a strip of frames made for every video, which costs storage reads and server time. Suggest folder cycling now and scrubbing later.</td></tr>
+      </tbody></table>
+    </div>
+  </section>
+</div>
+
+<div class="viewer" id="viewer" role="dialog" aria-modal="true" aria-label="Photo"><div class="stage" id="stage"></div><button type="button" class="x" id="closeViewer" aria-label="Close"></button></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle"><div class="in">
+  <h3 id="sheetTitle">Keyboard shortcuts</h3>
+  <p style="margin:0;color:var(--muted)">For the Library. Press <kbd>?</kbd> again or <kbd>Esc</kbd> to close.</p>
+  <div class="keys" id="keys"></div>
+  <p style="margin:16px 0 0;text-align:right"><button type="button" class="btn primary" id="closeKeys">Done</button></p>
+</div></div>
+
+<script>
+const ICON = {
+  home: ["M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"],
+  folder: ["M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"],
+  star: ["M12 3.500l2.600 5.400 5.900.800-4.300 4.100 1 5.800L12 16.900l-5.200 2.700 1-5.800-4.300-4.100 5.900-.800z"],
+  trash: ["M7 7l1 13h8l1-13z", "M5 7h14M9 7V5h6v2"],
+  image: ["M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z", "M3 16l5-5 4 4 3-3 6 6M15.500 9.500h.010"],
+  memory: ["M12 3l1.800 5.200L19 10l-5.200 1.800L12 17l-1.800-5.200L5 10l5.200-1.800z", "M19 16v4M17 18h4"],
+  place: ["M12 21s7-6.200 7-11.500a7 7 0 1 0-14 0C5 14.800 12 21 12 21z", "M12 12a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z"],
+  album: ["M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2z", "M9 4v16"],
+  share: ["M5 12h14v6a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z", "M12 15V4M8 8l4-4 4 4"],
+  people: ["M9 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM2.500 20a6.500 6.500 0 0 1 13 0z", "M16 4.500a3.500 3.500 0 0 1 0 6.500M18 14.500a6 6 0 0 1 3.500 5.500"],
+  shield: ["M12 3l8 3v6c0 4.500-3.200 7.800-8 9-4.800-1.200-8-4.500-8-9V6z"],
+  backup: ["M7 18a4 4 0 0 1-.500-8 5.500 5.500 0 0 1 10.600-1.400A4.500 4.500 0 0 1 17 18z", "M12 16v-5M9.800 13l2.200-2.200 2.200 2.200"],
+  clean: ["M12 3l1.800 5.200L19 10l-5.200 1.800L12 17l-1.800-5.200L5 10l5.200-1.800z", "M6 17v4M4 19h4"],
+  coin: ["M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z", "M12 7v10M14.500 9.500c-.500-1-1.400-1.500-2.500-1.500-1.500 0-2.500.800-2.500 2s1 1.700 2.500 2 2.500.800 2.500 2-1 2-2.500 2c-1.200 0-2.100-.500-2.600-1.500"],
+  clock: ["M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z", "M12 7.500V12l3 2"],
+  gear: ["M12 8.500a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7z", "M12 2.500v3M12 18.500v3M2.500 12h3M18.500 12h3M5.300 5.300l2.100 2.100M16.600 16.600l2.100 2.100M5.300 18.700l2.100-2.100M16.600 7.400l2.100-2.100"],
+  video: ["M4 6h11a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z", "M16 10l5-3v10l-5-3"],
+  doc: ["M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z", "M14 3v5h5M9 13h6M9 16.500h6"],
+  audio: ["M6.500 20.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5zM16.500 18.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z", "M9 18V6l10-2v12"],
+  archive: ["M4 5h16v4H4z", "M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"],
+  file: ["M7 3h7l5 5v12a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z", "M14 3v5h5"],
+  upload: [null, "M12 16V5M7.500 9.500L12 5l4.500 4.500M5 19h14"],
+  plus: [null, "M12 5v14M5 12h14"],
+  more: [null, "M6 12h.010M12 12h.010M18 12h.010"],
+  check: [null, "M5 12.500l4.500 4.500L19 7.500"],
+  close: [null, "M6 6l12 12M18 6L6 18"],
+  move: [null, "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM10 13h5M13 10.500l2.500 2.500-2.500 2.500"],
+  chev: [null, "M6 9l6 6 6-6"],
+};
+const icon = (name, duo = true) => {
+  const [fill, extra] = ICON[name];
+  const body = (fill && duo ? `<path class="f" d="${fill}"/>` : "") + (fill ? `<path d="${fill}"/>` : "") + (extra ? `<path d="${extra}"/>` : "");
+  return `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
+};
+const hue = (name) => `--h:var(--${name});--t:var(--${name}-tint)`;
+const $ = (id) => document.getElementById(id);
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const HUES = [
+  ["files", "Files", "Blue", "folder", "Library", "Shared", "Library, folders, Starred, Recently deleted"],
+  ["photos", "Photos", "Amber", "image", "Photos", "Being sorted", "Photos, Memories, Places, Albums"],
+  ["sharing", "Sharing", "Green", "share", "Sharing", "3 people", "Sharing, People, Access review, shared badges"],
+  ["protect", "Protect", "Violet", "shield", "Vault", "Locked", "Vault, Phone backup, locks"],
+  ["manage", "Manage", "Teal", "coin", "Cost", "Checked 7:40 PM", "Clean up, Cost, Activity, Settings"],
+  ["danger", "Danger", "Red", "trash", "Delete", "Ended", "Delete, ended shares, errors"],
+];
+$("hues").innerHTML = HUES.map(([k, area, word, ic, page, chip, used]) => `<tr style="${hue(k)}">
+  <td><span class="sw"><i></i>${area}<span style="font-weight:400;color:var(--muted)">${word}</span></span></td>
+  <td><span class="pill">${icon(ic)}${page}</span></td>
+  <td><svg class="art" viewBox="0 0 56 48" role="img" aria-label="Drawing tinted ${word.toLowerCase()}"><path class="nut" d="M17 22c0 11 5 19 11 22 6-3 11-11 11-22z"/><path class="cap" d="M12 22c0-8 7-13 16-13s16 5 16 13z"/><path fill="none" d="M28 9c0-3 1-5 3-6"/></svg></td>
+  <td><span class="chip">${icon(ic === "trash" ? "clock" : "check")}${chip}</span></td>
+  <td style="color:var(--muted)">${used}</td></tr>`).join("");
+
+const NAV = [
+  ["files", "Files", [["home", "Home"], ["folder", "Library", true], ["star", "Starred"]]],
+  ["photos", "Photos", [["image", "Photos"], ["memory", "Memories"], ["place", "Places"], ["album", "Albums"]]],
+  ["sharing", "Sharing", [["share", "Sharing"], ["people", "People"]]],
+  ["protect", "Protect", [["shield", "Vault"], ["backup", "Phone backup"]]],
+  ["manage", "Manage", [["clean", "Clean up"], ["coin", "Cost"], ["gear", "Settings"]]],
+];
+const nav = (duo) => NAV.map(([k, cap, items]) => `<p class="cap">${cap}</p>` + items.map(([ic, label, on]) => `<div class="row${on ? " on" : ""}" style="${hue(k)}">${icon(ic, duo || !!on)}${label}</div>`).join("")).join("");
+$("navNow").innerHTML = nav(false);
+$("navDuo").innerHTML = nav(true);
+
+const KIND = {
+  photo: ["photos", "image", "Photo", "JPG, HEIC, PNG, RAW"],
+  video: ["video", "video", "Video", "MP4, MOV"],
+  doc: ["files", "doc", "Document", "PDF, Word, text, sheets"],
+  audio: ["protect", "audio", "Audio", "MP3, M4A, WAV"],
+  zip: ["archive", "archive", "Archive", "ZIP, TAR"],
+  other: ["other", "file", "Other", "Anything else"],
+};
+const badge = (kind, small) => `<span class="tb${small ? " sm" : ""}" style="${hue(KIND[kind][0])}">${icon(KIND[kind][1])}</span>`;
+$("badges").innerHTML = Object.entries(KIND).map(([k, [, , name, ex]]) => `<div class="type">${badge(k)}<span><b>${name}</b><small>${ex}</small></span></div>`).join("");
+
+const sun = (a, b, c, x) => `radial-gradient(circle at ${x}% 34%, #FDE28F 0 9%, transparent 9.500%), linear-gradient(${a}, ${b} 58%, ${c} 58.500%)`;
+const PICS = [sun("#F2A65A", "#C8553D", "#3B2A3A", 70), sun("#7FC8E8", "#BFE3F0", "#2F7D6B", 26), sun("#9AD0EC", "#E9F3F7", "#C9A66B", 78), sun("#2B2D5B", "#6B4C8A", "#16182E", 50), sun("#F6C28B", "#E58A6B", "#5A3A52", 40), sun("#8FD3B6", "#D8F0E2", "#3F6F52", 64), sun("#F09AB5", "#F7D3C4", "#7A4A63", 30), sun("#6FA8DC", "#CFE2F3", "#3D5A80", 58)];
+let files = [
+  { id: 1, name: "DSC_4001.jpg", kind: "photo", size: 12.8, pic: 0 }, { id: 2, name: "DSC_4002.jpg", kind: "photo", size: 11.4, pic: 1 },
+  { id: 3, name: "DSC_4003.jpg", kind: "photo", size: 13.1, pic: 2 }, { id: 4, name: "Beach walk.mp4", kind: "video", size: 212, pic: 4, secs: 94 },
+  { id: 5, name: "DSC_4004.jpg", kind: "photo", size: 12.2, pic: 3 }, { id: 6, name: "Tickets.pdf", kind: "doc", size: 0.6 },
+  { id: 7, name: "DSC_4005.jpg", kind: "photo", size: 10.9, pic: 5 }, { id: 8, name: "Voice note.m4a", kind: "audio", size: 3.2 },
+  { id: 9, name: "DSC_4006.jpg", kind: "photo", size: 12.5, pic: 6 }, { id: 10, name: "Originals.zip", kind: "zip", size: 480 },
+  { id: 11, name: "DSC_4007.jpg", kind: "photo", size: 11.7, pic: 7 }, { id: 12, name: "Notes.txt", kind: "other", size: 0.1 },
+];
+let folders = [
+  { id: "goa", name: "Goa 2026", count: 18, covers: [0, 1, 2, 4, 5, 6], look: "mosaic" },
+  { id: "papers", name: "Documents", count: 7, kinds: ["doc", "doc", "zip", "audio"], look: "kinds" },
+  { id: "tax", name: "Taxes", count: 12, look: "tint", color: "manage", emoji: "🧾" },
+  { id: "kids", name: "School", count: 31, covers: [7, 3, 6, 1], look: "mosaic", color: "photos" },
+];
+const picked = new Set();
+let lastPick = null, renaming = null, openMenu = null, jobs = [], cycle = {}, cycleTimer = null;
+const stopCycle = () => { clearInterval(cycleTimer); cycleTimer = null; cycle = {}; };
+const say = (t) => ($("live").textContent = t);
+const sizeText = (mb) => (mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : `${mb >= 100 ? Math.round(mb) : mb.toFixed(1)} MB`);
+const clockText = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+function coverOf(f) {
+  if (f.emoji) return `<span class="cover"><span class="tint" style="${hue(f.color ?? "files")}">${f.emoji}</span></span>`;
+  if (f.look === "kinds") return `<span class="cover kinds">${f.kinds.map((k) => badge(k, true)).join("")}</span>`;
+  if (f.look === "tint" || !f.covers) return `<span class="cover"><span class="tint" style="${hue(f.color ?? "files")}">${icon("folder")}</span></span>`;
+  const at = cycle[f.id];
+  if (at != null) return `<span class="cover one"><span style="background-image:${PICS[f.covers[at % f.covers.length]]}"></span></span>`;
+  return `<span class="cover mosaic">${f.covers.slice(0, 4).map((p) => `<span style="background-image:${PICS[p]}"></span>`).join("")}</span>`;
+}
+function drawFolders() {
+  stopCycle();
+  $("folders").innerHTML = folders.map((f) => `<div class="folder${openMenu === f.id ? " open" : ""}" data-folder="${f.id}" style="${f.color ? `border-color:color-mix(in srgb, var(--${f.color}) 45%, var(--line))` : ""}">
+    ${coverOf(f)}<span class="txt"><span class="name">${f.name}</span><span class="meta">${f.count} items</span></span>
+    <button type="button" class="more" data-menu="${f.id}" aria-label="More for ${f.name}" aria-expanded="${openMenu === f.id}">${icon("more")}</button>
+    ${openMenu === f.id ? `<div class="menu" role="group" aria-label="Look of ${f.name}"><p>Colour</p><div class="dots">${["files", "photos", "sharing", "protect", "manage"].map((c) => `<button type="button" data-color="${c}" style="${hue(c)}" aria-pressed="${f.color === c}" aria-label="${c}"></button>`).join("")}</div>
+      <p>Emoji</p><div class="emojis">${["🧾", "🏖️", "🎓", "🏠", "🎂", "✈️"].map((e) => `<button type="button" data-emoji="${e}" aria-pressed="${f.emoji === e}">${e}</button>`).join("")}</div>
+      <button type="button" class="btn" data-plain style="width:100%;min-height:32px">Back to plain</button></div>` : ""}
+  </div>`).join("");
+}
+function drawTiles() {
+  $("tiles").innerHTML = files.map((f) => `<div class="tile" role="option" tabindex="0" data-id="${f.id}" aria-selected="${picked.has(f.id)}" aria-label="${f.name}, ${KIND[f.kind][2]}, ${sizeText(f.size)}">
+    <span class="pic" style="${f.pic != null ? `background-image:${PICS[f.pic]}` : ""}">
+      ${f.pic == null ? `<span class="glyph">${badge(f.kind)}</span>` : `<span class="corner">${badge(f.kind, true)}</span>`}
+      ${f.kind === "video" ? `<span class="time">${clockText(f.secs)}</span><span class="scrub"><i></i></span>` : ""}
+      <span class="tick">${icon("check")}</span></span>
+    <span class="label">${renaming === f.id ? `<input value="${f.name}" aria-label="New name for ${f.name}">` : `<span class="n" title="${f.name}">${f.name}</span>`}</span>
+    <span class="sub">${sizeText(f.size)} · 2 Oct 2026</span></div>`).join("");
+  $("lib").classList.toggle("picking", picked.size > 0);
+  const total = files.filter((f) => picked.has(f.id)).reduce((n, f) => n + f.size, 0);
+  $("barText").textContent = `${picked.size} selected · ${sizeText(total)}`;
+  $("bar").classList.toggle("on", picked.size > 0);
+  if (!picked.size) document.querySelector(".pop")?.remove();
+  if (renaming) { const i = $("tiles").querySelector("input"); i.focus(); const dot = i.value.lastIndexOf("."); i.setSelectionRange(0, dot > 0 ? dot : i.value.length); }
+}
+function drawTray() {
+  const busy = jobs.filter((j) => j.pct < 100).length;
+  $("tray").innerHTML = `<button type="button" id="trayToggle" aria-expanded="${!trayShut}">${icon("upload")}<span>${busy ? `${busy} in progress` : "All done"}</span>${icon("chev")}</button>` +
+    (trayShut ? "" : `<ul>${jobs.map((j) => `<li><div class="r"><span>${j.text}</span>${j.undo ? `<button type="button" class="undo" data-undo="${j.id}">Undo</button>` : `<small>${j.pct < 100 ? `${Math.round(j.pct)}%` : "Done"}</small>`}</div>${j.pct < 100 ? `<div class="meter" role="progressbar" aria-valuenow="${Math.round(j.pct)}" aria-valuemin="0" aria-valuemax="100" aria-label="${j.text}"><i style="width:${j.pct}%"></i></div>` : ""}</li>`).join("")}</ul>`);
+}
+let trayShut = matchMedia("(max-width: 640px)").matches, jobId = 0;
+const addJob = (text, extra = {}) => (jobs.unshift({ id: ++jobId, text, pct: 100, ...extra }), (jobs = jobs.slice(0, 4)), drawTray());
+jobs = [{ id: ++jobId, text: "Uploading 4 photos to Goa 2026", pct: 35 }, { id: ++jobId, text: "Making previews: 12 of 18", pct: 66 }];
+setInterval(() => { let moved = false; for (const j of jobs) if (j.pct < 100) { j.pct = Math.min(100, j.pct + 4 + Math.random() * 5); moved = true; } if (moved) drawTray(); }, 900);
+
+function moveTo(folderId, ids) {
+  const f = folders.find((x) => x.id === folderId);
+  const going = files.filter((x) => ids.includes(x.id));
+  if (!f || !going.length) return;
+  files = files.filter((x) => !ids.includes(x.id));
+  f.count += going.length;
+  picked.clear();
+  addJob(`Moved ${going.length} ${going.length === 1 ? "file" : "files"} to ${f.name}`, { undo: () => { files = [...files, ...going].sort((a, b) => a.id - b.id); f.count -= going.length; } });
+  say(`Moved ${going.length} to ${f.name}. Undo is in the tray.`);
+  drawFolders(); drawTiles();
+}
+function removeFiles(ids) {
+  const going = files.filter((x) => ids.includes(x.id));
+  files = files.filter((x) => !ids.includes(x.id));
+  picked.clear();
+  addJob(`Deleted ${going.length} ${going.length === 1 ? "file" : "files"}`, { undo: () => { files = [...files, ...going].sort((a, b) => a.id - b.id); } });
+  say(`Deleted ${going.length}. Undo is in the tray.`);
+  drawTiles();
+}
+function pick(id, e) {
+  if (e.shiftKey && lastPick != null) {
+    const order = files.map((f) => f.id), a = order.indexOf(lastPick), b = order.indexOf(id);
+    for (const x of order.slice(Math.min(a, b), Math.max(a, b) + 1)) picked.add(x);
+  } else if (picked.has(id)) picked.delete(id);
+  else picked.add(id);
+  lastPick = id;
+  drawTiles();
+  say(`${picked.size} selected`);
+}
+function finishRename(save) {
+  const f = files.find((x) => x.id === renaming), input = $("tiles").querySelector("input");
+  if (f && save && input.value.trim()) { f.name = input.value.trim(); say(`Renamed to ${f.name}`); }
+  const id = renaming; renaming = null; drawTiles();
+  $("tiles").querySelector(`[data-id="${id}"]`)?.focus();
+}
+
+const lib = $("lib");
+let drag = null;
+lib.addEventListener("pointerdown", (e) => {
+  if (e.button || e.target.closest("button, input, .menu, .tray, .bar, .pop")) return;
+  const tile = e.target.closest(".tile"), box = lib.getBoundingClientRect();
+  if (e.pointerType === "touch" && !tile) return;
+  drag = { x: e.clientX, y: e.clientY, tile: tile ? Number(tile.dataset.id) : null, box, live: false, keep: e.shiftKey ? new Set(picked) : null };
+});
+window.addEventListener("pointermove", (e) => {
+  if (!drag) return;
+  if (!drag.live) {
+    if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) return;
+    drag.live = true;
+    if (drag.tile) {
+      if (!picked.has(drag.tile)) { picked.clear(); picked.add(drag.tile); drawTiles(); }
+      drag.ids = [...picked];
+      drag.ghost = Object.assign(document.createElement("div"), { className: "ghost", innerHTML: `${icon("move")}${drag.ids.length} ${drag.ids.length === 1 ? "file" : "files"}` });
+      document.body.append(drag.ghost);
+      for (const id of drag.ids) $("tiles").querySelector(`[data-id="${id}"]`)?.classList.add("ghosted");
+    } else {
+      drag.band = Object.assign(document.createElement("div"), { className: "band" });
+      lib.append(drag.band);
+    }
+  }
+  if (drag.ghost) {
+    drag.ghost.style.left = `${e.clientX}px`; drag.ghost.style.top = `${e.clientY}px`;
+    const over = document.elementFromPoint(e.clientX, e.clientY)?.closest(".folder");
+    for (const el of document.querySelectorAll(".folder.target")) if (el !== over) el.classList.remove("target");
+    over?.classList.add("target");
+    drag.over = over?.dataset.folder ?? null;
+  } else if (drag.band) {
+    const b = drag.box, x1 = Math.min(drag.x, e.clientX), y1 = Math.min(drag.y, e.clientY), x2 = Math.max(drag.x, e.clientX), y2 = Math.max(drag.y, e.clientY);
+    Object.assign(drag.band.style, { left: `${x1 - b.left}px`, top: `${y1 - b.top}px`, width: `${x2 - x1}px`, height: `${y2 - y1}px` });
+    picked.clear();
+    if (drag.keep) for (const id of drag.keep) picked.add(id);
+    for (const el of $("tiles").children) { const r = el.getBoundingClientRect(); if (r.left < x2 && r.right > x1 && r.top < y2 && r.bottom > y1) picked.add(Number(el.dataset.id)); }
+    for (const el of $("tiles").children) el.setAttribute("aria-selected", picked.has(Number(el.dataset.id)));
+    lib.classList.toggle("picking", picked.size > 0);
+  }
+});
+window.addEventListener("pointerup", () => {
+  if (!drag) return;
+  const d = drag; drag = null;
+  d.ghost?.remove(); d.band?.remove();
+  for (const el of document.querySelectorAll(".folder.target")) el.classList.remove("target");
+  if (d.ghost && d.over) return moveTo(d.over, d.ids);
+  if (d.live) { drawTiles(); if (d.band) { say(`${picked.size} selected`); justBanded = true; setTimeout(() => (justBanded = false)); } }
+});
+let justBanded = false;
+lib.addEventListener("click", (e) => {
+  if (justBanded) return;
+  const t = e.target;
+  const menuBtn = t.closest("[data-menu]");
+  if (menuBtn) { openMenu = openMenu === menuBtn.dataset.menu ? null : menuBtn.dataset.menu; return drawFolders(); }
+  const inMenu = t.closest(".menu");
+  if (inMenu) {
+    const f = folders.find((x) => x.id === openMenu), b = t.closest("button");
+    if (!b) return;
+    if (b.dataset.color) f.color = b.dataset.color;
+    if (b.dataset.emoji) f.emoji = f.emoji === b.dataset.emoji ? null : b.dataset.emoji;
+    if ("plain" in b.dataset) { f.color = null; f.emoji = null; }
+    say(`${f.name} updated`);
+    return drawFolders();
+  }
+  if (openMenu) { openMenu = null; drawFolders(); }
+  if (t.closest("#trayToggle")) { trayShut = !trayShut; return drawTray(); }
+  const undo = t.closest("[data-undo]");
+  if (undo) { const j = jobs.find((x) => x.id === Number(undo.dataset.undo)); j.undo(); jobs = jobs.filter((x) => x !== j); say("Undone"); drawTray(); drawFolders(); return drawTiles(); }
+  const act = t.closest("[data-act]")?.dataset.act;
+  if (act === "clear") { picked.clear(); return drawTiles(); }
+  if (act === "delete") return removeFiles([...picked]);
+  if (act === "share") return say("Share would open here");
+  if (act === "move") {
+    if (document.querySelector(".pop")) return document.querySelector(".pop").remove();
+    const pop = Object.assign(document.createElement("div"), { className: "pop", innerHTML: folders.map((f) => `<button type="button" data-to="${f.id}">${icon("folder")}${f.name}</button>`).join("") });
+    lib.append(pop); return pop.querySelector("button").focus();
+  }
+  const to = t.closest("[data-to]");
+  if (to) return moveTo(to.dataset.to, [...picked]);
+  const tile = t.closest(".tile");
+  if (!tile || t.closest("input")) return;
+  const id = Number(tile.dataset.id);
+  if (t.closest(".tick") || e.shiftKey || e.metaKey || e.ctrlKey || picked.size) return pick(id, e);
+});
+lib.addEventListener("dblclick", (e) => {
+  const tile = e.target.closest(".tile");
+  if (!tile || e.target.closest("input")) return;
+  const f = files.find((x) => x.id === Number(tile.dataset.id));
+  if (e.target.closest(".n")) { picked.clear(); renaming = f.id; return drawTiles(); }
+  if (f.pic != null) openViewer(tile, f);
+});
+lib.addEventListener("keydown", (e) => {
+  if (e.target.matches("input")) { if (e.key === "Enter") finishRename(true); if (e.key === "Escape") finishRename(false); return; }
+  const tile = e.target.closest(".tile");
+  if (e.key === "Escape") { openMenu = null; picked.clear(); drawFolders(); return drawTiles(); }
+  if (!tile) return;
+  const id = Number(tile.dataset.id), f = files.find((x) => x.id === id);
+  const keep = () => $("tiles").querySelector(`[data-id="${id}"]`)?.focus();
+  if (e.key === "F2") { e.preventDefault(); renaming = id; return drawTiles(); }
+  if (e.key === " " || e.key === "x") { e.preventDefault(); pick(id, e); return keep(); }
+  if (e.key === "Enter" && f.pic != null) return openViewer(tile, f);
+  if (e.key === "Delete" || e.key === "Backspace") return removeFiles(picked.size ? [...picked] : [id]);
+  if (e.key === "a" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); for (const x of files) picked.add(x.id); drawTiles(); return keep(); }
+  const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+  if (step) { e.preventDefault(); (step > 0 ? tile.nextElementSibling : tile.previousElementSibling)?.focus(); }
+});
+lib.addEventListener("focusout", (e) => { if (e.target.matches(".label input") && renaming) finishRename(true); });
+lib.addEventListener("pointerover", (e) => {
+  const folder = e.target.closest(".folder");
+  if (!folder || cycleTimer || openMenu || drag?.live) return;
+  const f = folders.find((x) => x.id === folder.dataset.folder);
+  if (f.look !== "mosaic" || f.emoji) return;
+  const paint = () => { const c = folder.querySelector(".cover"); if (c) c.outerHTML = coverOf(f); };
+  cycle[f.id] = 0;
+  paint();
+  cycleTimer = setInterval(() => { cycle[f.id]++; paint(); }, calm ? 1600 : 700);
+  folder.addEventListener("pointerleave", () => { stopCycle(); paint(); }, { once: true });
+});
+lib.addEventListener("pointermove", (e) => {
+  const tile = e.target.closest(".tile");
+  const f = tile && files.find((x) => x.id === Number(tile.dataset.id));
+  if (!f || f.kind !== "video" || drag?.live) return;
+  const pic = tile.querySelector(".pic"), r = pic.getBoundingClientRect(), at = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+  tile.classList.add("scrubbing");
+  pic.style.backgroundImage = PICS[[4, 0, 6, 2, 5][Math.min(4, Math.floor(at * 5))]];
+  pic.querySelector(".scrub i").style.width = `${at * 100}%`;
+  pic.querySelector(".time").textContent = clockText(at * f.secs);
+  tile.addEventListener("pointerleave", () => { tile.classList.remove("scrubbing"); pic.style.backgroundImage = PICS[f.pic]; pic.querySelector(".time").textContent = clockText(f.secs); }, { once: true });
+});
+for (const type of ["dragenter", "dragover"]) lib.addEventListener(type, (e) => { if ([...(e.dataTransfer?.types ?? [])].includes("Files")) { e.preventDefault(); lib.classList.add("drop"); } });
+lib.addEventListener("dragleave", (e) => { if (!lib.contains(e.relatedTarget)) lib.classList.remove("drop"); });
+lib.addEventListener("drop", (e) => {
+  e.preventDefault(); lib.classList.remove("drop");
+  const n = e.dataTransfer?.files?.length ?? 0;
+  if (n) { jobs.unshift({ id: ++jobId, text: `Uploading ${n} ${n === 1 ? "file" : "files"} to this folder`, pct: 4 }); drawTray(); say(`Uploading ${n}`); }
+});
+
+let origin = null;
+function openViewer(tile, f) {
+  const v = $("viewer"), stage = $("stage");
+  stage.style.backgroundImage = PICS[f.pic];
+  origin = tile.querySelector(".pic");
+  v.classList.add("on");
+  if (!calm) {
+    const a = origin.getBoundingClientRect(), b = stage.getBoundingClientRect();
+    stage.animate([{ transform: `translate(${a.left - b.left}px, ${a.top - b.top}px) scale(${a.width / b.width}, ${a.height / b.height})`, borderRadius: "40px" }, { transform: "none", borderRadius: "12px" }], { duration: 320, easing: "cubic-bezier(.2,.8,.2,1)" });
+    v.animate([{ backgroundColor: "transparent" }, {}], { duration: 320 });
+  }
+  $("closeViewer").focus();
+}
+function closeViewer() {
+  const v = $("viewer"), stage = $("stage");
+  if (!v.classList.contains("on")) return;
+  const done = () => { v.classList.remove("on"); origin?.closest(".tile")?.focus(); };
+  if (calm || !origin?.isConnected) return done();
+  const a = origin.getBoundingClientRect(), b = stage.getBoundingClientRect();
+  stage.animate([{ transform: "none" }, { transform: `translate(${a.left - b.left}px, ${a.top - b.top}px) scale(${a.width / b.width}, ${a.height / b.height})` }], { duration: 240, easing: "cubic-bezier(.65,0,.35,1)" }).onfinish = done;
+}
+$("viewer").addEventListener("click", closeViewer);
+$("closeViewer").innerHTML = icon("close");
+
+const KEYS = [["Open", "Enter"], ["Select or unselect", "Space"], ["Select a run", "Shift + click"], ["Select everything", "⌘ A"], ["Rename", "F2"], ["Delete", "Delete"], ["Next or previous file", "← →"], ["Clear the selection", "Esc"], ["Search", "⌘ K"], ["This sheet", "?"]];
+$("keys").innerHTML = KEYS.map(([what, key]) => `<div><span>${what}</span>${key.split(" ").map((k) => (k === "+" ? "+" : `<kbd>${k}</kbd>`)).join(" ")}</div>`).join("");
+const sheet = (on) => { $("sheet").classList.toggle("on", on); if (on) $("closeKeys").focus(); };
+$("openKeys").onclick = () => sheet(true);
+$("closeKeys").onclick = () => sheet(false);
+$("sheet").addEventListener("click", (e) => { if (e.target === $("sheet")) sheet(false); });
+window.addEventListener("keydown", (e) => {
+  if (e.target.matches("input")) return;
+  if (e.key === "?") sheet(!$("sheet").classList.contains("on"));
+  if (e.key === "Escape") { sheet(false); closeViewer(); }
+});
+
+$("bar").querySelector('[data-act="share"]').innerHTML = `${icon("share", false)}Share`;
+$("bar").querySelector('[data-act="move"]').innerHTML = `${icon("move")}Move`;
+$("bar").querySelector('[data-act="delete"]').innerHTML = `${icon("trash", false)}Delete`;
+$("bar").querySelector('[data-act="clear"]').innerHTML = icon("close");
+
+$("strip").innerHTML = [0, 2, 1, 6].map((p) => `<span style="background-image:${PICS[p]}"></span>`).join("") + `<div class="cap"><span><b>Goa 2026</b><small>Your newest album · 18 photos · Friday, 2 October 2026</small></span><button type="button" class="btn">Open album</button></div>`;
+$("quick").innerHTML = [["files", "upload", "Upload", "Files or a whole folder"], ["photos", "album", "New album", "Gather photos from any folder"], ["sharing", "share", "Share a folder", "With a person or by link"]].map(([k, ic, a, b]) => `<button type="button"><span class="tb" style="${hue(k)}">${icon(ic)}</span><span><b>${a}</b><small>${b}</small></span></button>`).join("");
+$("recent").innerHTML = [[0, "DSC_4001.jpg", "Photos / Goa 2026", "Today · 7:12 PM"], [null, "Tickets.pdf", "Documents", "Today · 6:40 PM"], [4, "Beach walk.mp4", "Photos / Goa 2026", "Yesterday · 9:05 PM"]].map(([p, n, w, t]) => `<div>${p == null ? badge("doc") : `<span class="th" style="background-image:${PICS[p]}"></span>`}<span class="w"><b style="font-weight:500">${n}</b><br><small>${w}</small></span><small>${t}</small></div>`).join("");
+
+for (const b of document.querySelectorAll("[data-theme-pick]")) b.onclick = () => {
+  const pickd = b.dataset.themePick;
+  if (pickd === "auto") document.documentElement.removeAttribute("data-theme"); else document.documentElement.dataset.theme = pickd;
+  for (const x of document.querySelectorAll("[data-theme-pick]")) x.setAttribute("aria-pressed", x === b);
+};
+drawFolders(); drawTiles(); drawTray();
+</script>
+</body>
+</html>
