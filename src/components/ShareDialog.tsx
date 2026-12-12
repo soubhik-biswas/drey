@@ -152,6 +152,7 @@ export function ShareDialog({
   const wide = useMediaQuery("(min-width: 768px)");
   const [shares, setShares] = useState<Share[] | null>(null);
   const [owner, setOwner] = useState<{ name: string; email: string } | null>(null);
+  const [mail, setMail] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [kind, setKind] = useState<"user" | "link" | "request">(isFile && initialKind === "request" ? "user" : initialKind);
   const [requestBusy, setRequestBusy] = useState(false);
@@ -170,8 +171,8 @@ export function ShareDialog({
 
   const load = () => {
     setLoadError("");
-    return api<{ shares: Share[]; owner: { name: string; email: string } }>(`/shares?bucket=${bucketId}&target=${encodeURIComponent(target)}`)
-      .then((r) => (setShares(r.shares), setOwner(r.owner)))
+    return api<{ shares: Share[]; owner: { name: string; email: string }; mail?: boolean }>(`/shares?bucket=${bucketId}&target=${encodeURIComponent(target)}`)
+      .then((r) => (setShares(r.shares), setOwner(r.owner), setMail(r.mail !== false)))
       .catch((err) => setLoadError(errorText(err)));
   };
 
@@ -253,6 +254,12 @@ export function ShareDialog({
             </Select>
           </Field>
         </div>
+        {kind === "user" && !mail && (
+          <p className="-mt-2 flex items-start gap-2 text-small text-muted">
+            <Icon name="link" size={16} className="mt-px shrink-0" />
+            <span>Email isn’t set up, so you’ll get a link to copy and send to them yourself.</span>
+          </p>
+        )}
         <p className="-mt-2 text-small text-muted">
           <span className="font-semibold text-ink">{ROLE_LABEL[role]}</span> {ROLE_TEXT[role]}
           {isFile && " Uploader is for folders only."}
@@ -388,7 +395,7 @@ export function ShareDialog({
         </Button>
       ) : (
         <Button type="submit" form={formId} variant="primary" icon={kind === "user" ? "send" : "link"} loading={busy} disabled={busy}>
-          {kind === "user" ? (busy ? "Sending invite" : "Send invite") : busy ? "Making link" : "Make link"}
+          {kind === "user" ? (mail ? (busy ? "Sending invite" : "Send invite") : busy ? "Making invite" : "Make invite link") : busy ? "Making link" : "Make link"}
         </Button>
       )}
     </>

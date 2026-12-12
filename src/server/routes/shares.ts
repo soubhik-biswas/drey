@@ -44,7 +44,7 @@ route("GET", "/shares", (ctx) => {
   const bucketId = Number(ctx.query.get("bucket")) || undefined;
   const target = ctx.query.has("target") ? str(ctx.query.get("target")) : undefined;
   const includeEnded = ctx.query.get("all") === "1";
-  return { shares: listShares({ bucketId, target, includeEnded }).map((s) => publicShare(s, ctx.origin)), owner: { name: owner.name, email: owner.email } };
+  return { shares: listShares({ bucketId, target, includeEnded }).map((s) => publicShare(s, ctx.origin)), owner: { name: owner.name, email: owner.email }, mail: mailEnabled() };
 });
 
 route("POST", "/shares", async (ctx) => {

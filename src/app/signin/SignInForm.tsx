@@ -57,12 +57,16 @@ export function SignInForm({
   next,
   emailLinks = false,
   passkeys = false,
+  mail = true,
+  ownerReset,
 }: {
   dreyName: string;
   host: string;
   next?: string;
   emailLinks?: boolean;
   passkeys?: boolean;
+  mail?: boolean;
+  ownerReset?: { where: string; command: string };
 }) {
   const [mode, setMode] = useState<Mode>(emailLinks ? "link" : "password");
   const [email, setEmail] = useState("");
@@ -307,11 +311,20 @@ export function SignInForm({
               <p className="text-body text-ink">
                 You can sign in with an email link instead. To set a new password, ask the owner to send you a reset link from People.
               </p>
-            ) : (
+            ) : mail ? (
               <p className="text-body text-ink">Ask the owner to send you a reset link from People.</p>
+            ) : (
+              <p className="text-body text-ink">
+                This Drey can’t send email yet, so a reset link can’t be mailed to you. Ask the owner: they make a reset link in People and pass it to you themselves.
+              </p>
             )}
-            <p className="mt-3 text-small text-muted">Owner locked out? On the server, run</p>
-            <pre className="mt-1.5 overflow-x-auto rounded-sm bg-sunken px-3 py-2 font-mono text-small text-ink">docker compose exec drey npm run drey -- reset-password</pre>
+            {ownerReset && (
+              <>
+                <p className="mt-3 text-small text-muted">Are you the owner? {ownerReset.where}</p>
+                <pre className="mt-1.5 overflow-x-auto rounded-sm bg-sunken px-3 py-2 font-mono text-small text-ink">{ownerReset.command}</pre>
+                <p className="mt-1.5 text-small text-muted">It prints a link that works once, for 7 days. Open it to choose a new password.</p>
+              </>
+            )}
           </InlinePanel>
         )}
       </AuthCard>
