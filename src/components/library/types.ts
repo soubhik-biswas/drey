@@ -1,4 +1,4 @@
-export type Folder = { key: string; name: string; items: number; bytes: number; lastModified: number | null; shared: number; starred?: boolean };
+export type Folder = { key: string; name: string; items: number; bytes: number; lastModified: number | null; shared: number; starred?: boolean; archived?: boolean };
 
 export type FileItem = {
   key: string;
@@ -21,6 +21,7 @@ export type Crumb = { name: string; prefix: string; accessible: boolean };
 
 export type Listing = {
   checkedAt: number | null;
+  archived?: boolean;
   previews: { waiting: number; total: number };
   bucket: {
     id: number;

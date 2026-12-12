@@ -19,6 +19,7 @@
 
 ### Fixed
 
+- A file or folder's More menu keeps everyday actions on top (Open, Details, Star, Share, Download, Move, Copy, Rename, Delete) and puts the rest under "Storage and protection". "Bring back" only shows when something is archived, "Ask for files" is in the share dialog, and Delete is red.
 - The sidebar is five groups that open and close: Files, Photos, Sharing, Protect and Manage, each with its own colour. The page you are on has a filled pill and its icon takes the group's colour.
 - One home for each thing: Search and Notifications are no longer sidebar links (use the search box and the bell), File requests is a tab of Sharing, and "Continue where you left off" is on Home only.
 - The sidebar no longer shows a storage bar that was always full. It says how much is stored and links to Cost.

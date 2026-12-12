@@ -418,18 +418,20 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
       const bucketName = data.bucket.name;
       const entries: MenuEntry[] = [
         { label: "Open", icon: folder ? "folder-open" : "eye", href: folder ? links.folder(bucketName, key) : links.file(bucketName, key) },
-        { label: "Select and show details", icon: "info", onSelect: () => (only(key), setDetailsKey(key)) },
+        { label: "Details", icon: "info", onSelect: () => (only(key), setDetailsKey(key)) },
       ];
+      const item = folder ? data.folders.find((f) => f.key === key) : undefined;
       if (data.can.star) {
-        const starred = (folder ? data.folders.find((f) => f.key === key) : data.files.find((f) => f.key === key))?.starred;
+        const starred = (folder ? item : data.files.find((f) => f.key === key))?.starred;
         entries.push({ label: starred ? "Unstar" : "Star", icon: "star", shortcut: "S", onSelect: () => void handlers.current.star(key) });
       }
       if (data.can.modify && !folder) entries.push({ label: "Tags", icon: "tag", onSelect: () => (only(key), setDetailsKey(key), setTagsFor(key)) });
       if (data.can.share) entries.push({ label: "Share", icon: "share", onSelect: () => (only(key), setShareKind("user"), openPanel("share", key)) });
-      if (data.can.share && folder) entries.push({ label: "Ask for files", icon: "inbox-in", onSelect: () => (only(key), setShareKind("request"), openPanel("share", key)) });
       if (data.can.download) entries.push({ label: "Download", icon: "download", disabled: busy, onSelect: () => void handlers.current.download([key]) });
       const file = folder ? undefined : files.find((f) => f.key === key);
       const locked = !!file?.lockedUntil;
+      const owner = data.role === "owner";
+      const keeping: MenuEntry[] = [];
       if (data.can.upload && (!data.can.modify || locked)) entries.push({ label: "Copy", icon: "copy", onSelect: () => (only(key), openPanel("copy", key)) });
       if (data.can.modify && !locked) {
         entries.push(
@@ -437,26 +439,26 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
           { label: "Copy", icon: "copy", onSelect: () => (only(key), openPanel("copy", key)) },
           { label: "Rename", icon: "rename", onSelect: () => (only(key), openPanel("rename", key)) },
         );
-        if (data.role === "owner") entries.push({ label: file?.archived ? "Change where it’s kept" : "Store for less", icon: "archive", onSelect: () => (only(key), openPanel("storage", key)) });
+        if (owner) keeping.push({ label: file?.archived ? "Change where it’s kept" : "Store for less", icon: "archive", onSelect: () => (only(key), openPanel("storage", key)) });
         else if (links === appLinks && !file?.archived)
-          entries.push(
+          keeping.push(
             askedMoves.has(key)
               ? { label: "Waiting for the owner", icon: "hourglass", onSelect: () => (only(key), openPanel("ask-move", key)) }
               : { label: "Ask to store for less", icon: "archive", onSelect: () => (only(key), openPanel("ask-move", key)) },
           );
       }
-      if (data.role !== "owner" && links === appLinks && file?.archived && !file.comingBack) {
-        entries.push({ label: "Ask the owner to bring it back", icon: "hand", onSelect: () => void handlers.current.askBack(key) });
+      if (!owner && links === appLinks && file?.archived && !file.comingBack) {
+        keeping.push({ label: "Ask the owner to bring it back", icon: "hand", onSelect: () => void handlers.current.askBack(key) });
       }
-      if (data.role === "owner" && file?.archived && !file.comingBack) entries.push({ label: "Bring back", icon: "restore", onSelect: () => (only(key), openPanel("bring-back", key)) });
-      if (data.role === "owner" && file) entries.push({ label: locked ? "Lock for longer" : "Lock until a date", icon: "locked", onSelect: () => (only(key), openPanel("lock", key)) });
-      if (data.role === "owner" && folder) {
-        entries.push(
-          { label: "Set a rule for this folder", icon: "clock", onSelect: () => (only(key), openPanel("rule", key)) },
-          { label: "Bring back the whole folder", icon: "restore", onSelect: () => (only(key), openPanel("bring-back", key)) },
-          { label: "Lock a whole folder", icon: "locked", onSelect: () => (only(key), openPanel("lock", key)) },
-        );
+      if (owner && file?.archived && !file.comingBack) keeping.push({ label: "Bring back", icon: "restore", onSelect: () => (only(key), openPanel("bring-back", key)) });
+      if (owner && file) keeping.push({ label: locked ? "Lock for longer" : "Lock until a date", icon: "locked", onSelect: () => (only(key), openPanel("lock", key)) });
+      if (owner && folder) {
+        keeping.push({ label: "Set a rule for this folder", icon: "clock", onSelect: () => (only(key), openPanel("rule", key)) });
+        if (item?.archived) keeping.push({ label: "Bring back the whole folder", icon: "restore", onSelect: () => (only(key), openPanel("bring-back", key)) });
+        keeping.push({ label: "Lock the whole folder", icon: "locked", onSelect: () => (only(key), openPanel("lock", key)) });
       }
+      if (keeping.length === 1) entries.push(keeping[0]);
+      else if (keeping.length) entries.push({ submenu: "Storage and protection", icon: "shield-check", items: keeping });
       if (data.can.modify && !locked) entries.push("separator", { label: "Delete", icon: "trash", danger: true, onSelect: () => (only(key), openPanel("delete", key)) });
       return entries;
     },
@@ -686,7 +688,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
             data.role === "owner" && data.prefix
               ? {
                   onRule: () => openPanel("rule", null, data.prefix),
-                  onBringBack: () => openPanel("bring-back", null, data.prefix),
+                  onBringBack: data.archived ? () => openPanel("bring-back", null, data.prefix) : null,
                   onLock: () => openPanel("lock", null, data.prefix),
                 }
               : null

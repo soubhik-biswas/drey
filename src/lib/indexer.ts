@@ -269,6 +269,12 @@ export function folderStats(bucketId: number, prefix: string) {
   return { items: totals.items, bytes: totals.bytes, lastModified: totals.last, folders: folders.n, kinds: Object.fromEntries(kinds.map((k) => [k.kind, k.n])) };
 }
 
+export function hasArchived(bucketId: number, prefix: string): boolean {
+  return !!getDb()
+    .prepare("select 1 from objects where bucket_id = ? and storage_class in ('GLACIER', 'DEEP_ARCHIVE') and key >= ? and key < ? limit 1")
+    .get(bucketId, prefix, rangeEnd(prefix));
+}
+
 export function listChildren(bucketId: number, prefix: string): { folders: FolderSummary[]; files: ObjectRow[] } {
   const d = getDb();
   const folderRows = d.prepare("select prefix, name from folders where bucket_id = ? and parent = ? order by name collate nocase").all(bucketId, prefix) as {

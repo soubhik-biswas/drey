@@ -838,6 +838,9 @@ export const MIGRATIONS: string[] = [
   update objects set taken_at = cast(strftime('%s', datetime(taken_at / 1000, 'unixepoch', 'localtime')) as integer) * 1000
     where taken_at is not null and kind != 'video';
   `,
+  `
+  create index objects_class on objects(bucket_id, storage_class, key);
+  `,
 ];
 
 let db: DatabaseSync | null = null;

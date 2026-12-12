@@ -51,7 +51,7 @@ export function LibraryHeader({
   onShare: () => void;
   onDownloadAll: () => void;
   showRole: boolean;
-  folderActions?: { onRule: () => void; onBringBack: () => void; onLock: () => void } | null;
+  folderActions?: { onRule: () => void; onBringBack: (() => void) | null; onLock: () => void } | null;
   organiseHref?: string | null;
   headingRef: React.Ref<HTMLHeadingElement>;
 }) {
@@ -76,15 +76,16 @@ export function LibraryHeader({
     ...(showDownloadAll ? [{ label: "Download all", icon: "download" as const, onSelect: onDownloadAll, disabled: busy }] : []),
   ];
 
+  const keeping: MenuEntry[] = folderActions
+    ? [
+        { label: "Set a rule for this folder", icon: "clock" as const, onSelect: folderActions.onRule },
+        ...(folderActions.onBringBack ? [{ label: "Bring back this folder", icon: "restore" as const, onSelect: folderActions.onBringBack }] : []),
+        { label: "Lock this folder", icon: "locked" as const, onSelect: folderActions.onLock },
+      ]
+    : [];
   const folderItems: MenuEntry[] = [
     ...(organiseHref ? [{ label: "Organise this folder", icon: "wand" as const, href: organiseHref }] : []),
-    ...(folderActions
-      ? [
-          { label: "Set a rule for this folder", icon: "clock" as const, onSelect: folderActions.onRule },
-          { label: "Bring back this folder", icon: "restore" as const, onSelect: folderActions.onBringBack },
-          { label: "Lock this folder", icon: "locked" as const, onSelect: folderActions.onLock },
-        ]
-      : []),
+    ...(keeping.length ? [{ submenu: "Storage and protection", icon: "shield-check" as const, items: keeping }] : []),
   ];
   const folderMenu: MenuEntry[] = folderItems.length ? [{ heading: data.prefix ? "This folder" : "Everything here" }, ...folderItems] : [];
   if (folderMenu.length) phoneMenu.push(...(phoneMenu.length ? ["separator" as const] : []), ...folderMenu);

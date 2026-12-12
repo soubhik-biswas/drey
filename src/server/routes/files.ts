@@ -4,7 +4,7 @@ import { allowsDownload, covers, principalKey, principalLabel, principalUser, re
 import { getBucket } from "@/lib/buckets";
 import { s3ErrorMessage, type BucketRow } from "@/lib/s3";
 import { badRequest, conflict, notFound, type HttpError } from "@/lib/errors";
-import { folderExists, folderStats, getObjectRow, isScanning, lastChecked, listChildren, rangeEnd, refreshPrefix, storageRead, type ObjectRow } from "@/lib/indexer";
+import { folderExists, folderStats, getObjectRow, hasArchived, isScanning, lastChecked, listChildren, rangeEnd, refreshPrefix, storageRead, type ObjectRow } from "@/lib/indexer";
 import { ancestorsOf, isFolderKey, nameOf, normalizePrefix, parentOf, validateKey } from "@/lib/paths";
 import {
   ARCHIVED,
@@ -146,7 +146,9 @@ route("GET", "/list", async (ctx) => {
       lastModified: f.lastModified,
       shared: shares.get(f.prefix) ?? 0,
       starred: stars.has(f.prefix),
+      archived: isOwner && hasArchived(bucket.id, f.prefix),
     })),
+    archived: isOwner && hasArchived(bucket.id, prefix),
     files: files.map((o) => ({ ...fileJson(o, shares), starred: stars.has(o.key), previewPending: waiting(o) })),
     error: error && !isOwner ? UNAVAILABLE : error,
     scanning: isScanning(bucket.id) || fresh.scan_state === "running",
