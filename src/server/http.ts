@@ -2,7 +2,7 @@ import { HttpError, badRequest, forbidden } from "@/lib/errors";
 import { principalFrom, principalUser, type Principal, type RequestLike } from "@/lib/access";
 import { enforceTwoStep } from "@/lib/two-step";
 import { guardPublicVisit } from "@/lib/blocked-addresses";
-import { publicUrl } from "@/lib/config";
+import { originFrom } from "@/lib/config";
 import { requestContext, sourceOf } from "@/lib/activity";
 
 export type CookieOptions = { maxAge?: number; httpOnly?: boolean; path?: string; sameSite?: "Lax" | "Strict" };
@@ -66,9 +66,7 @@ export function parseCookies(header: string | null): Map<string, string> {
 
 export function requestOrigin(req: Request): string {
   const url = new URL(req.url);
-  const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? url.host;
-  const proto = req.headers.get("x-forwarded-proto") ?? url.protocol.replace(":", "");
-  return publicUrl(`${proto}://${host}`);
+  return originFrom((name) => req.headers.get(name), { host: url.host, proto: url.protocol.replace(":", "") });
 }
 
 export function requestLike(req: Request, url: URL, cookies: Map<string, string>): RequestLike {

@@ -31,6 +31,13 @@ export function publicUrl(fallbackOrigin?: string): string {
   return url.replace(/\/+$/, "");
 }
 
+// The address this Drey was reached at, as the proxy in front of it passed it on.
+export function originFrom(header: (name: string) => string | null, fallback: { host: string; proto: string }): string {
+  const host = header("x-forwarded-host") ?? header("host") ?? fallback.host;
+  const proto = header("x-forwarded-proto") ?? fallback.proto;
+  return publicUrl(`${proto}://${host}`);
+}
+
 export function thumbnailsEnabled(): boolean {
   return (process.env.DREY_THUMBNAILS || "on") !== "off";
 }
