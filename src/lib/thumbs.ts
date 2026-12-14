@@ -12,6 +12,7 @@ import { hasTool, run } from "./tools";
 import { extOf } from "./paths";
 import { getSettings } from "./settings";
 import { imageMeta, saveMeta, videoMeta } from "./media";
+import { withCameraProfile } from "./colour-profile";
 
 const MB = 1024 ** 2;
 const SHARP_EXTS = new Set(["jpg", "jpeg", "png", "gif", "webp", "avif", "tif", "tiff", "svg", "heic", "heif"]);
@@ -74,6 +75,7 @@ export async function makeThumb(bucket: BucketRow, o: ObjectRow): Promise<"ok" |
     if (o.kind === "image") {
       source = await download(bucket, o.key);
       saveMeta(bucket.id, o.key, await imageMeta(source));
+      source = await withCameraProfile(source);
     } else if (o.kind === "video") {
       saveMeta(bucket.id, o.key, await videoMeta(bucket, o));
       const url = await presignGet(bucket, o.key, { expiresIn: 600 });
@@ -151,7 +153,7 @@ export async function previewFor(bucket: BucketRow, o: ObjectRow): Promise<Buffe
   if (fs.existsSync(file)) return fs.readFileSync(file);
   try {
     const sharp = (await import("sharp")).default;
-    const out = await sharp(await download(bucket, o.key), { failOn: "none", limitInputPixels: 268_402_689 })
+    const out = await sharp(await withCameraProfile(await download(bucket, o.key)), { failOn: "none", limitInputPixels: 268_402_689 })
       .rotate()
       .resize(2048, 2048, { fit: "inside", withoutEnlargement: true })
       .webp({ quality: 82 })
