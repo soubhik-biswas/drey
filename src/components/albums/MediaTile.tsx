@@ -78,7 +78,7 @@ export function MediaTile({
         </span>
       )}
       {item.kind === "video" && (
-        <span className="pointer-events-none absolute right-1.5 bottom-1.5 inline-flex size-6 items-center justify-center rounded-full bg-ink/70 text-paper">
+        <span className="pointer-events-none absolute right-1.5 bottom-1.5 inline-flex size-6 items-center justify-center on-photo rounded-full">
           <Icon name="play" size={12} />
         </span>
       )}

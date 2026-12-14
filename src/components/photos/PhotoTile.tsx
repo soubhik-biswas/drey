@@ -55,11 +55,11 @@ export const PhotoTile = memo(function PhotoTile({
         <TagDots
           ids={item.tags}
           tags={tags}
-          className="pointer-events-none absolute bottom-1.5 left-1.5 h-4 rounded-full bg-surface/90 px-1.5 sm:bottom-2 sm:left-2"
+          className="pointer-events-none absolute bottom-1.5 left-1.5 on-photo h-4 rounded-full px-1.5 sm:bottom-2 sm:left-2"
         />
       ) : null}
       {video && (
-        <span className="pointer-events-none absolute top-1.5 right-1.5 inline-flex size-6 items-center justify-center rounded-full bg-ink/70 text-paper sm:top-2 sm:right-2">
+        <span className="pointer-events-none absolute top-1.5 right-1.5 inline-flex size-6 items-center justify-center on-photo rounded-full sm:top-2 sm:right-2">
           <Icon name="play" size={12} />
           <span className="sr-only">Video</span>
         </span>

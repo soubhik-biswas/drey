@@ -32,7 +32,7 @@ function Box({ on }: { on: boolean }) {
       aria-hidden
       className={cn(
         "absolute top-2 left-2 inline-flex size-[22px] items-center justify-center rounded-[6px] border-[1.5px] shadow-xs transition-colors duration-(--duration-instant) ease-drey",
-        on ? "border-action bg-action text-on-action" : "border-line-strong bg-surface/90 text-transparent",
+        on ? "border-action bg-action text-on-action" : "border-on-glass bg-glass text-transparent",
       )}
     >
       <Icon name="check" size={14} />

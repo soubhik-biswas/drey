@@ -128,10 +128,10 @@ export function StarredGrid({ items, menu }: ViewProps) {
                   <img ref={softImage} src={apiUrl("/thumb", { bucket: i.bucket.id, key: i.key })} alt="" loading="lazy" className="size-full object-cover" />
                 ) : (
                   <span className="flex size-full items-center justify-center">
-                    <FileIcon kind={kind} className={folder ? undefined : "bg-surface"} />
+                    <FileIcon kind={kind} />
                   </span>
                 )}
-                <span className="absolute top-2 right-2 inline-flex size-7 items-center justify-center rounded-sm bg-surface/90 max-sm:top-1 max-sm:right-1 max-sm:size-6">
+                <span className="absolute top-2 right-2 inline-flex size-7 items-center justify-center on-photo rounded-full max-sm:top-1 max-sm:right-1 max-sm:size-6">
                   <StarMark size={16} />
                 </span>
                 {mark && (
@@ -150,11 +150,11 @@ export function StarredGrid({ items, menu }: ViewProps) {
             <span className="pointer-events-none absolute inset-x-0 top-0 flex aspect-[4/3] items-end justify-end p-1.5 max-sm:p-1">
               <span
                 className={cn(
-                  "pointer-events-auto rounded-[8px] bg-surface/90 shadow-xs transition-opacity duration-(--duration-instant) ease-drey",
+                  "pointer-events-auto transition-opacity duration-(--duration-instant) ease-drey",
                   "opacity-0 group-hover:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100 pointer-coarse:opacity-100",
                 )}
               >
-                <Menu trigger={<IconButton icon="more" label={`More for ${i.name}`} variant="ghost" dense tooltip={false} />} items={menu(i)} />
+                <Menu trigger={<IconButton icon="more" label={`More for ${i.name}`} variant="glass" dense tooltip={false} />} items={menu(i)} />
               </span>
             </span>
           </li>

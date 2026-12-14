@@ -206,7 +206,7 @@ function PhotoTile({ h, tags }: { h: Hit; tags: TagMap }) {
         <span className="relative block aspect-[4/3] overflow-hidden rounded-md bg-sunken">
           {failed ? (
             <span className="flex size-full items-center justify-center">
-              <FileIcon kind={kindOf(h)} className="bg-surface" />
+              <FileIcon kind={kindOf(h)} />
             </span>
           ) : (
             // eslint-disable-next-line @next/next/no-img-element

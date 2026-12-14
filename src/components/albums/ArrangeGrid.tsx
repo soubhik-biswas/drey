@@ -252,11 +252,11 @@ export function ArrangeGrid({
                 onPointerMove={onPointerMove}
                 onPointerUp={() => endDrag(false)}
                 onPointerCancel={() => endDrag(true)}
-                className="hit-area absolute top-1 left-1 inline-flex size-8 cursor-grab touch-none items-center justify-center rounded-sm bg-surface/90 text-ink shadow-sm active:cursor-grabbing"
+                className="hit-area absolute top-1 left-1 inline-flex size-8 cursor-grab touch-none items-center justify-center on-photo rounded-sm active:cursor-grabbing"
               >
                 <Icon name="move" size={16} />
               </button>
-              <span aria-hidden="true" className="pointer-events-none absolute top-1.5 right-1.5 rounded-full bg-ink/70 px-1.5 text-caption text-paper tnum">
+              <span aria-hidden="true" className="pointer-events-none absolute top-1.5 right-1.5 on-photo rounded-full px-1.5 text-caption tnum">
                 {n + 1}
               </span>
               <span className="absolute right-1 bottom-1 left-1 flex justify-between">

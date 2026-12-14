@@ -4,7 +4,8 @@ import { memo, useLayoutEffect, useRef } from "react";
 import Link from "next/link";
 import { flightId } from "@/client/flight";
 import { formatBytes } from "@/client/format";
-import { Checkbox, FileIcon, IconButton, Menu, MiddleEllipsis, SectionTitle, StatusMark, cn, fileKind } from "@/components/ui";
+import { Checkbox, FileIcon, Icon, IconButton, Menu, MiddleEllipsis, SectionTitle, StatusMark, cn, fileKind } from "@/components/ui";
+import { KIND_INK, badgeKind, kindIcon, typeLabel } from "@/components/ui/file-kind";
 import { selectBoxClass, type ItemsViewProps } from "./ListView";
 import { TagDots } from "@/components/tags/TagParts";
 import { fileDate, plural, storageState, thumbNeedsBadge } from "./util";
@@ -76,7 +77,7 @@ export const GridView = memo(function GridView({ bucketName, links, folders, fil
               const on = selected.has(f.key);
               const mark = f.lockedUntil ? "locked" : storageState(f.storageClass);
               const kind = fileKind(f.name);
-              const ext = f.name.includes(".") ? f.name.split(".").pop()?.toUpperCase() : "";
+              const ext = typeLabel(f.name);
               const editing = renaming?.key === f.key ? renaming : null;
               const badge = thumbNeedsBadge(kind, f.thumb);
               return (
@@ -88,7 +89,7 @@ export const GridView = memo(function GridView({ bucketName, links, folders, fil
                         <img ref={softImage} src={thumbUrl(f.key)} alt="" loading="lazy" className="size-full object-cover" />
                       ) : (
                         <span className={cn("flex size-full flex-col items-center justify-center gap-1.5", f.previewPending && "preview-wait")} title={f.previewPending ? "Preview on its way" : undefined}>
-                          <FileIcon kind={kind} className="bg-surface" />
+                          <FileIcon kind={kind} />
                           {ext && (
                             <span aria-hidden="true" className="text-label tracking-[0.06em] text-muted">
                               {ext}
@@ -104,11 +105,11 @@ export const GridView = memo(function GridView({ bucketName, links, folders, fil
                       {(badge || tagIndex?.files[f.key]) && (
                         <span className="absolute bottom-2 left-2 flex items-center gap-1.5 max-sm:bottom-1 max-sm:left-1">
                           {badge && (
-                            <span className="inline-flex size-[22px] shrink-0 items-center justify-center">
-                              <FileIcon kind={kind} size="sm" className="scale-[.786] shadow-xs" />
+                            <span aria-hidden="true" className="on-photo inline-flex size-[22px] shrink-0 items-center justify-center rounded-full">
+                              <Icon name={kindIcon[kind]} size={13} />
                             </span>
                           )}
-                          {tagIndex?.files[f.key] && <TagDots ids={tagIndex.files[f.key]} tags={tagIndex.tags} className="rounded-full bg-surface/90 px-1.5 py-1" />}
+                          {tagIndex?.files[f.key] && <TagDots ids={tagIndex.files[f.key]} tags={tagIndex.tags} className="on-photo rounded-full px-1.5 py-1" />}
                         </span>
                       )}
                       {on && <span aria-hidden="true" className="absolute inset-0 rounded-md shadow-[inset_0_0_0_3px_var(--link)]" />}
@@ -120,24 +121,27 @@ export const GridView = memo(function GridView({ bucketName, links, folders, fil
                           <MiddleEllipsis text={f.name} className="min-w-0 text-small font-medium text-ink" />
                         </span>
                         <span className="block text-caption text-muted ellipsis max-sm:sr-only" title={fileDate(f).title}>
+                          {ext && <span className={cn("font-semibold", KIND_INK[badgeKind(kind)])}>{ext}</span>}
+                          {ext && " · "}
                           {formatBytes(f.size)} · {fileDate(f).label}
-                          {f.shared ? " · Shared" : ""}
+                          {f.shared ? " · " : ""}
+                          {f.shared ? <span className="font-semibold text-group-sharing">Shared</span> : null}
                         </span>
                       </span>
                     )}
                   </Link>
                   {editing && <RenameField name={f.name} folder={false} taken={namesBut(files, f.key)} renaming={editing} className="mt-2" />}
-                  <span className={cn("absolute top-2 left-2 rounded-[5px] bg-surface/90", selectBoxClass(on, any))}>
-                    <Checkbox checked={on} onCheckedChange={() => onToggle(f.key)} aria-label={`Select ${f.name}`} />
+                  <span className={cn("absolute top-2 left-2", selectBoxClass(on, any))}>
+                    <Checkbox onPhoto checked={on} onCheckedChange={() => onToggle(f.key)} aria-label={`Select ${f.name}`} />
                   </span>
                   <span className="pointer-events-none absolute inset-x-0 top-0 flex aspect-[4/3] items-end justify-end p-1.5">
                     <span
                       className={cn(
-                        "pointer-events-auto rounded-[8px] bg-surface/90 shadow-xs transition-opacity duration-(--duration-instant) ease-drey",
+                        "pointer-events-auto transition-opacity duration-(--duration-instant) ease-drey",
                         "opacity-0 group-hover:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100 pointer-coarse:opacity-100",
                       )}
                     >
-                      <Menu trigger={<IconButton icon="more" label={`More for ${f.name}`} variant="ghost" dense tooltip={false} />} items={rowMenu(f.key, f.name)} />
+                      <Menu trigger={<IconButton icon="more" label={`More for ${f.name}`} variant="glass" dense tooltip={false} />} items={rowMenu(f.key, f.name)} />
                     </span>
                   </span>
                 </li>
