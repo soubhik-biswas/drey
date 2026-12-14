@@ -71,6 +71,7 @@ export function useHandling(opts: Options) {
     let plan: ReturnType<typeof dropPlan> = null;
     let last = before.join("\n");
     let was = ["", ""];
+    let rects: { key: string; box: DOMRect }[] | null = null;
 
     const itemsIn = () => [...zone.querySelectorAll<HTMLElement>("[data-key]")];
 
@@ -122,7 +123,9 @@ export function useHandling(opts: Options) {
       band.style.transform = `translate(${box.left}px, ${box.top}px)`;
       band.style.width = `${box.right - box.left}px`;
       band.style.height = `${box.bottom - box.top}px`;
-      const hits = boxHits(box, itemsIn().map((el) => ({ key: el.dataset.key ?? "", box: el.getBoundingClientRect() })));
+      // Measuring every tile on every frame makes a box drag slow in a large folder.
+      rects ??= itemsIn().map((el) => ({ key: el.dataset.key ?? "", box: el.getBoundingClientRect() }));
+      const hits = boxHits(box, rects);
       const next = boxSelection(before, adding, hits);
       const sig = next.join("\n");
       if (sig === last) return;
@@ -133,6 +136,12 @@ export function useHandling(opts: Options) {
     const schedule = () => {
       if (on && !frame) frame = requestAnimationFrame(paint);
     };
+
+    const stale = () => {
+      rects = null;
+      schedule();
+    };
+    const resized = new ResizeObserver(stale);
 
     const move = (ev: PointerEvent) => {
       if (!(ev.buttons & 1)) return end("lost");
@@ -158,7 +167,9 @@ export function useHandling(opts: Options) {
       window.removeEventListener("pointercancel", cancel);
       window.removeEventListener("blur", blur);
       window.removeEventListener("keydown", key, true);
-      window.removeEventListener("scroll", schedule, true);
+      window.removeEventListener("scroll", stale, true);
+      window.removeEventListener("resize", stale);
+      resized.disconnect();
       cancelAnimationFrame(frame);
       const ending = endOf(how, !item);
       if (on && how === "drop") paint();
@@ -197,7 +208,9 @@ export function useHandling(opts: Options) {
     window.addEventListener("pointercancel", cancel);
     window.addEventListener("blur", blur);
     window.addEventListener("keydown", key, true);
-    window.addEventListener("scroll", schedule, true);
+    window.addEventListener("scroll", stale, true);
+    window.addEventListener("resize", stale);
+    resized.observe(zone);
   };
 
   const onMouseDown = (e: React.MouseEvent<HTMLElement>) => {

@@ -302,6 +302,9 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
     return m;
   }, [data]);
 
+  const fileOf = useMemo(() => new Map(files.map((f) => [f.key, f])), [files]);
+  const folderOf = useMemo(() => new Map((data?.folders ?? []).map((f) => [f.key, f])), [data]);
+  const media = useMemo(() => new Set((data?.files ?? []).filter((f) => f.kind === "image" || f.kind === "video").map((f) => f.key)), [data]);
   const order = useMemo(() => [...(data?.folders ?? []).map((f) => f.key), ...files.map((f) => f.key)], [data, files]);
   const selectedKeys = useMemo(() => [...selected], [selected]);
   const selectedBytes = useMemo(() => selectedKeys.reduce((a, k) => a + (sizes.get(k) ?? 0), 0), [selectedKeys, sizes]);
@@ -310,8 +313,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
   const target = panelFolder ?? single;
   const showDetails = !!detailsKey && single === detailsKey;
   if (showDetails) sheetKey.current = detailsKey;
-  const albumRefs =
-    links === appLinks ? selectedKeys.filter((k) => data?.files.some((f) => f.key === k && (f.kind === "image" || f.kind === "video"))).map((key) => ({ bucket: bucketId, key })) : [];
+  const albumRefs = links === appLinks ? selectedKeys.filter((k) => media.has(k)).map((key) => ({ bucket: bucketId, key })) : [];
 
   useEffect(() => {
     if (detailsKey && single !== detailsKey) setDetailsKey(null);
@@ -484,15 +486,15 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
         { label: "Open", icon: folder ? "folder-open" : "eye", href: folder ? links.folder(bucketName, key) : links.file(bucketName, key) },
         { label: "Details", icon: "info", onSelect: () => (only(key), setDetailsKey(key)) },
       ];
-      const item = folder ? data.folders.find((f) => f.key === key) : undefined;
+      const item = folder ? folderOf.get(key) : undefined;
+      const file = folder ? undefined : fileOf.get(key);
       if (data.can.star) {
-        const starred = (folder ? item : data.files.find((f) => f.key === key))?.starred;
+        const starred = (item ?? file)?.starred;
         entries.push({ label: starred ? "Unstar" : "Star", icon: "star", shortcut: "S", onSelect: () => void handlers.current.star(key) });
       }
       if (data.can.modify && !folder) entries.push({ label: "Tags", icon: "tag", onSelect: () => (only(key), setDetailsKey(key), setTagsFor(key)) });
       if (data.can.share) entries.push({ label: "Share", icon: "share", onSelect: () => (only(key), setShareKind("user"), openPanel("share", key)) });
       if (data.can.download) entries.push({ label: "Download", icon: "download", disabled: busy, onSelect: () => void handlers.current.download([key]) });
-      const file = folder ? undefined : files.find((f) => f.key === key);
       const locked = !!file?.lockedUntil;
       const owner = data.role === "owner";
       const keeping: MenuEntry[] = [];
@@ -527,7 +529,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
       if (data.can.modify && !locked) entries.push("separator", { label: "Delete", icon: "trash", danger: true, onSelect: () => (only(key), openPanel("delete", key)) });
       return entries;
     },
-    [data, busy, links, only, openPanel, startRename, files, askedMoves],
+    [data, busy, links, only, openPanel, startRename, fileOf, folderOf, askedMoves],
   );
 
   const thumbUrl = useCallback((key: string) => apiUrl("/thumb", { bucket: bucketId, key }), [bucketId]);
