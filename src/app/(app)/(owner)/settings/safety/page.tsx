@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { api, errorText } from "@/client/api";
 import { formatBytes, formatTime, formatWhen } from "@/client/format";
+import { zoneLabel } from "@/client/time-zones";
 import { Badge, Banner, Button, Card, CardHeader, Field, Input, PageHeader, Select, SkeletonRows, Spinner, StatusDot, Switch, toast } from "@/components/ui";
 import { SettingsFrame } from "../SettingsNav";
 import { PendingMovesSummary } from "@/components/storage/PendingMoves";
@@ -19,10 +21,13 @@ type Drill = {
   buckets: { id: number; name: string; found: Counts; indexed: Counts; match: boolean; error?: string }[];
 };
 type Settings = { nightly: boolean; hour: number; keep: number; storeIn: number | null };
-type Data = { settings: Settings; storagePath: string; storage: { id: number; name: string }[]; backups: Backup[]; drill: Drill | null };
+type Data = { settings: Settings; timeZone: string; nextRun: number | null; storagePath: string; storage: { id: number; name: string }[]; backups: Backup[]; drill: Drill | null };
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 const hourLabel = (h: number) => formatTime(new Date(2026, 0, 1, h).getTime());
+
+// The worker looks every few seconds, so a run that is due starts almost at once.
+const nextLabel = (at: number, timeZone: string) => (at <= Date.now() + 60_000 ? "in the next minute" : formatWhen(at, { timeZone, style: "sentence" }));
 
 function DrillResult({ drill }: { drill: Drill }) {
   if (drill.state === "running") {
@@ -143,6 +148,9 @@ export default function SafetyPage() {
   }
 
   const latest = data.backups[0];
+  const zone = zoneLabel(data.timeZone);
+  const when = (ms: number) => formatWhen(ms, { timeZone: data.timeZone });
+  const next = data.nextRun && !dirty ? nextLabel(data.nextRun, data.timeZone) : null;
   const storeName = (id: number | null) => data.storage.find((s) => s.id === id)?.name;
 
   return (
@@ -158,7 +166,7 @@ export default function SafetyPage() {
         <Card as="section" padding="md">
           <CardHeader
             title="Backups of Drey itself"
-            description="A full copy of Drey's database, kept in its data folder on this machine."
+            description={`A full copy of Drey's database, kept in its data folder on this machine. Times are in ${zone}.`}
             actions={
               <Button type="button" size="sm" icon="backup" loading={busy === "backup"} onClick={() => run("backup", () => api("/safety/backups", { body: {} }), "Backup made")}>
                 {busy === "backup" ? "Backing up" : "Back up now"}
@@ -178,7 +186,15 @@ export default function SafetyPage() {
               checked={form.nightly}
               onCheckedChange={(v) => setForm({ ...form, nightly: v })}
               label="Nightly backup"
-              description={form.nightly ? `Every night at ${hourLabel(form.hour)}, in the time zone from General settings.` : "Off. Only the backups you make by hand."}
+              description={
+                form.nightly ? (
+                  <>
+                    Every night at {hourLabel(form.hour)}.{next ? ` The next one runs ${next}.` : ""} The time zone is set in <Link href="/settings">General settings</Link>.
+                  </>
+                ) : (
+                  "Off. Only the backups you make by hand."
+                )
+              }
             />
             <div className="grid gap-4 border-t border-line py-3.5 sm:grid-cols-3">
               <Field label="Time">
@@ -217,13 +233,13 @@ export default function SafetyPage() {
           </form>
 
           {data.backups.length === 0 ? (
-            <p className="mt-2 rounded-md bg-sunken px-4 py-3 text-small text-muted">No backups yet. {form.nightly ? `The first one runs tonight at ${hourLabel(data.settings.hour)}, or make one now.` : "Make one now."}</p>
+            <p className="mt-2 rounded-md bg-sunken px-4 py-3 text-small text-muted">No backups yet. {data.settings.nightly && data.nextRun ? `The first one runs ${nextLabel(data.nextRun, data.timeZone)}, or make one now.` : "Make one now."}</p>
           ) : (
             <ul className="mt-2" aria-label="Backups">
               {data.backups.map((b) => (
                 <li key={b.file} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line py-3">
                   <span className="min-w-0 flex-1 basis-60">
-                    <span className="block font-semibold text-ink">{formatWhen(b.createdAt)}</span>
+                    <span className="block font-semibold text-ink">{when(b.createdAt)}</span>
                     <span className="block text-small text-muted tnum">
                       {formatBytes(b.size)} · {b.reason === "scheduled" ? "Nightly" : "Made by hand"}
                       {b.stored ? ` · copy in ${storeName(b.stored.bucketId) ?? "storage"}` : ""}
@@ -235,7 +251,7 @@ export default function SafetyPage() {
                     )}
                   </span>
                   {b === latest && <Badge tone="ok" icon="ok">Latest</Badge>}
-                  <Button size="sm" variant="ghost" icon="download" href={`/api/v1/safety/backups/${encodeURIComponent(b.file)}`} download aria-label={`Download the backup from ${formatWhen(b.createdAt)}`}>
+                  <Button size="sm" variant="ghost" icon="download" href={`/api/v1/safety/backups/${encodeURIComponent(b.file)}`} download aria-label={`Download the backup from ${when(b.createdAt)}`}>
                     Download
                   </Button>
                 </li>

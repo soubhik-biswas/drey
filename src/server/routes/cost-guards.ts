@@ -9,6 +9,7 @@ import { mailEnabled } from "@/lib/mail";
 import { budgetStatus, costHistory, estimate, getProtection, measureDelete, monthKey, monthProgress, PRICES_AS_OF, priceTable, recordMonth, updateProtection } from "@/lib/cost";
 import { measuredUsage } from "@/lib/usage";
 import { getCurrency } from "@/lib/currency";
+import { getSettings } from "@/lib/settings";
 import {
   BACKUP_PREFIX,
   backupPath,
@@ -16,6 +17,7 @@ import {
   getBackupSettings,
   latestDrill,
   listBackups,
+  nextScheduledBackup,
   publicBackup,
   publicDrill,
   startDrill,
@@ -81,6 +83,8 @@ function safetyJson() {
   const settings = getBackupSettings();
   return {
     settings,
+    timeZone: getSettings().timeZone,
+    nextRun: nextScheduledBackup(),
     storagePath: BACKUP_PREFIX,
     storage: listBuckets().map((b) => ({ id: b.id, name: b.name })),
     backups: listBackups().map(publicBackup),

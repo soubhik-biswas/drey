@@ -207,6 +207,21 @@ describe("database backups", () => {
     await owner.patch("/safety", { nightly: false });
     expect(scheduledBackupDue(today.getTime() + DAY + 3 * 3600_000)).toBe(false);
   });
+
+  it("tells the owner which time zone the nightly backup uses and when the next one runs", async () => {
+    const { owner } = await setupOwner(fake);
+    await owner.patch("/settings", { timeZone: "Asia/Kolkata" });
+    const on = await owner.patch("/safety", { nightly: true, hour: 2 });
+    expect(on.data.timeZone).toBe("Asia/Kolkata");
+    const local = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(on.data.nextRun));
+    expect(Number(local.slice(0, 2))).toBeGreaterThanOrEqual(2);
+    getDb().prepare("insert into db_backups (file, size, created_at, reason) values ('drey-y.db', 1, ?, 'scheduled')").run(Date.now());
+    const after = await owner.get("/safety");
+    expect(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(after.data.nextRun))).toBe("02:00");
+    expect(after.data.nextRun).toBeGreaterThan(Date.now());
+    const off = await owner.patch("/safety", { nightly: false });
+    expect(off.data.nextRun).toBeNull();
+  });
 });
 
 describe("rebuild drill", () => {

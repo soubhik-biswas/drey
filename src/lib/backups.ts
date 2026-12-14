@@ -12,6 +12,7 @@ import { s3, s3ErrorMessage } from "./s3";
 import { getSettings } from "./settings";
 import { logActivity } from "./activity";
 import { ancestorsOf, HIDDEN_PREFIX, isHidden } from "./paths";
+import { backupDue, nextBackupAt, type BackupClock } from "./backup-clock";
 
 export const BACKUP_PREFIX = HIDDEN_PREFIX + "backups/";
 const NAME = /^drey-\d{8}-\d{6}(-\d+)?\.db$/;
@@ -140,20 +141,18 @@ export function backupPath(name: string): string {
   return full;
 }
 
-function zoneDay(ms: number, timeZone: string) {
-  const parts = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" }).formatToParts(new Date(ms));
-  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
-  return { day: `${get("year")}-${get("month")}-${get("day")}`, hour: Number(get("hour")) };
+function backupClock(): BackupClock {
+  const s = getBackupSettings();
+  const last = getDb().prepare("select created_at from db_backups where reason = 'scheduled' order by created_at desc limit 1").get() as { created_at: number } | undefined;
+  return { nightly: s.nightly, hour: s.hour, timeZone: getSettings().timeZone, lastAt: last?.created_at ?? null };
 }
 
 export function scheduledBackupDue(at = now()): boolean {
-  const s = getBackupSettings();
-  if (!s.nightly) return false;
-  const tz = getSettings().timeZone;
-  const today = zoneDay(at, tz);
-  if (today.hour < s.hour) return false;
-  const last = getDb().prepare("select created_at from db_backups where reason = 'scheduled' order by created_at desc limit 1").get() as { created_at: number } | undefined;
-  return !last || zoneDay(last.created_at, tz).day !== today.day;
+  return backupDue(backupClock(), at);
+}
+
+export function nextScheduledBackup(at = now()): number | null {
+  return nextBackupAt(backupClock(), at);
 }
 
 export async function runScheduledBackup(): Promise<BackupRow | null> {
