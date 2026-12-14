@@ -251,7 +251,7 @@ export function ShareManage({
           {share.kind === "link" && (
             <Switch
               checked={share.allowDownload}
-              disabled={actions.busy === "save"}
+              busy={actions.busy === "save"}
               onCheckedChange={(on) => void actions.save({ allowDownload: on })}
               label="Allow downloads"
               description={share.allowDownload ? "People can save the files." : "People can only view the files here."}

@@ -265,14 +265,14 @@ export function SettingsSections({ section }: { section: SettingsSection }) {
                 label="Owner must use a passkey"
                 description="Face, fingerprint or device PIN."
                 checked={form.passkeys.owner}
-                disabled={busy === "passkeys"}
+                busy={busy === "passkeys"}
                 onCheckedChange={(on) => void run("sign-in", "passkeys", () => api("/settings", { method: "PATCH", body: { passkeys: { owner: on } } }), "Saved.", signInFields)}
               />
               <Switch
                 label="Guests must use a passkey"
                 description="Only once they've added one."
                 checked={form.passkeys.guests}
-                disabled={busy === "passkeys"}
+                busy={busy === "passkeys"}
                 onCheckedChange={(on) => void run("sign-in", "passkeys", () => api("/settings", { method: "PATCH", body: { passkeys: { guests: on } } }), "Saved.", signInFields)}
               />
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">

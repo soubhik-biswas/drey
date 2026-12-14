@@ -47,7 +47,7 @@ export function EmailLinksSwitch() {
 
   return (
     <div>
-      <Switch label="Email sign-in links" description={description} checked={!!state?.on && state.mail && state.address} disabled={!state || !state.mail || !state.address || busy} onCheckedChange={(on) => void change(on)} />
+      <Switch label="Email sign-in links" description={description} checked={!!state?.on && state.mail && state.address} disabled={!state || !state.mail || !state.address} busy={busy} onCheckedChange={(on) => void change(on)} />
       {error && (
         <p role="alert" className="mt-2 flex flex-wrap items-center gap-2 text-small text-bad">
           <Icon name="error" size={16} />

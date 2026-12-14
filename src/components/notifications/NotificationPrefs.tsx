@@ -55,7 +55,7 @@ function QuietHours({ quiet, quietNow, timeZone, saving, onChange }: { quiet: Qu
     <div className="mt-4 border-t border-line pt-4">
       <Switch
         checked={quiet.on}
-        disabled={saving}
+        busy={saving}
         onCheckedChange={(on) => onChange({ on })}
         label="Quiet hours"
         description={`${range} · urgent ones still come through`}
@@ -195,7 +195,7 @@ export function NotificationPrefs() {
           <p className="pb-1 text-label tracking-[0.06em] text-muted uppercase">Show in Drey</p>
           {data.preferences.map((p) => (
             <div key={p.type} className="border-t border-line py-3 first-of-type:border-t-0">
-              <Switch checked={p.inApp} disabled={saving.startsWith(`${p.type}:`)} onCheckedChange={(on) => changeApp(p.type, on)} label={p.label} description={p.description} />
+              <Switch checked={p.inApp} busy={saving.startsWith(`${p.type}:`)} onCheckedChange={(on) => changeApp(p.type, on)} label={p.label} description={p.description} />
               {saveError?.key.startsWith(`${p.type}:`) && <SaveProblem error={saveError} retry={retry} />}
             </div>
           ))}
@@ -232,12 +232,12 @@ export function NotificationPrefs() {
                     <p className="text-small text-muted">{p.description}</p>
                   </div>
                   <div className="flex justify-center">
-                    <Switch aria-label={`${p.label}: show in Drey`} checked={p.inApp} disabled={saving === `${p.type}:app`} onCheckedChange={(on) => changeApp(p.type, on)} />
+                    <Switch aria-label={`${p.label}: show in Drey`} checked={p.inApp} busy={saving === `${p.type}:app`} onCheckedChange={(on) => changeApp(p.type, on)} />
                   </div>
                   {emailColumn && (
                     <div className="flex justify-center">
                       {p.email !== undefined && (
-                        <Switch aria-label={`${p.label}: email me`} checked={p.email} disabled={saving === `${p.type}:email`} onCheckedChange={(on) => changeEmail(p.type, on)} />
+                        <Switch aria-label={`${p.label}: email me`} checked={p.email} busy={saving === `${p.type}:email`} onCheckedChange={(on) => changeEmail(p.type, on)} />
                       )}
                     </div>
                   )}

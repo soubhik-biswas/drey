@@ -119,7 +119,7 @@ export default function AddonsPage() {
             {!a.search ? <Badge>Off</Badge> : a.searchPaused ? <Badge tone="warn" icon="pause">Paused</Badge> : <Badge tone="ok">Running</Badge>}
           </div>
           <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-line pt-4">
-            <Switch label="Read documents" labelPosition="end" checked={a.search} disabled={saving} onCheckedChange={(on) => void patch({ search: on })} className="flex-1" />
+            <Switch label="Read documents" labelPosition="end" checked={a.search} busy={saving} onCheckedChange={(on) => void patch({ search: on })} className="flex-1" />
             {a.search && (
               <Button size="sm" type="button" variant="ghost" icon={a.searchPaused ? "play" : "pause"} disabled={saving} onClick={() => void patch({ searchPaused: !a.searchPaused })}>
                 {a.searchPaused ? "Resume" : "Pause"}
@@ -140,7 +140,7 @@ export default function AddonsPage() {
             {a.posters ? <Badge tone="ok">Running</Badge> : <Badge>Off</Badge>}
           </div>
           <div className="mt-4 border-t border-line pt-4">
-            <Switch label="Make video posters" labelPosition="end" checked={a.posters} disabled={saving} onCheckedChange={(on) => void patch({ posters: on })} />
+            <Switch label="Make video posters" labelPosition="end" checked={a.posters} busy={saving} onCheckedChange={(on) => void patch({ posters: on })} />
           </div>
           {!env.ffmpeg && (
             <Banner tone="warn" className="mt-4" title="ffmpeg isn't installed on this server">
@@ -189,7 +189,8 @@ export default function AddonsPage() {
                       label={label}
                       description={missing && <span className="text-warn">{missing}</span>}
                       checked={a.searchTypes.includes(id)}
-                      disabled={!!missing || saving}
+                      disabled={!!missing}
+                      busy={saving}
                       onCheckedChange={(on) => void patch({ searchTypes: on ? [...a.searchTypes, id] : a.searchTypes.filter((t: string) => t !== id) })}
                     />
                   );
@@ -219,7 +220,7 @@ export default function AddonsPage() {
                       key={b.id}
                       label={<span className="font-mono text-small">{b.name}</span>}
                       checked={chosenBuckets.includes(b.id)}
-                      disabled={saving}
+                      busy={saving}
                       onCheckedChange={(on) => void patch({ searchBuckets: on ? [...chosenBuckets, b.id] : chosenBuckets.filter((id) => id !== b.id) })}
                     />
                   ))}

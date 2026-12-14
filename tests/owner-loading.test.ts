@@ -105,14 +105,15 @@ describe("controls that start work on the owner's pages", () => {
   it("holds the add-on switches and tick boxes while a change saves", () => {
     const page = read(path.join(owner, "settings", "addons", "page.tsx"));
     expect(page).toContain("if (saving) return;");
-    expect(page.match(/disabled=\{saving\}/g)?.length).toBe(4);
-    expect(page).toContain("disabled={!!missing || saving}");
+    expect(page.match(/busy=\{saving\}/g)?.length).toBe(4);
+    expect(page.match(/disabled=\{saving\}/g)?.length).toBe(1);
+    expect(page).toContain("disabled={!!missing}");
     expect(page).toMatch(/\(d\) => \(setData\(d\), setError\(""\), setRetry\(null\)\)/);
   });
 
   it("holds a webhook's switch, Pause and Resume while one is changing", () => {
     const page = read(path.join(owner, "settings", "webhooks", "page.tsx"));
-    expect(page).toContain('disabled={busy === "toggle"}');
+    expect(page).toContain('busy={busy === "toggle"}');
     expect(page).toContain("if (toggling !== null) return;");
     expect(page).toContain("loading={toggling === h.id}");
     expect(page).toContain("disabled: toggling !== null");

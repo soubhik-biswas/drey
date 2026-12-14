@@ -336,7 +336,7 @@ function EditWebhook({ hook, data, showLog, onChanged, onDeleted }: { hook: Hook
           <Switch
             checked={hook.enabled}
             label="Sending"
-            disabled={busy === "toggle"}
+            busy={busy === "toggle"}
             description={hook.enabled ? "New events go out straight away." : hook.pausedReason === "failing" ? "Paused after a day of failed tries. Turn it on to send what's waiting." : "Paused. New events aren't sent."}
             onCheckedChange={(on) =>
               void run("toggle", async () => {

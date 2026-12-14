@@ -255,7 +255,7 @@ export function SharesView({ initialShares, initialRequests }: { initialShares: 
         onValueChange={changeTab}
         items={(Object.keys(labels) as Tab[]).map((t) => ({ value: t, label: labels[t], count: counts[t] }))}
       />
-      {tab === "requests" && <RequestsTable requests={live ? requests : null} error={requestsError} onRetry={() => void loadRequests()} onChange={() => void loadRequests()} />}
+      {tab === "requests" && <RequestsTable requests={live ? requests : null} error={requestsError} onRetry={loadRequests} onChange={() => void loadRequests()} />}
       {tab !== "requests" && error && (
         <Banner
           tone="bad"
