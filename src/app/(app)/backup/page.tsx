@@ -6,9 +6,10 @@ import { uploads } from "@/client/uploader";
 import { useUploads } from "@/components/UploadPanel";
 import { destinations, type Dest } from "@/client/destinations";
 import { formatBytes, formatWhen } from "@/client/format";
-import { Banner, Button, Card, EmptyState, Field, Icon, Input, Mascot, PageHeader, Progress, Select, SkeletonRows, Switch, buttonClass, useMediaQuery } from "@/components/ui";
+import { Banner, Button, Card, EmptyState, Field, Icon, Input, Mascot, PageHeader, Progress, Select, Switch, buttonClass, useMediaQuery } from "@/components/ui";
 import { QrCode } from "@/components/account/QrCode";
 import { JustSaved } from "@/components/photos/JustSaved";
+import { BackupWaiting } from "./BackupWaiting";
 
 function pad(n: number) {
   return String(n).padStart(2, "0");
@@ -183,7 +184,7 @@ export default function BackupPage() {
         </Banner>
       )}
 
-      {!ready && <SkeletonRows rows={4} label="Loading backup settings" className="mt-6" />}
+      {!ready && <BackupWaiting />}
 
       {ready && !dests.length && !destsFailed && (
         <EmptyState

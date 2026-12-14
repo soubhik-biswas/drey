@@ -16,13 +16,13 @@ import {
   Icon,
   Input,
   PageHeader,
-  Skeleton,
   ThemeControl,
   toast,
   cn,
   type IconName,
 } from "@/components/ui";
 import { InstallApp } from "@/components/auth/InstallApp";
+import { AccountWaiting } from "@/components/account/AccountWaiting";
 import { Devices } from "@/components/account/Devices";
 import { TwoStepCard } from "@/components/account/TwoStepCard";
 import { NotificationPrefs } from "@/components/notifications/NotificationPrefs";
@@ -186,18 +186,7 @@ export default function AccountPage() {
           </Banner>
         </>
       );
-    return (
-      <div aria-busy="true">
-        <span className="sr-only" role="status">
-          Loading your account
-        </span>
-        <Skeleton className="mb-5 h-9 w-48" />
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-          <Skeleton className="h-64 rounded-lg" />
-          <Skeleton className="h-40 rounded-lg" />
-        </div>
-      </div>
-    );
+    return <AccountWaiting />;
   }
 
   const isOwner = me.role === "owner";

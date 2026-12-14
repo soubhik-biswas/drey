@@ -5,7 +5,8 @@ import { errorText } from "@/client/api";
 import { uploads } from "@/client/uploader";
 import { destinations, type Dest } from "@/client/destinations";
 import { formatBytes } from "@/client/format";
-import { Banner, Button, Card, EmptyState, Field, FileName, Input, PageHeader, Select, SkeletonRows, fileKind } from "@/components/ui";
+import { Banner, Button, Card, EmptyState, Field, FileName, Input, PageHeader, Select, fileKind } from "@/components/ui";
+import { ShareTargetWaiting } from "./ShareTargetWaiting";
 
 const SHOWN = 6;
 
@@ -94,7 +95,7 @@ export default function ShareTargetPage() {
         </Banner>
       )}
 
-      {!read && <SkeletonRows rows={3} label="Reading shared files" className="mt-6" />}
+      {!read && <ShareTargetWaiting />}
 
       {read && !files.length && !sent && (
         <EmptyState
