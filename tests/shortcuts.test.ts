@@ -60,6 +60,16 @@ describe("keys that need a right the person may not have", () => {
     expect(does("/b/family-drive/Photos", { change: true, arrange: false })).toContain("Rename the file or folder in focus");
   });
 
+  it("leaves out saving and cropping in the viewer where the file can only be looked at", () => {
+    const looking = does("/v/family-drive/Documents/notes.md", { change: false, arrange: false });
+    expect(looking).not.toContain("Save a text file you are editing");
+    expect(looking).not.toContain("Move the crop area while cropping");
+    expect(looking).not.toContain("Resize the crop area");
+    expect(looking).toContain("Next file");
+    expect(looking).toContain("Star or unstar this file");
+    expect(does("/v/family-drive/Documents/notes.md", { change: true, arrange: false })).toContain("Save a text file you are editing");
+  });
+
   it("leaves out arranging in an album that belongs to someone else, and keeps the slideshow keys", () => {
     const member = does("/albums/3", { change: false, arrange: false });
     expect(member).not.toContain("Pick up or drop a photo while arranging");

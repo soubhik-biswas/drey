@@ -28,6 +28,7 @@ import {
   type MenuEntry,
 } from "@/components/ui";
 import { ShareDialog } from "./ShareDialog";
+import { useShortcutAbilities } from "./shell/shortcut-store";
 import { AddToAlbumDialog } from "./albums/AddToAlbumDialog";
 import { AskAccessCard } from "./access/AskAccess";
 import type { BrowserLinks } from "./Browser";
@@ -191,6 +192,8 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+  // The shortcut list leaves out the editing keys where this file can only be looked at.
+  useShortcutAbilities({ change: d && !embedded ? d.can.modify && !(d.lockedUntil && d.lockedUntil > Date.now()) : undefined });
   const loadedKey = d?.key;
   useEffect(() => {
     if (!loadedKey || getLinkToken()) return;

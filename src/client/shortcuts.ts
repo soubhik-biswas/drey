@@ -66,9 +66,9 @@ const VIEWER: ShortcutGroup = {
     { does: "Previous file", keys: [[KEYS.prev]] },
     { does: "Next file", keys: [[KEYS.next]] },
     { does: "Star or unstar this file", keys: [[KEYS.star]] },
-    { does: "Save a text file you are editing", keys: [[MOD, KEYS.save]] },
-    { does: "Move the crop area while cropping", keys: [[ARROWS]] },
-    { does: "Resize the crop area", keys: [["Shift", ARROWS]] },
+    { does: "Save a text file you are editing", keys: [[MOD, KEYS.save]], needs: "change" },
+    { does: "Move the crop area while cropping", keys: [[ARROWS]], needs: "change" },
+    { does: "Resize the crop area", keys: [["Shift", ARROWS]], needs: "change" },
   ],
 };
 
