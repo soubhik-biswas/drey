@@ -88,14 +88,34 @@
   }
   button,
   [role="button"],
+  [role="menuitem"],
+  [role="menuitemradio"],
+  [role="menuitemcheckbox"],
+  [role="option"],
+  [role="tab"],
+  [role="switch"],
+  [role="checkbox"],
+  [role="radio"],
+  input[type="checkbox"],
+  input[type="radio"],
   summary,
   label[for],
+  label:has(input, [role="checkbox"], [role="switch"], [role="radio"]),
   select {
     cursor: pointer;
   }
+  [aria-busy="true"]:where(button, a, [role="button"]) {
+    cursor: progress;
+  }
   :disabled,
-  [aria-disabled="true"] {
-    cursor: not-allowed;
+  [aria-disabled="true"],
+  [data-disabled],
+  label:has(:disabled, [data-disabled]) {
+    cursor: default;
+  }
+  html[data-dragging],
+  html[data-dragging] * {
+    cursor: grabbing !important;
   }
   h1 {
     font-size: var(--text-h1);

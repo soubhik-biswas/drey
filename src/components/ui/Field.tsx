@@ -65,7 +65,7 @@ function useControlProps(id: string | undefined, invalid: boolean | undefined, d
 }
 
 const control =
-  "text-ink transition-[border-color,box-shadow] duration-(--duration-quick) ease-drey disabled:cursor-not-allowed disabled:bg-sunken disabled:opacity-50";
+  "text-ink transition-[border-color,box-shadow] duration-(--duration-quick) ease-drey disabled:cursor-default disabled:bg-sunken disabled:opacity-50";
 
 // Utilities of one property don't override by class order, so swap the colour instead of stacking it.
 function edge(bad: boolean) {
@@ -93,7 +93,7 @@ export function Input({ icon, end, invalid, variant = "default", className, inpu
               bad ? "border-bad" : "border-transparent hover:border-line-strong",
             )
           : cn("rounded-md", control, edge(bad), props.disabled ? "bg-sunken" : "bg-surface"),
-        props.disabled && "cursor-not-allowed opacity-50",
+        props.disabled && "cursor-default opacity-50",
         className,
       )}
     >
@@ -102,7 +102,7 @@ export function Input({ icon, end, invalid, variant = "default", className, inpu
         {...props}
         {...a11y}
         className={cn(
-          "h-full min-h-0 w-full min-w-0 flex-1 rounded-none border-0 bg-transparent p-0 text-body text-ink outline-none placeholder:text-muted focus-visible:shadow-none disabled:cursor-not-allowed",
+          "h-full min-h-0 w-full min-w-0 flex-1 rounded-none border-0 bg-transparent p-0 text-body text-ink outline-none placeholder:text-muted focus-visible:shadow-none disabled:cursor-default",
           inputClassName,
         )}
       />

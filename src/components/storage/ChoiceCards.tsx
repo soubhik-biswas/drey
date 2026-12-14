@@ -14,8 +14,8 @@ export function ChoiceCards<T extends string>({ label, value, onChange, options 
         <label
           key={o.value}
           className={cn(
-            "flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-line bg-surface p-4 transition-[background-color,border-color,box-shadow] duration-(--duration-quick) ease-drey hover:border-line-strong has-[:checked]:border-link has-[:checked]:bg-selected has-[:checked]:shadow-[inset_0_0_0_1px_var(--link)] has-[:focus-visible]:focus-ring",
-            o.disabled && "cursor-not-allowed opacity-60",
+            "flex min-h-11 items-center gap-3 rounded-lg border border-line bg-surface p-4 transition-[background-color,border-color,box-shadow] duration-(--duration-quick) ease-drey hover:border-line-strong has-[:checked]:border-link has-[:checked]:bg-selected has-[:checked]:shadow-[inset_0_0_0_1px_var(--link)] has-[:focus-visible]:focus-ring",
+            o.disabled && "opacity-60",
           )}
         >
           <input

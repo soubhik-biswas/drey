@@ -86,6 +86,7 @@ export function useHandling(opts: Options) {
       if (!live.current.selected.has(key)) live.current.onSelect([key]);
       chip = Object.assign(document.createElement("div"), { className: CHIP, textContent: dragWords(keys) });
       document.body.append(chip);
+      document.documentElement.dataset.dragging = "move";
       const moving = new Set(keys);
       dimmed = itemsIn().filter((el) => moving.has(el.dataset.key ?? ""));
       for (const el of dimmed) el.style.opacity = "0.4";
@@ -148,6 +149,7 @@ export function useHandling(opts: Options) {
       const done = commit ? plan : null;
       chip?.remove();
       band?.remove();
+      delete document.documentElement.dataset.dragging;
       for (const el of dimmed) el.style.opacity = "";
       if (lit) unlight(lit);
       stop.current = null;
