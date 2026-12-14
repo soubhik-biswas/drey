@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { formatStorageRead, monthLabel, timeLeft, WALL_CLOCK } from "@/client/format";
-import { Banner, Button, Chip, EmptyState, Icon, PageHeader, Select, Skeleton, useEdgeFade } from "@/components/ui";
+import { Banner, Button, Chip, EmptyState, Icon, Leave, PageHeader, Select, Skeleton, useEdgeFade } from "@/components/ui";
 import { PhotoTile, type PhotoItem } from "@/components/photos/PhotoTile";
 import { TagDot, useTagMap } from "@/components/tags/TagParts";
 import { PhotoSelectBar, usePhotoSelection } from "@/components/photos/PhotoSelection";
@@ -433,7 +433,9 @@ export default function PhotosPage() {
         )}
       </div>
 
-      {sel.selecting && <PhotoSelectBar picked={sel.picked} onStop={sel.stop} />}
+      <Leave show={sel.selecting}>
+        <PhotoSelectBar picked={sel.picked} onStop={sel.stop} />
+      </Leave>
 
       {years.length > 0 && (
         <nav aria-label="Jump to year" className="absolute top-0 right-0 bottom-0 hidden lg:block">

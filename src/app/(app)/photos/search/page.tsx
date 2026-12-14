@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, errorText } from "@/client/api";
 import { formatDay, formatShortDate } from "@/client/format";
-import { Banner, Button, Chip, EmptyState, Field, InlinePanel, Input, PageHeader, Select, Skeleton, Spinner, toast } from "@/components/ui";
+import { Banner, Button, Chip, EmptyState, Field, InlinePanel, Input, Leave, PageHeader, Select, Skeleton, Spinner, toast } from "@/components/ui";
 import { PhotoTile, type PhotoItem } from "@/components/photos/PhotoTile";
 import { PhotoSelectBar, usePhotoSelection } from "@/components/photos/PhotoSelection";
 
@@ -254,29 +254,31 @@ export default function PhotoSearchPage() {
         )}
       </div>
 
-      {making && result && result.total > 0 && (
-        <InlinePanel
-          title="Make it an album"
-          description={`Puts ${result.total > ALBUM_FROM_SEARCH_MAX ? `the first ${ALBUM_FROM_SEARCH_MAX.toLocaleString("en-GB")} of these ${result.total.toLocaleString("en-GB")}` : `these ${result.total.toLocaleString("en-GB")}`} in a new album. Nothing is copied or moved.`}
-          icon="album"
-          onClose={() => setMaking(false)}
-          className="mb-4 max-w-[560px]"
-        >
-          <form onSubmit={makeAlbum} className="flex flex-col gap-4">
-            <Field label="Album name" error={makeError || undefined}>
-              <Input value={albumName} onChange={(e) => setAlbumName(e.target.value)} maxLength={120} required autoFocus />
-            </Field>
-            <div className="flex justify-end gap-2 max-sm:flex-col-reverse max-sm:items-stretch">
-              <Button type="button" onClick={() => setMaking(false)}>
-                Cancel
-              </Button>
-              <Button type="submit" variant="primary" icon="album" loading={makeBusy}>
-                {makeBusy ? "Making album" : "Make album"}
-              </Button>
-            </div>
-          </form>
-        </InlinePanel>
-      )}
+      <Leave>
+        {making && result && result.total > 0 && (
+          <InlinePanel
+            title="Make it an album"
+            description={`Puts ${result.total > ALBUM_FROM_SEARCH_MAX ? `the first ${ALBUM_FROM_SEARCH_MAX.toLocaleString("en-GB")} of these ${result.total.toLocaleString("en-GB")}` : `these ${result.total.toLocaleString("en-GB")}`} in a new album. Nothing is copied or moved.`}
+            icon="album"
+            onClose={() => setMaking(false)}
+            className="mb-4 max-w-[560px]"
+          >
+            <form onSubmit={makeAlbum} className="flex flex-col gap-4">
+              <Field label="Album name" error={makeError || undefined}>
+                <Input value={albumName} onChange={(e) => setAlbumName(e.target.value)} maxLength={120} required autoFocus />
+              </Field>
+              <div className="flex justify-end gap-2 max-sm:flex-col-reverse max-sm:items-stretch">
+                <Button type="button" onClick={() => setMaking(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" variant="primary" icon="album" loading={makeBusy}>
+                  {makeBusy ? "Making album" : "Make album"}
+                </Button>
+              </div>
+            </form>
+          </InlinePanel>
+        )}
+      </Leave>
 
       {error && (
         <Banner
@@ -342,7 +344,9 @@ export default function PhotoSearchPage() {
           </Button>
         </div>
       )}
-      {sel.selecting && <PhotoSelectBar picked={sel.picked} onStop={sel.stop} />}
+      <Leave show={sel.selecting}>
+        <PhotoSelectBar picked={sel.picked} onStop={sel.stop} />
+      </Leave>
     </div>
   );
 }

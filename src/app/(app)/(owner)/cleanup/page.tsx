@@ -5,7 +5,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { api, apiUrl, errorText } from "@/client/api";
 import { fileHref, formatBytes, formatShortDate, formatWhen, plural } from "@/client/format";
-import { Badge, Banner, Button, Card, Checkbox, Chip, EmptyState, FileIcon, PageHeader, Segmented, Select, SkeletonRows, StatusDot, StatusMark, cn, fileKind, toast, type IconName } from "@/components/ui";
+import { Badge, Banner, Button, Card, Checkbox, Chip, EmptyState, FileIcon, Leave, PageHeader, Segmented, Select, SkeletonRows, StatusDot, StatusMark, cn, fileKind, toast, type IconName } from "@/components/ui";
 import { CleanupDeleteDialog } from "@/components/cleanup/CleanupDeleteDialog";
 import { markedFiles, marksStillListed, permanentCount, suggestedMarks } from "@/components/cleanup/delete-plan";
 import { LookAlikeCard, PhotoPickGrid, fileWhen, idOf, type CleanFile, type LookAlikeGroup, type PhotoFile } from "@/components/cleanup/PhotoPicks";
@@ -677,20 +677,22 @@ function Cleanup() {
         </>
       )}
 
-      {chosen.length > 0 && (
-        <div
-          role="region"
-          aria-label="Delete picked files"
-          className="fixed inset-x-3 bottom-[calc(var(--bottombar-height)+12px+var(--safe-bottom))] z-30 flex flex-wrap items-center gap-3 rounded-lg border border-line bg-surface p-3 pl-4 shadow-xl motion-safe:animate-rise-in md:inset-x-auto md:bottom-[calc(28px+var(--safe-bottom))] md:left-1/2 md:max-w-[calc(100vw-48px)] md:-translate-x-1/2"
-        >
-          <p className="min-w-0 flex-1 text-body text-ink" aria-live="polite">
-            <b className="font-semibold">{plural(chosen.length, "file", "files")}</b> <span className="text-muted">· {formatBytes(bytes)}</span>
-          </p>
-          <Button variant="danger" icon="trash" onClick={() => setConfirm(true)} className="max-md:w-full">
-            Delete {plural(chosen.length, "file", "files")}
-          </Button>
-        </div>
-      )}
+      <Leave>
+        {chosen.length > 0 && (
+          <div
+            role="region"
+            aria-label="Delete picked files"
+            className="fixed inset-x-3 bottom-[calc(var(--bottombar-height)+12px+var(--safe-bottom))] z-30 flex flex-wrap items-center gap-3 rounded-lg border border-line bg-surface p-3 pl-4 shadow-xl motion-safe:animate-rise-in motion-safe:group-data-[leaving]/leave:animate-leave md:inset-x-auto md:bottom-[calc(28px+var(--safe-bottom))] md:left-1/2 md:max-w-[calc(100vw-48px)] md:-translate-x-1/2"
+          >
+            <p className="min-w-0 flex-1 text-body text-ink" aria-live="polite">
+              <b className="font-semibold">{plural(chosen.length, "file", "files")}</b> <span className="text-muted">· {formatBytes(bytes)}</span>
+            </p>
+            <Button variant="danger" icon="trash" onClick={() => setConfirm(true)} className="max-md:w-full">
+              Delete {plural(chosen.length, "file", "files")}
+            </Button>
+          </div>
+        )}
+      </Leave>
 
       <CleanupDeleteDialog open={confirm} onOpenChange={setConfirm} files={chosen} recoverable={recoverable} onDeleted={deleted} />
     </div>

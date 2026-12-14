@@ -83,4 +83,35 @@ describe("leave motion rules", () => {
     expect(marked.sort()).toEqual(["components/UploadPanel.tsx", "components/ui/Leave.tsx"]);
     for (const file of marked) expect(read(file), file).toMatch(/data-leaving=\{leaving \? "" : undefined\}\s+inert=\{leaving\}/);
   });
+
+  it("lets the bottom bars on Photos, albums and Clean up leave, like the Library's", () => {
+    const bars = [...walk("components", /\.tsx$/), ...walk("app", /\.tsx$/)].flatMap((file) =>
+      read(file)
+        .split("\n")
+        .filter((line) => /className="fixed [^"]*bottom-\[calc\(var\(--bottombar-height\)/.test(line))
+        .map((line) => ({ file, leaves: line.includes("motion-safe:group-data-[leaving]/leave:animate-leave") })),
+    );
+    // The arranging bar belongs to a whole mode, which swaps the grid under it.
+    const stays = ["components/albums/ArrangeGrid.tsx"];
+    expect(bars.filter((b) => !b.leaves).map((b) => b.file)).toEqual(stays);
+    expect(bars.filter((b) => b.leaves).map((b) => b.file).sort()).toEqual([
+      "app/(app)/(owner)/cleanup/page.tsx",
+      "components/albums/AlbumPage.tsx",
+      "components/library/SelectionBar.tsx",
+      "components/photos/PhotoSelection.tsx",
+    ]);
+    for (const page of ["app/(app)/photos/page.tsx", "app/(app)/photos/search/page.tsx"]) {
+      expect(read(page), page).toMatch(/<Leave show=\{sel\.selecting\}>\s*<PhotoSelectBar /);
+    }
+  });
+
+  it("puts every panel and bar that comes and goes on those pages inside a leave", () => {
+    const pages = ["app/(app)/(owner)/cleanup/page.tsx", "app/(app)/photos/search/page.tsx", "components/albums/AlbumPage.tsx", "components/albums/AlbumsList.tsx"];
+    const opens = /(<Leave[^>]*>)?\s*\{[^\n{}]*&& \(\s*<(InlinePanel|AlbumSharePanel|ContributeUploader|div\s+role="region")/g;
+    for (const page of pages) {
+      const found = [...read(page).matchAll(opens)];
+      expect(found.length, page).toBeGreaterThan(0);
+      for (const m of found) expect(m[1], `${page}: ${m[2]}`).toBeDefined();
+    }
+  });
 });

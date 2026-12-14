@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, apiUrl, errorText } from "@/client/api";
-import { Banner, Button, EmptyState, Fab, Field, Icon, IconButton, InlinePanel, Input, Menu, PageHeader, SectionTitle, Skeleton, cn, toast, useWideScreen, type MenuEntry } from "@/components/ui";
+import { Banner, Button, EmptyState, Fab, Field, Icon, IconButton, InlinePanel, Input, Leave, Menu, PageHeader, SectionTitle, Skeleton, cn, toast, useWideScreen, type MenuEntry } from "@/components/ui";
 import { Thumb } from "./MediaTile";
 import { albumHref, albumNameProblem, countLabel, type AlbumItem, type AlbumSummary } from "./types";
 
@@ -220,23 +220,25 @@ export function AlbumsList() {
         }
       />
 
-      {creating && (
-        <InlinePanel title="New album" onClose={() => setCreating(false)} className="mb-5 max-w-[560px]">
-          <form onSubmit={create} noValidate className="mt-4 flex flex-col gap-4">
-            <Field label="Name" error={formError || undefined}>
-              <Input ref={nameRef} value={name} onChange={(e) => (setName(e.target.value), setFormError(""))} maxLength={120} required placeholder="Goa 2025" />
-            </Field>
-            <div className="flex justify-end gap-2 max-sm:flex-col-reverse max-sm:items-stretch">
-              <Button type="button" onClick={() => setCreating(false)}>
-                Cancel
-              </Button>
-              <Button type="submit" variant="primary" loading={busy}>
-                {busy ? "Making" : "Make album"}
-              </Button>
-            </div>
-          </form>
-        </InlinePanel>
-      )}
+      <Leave>
+        {creating && (
+          <InlinePanel title="New album" onClose={() => setCreating(false)} className="mb-5 max-w-[560px]">
+            <form onSubmit={create} noValidate className="mt-4 flex flex-col gap-4">
+              <Field label="Name" error={formError || undefined}>
+                <Input ref={nameRef} value={name} onChange={(e) => (setName(e.target.value), setFormError(""))} maxLength={120} required placeholder="Goa 2025" />
+              </Field>
+              <div className="flex justify-end gap-2 max-sm:flex-col-reverse max-sm:items-stretch">
+                <Button type="button" onClick={() => setCreating(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" variant="primary" loading={busy}>
+                  {busy ? "Making" : "Make album"}
+                </Button>
+              </div>
+            </form>
+          </InlinePanel>
+        )}
+      </Leave>
 
       {error && (
         <Banner

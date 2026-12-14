@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { api, apiUrl, ApiError, errorText } from "@/client/api";
 import { fileHref, formatDay, formatEnds } from "@/client/format";
 import { usePageTitle } from "@/client/page-title";
-import { AvatarStack, Banner, Button, Checkbox, EmptyState, Fab, Field, Icon, IconButton, InlinePanel, Input, Menu, Skeleton, cn, toast, type MenuEntry } from "@/components/ui";
+import { AvatarStack, Banner, Button, Checkbox, EmptyState, Fab, Field, Icon, IconButton, InlinePanel, Input, Leave, Menu, Skeleton, cn, toast, type MenuEntry } from "@/components/ui";
 import { useShortcutAbilities } from "@/components/shell/shortcut-store";
 import { AlbumViewer } from "./AlbumViewer";
 import { AlbumSharePanel } from "./AlbumSharePanel";
@@ -400,118 +400,128 @@ export function AlbumPage({ id }: { id: number }) {
         {arrived}
       </p>
 
-      {panel === "share" && canShare && (
-        <AlbumSharePanel albumId={album.id} albumName={album.name} links={links} people={people} adding={adding} onChange={() => load()} onClose={() => setPanel(null)} />
-      )}
+      <Leave cut={!!panel}>
+        {panel === "share" && canShare && (
+          <AlbumSharePanel albumId={album.id} albumName={album.name} links={links} people={people} adding={adding} onChange={() => load()} onClose={() => setPanel(null)} />
+        )}
+      </Leave>
 
-      {panel === "contribute" && !owner && (
-        <ContributeUploader base={`/albums/${album.id}/contribute`} albumName={album.name} onAdded={reload} onClose={() => setPanel(null)} />
-      )}
+      <Leave cut={!!panel}>
+        {panel === "contribute" && !owner && (
+          <ContributeUploader base={`/albums/${album.id}/contribute`} albumName={album.name} onAdded={reload} onClose={() => setPanel(null)} />
+        )}
+      </Leave>
 
-      {panel === "rename" && (
-        <InlinePanel title="Rename album" onClose={() => setPanel(null)} className="mb-5 max-w-[560px]">
-          <form
-            noValidate
-            className="mt-4 flex flex-col gap-4"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const problem = albumNameProblem(name);
-              if (problem) return setError(problem);
-              setBusy(true);
-              void run(async () => {
-                await api(`/albums/${id}`, { method: "PATCH", body: { name } });
-                await load();
-                setPanel(null);
-                toast.ok("Album renamed");
-              }).finally(() => setBusy(false));
-            }}
+      <Leave cut={!!panel}>
+        {panel === "rename" && (
+          <InlinePanel title="Rename album" onClose={() => setPanel(null)} className="mb-5 max-w-[560px]">
+            <form
+              noValidate
+              className="mt-4 flex flex-col gap-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const problem = albumNameProblem(name);
+                if (problem) return setError(problem);
+                setBusy(true);
+                void run(async () => {
+                  await api(`/albums/${id}`, { method: "PATCH", body: { name } });
+                  await load();
+                  setPanel(null);
+                  toast.ok("Album renamed");
+                }).finally(() => setBusy(false));
+              }}
+            >
+              <Field label="Name" error={error || undefined}>
+                <Input autoFocus required maxLength={120} value={name} onChange={(e) => (setName(e.target.value), setError(""))} />
+              </Field>
+              <div className="flex justify-end gap-2 max-sm:flex-col-reverse max-sm:items-stretch">
+                <Button type="button" onClick={() => setPanel(null)}>
+                  Cancel
+                </Button>
+                <Button type="submit" variant="primary" loading={busy}>
+                  Rename
+                </Button>
+              </div>
+            </form>
+          </InlinePanel>
+        )}
+      </Leave>
+
+      <Leave cut={!!panel}>
+        {panel === "delete" && (
+          <InlinePanel
+            tone="bad"
+            icon="trash"
+            title={`Delete ${album.name}?`}
+            description={`The album goes away${active.length || people.length ? " and the people and links you shared it with lose it" : ""}. ${staysSentence(album)}`.trim()}
+            onClose={() => setPanel(null)}
+            className="mb-5 max-w-[560px]"
+            footer={
+              <>
+                <Button type="button" onClick={() => setPanel(null)}>
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  variant="danger"
+                  icon="trash"
+                  loading={busy}
+                  onClick={() => {
+                    setBusy(true);
+                    void run(async () => {
+                      await api(`/albums/${id}`, { method: "DELETE" });
+                      toast.ok(`Deleted ${album.name}`);
+                      router.replace("/albums");
+                    }).finally(() => setBusy(false));
+                  }}
+                >
+                  Delete album
+                </Button>
+              </>
+            }
+          />
+        )}
+      </Leave>
+
+      <Leave cut={!!panel}>
+        {removing && (
+          <InlinePanel
+            tone="bad"
+            icon="group"
+            title={`Remove ${removing.name}’s ${plural(removing.count, "photo")}?`}
+            description={`They leave the album.${adding.folder ? ` The files stay in ${adding.folder.bucketName} › ${adding.folder.prefix.replace(/\/$/, "")}.` : " The files stay in your storage."}`}
+            onClose={() => setRemoving(null)}
+            className="mb-5 max-w-[560px]"
+            footer={
+              <>
+                <Button type="button" onClick={() => setRemoving(null)}>
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  variant="danger"
+                  icon="close"
+                  loading={busy}
+                  onClick={() => {
+                    const c = removing;
+                    setBusy(true);
+                    void run(async () => {
+                      const r = await api<{ removed: number }>(`/albums/${id}/contributors/${c.id}/remove`, { body: { stop: stopToo } });
+                      setRemoving(null);
+                      await load();
+                      toast.ok(`Removed ${plural(r.removed, "photo")} from ${c.name}`, { description: stopToo ? `${c.name} can’t add more until you let them.` : undefined });
+                    }).finally(() => setBusy(false));
+                  }}
+                >
+                  Remove photos
+                </Button>
+              </>
+            }
           >
-            <Field label="Name" error={error || undefined}>
-              <Input autoFocus required maxLength={120} value={name} onChange={(e) => (setName(e.target.value), setError(""))} />
-            </Field>
-            <div className="flex justify-end gap-2 max-sm:flex-col-reverse max-sm:items-stretch">
-              <Button type="button" onClick={() => setPanel(null)}>
-                Cancel
-              </Button>
-              <Button type="submit" variant="primary" loading={busy}>
-                Rename
-              </Button>
-            </div>
-          </form>
-        </InlinePanel>
-      )}
-
-      {panel === "delete" && (
-        <InlinePanel
-          tone="bad"
-          icon="trash"
-          title={`Delete ${album.name}?`}
-          description={`The album goes away${active.length || people.length ? " and the people and links you shared it with lose it" : ""}. ${staysSentence(album)}`.trim()}
-          onClose={() => setPanel(null)}
-          className="mb-5 max-w-[560px]"
-          footer={
-            <>
-              <Button type="button" onClick={() => setPanel(null)}>
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                variant="danger"
-                icon="trash"
-                loading={busy}
-                onClick={() => {
-                  setBusy(true);
-                  void run(async () => {
-                    await api(`/albums/${id}`, { method: "DELETE" });
-                    toast.ok(`Deleted ${album.name}`);
-                    router.replace("/albums");
-                  }).finally(() => setBusy(false));
-                }}
-              >
-                Delete album
-              </Button>
-            </>
-          }
-        />
-      )}
-
-      {removing && (
-        <InlinePanel
-          tone="bad"
-          icon="group"
-          title={`Remove ${removing.name}’s ${plural(removing.count, "photo")}?`}
-          description={`They leave the album.${adding.folder ? ` The files stay in ${adding.folder.bucketName} › ${adding.folder.prefix.replace(/\/$/, "")}.` : " The files stay in your storage."}`}
-          onClose={() => setRemoving(null)}
-          className="mb-5 max-w-[560px]"
-          footer={
-            <>
-              <Button type="button" onClick={() => setRemoving(null)}>
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                variant="danger"
-                icon="close"
-                loading={busy}
-                onClick={() => {
-                  const c = removing;
-                  setBusy(true);
-                  void run(async () => {
-                    const r = await api<{ removed: number }>(`/albums/${id}/contributors/${c.id}/remove`, { body: { stop: stopToo } });
-                    setRemoving(null);
-                    await load();
-                    toast.ok(`Removed ${plural(r.removed, "photo")} from ${c.name}`, { description: stopToo ? `${c.name} can’t add more until you let them.` : undefined });
-                  }).finally(() => setBusy(false));
-                }}
-              >
-                Remove photos
-              </Button>
-            </>
-          }
-        >
-          <Checkbox checked={stopToo} onCheckedChange={setStopToo} label={`Also stop ${removing.name.split(" ")[0]} adding more`} description="You can let them add again from People adding." />
-        </InlinePanel>
-      )}
+            <Checkbox checked={stopToo} onCheckedChange={setStopToo} label={`Also stop ${removing.name.split(" ")[0]} adding more`} description="You can let them add again from People adding." />
+          </InlinePanel>
+        )}
+      </Leave>
 
       {error && panel !== "rename" && (
         <Banner tone="bad" title="That didn’t work" className="mb-4" onDismiss={() => setError("")}>
@@ -593,45 +603,47 @@ export function AlbumPage({ id }: { id: number }) {
         </div>
       )}
 
-      {selecting && (
-        <div
-          role="region"
-          aria-label="Selection"
-          className="fixed inset-x-3 bottom-[calc(var(--bottombar-height)+12px+var(--safe-bottom))] z-30 flex items-center gap-2 rounded-lg bg-ink p-2 pl-4 text-paper shadow-xl motion-safe:animate-rise-in md:inset-x-auto md:bottom-[calc(28px+var(--safe-bottom))] md:left-1/2 md:-translate-x-1/2"
-        >
-          <p className="mr-2 shrink-0 font-semibold max-sm:text-small" aria-live="polite">
-            {selected.size ? `${selected.size.toLocaleString("en-GB")} selected` : "Tap photos to select"}
-          </p>
-          <span className="flex-1" />
-          <button
-            type="button"
-            disabled={!selected.size}
-            onClick={() => reorder([...items.filter((i) => selected.has(i.id)).map((i) => i.id)], "Moved to the start")}
-            className="hit-area inline-flex h-9 shrink-0 items-center gap-1.5 rounded-sm border border-paper/25 px-3 text-small font-medium text-paper hover:bg-paper/10 disabled:opacity-45"
+      <Leave>
+        {selecting && (
+          <div
+            role="region"
+            aria-label="Selection"
+            className="fixed inset-x-3 bottom-[calc(var(--bottombar-height)+12px+var(--safe-bottom))] z-30 flex items-center gap-2 rounded-lg bg-ink p-2 pl-4 text-paper shadow-xl motion-safe:animate-rise-in motion-safe:group-data-[leaving]/leave:animate-leave md:inset-x-auto md:bottom-[calc(28px+var(--safe-bottom))] md:left-1/2 md:-translate-x-1/2"
           >
-            <Icon name="arrow-l" size={16} />
-            To start
-          </button>
-          <button
-            type="button"
-            disabled={!selected.size}
-            onClick={() => remove(items.filter((i) => selected.has(i.id)))}
-            className="hit-area inline-flex h-9 shrink-0 items-center gap-1.5 rounded-sm border border-paper/25 px-3 text-small font-medium text-paper hover:bg-paper/10 disabled:opacity-45"
-          >
-            <Icon name="close" size={16} />
-            Remove
-          </button>
-          <button
-            type="button"
-            onClick={() => (setSelecting(false), setSelected(new Set()))}
-            aria-label="Stop selecting"
-            title="Stop selecting"
-            className="hit-area inline-flex size-9 shrink-0 items-center justify-center rounded-sm text-paper hover:bg-paper/10"
-          >
-            <Icon name="close" size={16} />
-          </button>
-        </div>
-      )}
+            <p className="mr-2 shrink-0 font-semibold max-sm:text-small" aria-live="polite">
+              {selected.size ? `${selected.size.toLocaleString("en-GB")} selected` : "Tap photos to select"}
+            </p>
+            <span className="flex-1" />
+            <button
+              type="button"
+              disabled={!selected.size}
+              onClick={() => reorder([...items.filter((i) => selected.has(i.id)).map((i) => i.id)], "Moved to the start")}
+              className="hit-area inline-flex h-9 shrink-0 items-center gap-1.5 rounded-sm border border-paper/25 px-3 text-small font-medium text-paper hover:bg-paper/10 disabled:opacity-45"
+            >
+              <Icon name="arrow-l" size={16} />
+              To start
+            </button>
+            <button
+              type="button"
+              disabled={!selected.size}
+              onClick={() => remove(items.filter((i) => selected.has(i.id)))}
+              className="hit-area inline-flex h-9 shrink-0 items-center gap-1.5 rounded-sm border border-paper/25 px-3 text-small font-medium text-paper hover:bg-paper/10 disabled:opacity-45"
+            >
+              <Icon name="close" size={16} />
+              Remove
+            </button>
+            <button
+              type="button"
+              onClick={() => (setSelecting(false), setSelected(new Set()))}
+              aria-label="Stop selecting"
+              title="Stop selecting"
+              className="hit-area inline-flex size-9 shrink-0 items-center justify-center rounded-sm text-paper hover:bg-paper/10"
+            >
+              <Icon name="close" size={16} />
+            </button>
+          </div>
+        )}
+      </Leave>
 
       {!selecting && !arranging && !panelHasPrimary && primary && <Fab icon={primaryIcon} label={primary === "share" ? "Share album" : "Add photos"} onClick={openPrimary} />}
 
