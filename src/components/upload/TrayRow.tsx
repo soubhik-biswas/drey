@@ -12,7 +12,7 @@ function noteOf(e: TrayEntry) {
   return null;
 }
 
-export function TrayRow({ e, t }: { e: TrayEntry; t: Tray }) {
+export function TrayRow({ e, t, beforeUndo }: { e: TrayEntry; t: Tray; beforeUndo?: () => void }) {
   const text = entryText(e);
   const note = noteOf(e);
   const percent = entryPercent(e);
@@ -31,7 +31,7 @@ export function TrayRow({ e, t }: { e: TrayEntry; t: Tray }) {
           {note && <span className="block text-caption font-normal text-muted ellipsis">{note}</span>}
         </div>
         {e.undo && e.state === "done" ? (
-          <Button type="button" size="sm" className="shrink-0 pointer-coarse:h-11" onClick={() => t.undo(e.id)} aria-label={`Undo: ${e.title}`}>
+          <Button type="button" size="sm" className="shrink-0 pointer-coarse:h-11" onClick={() => (beforeUndo?.(), t.undo(e.id))} aria-label={`Undo: ${e.title}`}>
             Undo
           </Button>
         ) : (

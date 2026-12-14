@@ -148,7 +148,7 @@ export function FolderLookPanel({
         </div>
         <div aria-live="polite" className="min-h-5 text-small">
           {error ? (
-            <p role="alert" className="flex items-center gap-2 text-bad">
+            <p className="flex items-center gap-2 text-bad">
               <Icon name="error" size={16} />
               {error}
             </p>

@@ -60,6 +60,11 @@ export function UploadPanel({ bottomBar = true, viewerBar = false }: { bottomBar
   const tweens = useRef<{ kill: () => void }[]>([]);
   const trayRef = useRef<HTMLElement>(null);
   const shown = jobs.length > 0 || entries.length > 0;
+  // Undo takes its own button away, and the whole tray with it when that was the last row.
+  const parkFocus = () => {
+    if (jobs.length + entries.length < 2) return document.getElementById("main")?.focus({ preventScroll: true });
+    trayRef.current?.querySelector<HTMLElement>(`[aria-controls="${CSS.escape(listId)}"]`)?.focus();
+  };
 
   useLayoutEffect(() => {
     const el = trayRef.current;
@@ -232,7 +237,7 @@ export function UploadPanel({ bottomBar = true, viewerBar = false }: { bottomBar
           )}
           <ul ref={listRef} className="m-0 max-h-[min(360px,45dvh)] list-none overflow-y-auto overscroll-contain p-0 max-md:max-h-[38dvh]">
             {entries.map((e) => (
-              <TrayRow key={e.id} e={e} t={t} />
+              <TrayRow key={e.id} e={e} t={t} beforeUndo={parkFocus} />
             ))}
             {jobs.map((j) => (
               <UploadRow key={j.id} j={j} m={m} />
