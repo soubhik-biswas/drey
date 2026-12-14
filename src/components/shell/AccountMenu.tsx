@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef } from "react";
 import { Avatar, Menu, toast, useMediaQuery } from "@/components/ui";
 import { errorText } from "@/client/api";
 import { KEYS } from "@/client/shortcuts";
@@ -9,11 +10,13 @@ import { openShortcuts } from "./shortcut-store";
 export function AccountMenu({ me, size = "lg" }: { me: Me; size?: "md" | "lg" }) {
   const owner = me.role === "owner";
   const keyboard = useMediaQuery("(any-pointer: fine)");
+  const button = useRef<HTMLButtonElement>(null);
   return (
     <Menu
       align="end"
       trigger={
         <button
+          ref={button}
           type="button"
           aria-label={`Account: ${me.name}`}
           className="hit-area inline-flex shrink-0 items-center justify-center rounded-full border-0 bg-transparent p-0.5 transition-[background-color] duration-(--duration-quick) ease-drey hover:bg-sunken"
@@ -25,7 +28,7 @@ export function AccountMenu({ me, size = "lg" }: { me: Me; size?: "md" | "lg" })
         { heading: `${me.name} · ${roleLabel(me.role)}` },
         { label: "Your account", icon: "user", href: ACCOUNT_HREF },
         ...(owner ? [{ label: "Settings", icon: "settings" as const, href: "/settings" }] : []),
-        ...(keyboard ? [{ label: "Keyboard shortcuts", icon: "question" as const, shortcut: KEYS.help, onSelect: openShortcuts }] : []),
+        ...(keyboard ? [{ label: "Keyboard shortcuts", icon: "question" as const, shortcut: KEYS.help, onSelect: () => openShortcuts(button.current) }] : []),
         "separator",
         {
           label: "Sign out",

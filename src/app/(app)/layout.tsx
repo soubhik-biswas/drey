@@ -49,7 +49,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       </div>
       <PhoneBottomBar me={who} storage={buckets} endingSoon={endingSoon} dreyName={name} />
       <CommandPalette role={me.role} storage={buckets.map((b) => ({ id: b.id, name: b.name }))} />
-      <ShortcutSheet />
+      <ShortcutSheet role={me.role} />
       <ShellUploadPanel />
     </div>
   );

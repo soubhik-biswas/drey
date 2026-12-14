@@ -14,7 +14,8 @@ export const CLICK = "click";
 const ARROWS = "Arrow keys";
 
 export type Combo = string[];
-export type Shortcut = { does: string; keys: Combo[] };
+export type ShortcutCan = { change: boolean; arrange: boolean };
+export type Shortcut = { does: string; keys: Combo[]; needs?: keyof ShortcutCan };
 export type ShortcutGroup = { id: string; title: string; items: Shortcut[] };
 
 const CAPS: Record<string, string> = { ArrowLeft: "←", ArrowRight: "→", ArrowUp: "↑", ArrowDown: "↓", Escape: "Esc", " ": "Space" };
@@ -54,7 +55,7 @@ const LIBRARY: ShortcutGroup = {
     { does: "Add or remove one without opening it", keys: [[MOD, CLICK]] },
     { does: "Select everything shown", keys: [[MOD, KEYS.selectAll]] },
     { does: "Clear the selection", keys: [["Escape"]] },
-    { does: "Rename the file or folder in focus", keys: [[KEYS.rename]] },
+    { does: "Rename the file or folder in focus", keys: [[KEYS.rename]], needs: "change" },
   ],
 };
 
@@ -84,9 +85,9 @@ const ALBUM: ShortcutGroup = {
   title: "Album",
   items: [
     ...SLIDES,
-    { does: "Pick up or drop a photo while arranging", keys: [[" "], ["Enter"]] },
-    { does: "Move the photo you picked up", keys: [[ARROWS]] },
-    { does: "Put it back where it was", keys: [["Escape"]] },
+    { does: "Pick up or drop a photo while arranging", keys: [[" "], ["Enter"]], needs: "arrange" },
+    { does: "Move the photo you picked up", keys: [[ARROWS]], needs: "arrange" },
+    { does: "Put it back where it was", keys: [["Escape"]], needs: "arrange" },
   ],
 };
 
@@ -105,9 +106,18 @@ const PAGES: [(path: string) => boolean, ShortcutGroup][] = [
   [(p) => p === "/starred", STARRED],
 ];
 
-export function shortcutGroups(path: string): ShortcutGroup[] {
+const EVERYTHING: ShortcutCan = { change: true, arrange: true };
+
+// A page says what the person may do on it. Until it has, an owner may do everything and a guest nothing extra.
+export function abilities(role: "owner" | "guest", said: Partial<ShortcutCan>): ShortcutCan {
+  const owner = role === "owner";
+  return { change: said.change ?? owner, arrange: said.arrange ?? owner };
+}
+
+export function shortcutGroups(path: string, can: ShortcutCan = EVERYTHING): ShortcutGroup[] {
   const page = PAGES.find(([on]) => on(path))?.[1];
-  return page ? [page, EVERYWHERE] : [EVERYWHERE];
+  if (!page) return [EVERYWHERE];
+  return [{ ...page, items: page.items.filter((i) => !i.needs || can[i.needs]) }, EVERYWHERE];
 }
 
 const TYPING = "input:not([type='checkbox']):not([type='radio']), textarea, select, [contenteditable=''], [contenteditable='true']";

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { api, apiUrl, ApiError, errorText } from "@/client/api";
 import { fileHref, formatDay, formatEnds } from "@/client/format";
 import { AvatarStack, Banner, Button, Checkbox, EmptyState, Fab, Field, Icon, IconButton, InlinePanel, Input, Menu, Skeleton, cn, toast, type MenuEntry } from "@/components/ui";
+import { useShortcutAbilities } from "@/components/shell/shortcut-store";
 import { AlbumViewer } from "./AlbumViewer";
 import { AlbumSharePanel } from "./AlbumSharePanel";
 import { AddPhotosDialog } from "./AddPhotosDialog";
@@ -99,6 +100,7 @@ export function AlbumPage({ id }: { id: number }) {
   const existing = useMemo(() => new Set(items.map((i) => `${i.bucketId}\0${i.key}`)), [items]);
   const closeViewer = useCallback(() => (setView(null), setPlaying(false)), []);
   const owner = data?.role !== "member";
+  useShortcutAbilities({ arrange: data ? owner : undefined });
   const urls = useMemo(() => (owner ? ownerUrls : memberUrls(id)), [owner, id]);
 
   async function run(fn: () => Promise<void>) {

@@ -15,6 +15,7 @@ import { fileHref, folderHref } from "@/client/format";
 import { fadeSwap, reducedMotion, reflow, removeRows, riseIn } from "@/client/motion";
 import { Banner, Button, Fab, Icon, Sheet, cn, toast, useMediaQuery, type MenuEntry } from "@/components/ui";
 import { ShareDialog } from "./ShareDialog";
+import { useShortcutAbilities } from "./shell/shortcut-store";
 import type { BrowserLinks, FileItem, Listing, Panel, Sort, ViewMode } from "./library/types";
 import { listingSignature, nameOfKey, plural, sortFiles } from "./library/util";
 import { carriesFiles, rangeBetween } from "./library/handling";
@@ -172,6 +173,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
 
   const [askedMoves, setAskedMoves] = useState<Set<string>>(() => new Set());
   const asksOwner = links === appLinks && !!data && data.role !== "owner" && data.can.modify;
+  useShortcutAbilities({ change: data?.can.modify });
   const loadAsked = useCallback(() => {
     api<{ items: { key: string; kind: string }[] }>(`/move-requests?bucket=${bucketId}&open=1`).then(
       (r) => setAskedMoves(new Set(r.items.filter((i) => i.kind === "change").map((i) => i.key))),

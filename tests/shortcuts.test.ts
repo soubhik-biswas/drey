@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CLICK, KEYS, MOD, asksForShortcuts, isApple, isTyping, keyCap, shortcutGroups, spokenKeys } from "@/client/shortcuts";
+import { CLICK, KEYS, MOD, abilities, asksForShortcuts, isApple, isTyping, keyCap, shortcutGroups, spokenKeys } from "@/client/shortcuts";
 
 const PATHS = ["/home", "/library", "/b/family-drive/Photos", "/v/family-drive/Photos/a.jpg", "/albums", "/albums/3", "/memories", "/photos", "/photos/search", "/starred", "/settings"];
 const titles = (path: string) => shortcutGroups(path).map((g) => g.title);
@@ -46,6 +46,34 @@ describe("the list of keyboard shortcuts", () => {
     expect(all("/v/a/b.jpg")).toContainEqual([KEYS.prev]);
     expect(all("/v/a/b.jpg")).toContainEqual([KEYS.next]);
     expect(all("/home")).toContainEqual([KEYS.help]);
+  });
+});
+
+describe("keys that need a right the person may not have", () => {
+  const does = (path: string, can: { change: boolean; arrange: boolean }) => shortcutGroups(path, can).flatMap((g) => g.items.map((i) => i.does));
+
+  it("leaves out renaming where the person can only look", () => {
+    const looking = does("/b/family-drive/Photos", { change: false, arrange: false });
+    expect(looking).not.toContain("Rename the file or folder in focus");
+    expect(looking).toContain("Select a run of files");
+    expect(looking).toContain("Star or unstar the file or folder in focus");
+    expect(does("/b/family-drive/Photos", { change: true, arrange: false })).toContain("Rename the file or folder in focus");
+  });
+
+  it("leaves out arranging in an album that belongs to someone else, and keeps the slideshow keys", () => {
+    const member = does("/albums/3", { change: false, arrange: false });
+    expect(member).not.toContain("Pick up or drop a photo while arranging");
+    expect(member).not.toContain("Move the photo you picked up");
+    expect(member).not.toContain("Put it back where it was");
+    expect(member).toContain("Next photo");
+    expect(does("/albums/3", { change: false, arrange: true })).toContain("Pick up or drop a photo while arranging");
+  });
+
+  it("goes by what the page says, and until then lets an owner do everything and a guest nothing extra", () => {
+    expect(abilities("owner", {})).toEqual({ change: true, arrange: true });
+    expect(abilities("guest", {})).toEqual({ change: false, arrange: false });
+    expect(abilities("guest", { change: true })).toEqual({ change: true, arrange: false });
+    expect(abilities("owner", { change: false, arrange: false })).toEqual({ change: false, arrange: false });
   });
 });
 

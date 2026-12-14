@@ -1,10 +1,11 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useSyncExternalStore } from "react";
+import { Fragment, useEffect, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
-import { CLICK, asksForShortcuts, isApple, keyCap, shortcutGroups, spokenKeys, type Combo } from "@/client/shortcuts";
+import { CLICK, abilities, asksForShortcuts, isApple, keyCap, shortcutGroups, spokenKeys, type Combo } from "@/client/shortcuts";
 import { Dialog, DialogClose, Kbd } from "@/components/ui";
-import { setShortcutsOpen, shortcutsOpen, useShortcutsOpen } from "./shortcut-store";
+import type { Role } from "./nav";
+import { openShortcuts, setShortcutsOpen, shortcutsOpen, takeReturnFocus, useSaidAbilities, useShortcutsOpen } from "./shortcut-store";
 
 const OTHER_LAYER = "[role='dialog'], [role='alertdialog'], [role='menu']";
 
@@ -42,11 +43,11 @@ function Keys({ keys, apple }: { keys: Combo[]; apple: boolean }) {
   );
 }
 
-export function ShortcutSheet() {
+export function ShortcutSheet({ role }: { role: Role }) {
   const open = useShortcutsOpen();
   const path = usePathname();
   const apple = useApple();
-  const before = useRef<HTMLElement | null>(null);
+  const said = useSaidAbilities();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -58,8 +59,7 @@ export function ShortcutSheet() {
       }
       if (document.querySelector(OTHER_LAYER)) return;
       e.preventDefault();
-      before.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      setShortcutsOpen(true);
+      openShortcuts(document.activeElement instanceof HTMLElement ? document.activeElement : null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -69,14 +69,13 @@ export function ShortcutSheet() {
 
   useEffect(() => {
     if (open) return;
-    const el = before.current;
-    before.current = null;
+    const el = takeReturnFocus();
     if (!el?.isConnected) return;
     const frame = requestAnimationFrame(() => el.focus());
     return () => cancelAnimationFrame(frame);
   }, [open]);
 
-  const groups = shortcutGroups(path);
+  const groups = shortcutGroups(path, abilities(role, said));
   return (
     <Dialog
       open={open}
