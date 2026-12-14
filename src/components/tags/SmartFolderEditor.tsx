@@ -56,7 +56,7 @@ const DEFAULTS: Rules = { tags: [], kind: "video", nameContains: "", modifiedWit
 
 export function countLabel(total: number, bytes: number, kind?: string) {
   const noun = KIND_OPTIONS.find((k) => k.value === kind)?.noun ?? ["file", "files"];
-  return `${total.toLocaleString()} ${total === 1 ? noun[0] : noun[1]} · ${formatBytes(bytes)}`;
+  return `${total.toLocaleString("en-GB")} ${total === 1 ? noun[0] : noun[1]} · ${formatBytes(bytes)}`;
 }
 
 function cleanRules(rules: Rules, active: RuleKey[]): Rules | null {

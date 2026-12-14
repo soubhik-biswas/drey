@@ -150,9 +150,9 @@ export default function AddonsPage() {
           <CardHeader title="Search settings" description="What Drey reads, and from where." />
 
           <dl className="grid grid-cols-3 gap-4">
-            <Stat label="Documents read" value={c.indexed.toLocaleString()} />
-            <Stat label="Waiting" value={c.pending.toLocaleString()} />
-            <Stat label="Couldn't read" value={c.failed.toLocaleString()} className={c.failed > 0 ? "[&_dd]:text-bad" : undefined} />
+            <Stat label="Documents read" value={c.indexed.toLocaleString("en-GB")} />
+            <Stat label="Waiting" value={c.pending.toLocaleString("en-GB")} />
+            <Stat label="Couldn't read" value={c.failed.toLocaleString("en-GB")} className={c.failed > 0 ? "[&_dd]:text-bad" : undefined} />
           </dl>
           {total > 0 && <Progress className="mt-4" value={(c.indexed / total) * 100} tone={a.searchPaused ? "muted" : "action"} label="Documents read" />}
           {c.failed > 0 && (

@@ -123,7 +123,7 @@ export function BucketConnectForm({
       const r = await api<TestResult>("/buckets/test", { body });
       setStatus(
         r.ok
-          ? { kind: "ok", text: `Found ${r.more ? `more than ${r.sample?.toLocaleString()}` : r.sample?.toLocaleString()} files already in ${form.name}.` }
+          ? { kind: "ok", text: `Found ${r.more ? `more than ${r.sample?.toLocaleString("en-GB")}` : r.sample?.toLocaleString("en-GB")} files already in ${form.name}.` }
           : { kind: "error", text: r.error ?? "Couldn't connect." },
       );
     } catch (err) {
@@ -325,7 +325,7 @@ export function BucketConnectForm({
 }
 
 const NUMBER_WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
-const countWord = (n: number) => NUMBER_WORDS[n] ?? n.toLocaleString();
+const countWord = (n: number) => NUMBER_WORDS[n] ?? n.toLocaleString("en-GB");
 
 function describe(c: Check): { title: string; note?: string } {
   const pass = c.status === "pass";
@@ -532,7 +532,7 @@ type ScanInfo = {
   counts: Record<string, number>;
 };
 
-const plural = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
+const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en-GB")} ${n === 1 ? one : many}`;
 
 export function IndexProgress({
   bucketId,
@@ -664,12 +664,12 @@ export function IndexProgress({
           <p className="flex flex-wrap items-baseline gap-x-2 text-body">
             <strong className="font-semibold text-ink">
               {running
-                ? `${s.listed.toLocaleString()}${s.total ? ` of ${s.total.toLocaleString()}` : ""} files listed`
+                ? `${s.listed.toLocaleString("en-GB")}${s.total ? ` of ${s.total.toLocaleString("en-GB")}` : ""} files listed`
                 : s.state === "error"
                   ? page
-                    ? `${s.listed.toLocaleString()} files read before it stopped`
+                    ? `${s.listed.toLocaleString("en-GB")} files read before it stopped`
                     : "The index stopped"
-                  : `${s.listed.toLocaleString()} files indexed`}
+                  : `${s.listed.toLocaleString("en-GB")} files indexed`}
             </strong>
             {pct !== null && running && <span className="text-muted">{pct}%</span>}
           </p>

@@ -735,7 +735,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
         });
     } catch (err) {
       const to = movedBefore(err);
-      const part = `${to.length.toLocaleString()} of ${plural(keys.length, "item")}`;
+      const part = `${to.length.toLocaleString("en-GB")} of ${plural(keys.length, "item")}`;
       const bad = { tone: "bad", description: errorText(err), timeout: 8000 } as const;
       if (!to.length) toast.update(id, back ? `Couldn't put ${what} back` : `Couldn't move ${what}`, bad);
       else if (back) toast.update(id, `Put ${part} back, then stopped`, bad);

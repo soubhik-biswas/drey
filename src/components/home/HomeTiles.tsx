@@ -136,7 +136,7 @@ const PINNED_SHOWN = 3;
 function pinnedSub(i: StarredItem) {
   if (i.type === "folder") {
     const bits = [plural(i.items ?? 0, "item")];
-    if (i.shared > 0) bits.push(`shared with ${i.shared.toLocaleString()}`);
+    if (i.shared > 0) bits.push(`shared with ${i.shared.toLocaleString("en-GB")}`);
     return bits.join(" · ");
   }
   return `${formatBytes(i.size)} · ${placeLabel(i)}`;
@@ -153,7 +153,7 @@ export function PinnedTile({ quiet }: { quiet?: boolean }) {
         action={
           data && data.items.length > 0 ? (
             <Link href="/starred" className="hit-area shrink-0 text-small font-semibold">
-              All starred{data.items.length > PINNED_SHOWN ? ` (${data.items.length.toLocaleString()})` : ""}
+              All starred{data.items.length > PINNED_SHOWN ? ` (${data.items.length.toLocaleString("en-GB")})` : ""}
             </Link>
           ) : undefined
         }

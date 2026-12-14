@@ -100,7 +100,7 @@ export function SelectionBar({
       className="fixed inset-x-3 bottom-[calc(var(--bottombar-height)+12px+var(--safe-bottom)+var(--tray-height,0px))] z-30 flex items-center gap-1.5 rounded-lg bg-ink p-2 pl-4 text-paper shadow-xl motion-safe:animate-rise-in motion-safe:group-data-[leaving]/leave:animate-leave max-md:flex-wrap md:inset-x-auto md:bottom-[calc(28px+var(--safe-bottom)+var(--tray-height,0px))] md:left-1/2 md:w-max md:max-w-[calc(100vw-48px)] md:-translate-x-1/2"
     >
       <p className="mr-2.5 shrink-0 font-semibold max-md:min-w-0 max-md:flex-1 max-md:text-small" aria-live="polite">
-        {count.toLocaleString()} selected <span className="font-normal text-paper/70">· {formatBytes(bytes)}</span>
+        {count.toLocaleString("en-GB")} selected <span className="font-normal text-paper/70">· {formatBytes(bytes)}</span>
       </p>
       <div className="-m-1 flex min-w-0 items-center gap-1.5 overflow-x-auto p-1 max-md:order-last max-md:w-full max-md:justify-between max-md:gap-1 md:flex-1">
         {inline.map((a) => (

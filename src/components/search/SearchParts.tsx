@@ -136,7 +136,7 @@ export function SectionLabel({ children, count }: { children: React.ReactNode; c
   return (
     <h2 className="mb-2 flex items-center gap-2 text-label tracking-[0.06em] text-muted uppercase">
       {children}
-      <span className="tnum">· {count.toLocaleString()}</span>
+      <span className="tnum">· {count.toLocaleString("en-GB")}</span>
     </h2>
   );
 }

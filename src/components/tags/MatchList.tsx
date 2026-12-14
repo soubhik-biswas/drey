@@ -96,7 +96,7 @@ export function MatchList({
       </Table>
       {result.total > result.items.length && (
         <p className="mt-2 text-small text-muted">
-          Showing the {result.items.length.toLocaleString()} most recently changed of {result.total.toLocaleString()}. Add a rule to narrow it down.
+          Showing the {result.items.length.toLocaleString("en-GB")} most recently changed of {result.total.toLocaleString("en-GB")}. Add a rule to narrow it down.
         </p>
       )}
     </>

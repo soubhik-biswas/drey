@@ -111,7 +111,7 @@ export default function ShareTargetPage() {
           <Card as="section" padding="none" aria-label="Shared files" className="mt-6 overflow-hidden">
             <p className="flex items-baseline gap-2 border-b border-line px-4 py-3">
               <span className="flex-1 font-semibold text-ink">
-                {files.length.toLocaleString()} {noun}
+                {files.length.toLocaleString("en-GB")} {noun}
               </span>
               <span className="text-small text-muted tnum">{formatBytes(total)}</span>
             </p>
@@ -125,7 +125,7 @@ export default function ShareTargetPage() {
             {files.length > SHOWN && (
               <div className="border-t border-line px-2 py-1.5">
                 <Button size="sm" variant="ghost" type="button" iconEnd={all ? "chev-d" : "chev-r"} aria-expanded={all} onClick={() => setAll((v) => !v)}>
-                  {all ? "Show fewer" : `Show all ${files.length.toLocaleString()}`}
+                  {all ? "Show fewer" : `Show all ${files.length.toLocaleString("en-GB")}`}
                 </Button>
               </div>
             )}
@@ -155,7 +155,7 @@ export default function ShareTargetPage() {
 
           <div className="mt-5">
             <Button variant="primary" size="lg" block icon="upload" type="button" onClick={send} disabled={!dests.length}>
-              Upload {files.length.toLocaleString()} {noun}
+              Upload {files.length.toLocaleString("en-GB")} {noun}
             </Button>
           </div>
         </>

@@ -25,7 +25,7 @@ export const draggedKeys = (key: string, selected: ReadonlySet<string>): string[
 export function dragWords(keys: string[]): string {
   const folders = keys.filter((k) => k.endsWith("/")).length;
   const word = folders === keys.length ? "folder" : folders ? "item" : "file";
-  return `${keys.length.toLocaleString()} ${word}${keys.length === 1 ? "" : "s"}`;
+  return `${keys.length.toLocaleString("en-GB")} ${word}${keys.length === 1 ? "" : "s"}`;
 }
 
 // A drop does nothing on the folder the items are already in, on one of the dragged items, or with nothing left to move.

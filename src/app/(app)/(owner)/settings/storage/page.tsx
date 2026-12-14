@@ -96,7 +96,7 @@ function BucketCard({ b, reload, onNavChange, timeZone }: { b: Bucket; reload: (
             </Link>
           </h2>
           <p className="text-small text-muted tnum">
-            {b.region} · {formatBytes(b.bytes)} · {b.objects.toLocaleString()} files
+            {b.region} · {formatBytes(b.bytes)} · {b.objects.toLocaleString("en-GB")} files
           </p>
         </div>
         {b.reachable ? <Badge tone="ok" icon="ok">Connected</Badge> : <Badge tone="bad" icon="error">Can't reach</Badge>}
@@ -150,7 +150,7 @@ function BucketCard({ b, reload, onNavChange, timeZone }: { b: Bucket; reload: (
         <CheckRow
           tone={b.scan.error ? "bad" : running ? "busy" : lastScanAt ? "ok" : "idle"}
           state={b.scan.error ? "Scan failed" : running ? "Scanning" : lastScanAt ? "Scanned" : "Never scanned"}
-          title={running ? `Scanning, ${b.scan.listed.toLocaleString()} listed` : `${b.reachable ? "Last scan" : "Last good scan"}: ${lastScanAt ? formatWhen(lastScanAt, tz) : "never"}`}
+          title={running ? `Scanning, ${b.scan.listed.toLocaleString("en-GB")} listed` : `${b.reachable ? "Last scan" : "Last good scan"}: ${lastScanAt ? formatWhen(lastScanAt, tz) : "never"}`}
           note={
             <>
               {[b.scanAdded ? `${b.scanAdded} new` : "", b.scanRemoved ? `${b.scanRemoved} gone` : "", b.lastRebuildAt ? `last full rebuild ${formatWhen(b.lastRebuildAt, { ...tz, style: "sentence" })}` : ""].filter(Boolean).join(" · ")}
@@ -430,7 +430,7 @@ export default function StoragePage() {
             description="The index is Drey's copy of your storage listings, kept in SQLite on this server. Rebuilding reads a storage again from scratch. Shares, guests and activity are kept."
           />
           <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-            <Stat label="Files indexed" value={info.index.objects.toLocaleString()} />
+            <Stat label="Files indexed" value={info.index.objects.toLocaleString("en-GB")} />
             <Stat label="Last full rebuild" value={<span className="text-body font-semibold">{info.index.lastRebuild ? formatWhen(info.index.lastRebuild, { timeZone: info.settings?.timeZone }) : "Never"}</span>} />
             <Stat label="Thumbnails on this server" value={formatBytes(info.environment.thumbnailBytes)} />
           </dl>

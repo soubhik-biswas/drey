@@ -164,7 +164,7 @@ export function LibraryHeader({
         {showRole && <span className="text-small text-muted max-sm:basis-full">Your role: {ROLE_LABEL[data.role] ?? data.role}</span>}
         {data.role !== "owner" && mineCount > 0 && (
           <Chip icon="user" selected={mine} onClick={() => onMine(!mine)}>
-            Added by you · {mineCount.toLocaleString()}
+            Added by you · {mineCount.toLocaleString("en-GB")}
           </Chip>
         )}
         {data.canCheck && (

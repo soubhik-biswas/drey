@@ -88,7 +88,7 @@ export default function PhotosPage() {
       setNext(r.next);
       setMeta({ counts: r.counts, years: r.years });
       setTagCounts(r.tagCounts ?? []);
-      setStatus(replace ? "" : r.next ? `Showing ${(items.length + r.items.length).toLocaleString()} photos and videos` : "All photos and videos loaded");
+      setStatus(replace ? "" : r.next ? `Showing ${(items.length + r.items.length).toLocaleString("en-GB")} photos and videos` : "All photos and videos loaded");
     } catch (err) {
       if (id !== req.current || quiet) return;
       setError(errorText(err));
@@ -164,7 +164,7 @@ export default function PhotosPage() {
   }, [items]);
   const missingThumbs = useMemo(() => items.some((i) => !i.thumb), [items]);
 
-  const count = (n: number | undefined) => (n === undefined ? "…" : n.toLocaleString());
+  const count = (n: number | undefined) => (n === undefined ? "…" : n.toLocaleString("en-GB"));
   const kinds = [
     { value: "", label: "All", n: meta?.counts.all },
     { value: "image", label: "Photos", n: meta?.counts.image },
@@ -257,7 +257,7 @@ export default function PhotosPage() {
               <Chip key={c.id} selected={on} onClick={() => setTag(on ? "" : String(c.id))} className="shrink-0">
                 <TagDot colour={c.tag!.colour} />
                 <span className="max-w-40 ellipsis">{c.tag!.name}</span>
-                <span className="text-muted tnum">{c.count.toLocaleString()}</span>
+                <span className="text-muted tnum">{c.count.toLocaleString("en-GB")}</span>
               </Chip>
             );
           })}
@@ -394,7 +394,7 @@ export default function PhotosPage() {
                 <div className="mb-2 flex items-center gap-3">
                   <h2 className="text-h3 text-ink">
                     {g.label}
-                    {!partial && <span className="text-body font-normal text-muted"> · {g.list.length.toLocaleString()}</span>}
+                    {!partial && <span className="text-body font-normal text-muted"> · {g.list.length.toLocaleString("en-GB")}</span>}
                   </h2>
                   {sel.selecting && (
                     <Button size="sm" variant="ghost" onClick={() => sel.pickAll(g.list, !g.list.every(sel.isPicked))}>

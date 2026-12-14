@@ -175,7 +175,7 @@ export default function TagsPage() {
                         <Icon name="smart-folder" size={16} className="text-muted" />
                         <span className="min-w-0 flex-1 ellipsis">{f.name}</span>
                         <span className="text-small font-normal text-muted tnum">
-                          {f.count.toLocaleString()}
+                          {f.count.toLocaleString("en-GB")}
                           <span className="sr-only"> files</span>
                         </span>
                       </button>
@@ -208,7 +208,7 @@ export default function TagsPage() {
                           {showStorage && <span className="block ellipsis text-caption font-normal text-muted">{t.bucketName}</span>}
                         </span>
                         <span className="text-small font-normal text-muted tnum">
-                          {t.count.toLocaleString()}
+                          {t.count.toLocaleString("en-GB")}
                           <span className="sr-only"> files</span>
                         </span>
                       </button>

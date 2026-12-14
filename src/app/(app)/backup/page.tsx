@@ -109,14 +109,14 @@ export default function BackupPage() {
   const paused = !running && active.some((j) => j.status === "paused");
   const step = Math.max(1, Math.min(25, Math.ceil(jobs.length / 10)));
   const reached = Math.floor((done + skipped) / step) * step;
-  const needLook = failed ? `, ${failed.toLocaleString()} need a look in the upload panel` : "";
+  const needLook = failed ? `, ${failed.toLocaleString("en-GB")} need a look in the upload panel` : "";
   const milestone = !jobs.length
     ? ""
     : finished
-      ? `Backup finished: ${done.toLocaleString()} uploaded, ${skipped.toLocaleString()} already backed up${needLook}.`
+      ? `Backup finished: ${done.toLocaleString("en-GB")} uploaded, ${skipped.toLocaleString("en-GB")} already backed up${needLook}.`
       : paused
-        ? `Backup paused at ${(done + skipped).toLocaleString()} of ${jobs.length.toLocaleString()}${needLook}.`
-        : `Backing up: ${reached.toLocaleString()} of ${jobs.length.toLocaleString()} done${needLook}.`;
+        ? `Backup paused at ${(done + skipped).toLocaleString("en-GB")} of ${jobs.length.toLocaleString("en-GB")}${needLook}.`
+        : `Backing up: ${reached.toLocaleString("en-GB")} of ${jobs.length.toLocaleString("en-GB")} done${needLook}.`;
   const now = new Date();
   const path = [dests[dest]?.label, folder, device].map((p) => (p ?? "").trim().replace(/^\/+|\/+$/g, "")).filter(Boolean);
 
@@ -227,8 +227,8 @@ export default function BackupPage() {
               </div>
               <Progress value={pct} tone={finished ? "ok" : "action"} label="Backup progress" className="mt-3" />
               <p className="mt-2.5 text-small text-muted tnum">
-                {done.toLocaleString()} uploaded · {skipped.toLocaleString()} already backed up
-                {failed > 0 && <span className="text-bad"> · {failed.toLocaleString()} need a look in the upload panel</span>}
+                {done.toLocaleString("en-GB")} uploaded · {skipped.toLocaleString("en-GB")} already backed up
+                {failed > 0 && <span className="text-bad"> · {failed.toLocaleString("en-GB")} need a look in the upload panel</span>}
               </p>
               {!finished && (
                 <p className="mt-2 text-small text-muted">
