@@ -9,8 +9,9 @@ export type FolderLook = { color?: FolderColor; emoji?: string };
 
 type Row = { prefix: string; color: FolderColor | null; emoji: string | null };
 
-const EMOJI = /\p{Extended_Pictographic}|\p{Regional_Indicator}|⃣/u;
-const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+// A string, because this flag is newer than the language level the project compiles to.
+const ONE_EMOJI = new RegExp("^\\p{RGI_Emoji}$", "v");
+const AS_PICTURE = "\u{FE0F}";
 
 function cleanColor(raw: unknown): FolderColor | null {
   if (raw === undefined || raw === null || raw === "") return null;
@@ -21,9 +22,12 @@ function cleanColor(raw: unknown): FolderColor | null {
 function cleanEmoji(raw: unknown): string | null {
   if (raw === undefined || raw === null || raw === "") return null;
   const text = typeof raw === "string" ? raw.trim() : "";
-  const one = text.length > 0 && text.length <= 32 && [...graphemes.segment(text)].length === 1;
-  if (!one || !EMOJI.test(text)) throw badRequest("Pick a single emoji.");
-  return text;
+  if (text.length > 0 && text.length <= 32) {
+    if (ONE_EMOJI.test(text)) return text;
+    // Some keyboards send a heart or a sun without the mark that makes it draw as a picture.
+    if (ONE_EMOJI.test(text + AS_PICTURE)) return text + AS_PICTURE;
+  }
+  throw badRequest("Pick a single emoji.");
 }
 
 const lookOf = (r: Pick<Row, "color" | "emoji">): FolderLook => ({ ...(r.color ? { color: r.color } : {}), ...(r.emoji ? { emoji: r.emoji } : {}) });

@@ -62,6 +62,48 @@ describe("a folder's colour and emoji", () => {
     expect((await card(owner, bucketId, "Taxes/"))?.look).toEqual({});
   });
 
+  it("takes any one real emoji and nothing dressed up as one", async () => {
+    const { owner, bucketId } = await setupOwner(fake);
+    fake.put("family-drive", "Taxes/2026.pdf", "x");
+    await scan(owner, bucketId);
+    const post = (emoji: string) => owner.post("/folders/look", { bucket: bucketId, key: "Taxes/", emoji });
+    const real = {
+      flag: "\u{1F1EE}\u{1F1F3}",
+      "skin tone": "\u{1F44B}\u{1F3FD}",
+      family: "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}",
+      "number key": "1\uFE0F\u20E3",
+      heart: "\u2764\uFE0F",
+      "flag of England": "\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}",
+    };
+    for (const [what, emoji] of Object.entries(real)) {
+      const r = await post(emoji);
+      expect(r.status, what).toBe(200);
+      expect(r.data.look, what).toEqual({ emoji });
+    }
+    const notEmoji = {
+      "a letter in a key cap": "a\u20E3",
+      "half a flag": "\u{1F1EE}",
+      "an emoji under a pile of accents": "\u{1F600}" + "\u0301".repeat(20),
+      "an emoji with one accent": "\u{1F600}\u0301",
+      "a bare digit": "1",
+      "five people joined in a way no keyboard offers": "\u{1F468}\u200D\u{1F468}\u200D\u{1F468}\u200D\u{1F468}\u200D\u{1F468}",
+      "an emoji with a word after it": "\u{1F9FE} tax",
+    };
+    for (const [what, emoji] of Object.entries(notEmoji)) expect((await post(emoji)).status, what).toBe(400);
+    expect((await card(owner, bucketId, "Taxes/"))?.look).toEqual({ emoji: real["flag of England"] });
+  });
+
+  it("keeps a heart or a sun that arrives without its picture mark, stored as the picture", async () => {
+    const { owner, bucketId } = await setupOwner(fake);
+    fake.put("family-drive", "Taxes/2026.pdf", "x");
+    await scan(owner, bucketId);
+    const heart = await owner.post("/folders/look", { bucket: bucketId, key: "Taxes/", emoji: "\u2764" });
+    expect(heart.status).toBe(200);
+    expect(heart.data.look).toEqual({ emoji: "\u2764\uFE0F" });
+    const padded = await owner.post("/folders/look", { bucket: bucketId, key: "Taxes/", emoji: " \u{1F3D6} " });
+    expect(padded.data.look).toEqual({ emoji: "\u{1F3D6}\uFE0F" });
+  });
+
   it("is refused for someone who can only look", async () => {
     const { owner, bucketId } = await setupOwner(fake);
     fake.put("family-drive", "Shared/Taxes/2026.pdf", "x");
