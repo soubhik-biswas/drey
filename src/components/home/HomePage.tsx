@@ -226,7 +226,7 @@ export function HomePage({ firstName, moment, initial, opens }: { firstName: str
   const firstGrid = rows.findIndex((r) => "tiles" in r);
 
   return (
-    <div className="mx-auto w-full max-w-[1280px]">
+    <div className="page-wide">
       <div className="mb-5 flex items-center gap-4 md:mb-6">
         <h1 className="min-w-0 flex-1 font-hand text-[34px] leading-[40px] font-bold text-ink lg:text-[44px] lg:leading-[50px]">
           {hello.before}

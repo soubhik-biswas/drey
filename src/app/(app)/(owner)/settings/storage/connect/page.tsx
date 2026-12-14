@@ -13,7 +13,7 @@ export default function ConnectBucketPage() {
   const [step, setStep] = useState<"connect" | "checks" | "index">("connect");
   return (
     <SettingsFrame>
-    <div className="mx-auto w-full max-w-[720px]">
+    <div className="page-form">
       <PageHeader
         breadcrumbs={<Breadcrumbs items={[{ label: "Storage", href: "/settings/storage" }, { label: "Connect storage" }]} />}
         title="Connect storage"

@@ -120,7 +120,7 @@ export default function VaultsPage() {
   const noStorage = storage?.length === 0;
 
   return (
-    <div className="mx-auto w-full max-w-[880px] pb-8">
+    <div className="page-form pb-8">
       <PageHeader
         title="Vault"
         description="Private folders encrypted in your browser with a passphrase only you know. Vault files can’t be shared."

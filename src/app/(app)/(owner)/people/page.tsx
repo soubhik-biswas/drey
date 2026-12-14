@@ -192,7 +192,7 @@ export default function PeoplePage() {
   const wide = useWideScreen();
 
   return (
-    <div className="mx-auto w-full max-w-[1120px] pb-28 md:pb-8">
+    <div className="page-wide pb-28 md:pb-8">
       <PageHeader
         title="People"
         description={data ? `${total} ${total === 1 ? "person" : "people"} · guests only see what you share with them. You're the only owner.` : "Guests only see what you share with them. You're the only owner."}

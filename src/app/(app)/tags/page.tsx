@@ -83,7 +83,7 @@ export default function TagsPage() {
 
   if (error && !folders) {
     return (
-      <div className="mx-auto w-full max-w-[1180px]">
+      <div className="page-wide">
         <PageHeader title="Tags and smart folders" description={ABOUT} />
         <Banner
           tone="bad"
@@ -102,7 +102,7 @@ export default function TagsPage() {
 
   if (!folders || !tags) {
     return (
-      <div className="mx-auto w-full max-w-[1180px]" role="status" aria-label="Loading tags and smart folders">
+      <div className="page-wide" role="status" aria-label="Loading tags and smart folders">
         <PageHeader title="Tags and smart folders" description={ABOUT} />
         <div className="grid gap-5 lg:grid-cols-[280px_minmax(0,1fr)]">
           <div className="grid gap-4">
@@ -122,7 +122,7 @@ export default function TagsPage() {
 
   if (nothing) {
     return (
-      <div className="mx-auto w-full max-w-[1180px]">
+      <div className="page-wide">
         <PageHeader title="Tags and smart folders" description={ABOUT} />
         <EmptyState
           pose="building"
@@ -147,7 +147,7 @@ export default function TagsPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-[1180px]">
+    <div className="page-wide">
       <PageHeader title="Tags and smart folders" description="Gather files from anywhere in your storage without moving them." />
       <div className="grid items-start gap-5 lg:grid-cols-[280px_minmax(0,1fr)]">
         <div className="grid gap-4 max-lg:md:grid-cols-2">

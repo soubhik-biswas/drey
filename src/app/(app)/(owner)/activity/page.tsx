@@ -217,7 +217,7 @@ function describe(r: Row): string {
 
 export default function ActivityPage() {
   return (
-    <div className="mx-auto w-full max-w-[1120px] pb-8">
+    <div className="page-wide pb-8">
       <PageHeader
         title="Activity"
         description="Every change made through Drey, by people, links, API tokens and the worker, kept for 365 days. Changes made straight in your storage show up as found by a scan, without a name."

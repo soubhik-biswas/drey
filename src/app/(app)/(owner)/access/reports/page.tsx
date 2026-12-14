@@ -190,7 +190,7 @@ export default function AccessReportsPage() {
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-5">
+    <div className="page-wide flex flex-col gap-5">
       <PageHeader title="Reports" description="Visitors can report a public link. Reports come to you, nobody else." />
       <AccessTabs version={version} />
       {error && (

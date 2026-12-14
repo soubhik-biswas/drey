@@ -229,7 +229,7 @@ export default function AccessRequestsPage() {
   const answered = requests?.filter((r) => r.status !== "open") ?? [];
 
   return (
-    <div className="mx-auto flex w-full max-w-[880px] flex-col gap-5">
+    <div className="page-form flex flex-col gap-5">
       <PageHeader title="Requests" description="People who asked to see something. Saying yes shares it with the role and end date you pick." />
       <AccessTabs version={version} />
       {error && (

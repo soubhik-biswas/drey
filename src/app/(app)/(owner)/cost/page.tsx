@@ -254,7 +254,7 @@ export default function CostPage() {
 
   if (!data) {
     return (
-      <div className="mx-auto w-full max-w-[1040px]">
+      <div className="page-wide">
         {header}
         {error ? (
           <Banner
@@ -277,7 +277,7 @@ export default function CostPage() {
 
   if (empty) {
     return (
-      <div className="mx-auto w-full max-w-[1040px]">
+      <div className="page-wide">
         {header}
         <EmptyState
           pose="thinking"
@@ -302,7 +302,7 @@ export default function CostPage() {
   const meterTone = budget.level === "over" ? "bad" : budget.level === "near" ? "warn" : "ok";
 
   return (
-    <div className="mx-auto w-full max-w-[1040px]">
+    <div className="page-wide">
       {header}
 
       <div className="flex flex-col gap-3 empty:hidden">

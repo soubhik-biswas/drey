@@ -69,7 +69,7 @@ export default function ShareTargetPage() {
   const noun = files.length === 1 ? "file" : "files";
 
   return (
-    <div className="mx-auto w-full max-w-[560px]">
+    <div className="page-form">
       <PageHeader title="Save to Drey" description="Files shared from another app land here first. Pick where they go." />
 
       {error && (

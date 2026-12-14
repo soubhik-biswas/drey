@@ -234,7 +234,7 @@ export default function AccessReviewPage() {
   ];
 
   return (
-    <div className="mx-auto flex w-full max-w-[880px] flex-col gap-5">
+    <div className="page-form flex flex-col gap-5">
       <PageHeader
         title="Review who has access"
         description={`A quick check ${s ? everyText(s.everyDays || 90) : "every three months"}. Ending a share never deletes files.`}

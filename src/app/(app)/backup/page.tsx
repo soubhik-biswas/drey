@@ -135,7 +135,7 @@ export default function BackupPage() {
   );
 
   return (
-    <div className="mx-auto w-full max-w-[560px]">
+    <div className="page-form">
       <PageHeader
         title="Phone backup"
         description={

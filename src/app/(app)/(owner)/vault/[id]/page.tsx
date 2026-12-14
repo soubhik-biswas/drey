@@ -39,7 +39,7 @@ export default function VaultPage() {
   );
 
   return (
-    <div className="mx-auto w-full max-w-[1120px] pb-8">
+    <div className="page-wide pb-8">
       <nav aria-label="Back" className="mb-3">
         <Link href="/vault" className="hit-area relative inline-flex items-center gap-1 rounded-xs text-small text-muted hover:text-ink">
           <Icon name="chev-l" size={16} />

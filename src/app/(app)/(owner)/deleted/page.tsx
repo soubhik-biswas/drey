@@ -182,7 +182,7 @@ export default function DeletedPage() {
   const purgeCount = purge?.reduce((n, r) => n + r.items.length, 0) ?? 0;
 
   return (
-    <div className="mx-auto w-full max-w-[1120px] pb-8">
+    <div className="page-wide pb-8">
       <PageHeader title="Recently deleted" actions={showSelection && <div className="flex gap-2 max-md:hidden">{selectionActions()}</div>} />
 
       <div className="mb-4 flex flex-col gap-3">
