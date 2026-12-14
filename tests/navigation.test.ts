@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isActive, navGroups, navItems, otherPages, uploadFloatsOn } from "@/components/shell/nav";
+import { currentMark, isActive, navGroups, navItems, otherPages, uploadFloatsOn } from "@/components/shell/nav";
 
 const labels = (role: "owner" | "guest") => Object.fromEntries(navGroups(role).map((g) => [g.label, g.items.map((i) => i.label)]));
 
@@ -36,6 +36,16 @@ describe("sidebar groups", () => {
     expect(current("/settings/storage/connect")).toEqual(["Settings"]);
     expect(current("/photos/search")).toEqual([]);
     expect(current("/photos")).toEqual(["Photos"]);
+  });
+
+  it("tells the current page apart by weight and a bar, not by colour alone", () => {
+    const on = currentMark(true, "photos");
+    const off = currentMark(false, "photos");
+    expect(on.label).toContain("font-semibold");
+    expect(off.label).toContain("font-medium");
+    expect(on.bar).toBe("bg-group-photos");
+    expect(off.bar).toBeNull();
+    expect(currentMark(true).bar).toBe("bg-ink");
   });
 
   it("floats Upload on a phone only where adding files is the point", () => {

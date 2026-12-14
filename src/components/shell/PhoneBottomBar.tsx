@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import { Icon, cn, useMediaQuery } from "@/components/ui";
 import { MoreSheet } from "./MoreSheet";
 import { UploadButton } from "./UploadButton";
-import { GROUP_TONE, isActive, isViewerPath, navItems, uploadFloatsOn, type Me, type StorageItem } from "./nav";
+import { GROUP_TONE, currentMark, isActive, isViewerPath, navItems, uploadFloatsOn, type GroupId, type Me, type StorageItem } from "./nav";
 import { inboxCount, inboxLabel, useAccessSummaryValue } from "@/components/access/summary-store";
 
 const BAR_HREFS = { owner: ["/home", "/library", "/photos", "/shares"], guest: ["/home", "/shared", "/photos", "/backup"] };
@@ -38,10 +38,11 @@ export function PhoneBottomBar({ me, storage, endingSoon, dreyName }: { me: Me; 
   }
 
   const cls = (active: boolean) =>
-    cn(
-      "relative flex min-w-0 flex-1 flex-col items-center justify-center gap-[3px] rounded-sm border-0 bg-transparent text-[11px] leading-[14px] font-semibold no-underline",
-      active ? "text-ink" : "text-muted",
-    );
+    cn("relative flex min-w-0 flex-1 flex-col items-center justify-center gap-[3px] rounded-sm border-0 bg-transparent text-[11px] leading-[14px] no-underline", currentMark(active).label);
+  const bar = (active: boolean, group?: GroupId) => {
+    const tone = currentMark(active, group).bar;
+    return tone && <span aria-hidden="true" className={cn("absolute -top-2 left-1/2 h-[3px] w-8 -translate-x-1/2 rounded-b-full", tone)} />;
+  };
 
   return (
     <>
@@ -57,6 +58,7 @@ export function PhoneBottomBar({ me, storage, endingSoon, dreyName }: { me: Me; 
           const said = sharing ? [inbox > 0 ? `${inboxLabel(access)} waiting` : "", endingSoon > 0 ? `${endingSoon} ending soon` : ""].filter(Boolean).join(", ") : "";
           return (
             <Link key={i.href} href={i.href} aria-current={active ? "page" : undefined} className={cls(active)}>
+              {bar(active, i.group)}
               <span className="relative">
                 {active && <span aria-hidden="true" className={cn("absolute -inset-x-3 -inset-y-0.5 rounded-full", GROUP_TONE[i.group].pill)} />}
                 <Icon name={i.icon} size={22} duo className={cn("relative", GROUP_TONE[i.group].icon)} />
@@ -78,6 +80,7 @@ export function PhoneBottomBar({ me, storage, endingSoon, dreyName }: { me: Me; 
           );
         })}
         <button type="button" onClick={() => setMore(true)} aria-haspopup="dialog" className={cls(!onBar)}>
+          {bar(!onBar)}
           <span className="relative">
             <Icon name="menu" size={22} />
           </span>

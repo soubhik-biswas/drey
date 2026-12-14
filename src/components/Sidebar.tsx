@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import { Icon, Logo, cn } from "@/components/ui";
 import { NavList, StorageLine } from "@/components/shell/NavList";
 import { MoreSheet } from "@/components/shell/MoreSheet";
-import { GROUP_TONE, isActive, isViewerPath, navItems, type GroupId, type Me, type StorageItem } from "@/components/shell/nav";
+import { GROUP_TONE, currentMark, isActive, isViewerPath, navItems, type GroupId, type Me, type StorageItem } from "@/components/shell/nav";
 import { ownName } from "@/components/shell/own-name";
 import { inboxCount, inboxLabel, useAccessSummaryPolling, useAccessSummaryValue } from "@/components/access/summary-store";
 import { useWaitingCounts, useWaitingPolling, waitingLabel } from "@/components/storage/waiting-store";
@@ -64,7 +64,7 @@ export function Sidebar({ dreyName, me, buckets, endingSoon }: Props) {
   );
 }
 
-const railItem = "flex w-full flex-col items-center gap-1 rounded-md border-0 bg-transparent px-1 py-2 text-center text-[11px] leading-[14px] font-semibold no-underline";
+const railItem = "flex w-full flex-col items-center gap-1 rounded-md border-0 bg-transparent px-1 py-2 text-center text-[11px] leading-[14px] no-underline";
 const railBox = (active: boolean, tone: GroupId) =>
   cn(
     "relative inline-flex size-10 items-center justify-center rounded-md transition-[background-color,color] duration-(--duration-quick) ease-drey",
@@ -98,15 +98,17 @@ function Rail({ dreyName, me, buckets, endingSoon }: Props) {
         {items.map((i, n) => {
           const active = isActive(i, path);
           const count = counts(i.href);
+          const mark = currentMark(active, i.group);
           return (
             <Link
               key={i.href}
               href={i.href}
               aria-current={active ? "page" : undefined}
               title={i.label}
-              className={cn("group/item", railItem, active ? "text-ink" : "text-muted hover:text-ink", n > 0 && items[n - 1].group !== i.group && "mt-2 border-t border-line pt-3")}
+              className={cn("group/item", railItem, mark.label, !active && "hover:text-ink", n > 0 && items[n - 1].group !== i.group && "mt-2 border-t border-line pt-3")}
             >
               <span className={railBox(active, i.group)}>
+                {mark.bar && <span aria-hidden="true" className={cn("absolute top-1/2 -left-2.5 h-5 w-[3px] -translate-y-1/2 rounded-full", mark.bar)} />}
                 <Icon name={i.icon} size={18} duo />
                 {count && (
                   <span aria-hidden="true" className={cn(railCount, count.tone)}>
@@ -119,7 +121,7 @@ function Rail({ dreyName, me, buckets, endingSoon }: Props) {
             </Link>
           );
         })}
-        <button type="button" onClick={() => setMore(true)} aria-haspopup="dialog" className={cn("group/item mt-auto text-muted hover:text-ink", railItem)}>
+        <button type="button" onClick={() => setMore(true)} aria-haspopup="dialog" className={cn("group/item mt-auto font-medium text-muted hover:text-ink", railItem)}>
           <span className="relative inline-flex size-10 items-center justify-center rounded-md transition-[background-color] duration-(--duration-quick) ease-drey group-hover/item:bg-sunken">
             <Icon name="menu" size={18} />
           </span>

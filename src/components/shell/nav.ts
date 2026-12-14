@@ -43,6 +43,12 @@ export const GROUP_TONE: Record<GroupId, { icon: string; pill: string; dot: stri
   manage: { icon: "text-group-manage", pill: "bg-group-manage-tint", dot: "bg-group-manage" },
 };
 
+// The page you are on is told apart by weight and a small bar, not by colour alone.
+export function currentMark(active: boolean, group?: GroupId): { label: string; bar: string | null } {
+  if (!active) return { label: "font-medium text-muted", bar: null };
+  return { label: "font-semibold text-ink", bar: group ? GROUP_TONE[group].dot : "bg-ink" };
+}
+
 const under = (href: string) => (path: string) => path === href || path.startsWith(href + "/");
 
 export function navItems(role: Role): NavItem[] {
