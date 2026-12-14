@@ -241,6 +241,20 @@ export default function AboutPage() {
                       ] as const)
                     : []),
                   ["Your data", "Your own storage"],
+                  [
+                    "Town names in Places",
+                    <span key="towns" className="break-normal">
+                      From{" "}
+                      <a href="https://www.geonames.org" target="_blank" rel="noreferrer" className="hit-area relative rounded-xs underline">
+                        GeoNames
+                      </a>
+                      , free to use with credit (
+                      <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer" className="hit-area relative rounded-xs underline">
+                        CC BY 4.0
+                      </a>
+                      )
+                    </span>,
+                  ],
                   ["Instance", host],
                   ["Running since", formatWhen(about.startedAt)],
                   ["Build", [about.build.commit ? `Commit ${about.build.commit}` : null, about.build.builtAt ? `built ${formatDay(about.build.builtAt)}` : null, about.build.mode === "production" ? "Production" : "Development"].filter(Boolean).join(" · ")],
