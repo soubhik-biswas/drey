@@ -16,10 +16,8 @@ import { TimeZonePicker } from "@/components/TimeZonePicker";
 const STEPS = ["You", "Storage", "Checks", "Your files"];
 
 const BEFORE: [string, string][] = [
-  ["A storage for your files", "bucket"],
-  ["A user for Drey", "IAM user"],
-  ["Permissions for that user", "policy"],
-  ["A sign-in for that user", "access key"],
+  ["A bucket for your files", "empty or already full"],
+  ["A sign-in for Drey", "an access key on Amazon, an R2 API token on Cloudflare"],
 ];
 
 function Welcome({ onStart }: { onStart: () => void }) {
@@ -33,7 +31,7 @@ function Welcome({ onStart }: { onStart: () => void }) {
           yours to share.
         </h1>
         <p className="mt-4 max-w-[420px] text-body-lg text-muted">
-          Let&rsquo;s set up your own drive. It takes about five minutes once you have Amazon storage.{" "}
+          Let&rsquo;s set up your own drive. It takes about five minutes once you have Amazon S3 or Cloudflare R2 storage.{" "}
           <Link href={BEFORE_YOU_START} className="font-medium text-link underline">
             See what to have ready
           </Link>
@@ -165,22 +163,22 @@ export function SetupWizard({ hasOwner, bucket: initialBucket }: { hasOwner: boo
           <section key="connect" className="motion-safe:animate-rise-in">
             <StepHeading
               title="Connect your storage"
-              description="Use Amazon S3 storage that’s empty or already full of files. Drey reads what’s there and never moves anything. Drey works with Amazon S3 only for now."
+              description="Use an Amazon S3 or Cloudflare R2 bucket that’s empty or already full of files. Drey reads what’s there and never moves anything."
             />
             <section aria-labelledby="before-start" className="mt-5 rounded-md border border-line bg-surface px-4 py-3">
               <h2 id="before-start" className="text-small font-semibold text-ink">
                 Before you start
               </h2>
-              <p className="mt-0.5 text-small text-muted">Have these four things from Amazon ready:</p>
+              <p className="mt-0.5 text-small text-muted">Have these two things ready:</p>
               <ul className="mt-2 flex list-disc flex-col gap-1 pl-5 text-small text-ink marker:text-muted">
-                {BEFORE.map(([plain, amazon]) => (
+                {BEFORE.map(([plain, more]) => (
                   <li key={plain}>
-                    {plain} <span className="text-muted">· Amazon calls it “{amazon}”</span>
+                    {plain} <span className="text-muted">· {more}</span>
                   </li>
                 ))}
               </ul>
               <Link href={BEFORE_YOU_START} target="_blank" className="mt-2 inline-flex min-h-11 items-center gap-1 text-small font-medium text-link underline">
-                Step-by-step guide, with the permissions to copy
+                Amazon step-by-step guide, with the permissions to copy
               </Link>
             </section>
             <div className="mt-6">

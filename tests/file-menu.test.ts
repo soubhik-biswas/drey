@@ -19,10 +19,10 @@ import type { MenuAction, MenuEntry } from "@/components/ui/Menu";
 
 const photo: MenuItem = { folder: false, starred: false, locked: false, archived: false, comingBack: false, media: true, picture: true, asked: false };
 const folder: MenuItem = { ...photo, folder: true, media: false, picture: false };
-const owner: MenuCan = { star: true, modify: true, upload: true, share: true, download: true, owner: true, member: true };
+const owner: MenuCan = { star: true, modify: true, upload: true, share: true, download: true, owner: true, member: true, keeping: true };
 const editor: MenuCan = { ...owner, owner: false, share: false };
-const viewer: MenuCan = { star: true, modify: false, upload: false, share: false, download: true, owner: false, member: true };
-const visitor: MenuCan = { star: false, modify: false, upload: false, share: false, download: true, owner: false, member: false };
+const viewer: MenuCan = { star: true, modify: false, upload: false, share: false, download: true, owner: false, member: true, keeping: true };
+const visitor: MenuCan = { star: false, modify: false, upload: false, share: false, download: true, owner: false, member: false, keeping: true };
 
 const ALL: FileAction[] = ["open", "details", "history", "star", "tags", "album", "share", "download", "copyPath", "edit", "move", "copy", "rename", "look", "store", "askStore", "askBack", "rule", "bringBack", "lock", "delete"];
 const CHANGES: FileAction[] = ["tags", "edit", "move", "copy", "rename", "look", "store", "askStore", "rule", "bringBack", "lock", "delete"];

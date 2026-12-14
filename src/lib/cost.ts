@@ -6,6 +6,7 @@ import { rangeEnd } from "./indexer";
 import { isFolderKey, nameOf } from "./paths";
 import { getBucket } from "./buckets";
 import type { Principal } from "./access";
+import { R2_REGION } from "./r2";
 
 export const PRICES_AS_OF = "2026-11-21";
 
@@ -57,6 +58,9 @@ const PRICES: Record<string, RegionPrices> = {
   "ap-east-1": { place: "Hong Kong", prices: classes([0.025, 0.025, 0.0138, 0.011, 0.005, 0.0045, 0.002, 0.024]), sentPerGb: 0.12, getPer1000: 0.0004, putPer1000: 0.005 },
   "me-central-1": { place: "UAE", prices: classes([0.025, 0.025, 0.0138, 0.01104, 0.005, 0.00405, 0.0018, 0.0264]), sentPerGb: 0.11, getPer1000: 0.00044, putPer1000: 0.0055 },
   "af-south-1": { place: "Cape Town", prices: classes([0.0274, 0.0274, 0.0149, 0.0119, 0.005, 0.00405, 0.0018, 0.024]), sentPerGb: 0.154, getPer1000: 0.0004, putPer1000: 0.006 },
+  // Cloudflare's R2 list, checked 2026-12-08: free egress, Class A $4.50 and Class B $0.36 a million. R2 has only Standard and
+  // Infrequent Access, so the Amazon-only classes carry the Standard price and never match a real file.
+  [R2_REGION]: { place: "Cloudflare R2", prices: classes([0.015, 0.015, 0.01, 0.01, 0.015, 0.015, 0.015, 0.015]), sentPerGb: 0, getPer1000: 0.00036, putPer1000: 0.0045 },
 };
 
 const GB = 1024 ** 3;
@@ -71,14 +75,15 @@ export function pricesFor(region: string): RegionPrices & { region: string; fall
 }
 
 export function priceTable() {
-  return Object.keys(PRICES).map((id) => {
+  const r2 = !!getDb().prepare("select 1 from buckets where endpoint is not null limit 1").get();
+  return Object.keys(PRICES).filter((id) => r2 || id !== R2_REGION).map((id) => {
     const p = pricesFor(id);
     return {
       region: id,
       place: p.place,
       ready: p.prices.STANDARD,
-      archive: p.prices.GLACIER,
-      freeze: p.prices.DEEP_ARCHIVE,
+      archive: id === R2_REGION ? null : p.prices.GLACIER,
+      freeze: id === R2_REGION ? null : p.prices.DEEP_ARCHIVE,
       estimatedFrom: { ready: p.estimatedFrom.STANDARD ?? null, archive: p.estimatedFrom.GLACIER ?? null, freeze: p.estimatedFrom.DEEP_ARCHIVE ?? null },
       sentPerGb: p.sentPerGb,
       getPer1000: p.getPer1000,

@@ -56,7 +56,7 @@ export type Listing = {
   prefix: string;
   role: string;
   you: string;
-  can: { upload: boolean; modify: boolean; share: boolean; download: boolean; star?: boolean };
+  can: { upload: boolean; modify: boolean; share: boolean; download: boolean; star?: boolean; keeping?: boolean };
   crumbs: Crumb[];
   folders: Folder[];
   files: FileItem[];

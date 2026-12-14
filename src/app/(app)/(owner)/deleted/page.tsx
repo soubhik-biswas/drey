@@ -28,7 +28,7 @@ import {
 import { exitRows } from "@/components/admin/rows";
 
 type Item = { type: "deleted" | "version"; key: string; name: string; deletedAt: number; versionId: string; size: number | null; deletedBy: string | null; goneAt: number | null; group: string | null };
-type Bucket = { id: number; name: string; versioning: string | null };
+type Bucket = { id: number; name: string; versioning: string | null; provider?: "aws" | "r2" };
 type Row = { id: string; items: Item[]; label: string; group: boolean };
 
 const COLUMNS = "28px minmax(0,1fr) 170px 150px 150px 132px";
@@ -191,20 +191,26 @@ export default function DeletedPage() {
         </Banner>
         {buckets
           .filter((b) => b.versioning !== "Enabled")
-          .map((b) => (
-            <Banner
-              key={b.id}
-              tone="warn"
-              title={`“Keep deleted files” is off for ${b.name}`}
-              action={
-                <Button type="button" size="sm" icon="versions" loading={busy === "v" + b.id} onClick={() => turnOnVersioning(b)}>
-                  Turn on
-                </Button>
-              }
-            >
-              Files deleted there can&apos;t come back. Turn it on so the next ones can.
-            </Banner>
-          ))}
+          .map((b) =>
+            b.provider === "r2" ? (
+              <Banner key={b.id} tone="warn" title={`${b.name} is on Cloudflare R2`}>
+                R2 doesn&apos;t keep deleted files, so files deleted there are gone for good and never show here.
+              </Banner>
+            ) : (
+              <Banner
+                key={b.id}
+                tone="warn"
+                title={`“Keep deleted files” is off for ${b.name}`}
+                action={
+                  <Button type="button" size="sm" icon="versions" loading={busy === "v" + b.id} onClick={() => turnOnVersioning(b)}>
+                    Turn on
+                  </Button>
+                }
+              >
+                Files deleted there can&apos;t come back. Turn it on so the next ones can.
+              </Banner>
+            ),
+          )}
         {error && (
           <Banner
             tone="bad"

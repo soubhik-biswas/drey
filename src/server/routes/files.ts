@@ -141,6 +141,7 @@ route("GET", "/list", async (ctx) => {
       share: can(role, "share"),
       download: allowsDownload(ctx.principal, bucket.id, prefix),
       star: !!user,
+      keeping: !fresh.endpoint,
     },
     you: principalLabel(ctx.principal),
     crumbs: shownCrumbs(ctx.principal, [{ name: shownName, prefix: "" }, ...ancestorsOf(prefix).map((c) => ({ name: nameOf(c), prefix: c }))]).map((c) => ({
@@ -234,7 +235,7 @@ route("GET", "/object", async (ctx) => {
     bucket: { id: bucket.id, name: shownStorageName(ctx.principal, bucket.name) },
     hidden: hiddenLength(ctx.principal),
     role,
-    can: { modify: can(role, "modify"), share: can(role, "share"), star: !!user },
+    can: { modify: can(role, "modify"), share: can(role, "share"), star: !!user, keeping: !bucket.endpoint },
     starred,
     kind,
     size: head.size,

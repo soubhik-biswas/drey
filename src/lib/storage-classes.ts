@@ -13,6 +13,7 @@ import { publicUrl } from "./config";
 import { getProtection, pricesFor } from "./cost";
 import { ruleFor } from "./storage-rules";
 import { recordUsage } from "./usage";
+import { NO_ARCHIVE_ON_R2, NO_LOCK_ON_R2 } from "./r2";
 
 export type Place = "ready" | "archive" | "freeze";
 export type Tier = "Expedited" | "Standard" | "Bulk";
@@ -158,8 +159,13 @@ export function summary(bucket: BucketRow, key: string) {
   };
 }
 
+function requireArchive(bucket: BucketRow) {
+  if (bucket.endpoint) throw conflict(NO_ARCHIVE_ON_R2, "archive_unavailable");
+}
+
 export async function changePlace(bucket: BucketRow, key: string, place: Place) {
   validateKey(key);
+  requireArchive(bucket);
   const target = CLASS_OF[place];
   const folder = isFolderKey(key);
   const targets = await liveTargets(bucket, key);
@@ -235,6 +241,7 @@ function restoreJson(r: RestoreRow) {
 
 export async function bringBack(bucket: BucketRow, key: string, tier: Tier, days: number, by: string, opts: { confirmCost?: boolean } = {}) {
   validateKey(key);
+  requireArchive(bucket);
   if (!Number.isInteger(days) || days < 1 || days > 30) throw badRequest("Keep the copy out for 1 to 30 days.");
   const folder = isFolderKey(key);
   const targets = (await liveTargets(bucket, key)).filter((t) => ARCHIVED.has(t.storageClass));
@@ -445,7 +452,10 @@ function lockUnavailable(err: unknown) {
   return e.name === "ObjectLockConfigurationNotFoundError" || (e.name === "InvalidRequest" && /object lock/i.test(e.message ?? ""));
 }
 
+const lockReason = (bucket: BucketRow) => (bucket.endpoint ? NO_LOCK_ON_R2 : LOCK_UNAVAILABLE);
+
 async function lockAvailable(bucket: BucketRow): Promise<boolean> {
+  if (bucket.endpoint) return false;
   try {
     const r = await s3(bucket).send(new GetObjectLockConfigurationCommand({ Bucket: bucket.name }));
     return r.ObjectLockConfiguration?.ObjectLockEnabled === "Enabled";
@@ -471,13 +481,13 @@ function lockPlan(bucket: BucketRow, prefix: string) {
 
 export async function lockFolderStatus(bucket: BucketRow, prefix: string) {
   const available = await lockAvailable(bucket);
-  return { available, until: null, mode: null, reason: available ? null : LOCK_UNAVAILABLE, folder: true as const, ...lockPlan(bucket, prefix) };
+  return { available, until: null, mode: null, reason: available ? null : lockReason(bucket), folder: true as const, ...lockPlan(bucket, prefix) };
 }
 
 export async function lockFolder(bucket: BucketRow, prefix: string, until: number, by: string) {
   if (!Number.isFinite(until) || until < now() + 3600_000) throw badRequest("Pick a date after today.");
   if (until > now() + LOCK_MAX_YEARS * 365.25 * 86400_000) throw badRequest(`Pick a date within ${LOCK_MAX_YEARS} years.`);
-  if (!(await lockAvailable(bucket))) throw conflict(LOCK_UNAVAILABLE, "lock_unavailable");
+  if (!(await lockAvailable(bucket))) throw conflict(lockReason(bucket), "lock_unavailable");
   const targets = await liveTargets(bucket, prefix);
   if (!targets.length) throw conflict("This folder has no files to lock yet.", "empty_folder");
   let locked = 0;
@@ -508,6 +518,7 @@ export async function lockFolder(bucket: BucketRow, prefix: string, until: numbe
 export async function lockStatus(bucket: BucketRow, key: string) {
   validateKey(key);
   if (isFolderKey(key)) return lockFolderStatus(bucket, key);
+  if (bucket.endpoint) return { available: false, until: null, mode: null, reason: NO_LOCK_ON_R2 };
   try {
     const r = await s3(bucket).send(new GetObjectRetentionCommand({ Bucket: bucket.name, Key: key }));
     const until = r.Retention?.RetainUntilDate ? new Date(r.Retention.RetainUntilDate).getTime() : null;
@@ -534,6 +545,7 @@ function saveLock(bucketId: number, key: string, mode: string, until: number, by
 export async function lockFile(bucket: BucketRow, key: string, until: number, by: string) {
   validateKey(key);
   if (isFolderKey(key)) return lockFolder(bucket, key, until, by);
+  if (bucket.endpoint) throw conflict(NO_LOCK_ON_R2, "lock_unavailable");
   if (!Number.isFinite(until) || until < now() + 3600_000) throw badRequest("Pick a date after today.");
   if (until > now() + LOCK_MAX_YEARS * 365.25 * 86400_000) throw badRequest(`Pick a date within ${LOCK_MAX_YEARS} years.`);
   const existing = lockedUntil(bucket.id, key);

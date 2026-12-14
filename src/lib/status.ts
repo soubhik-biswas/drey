@@ -10,6 +10,7 @@ import { workerInfo } from "./worker";
 import { getSettings } from "./settings";
 import { pendingDeliveryCount } from "./webhooks";
 import { indexAge } from "./index-age";
+import { whereStored } from "./r2";
 
 export type Tone = "ok" | "warn" | "bad" | "busy" | "idle";
 export type StatusCheck = { id: string; group: "app" | "storage"; label: string; tone: Tone; state: string; note: string; at?: number | null; atLabel?: string; fix?: { label: string; href: string } };
@@ -111,7 +112,7 @@ async function storageCheck(b: BucketRow): Promise<StatusCheck> {
     ]);
     const ms = Math.round(performance.now() - started);
     markReachable(b.id, true);
-    return check({ id: `storage-${b.id}`, group: "storage", label, tone: ms > 3000 ? "warn" : "ok", state: ms > 3000 ? "Slow" : undefined, note: `${b.region} · answered in ${ms} ms` });
+    return check({ id: `storage-${b.id}`, group: "storage", label, tone: ms > 3000 ? "warn" : "ok", state: ms > 3000 ? "Slow" : undefined, note: `${whereStored(b.region)} · answered in ${ms} ms` });
   } catch (err) {
     const message = (err as Error).name === "Timeout" ? "No answer within 8 seconds." : s3ErrorMessage(err);
     markReachable(b.id, false, message, errorCode(err));

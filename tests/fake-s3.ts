@@ -10,9 +10,12 @@ type BucketState = {
   restores: Map<string, { ongoing: boolean; days: number; tier: string; expiry?: Date }>;
   objectLock: boolean;
   lifecycle: any[] | null;
+  r2: boolean;
 };
 
 const ARCHIVE_CLASSES = new Set(["GLACIER", "DEEP_ARCHIVE"]);
+// What Cloudflare's S3 compatibility list leaves out, as of 2026-11.
+const NOT_ON_R2 = new Set(["GetBucketVersioning", "PutBucketVersioning", "ListObjectVersions", "RestoreObject", "GetObjectLockConfiguration", "GetObjectRetention", "PutObjectRetention"]);
 const err = (name: string, status = 400) => Object.assign(new Error(name), { name, $metadata: { httpStatusCode: status } });
 let counter = 0;
 const vid = () => `v${++counter}`;
@@ -24,7 +27,7 @@ export class FakeS3 {
   buckets = new Map<string, BucketState>();
   calls: string[] = [];
 
-  addBucket(name: string, opts: { versioning?: boolean; cors?: boolean; objectLock?: boolean } = {}) {
+  addBucket(name: string, opts: { versioning?: boolean; cors?: boolean; objectLock?: boolean; r2?: boolean } = {}) {
     this.buckets.set(name, {
       keys: new Map(),
       cors: opts.cors ? [{}] : null,
@@ -33,6 +36,7 @@ export class FakeS3 {
       restores: new Map(),
       objectLock: !!opts.objectLock,
       lifecycle: null,
+      r2: !!opts.r2,
     });
     return this;
   }
@@ -114,6 +118,7 @@ export class FakeS3 {
   async handle(op: string, i: Record<string, any>): Promise<any> {
     this.calls.push(op);
     const b = this.b(i.Bucket);
+    if (b.r2 && NOT_ON_R2.has(op)) throw err("NotImplemented", 501);
     switch (op) {
       case "HeadBucket":
         return {};

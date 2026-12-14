@@ -4,6 +4,7 @@ import Link from "next/link";
 import { formatWhen } from "@/client/format";
 import { Button, Card, EmptyState, Icon, Mascot, SkeletonRows, type MascotPose } from "@/components/ui";
 import type { Listing } from "./types";
+import { whereStored } from "@/lib/r2";
 
 export function LoadingFolder() {
   return <SkeletonRows rows={6} label="Loading the folder" />;
@@ -80,7 +81,7 @@ export function UnreachableState({ data, onRetry, loading, full }: { data: Listi
         <h3 className="text-small font-semibold text-ink">What happened</h3>
         <p className="mt-1 text-body text-ink">{b.lastError ?? data.error}</p>
         <p className="mt-1.5 font-mono text-caption [overflow-wrap:anywhere] text-muted">
-          {[b.lastErrorCode, b.region].filter(Boolean).join(" · ")}
+          {[b.lastErrorCode, whereStored(b.region)].filter(Boolean).join(" · ")}
           {b.lastErrorAt ? ` · first seen ${formatWhen(b.lastErrorAt, { style: "sentence" })}` : ""}
         </p>
       </div>
@@ -130,7 +131,7 @@ export function EmptyFolder({
   onUploadFolder: () => void;
   onInvite: () => void;
 }) {
-  const where = `${data.bucket.name}${data.bucket.region ? ` in ${data.bucket.region}` : ""}`;
+  const where = `${data.bucket.name}${data.bucket.region ? ` in ${whereStored(data.bucket.region)}` : ""}`;
   return (
     <div className="grid gap-4">
       <EmptyState

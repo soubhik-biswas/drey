@@ -415,7 +415,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
         picture: imageEditable && !editingImage,
         asked: false,
       },
-      { star: !!d.can.star, modify: d.can.modify, upload: d.can.modify, share: d.can.share, download: !!d.downloadUrl, owner: d.role === "owner", member: !embedded },
+      { star: !!d.can.star, modify: d.can.modify, upload: d.can.modify, share: d.can.share, download: !!d.downloadUrl, owner: d.role === "owner", member: !embedded, keeping: d.can.keeping !== false },
       "viewer",
       { run },
     ),

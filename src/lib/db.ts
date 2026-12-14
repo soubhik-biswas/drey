@@ -873,6 +873,9 @@ export const MIGRATIONS: string[] = [
   insert into invite_links (token_hash, share_id, created_at, expires_at)
     select invite_token_hash, id, created_at, cast(strftime('%s', 'now') as integer) * 1000 + 604800000 from shares where invite_token_hash is not null;
   `,
+  `
+  alter table buckets add column endpoint text;
+  `,
 ];
 
 let db: DatabaseSync | null = null;

@@ -17,7 +17,7 @@ export default function ConnectBucketPage() {
       <PageHeader
         breadcrumbs={<Breadcrumbs items={[{ label: "Storage", href: "/settings/storage" }, { label: "Connect storage" }]} />}
         title="Connect storage"
-        description="Add another Amazon S3 storage to this Drey. Drey reads what's there and never moves anything."
+        description="Add another Amazon S3 or Cloudflare R2 bucket to this Drey. Drey reads what's there and never moves anything."
       />
       <p className="mb-3 text-label tracking-[0.06em] text-muted uppercase">{STEP_LABEL[step]}</p>
       <Card padding="lg" className="motion-safe:animate-rise-in" key={step}>

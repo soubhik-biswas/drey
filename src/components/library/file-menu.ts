@@ -38,8 +38,9 @@ export type MenuItem = {
   asked: boolean;
 };
 
-// "member" is someone signed in to Drey, as opposed to a visitor on a public link.
-export type MenuCan = { star: boolean; modify: boolean; upload: boolean; share: boolean; download: boolean; owner: boolean; member: boolean };
+// "member" is someone signed in to Drey, as opposed to a visitor on a public link. "keeping" is off where the storage has no
+// Archive, Deep freeze or locks, as on Cloudflare R2.
+export type MenuCan = { star: boolean; modify: boolean; upload: boolean; share: boolean; download: boolean; owner: boolean; member: boolean; keeping: boolean };
 
 export type MenuWiring = { run: (action: FileAction) => void; href?: Partial<Record<FileAction, string>>; busy?: boolean };
 
@@ -134,6 +135,7 @@ export function actionName(action: FileAction, item: MenuItem): string {
 
 export function allowed(action: FileAction, item: MenuItem, can: MenuCan): boolean {
   const change = can.modify && !item.locked;
+  if (KEEPING.includes(action) && !can.keeping) return false;
   switch (action) {
     case "open":
     case "details":

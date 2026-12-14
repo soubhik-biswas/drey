@@ -1,10 +1,11 @@
 import crypto from "node:crypto";
 import { DeleteBucketLifecycleCommand, GetBucketLifecycleConfigurationCommand, PutBucketLifecycleConfigurationCommand, type LifecycleRule, type TransitionDefaultMinimumObjectSize } from "@aws-sdk/client-s3";
 import { getDb, now } from "./db";
-import { badRequest, HttpError, notFound } from "./errors";
+import { badRequest, conflict, HttpError, notFound } from "./errors";
 import { isFolderKey, isHidden, nameOf, validateKey } from "./paths";
 import { folderExists, rangeEnd } from "./indexer";
 import { s3, s3ErrorMessage, type BucketRow } from "./s3";
+import { NO_ARCHIVE_ON_R2 } from "./r2";
 export type RulePlace = "archive" | "freeze";
 const CLASS_OF = { archive: "GLACIER", freeze: "DEEP_ARCHIVE" } as const;
 type RuleRow = { id: number; bucket_id: number; prefix: string; place: RulePlace; days: number; created_at: number; created_by: string | null };
@@ -111,6 +112,7 @@ async function writeRules(bucket: BucketRow, ours: { prefix: string; place: Rule
 }
 
 export async function setRule(bucket: BucketRow, rawPrefix: string, place: RulePlace, days: number, by: string) {
+  if (bucket.endpoint) throw conflict(NO_ARCHIVE_ON_R2, "archive_unavailable");
   const prefix = ruleFolder(rawPrefix);
   if (!folderExists(bucket.id, prefix)) throw notFound("This folder isn't in your storage any more.");
   return oneAtATime(bucket.id, () => saveRule(bucket, prefix, place, days, by));

@@ -30,9 +30,10 @@ export type BucketRow = {
   scan_added: number | null;
   scan_removed: number | null;
   last_rebuild_at: number | null;
+  endpoint: string | null;
 };
 
-export type BucketConnection = Pick<BucketRow, "name" | "region" | "auth" | "access_key_id"> & { secret: string | null };
+export type BucketConnection = Pick<BucketRow, "name" | "region" | "auth" | "access_key_id" | "endpoint"> & { secret: string | null };
 
 export interface S3Port {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -46,11 +47,12 @@ type Factory = (conn: BucketConnection) => S3Port;
 const clients = new Map<string, S3Client>();
 
 const realFactory: Factory = (conn) => {
-  const cacheKey = [conn.name, conn.region, conn.auth, conn.access_key_id, conn.secret].join("|");
+  const cacheKey = [conn.name, conn.region, conn.endpoint, conn.auth, conn.access_key_id, conn.secret].join("|");
   let client = clients.get(cacheKey);
   if (!client) {
     client = new S3Client({
       region: conn.region,
+      endpoint: conn.endpoint ?? undefined,
       credentials:
         conn.auth === "key" && conn.access_key_id && conn.secret
           ? { accessKeyId: conn.access_key_id, secretAccessKey: conn.secret }
@@ -80,6 +82,7 @@ export function connectionOf(bucket: BucketRow): BucketConnection {
     region: bucket.region,
     auth: bucket.auth,
     access_key_id: bucket.access_key_id,
+    endpoint: bucket.endpoint,
     secret: bucket.secret_enc ? decrypt(bucket.secret_enc) : null,
   };
 }

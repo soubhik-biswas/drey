@@ -8,12 +8,13 @@ import { setDisplayCurrency, useCurrency, type DisplayCurrency } from "@/client/
 import { Badge, Banner, Button, Card, CardHeader, EmptyState, IconButton, Menu, Meter, PageHeader, SkeletonRows, cn } from "@/components/ui";
 import { monthName, pricesDate, type BudgetStatus } from "@/components/cost/money";
 import { CurrencyPanel, rateWords } from "@/components/cost/CurrencyPanel";
+import { R2_REGION } from "@/lib/r2";
 
 type Row = { storageClass: string; label: string; files: number; bytes: number; pricePerGb: number; usd: number; estimatedFrom?: string | null };
 type BucketCost = { id: number; name: string; region: string; place: string; fallback: boolean; rows: Row[]; usd: number; allReadyUsd: number; bytes: number };
 type Measured = { kind: "sent" | "restore" | "requests"; label: string; count: number; bytes: number; usd: number };
 type Estimated = { ready: string | null; archive: string | null; freeze: string | null };
-type RegionPrice = { region: string; place: string; ready: number; archive: number; freeze: number; estimatedFrom?: Estimated; sentPerGb: number; getPer1000: number; putPer1000: number };
+type RegionPrice = { region: string; place: string; ready: number; archive: number | null; freeze: number | null; estimatedFrom?: Estimated; sentPerGb: number; getPer1000: number; putPer1000: number };
 
 function estimateNote(e: Estimated | undefined): string | null {
   if (!e) return null;
@@ -110,6 +111,14 @@ function MeasuredCard({ usage, month }: { usage: CostData["usage"]; month: strin
   );
 }
 
+function NotOffered() {
+  return (
+    <span className="text-muted" title="Not offered">
+      —<span className="sr-only">Not offered</span>
+    </span>
+  );
+}
+
 function PriceTable({ prices, mine, asOf }: { prices: RegionPrice[]; mine: Set<string>; asOf: string }) {
   const { price } = useCurrency();
   const sorted = [...prices].sort((a, b) => Number(mine.has(b.region)) - Number(mine.has(a.region)) || a.place.localeCompare(b.place));
@@ -140,7 +149,7 @@ function PriceTable({ prices, mine, asOf }: { prices: RegionPrice[]; mine: Set<s
           <div role="row" key={p.region} className={cn(cols, "min-h-11 border-b border-line py-2 last:border-b-0", mine.has(p.region) && "bg-selected/50")}>
             <span role="cell" className="flex min-w-0 flex-wrap items-center gap-x-2">
               <span className="ellipsis text-ink">{p.place}</span>
-              <span className="font-mono text-caption text-muted">{p.region}</span>
+              {p.region !== R2_REGION && <span className="font-mono text-caption text-muted">{p.region}</span>}
               {mine.has(p.region) && <Badge tone="link">Yours</Badge>}
               {estimateNote(p.estimatedFrom) && <span className="basis-full text-caption text-muted">{estimateNote(p.estimatedFrom)}</span>}
             </span>
@@ -148,10 +157,10 @@ function PriceTable({ prices, mine, asOf }: { prices: RegionPrice[]; mine: Set<s
               {price(p.ready)}
             </span>
             <span role="cell" className="text-right text-ink tnum">
-              {price(p.archive)}
+              {p.archive === null ? <NotOffered /> : price(p.archive)}
             </span>
             <span role="cell" className="text-right text-ink tnum">
-              {price(p.freeze)}
+              {p.freeze === null ? <NotOffered /> : price(p.freeze)}
             </span>
             <span role="cell" className="text-right text-muted tnum max-sm:hidden">
               {price(p.sentPerGb)}
@@ -381,8 +390,10 @@ export default function CostPage() {
                 <>
                   You save about <span className="marker font-semibold">{money(saved)}</span> a month.
                 </>
-              ) : (
+              ) : data.buckets.some((b) => b.region !== R2_REGION) ? (
                 "Everything is in ready storage. Moving files you rarely open to Archive or Deep freeze would lower this."
+              ) : (
+                "Everything is in ready storage. Cloudflare R2 has no Archive or Deep freeze, and sending files out is free."
               )}
             </p>
           </Card>

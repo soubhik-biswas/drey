@@ -11,6 +11,7 @@ import { pricesFor } from "./cost";
 import { mailEnabled } from "./mail";
 import { bringBack, bringBackUsd, changePlace, CLASS_OF, notifyWhenBack, placeFrom, PLACE_NAME, tierFrom, type Place, type Tier } from "./storage-classes";
 import type { BucketRow } from "./s3";
+import { NO_ARCHIVE_ON_R2 } from "./r2";
 
 export type MoveKind = "bring_back" | "change";
 
@@ -134,6 +135,7 @@ export function requestMove(p: Principal, bucket: BucketRow, input: { key: unkno
   if (!key) throw badRequest("Pick a file or folder.");
   validateKey(key);
   if (isHidden(key)) throw notFound("This file isn't in your storage any more.");
+  if (bucket.endpoint) throw conflict(NO_ARCHIVE_ON_R2, "archive_unavailable");
   const kind = kindFrom(input.kind);
   const place = kind === "change" ? placeFrom(input.place) : null;
   requireRole(p, bucket.id, key, kind === "change" ? "modify" : "read");

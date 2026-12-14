@@ -6,13 +6,19 @@ import { riseIn } from "@/client/motion";
 import { Banner, Button, cn, Field, FileIcon, Icon, Input, Progress, RadioGroup, Select, SkeletonRows, Spinner, type FileKind, type IconName } from "@/components/ui";
 import { ActionBar, PasswordInput, StepHeading } from "@/components/setup/WizardChrome";
 import { BEFORE_YOU_START } from "@/lib/iam-policy";
+import { parseR2Address, r2Address, R2_REGION, type Provider } from "@/lib/r2";
 
 type Region = { id: string; name: string };
 export type Check = { id: string; label: string; status: "pass" | "fail" | "warn"; detail: string; fix?: "cors" | "versioning" };
 type Layout = "page" | "panel";
 type Auth = "key" | "role";
-export type ConnectedStorage = { id: number; name: string; region?: string; auth?: Auth };
-export type ConnectDraft = { auth: Auth; name: string; region: string; accessKeyId: string; secretAccessKey: string };
+export type ConnectedStorage = { id: number; name: string; region?: string; auth?: Auth; provider?: Provider; endpoint?: string | null };
+export type ConnectDraft = { provider: Provider; auth: Auth; name: string; region: string; endpoint: string; accessKeyId: string; secretAccessKey: string };
+
+const PROVIDER_OPTIONS: { value: Provider; label: string; description: string }[] = [
+  { value: "aws", label: "Amazon S3", description: "A bucket in your Amazon Web Services account." },
+  { value: "r2", label: "Cloudflare R2", description: "A bucket in your Cloudflare account. Sending files out is free." },
+];
 
 const AUTH_OPTIONS: { value: Auth; label: string; description: string }[] = [
   { value: "key", label: "Sign-in ID and secret", description: "From an Amazon user made for Drey. Stored encrypted on this server." },
@@ -24,9 +30,15 @@ type RegionResult = { region: string | null; regionName: string | null; missing:
 type RegionMode = "auto" | "found" | "pick";
 
 const STORAGE_NAME = /^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/;
+const BAD_ADDRESS = "Paste the address under S3 API on the bucket's Settings page. It looks like https://…r2.cloudflarestorage.com/your-bucket.";
 
-function AmazonName({ children }: { children: React.ReactNode }) {
-  return <span className="font-normal text-muted"> · Amazon calls it “{children}”</span>;
+function TheirName({ provider, children }: { provider: Provider; children: React.ReactNode }) {
+  return (
+    <span className="font-normal text-muted">
+      {" "}
+      · {provider === "r2" ? "Cloudflare" : "Amazon"} calls it “{children}”
+    </span>
+  );
 }
 
 export function BucketConnectForm({
@@ -45,13 +57,20 @@ export function BucketConnectForm({
   const [regions, setRegions] = useState<Region[] | null>(null);
   const [regionsError, setRegionsError] = useState("");
   const [regionsAttempt, setRegionsAttempt] = useState(0);
-  const [form, setForm] = useState<ConnectDraft>(() => ({
-    auth: initial?.auth ?? existing?.auth ?? "key",
-    name: initial?.name ?? existing?.name ?? "",
-    region: initial?.region ?? existing?.region ?? "",
-    accessKeyId: initial?.accessKeyId ?? "",
-    secretAccessKey: initial?.secretAccessKey ?? "",
-  }));
+  const [form, setForm] = useState<ConnectDraft>(() => {
+    const provider = initial?.provider ?? existing?.provider ?? "aws";
+    return {
+      provider,
+      auth: initial?.auth ?? existing?.auth ?? "key",
+      name: initial?.name ?? existing?.name ?? "",
+      region: provider === "aws" ? (initial?.region ?? existing?.region ?? "") : "",
+      endpoint: initial?.endpoint ?? existing?.endpoint ?? "",
+      accessKeyId: initial?.accessKeyId ?? "",
+      secretAccessKey: initial?.secretAccessKey ?? "",
+    };
+  });
+  const [address, setAddress] = useState(() => (form.provider === "r2" && form.endpoint && form.name ? r2Address(form.endpoint, form.name) : ""));
+  const [addressLeft, setAddressLeft] = useState(false);
   const [status, setStatus] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState<"test" | "connect" | null>(null);
   const [regionMode, setRegionMode] = useState<RegionMode>(form.region ? "found" : "auto");
@@ -60,6 +79,9 @@ export function BucketConnectForm({
   const lookedUp = useRef(form.region ? form.name : "");
   const page = layout === "page";
   const reenterSecret = !!existing && !initial?.secretAccessKey;
+  const r2 = form.provider === "r2";
+  const parsed = r2 ? parseR2Address(address) : null;
+  const filled = r2 ? !!address.trim() : !!form.name;
 
   useEffect(() => {
     let stop = false;
@@ -78,6 +100,11 @@ export function BucketConnectForm({
   }
 
   const set = (k: keyof ConnectDraft) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm({ ...form, [k]: e.target.value });
+
+  function pickProvider(provider: Provider) {
+    setStatus(null);
+    setForm({ ...form, provider });
+  }
 
   // Finds where the storage lives from its name, so the region only has to be picked when that fails.
   async function findRegion(): Promise<string> {
@@ -107,9 +134,15 @@ export function BucketConnectForm({
     return "";
   }
 
-  async function withRegion(): Promise<ConnectDraft | null> {
+  async function draft(): Promise<ConnectDraft | null> {
+    if (r2) {
+      if (parsed) return { ...form, auth: "key", name: parsed.name, endpoint: parsed.endpoint, region: R2_REGION };
+      setAddressLeft(true);
+      setStatus({ kind: "error", text: BAD_ADDRESS });
+      return null;
+    }
     const region = await findRegion();
-    if (region) return { ...form, region };
+    if (region) return { ...form, endpoint: "", region };
     setStatus({ kind: "error", text: "Pick where your storage lives, then try again." });
     return null;
   }
@@ -118,12 +151,12 @@ export function BucketConnectForm({
     setBusy("test");
     setStatus(null);
     try {
-      const body = await withRegion();
+      const body = await draft();
       if (!body) return;
       const r = await api<TestResult>("/buckets/test", { body });
       setStatus(
         r.ok
-          ? { kind: "ok", text: `Found ${r.more ? `more than ${r.sample?.toLocaleString("en-GB")}` : r.sample?.toLocaleString("en-GB")} files already in ${form.name}.` }
+          ? { kind: "ok", text: `Found ${r.more ? `more than ${r.sample?.toLocaleString("en-GB")}` : r.sample?.toLocaleString("en-GB")} files already in ${body.name}.` }
           : { kind: "error", text: r.error ?? "Couldn't connect." },
       );
     } catch (err) {
@@ -152,7 +185,7 @@ export function BucketConnectForm({
     setBusy("connect");
     setStatus(null);
     try {
-      const body = await withRegion();
+      const body = await draft();
       if (!body) return;
       const storage = await save(body);
       if (storage) onConnected(storage, body);
@@ -166,97 +199,138 @@ export function BucketConnectForm({
   return (
     <form onSubmit={connect}>
       <div className="flex flex-col gap-4">
-        <RadioGroup<Auth>
-          label="How should Drey sign in to Amazon?"
-          variant="cards"
-          name="auth"
-          options={AUTH_OPTIONS}
-          value={form.auth}
-          onValueChange={(v) => setForm({ ...form, auth: v })}
-        />
-        <Field
-          label={
-            <>
-              Storage name<AmazonName>Bucket name</AmazonName>
-            </>
-          }
-          hint="The name you gave it in Amazon S3."
-        >
-          <Input
-            inputClassName="font-mono"
-            required
-            value={form.name}
-            onChange={set("name")}
-            onBlur={() => void findRegion()}
-            autoCapitalize="off"
-            autoCorrect="off"
-            spellCheck={false}
-          />
-        </Field>
-        {regionMode === "pick" ? (
+        <RadioGroup<Provider> label="Where are your files kept?" variant="cards" name="provider" options={PROVIDER_OPTIONS} value={form.provider} onValueChange={pickProvider} />
+        {r2 ? (
           <Field
             label={
               <>
-                Where it lives<AmazonName>AWS Region</AmazonName>
+                Bucket address<TheirName provider="r2">S3 API</TheirName>
               </>
             }
-            hint={regionNote || "The region you picked in Amazon."}
-            error={regionsError ? "Couldn't load the list of regions." : undefined}
-            fix={
-              <Button type="button" size="sm" variant="ghost" icon="refresh" onClick={retryRegions}>
-                Try again
-              </Button>
+            hint={
+              parsed ? (
+                <>
+                  Storage name: <span className="font-mono text-ink">{parsed.name}</span>
+                </>
+              ) : (
+                "In Cloudflare, open R2, then your bucket, then Settings. Copy the address under S3 API."
+              )
             }
+            error={addressLeft && address.trim() && !parsed ? BAD_ADDRESS : undefined}
           >
-            <Select block required value={form.region} onChange={set("region")}>
-              <option value="">Pick a region</option>
-              {(regions ?? []).map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.name} · {r.id}
-                </option>
-              ))}
-            </Select>
+            <Input
+              inputClassName="font-mono"
+              required
+              inputMode="url"
+              placeholder="https://…r2.cloudflarestorage.com/your-bucket"
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              onBlur={() => setAddressLeft(true)}
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+            />
           </Field>
         ) : (
-          <p className="flex min-h-11 flex-wrap items-center gap-x-2 text-small text-muted" aria-live="polite">
-            {looking ? (
-              <>
-                <Spinner size={16} />
-                Finding where this storage lives
-              </>
-            ) : regionMode === "found" ? (
-              <>
-                <span>
-                  Where it lives: <span className="font-semibold text-ink">{regions?.find((r) => r.id === form.region)?.name ?? form.region}</span> <span className="font-mono">({form.region})</span>
-                </span>
-                <Button type="button" variant="ghost" size="sm" onClick={() => setRegionMode("pick")}>
-                  Change
-                </Button>
-              </>
+          <>
+            <RadioGroup<Auth>
+              label="How should Drey sign in to Amazon?"
+              variant="cards"
+              name="auth"
+              options={AUTH_OPTIONS}
+              value={form.auth}
+              onValueChange={(v) => setForm({ ...form, auth: v })}
+            />
+            <Field
+              label={
+                <>
+                  Storage name<TheirName provider="aws">Bucket name</TheirName>
+                </>
+              }
+              hint="The name you gave it in Amazon S3."
+            >
+              <Input
+                inputClassName="font-mono"
+                required
+                value={form.name}
+                onChange={set("name")}
+                onBlur={() => void findRegion()}
+                autoCapitalize="off"
+                autoCorrect="off"
+                spellCheck={false}
+              />
+            </Field>
+            {regionMode === "pick" ? (
+              <Field
+                label={
+                  <>
+                    Where it lives<TheirName provider="aws">AWS Region</TheirName>
+                  </>
+                }
+                hint={regionNote || "The region you picked in Amazon."}
+                error={regionsError ? "Couldn't load the list of regions." : undefined}
+                fix={
+                  <Button type="button" size="sm" variant="ghost" icon="refresh" onClick={retryRegions}>
+                    Try again
+                  </Button>
+                }
+              >
+                <Select block required value={form.region} onChange={set("region")}>
+                  <option value="">Pick a region</option>
+                  {(regions ?? []).map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.name} · {r.id}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
             ) : (
-              "Drey finds where your storage lives from its name."
+              <p className="flex min-h-11 flex-wrap items-center gap-x-2 text-small text-muted" aria-live="polite">
+                {looking ? (
+                  <>
+                    <Spinner size={16} />
+                    Finding where this storage lives
+                  </>
+                ) : regionMode === "found" ? (
+                  <>
+                    <span>
+                      Where it lives: <span className="font-semibold text-ink">{regions?.find((r) => r.id === form.region)?.name ?? form.region}</span>{" "}
+                      <span className="font-mono">({form.region})</span>
+                    </span>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => setRegionMode("pick")}>
+                      Change
+                    </Button>
+                  </>
+                ) : (
+                  "Drey finds where your storage lives from its name."
+                )}
+              </p>
             )}
-          </p>
+          </>
         )}
-        {form.auth === "key" && (
+        {(r2 || form.auth === "key") && (
           <>
             <Field
               label={
                 <>
-                  Sign-in ID<AmazonName>Access key ID</AmazonName>
+                  Sign-in ID<TheirName provider={form.provider}>{r2 ? "Access Key ID" : "Access key ID"}</TheirName>
                 </>
               }
-              hint="It starts with AKIA."
+              hint={r2 ? "From an R2 API token made for Drey." : "It starts with AKIA."}
             >
               <Input inputClassName="font-mono" required value={form.accessKeyId} onChange={set("accessKeyId")} autoComplete="off" autoCapitalize="off" spellCheck={false} />
             </Field>
             <Field
               label={
                 <>
-                  Sign-in secret<AmazonName>Secret access key</AmazonName>
+                  Sign-in secret<TheirName provider={form.provider}>{r2 ? "Secret Access Key" : "Secret access key"}</TheirName>
                 </>
               }
-              hint={reenterSecret ? "Drey never shows a saved secret, so enter it again to save changes." : "Not your Amazon password. Stored encrypted on this server."}
+              hint={
+                reenterSecret
+                  ? "Drey never shows a saved secret, so enter it again to save changes."
+                  : `Not your ${r2 ? "Cloudflare" : "Amazon"} password. Stored encrypted on this server.`
+              }
             >
               <PasswordInput required value={form.secretAccessKey} onChange={set("secretAccessKey")} autoComplete="off" spellCheck={false} />
             </Field>
@@ -265,30 +339,7 @@ export function BucketConnectForm({
                 <Icon name="chev-d" size={16} />
                 Where do I find these?
               </summary>
-              <ol className="mt-2 flex list-decimal flex-col gap-2 pl-5 text-ink marker:text-muted">
-                <li>
-                  The storage name is in{" "}
-                  <a className="font-medium text-link underline" href="https://console.aws.amazon.com/s3/buckets" target="_blank" rel="noreferrer">
-                    Amazon S3, under Buckets
-                  </a>
-                  . Copy the name exactly.
-                </li>
-                <li>
-                  Open{" "}
-                  <a className="font-medium text-link underline" href="https://console.aws.amazon.com/iam/home#/users" target="_blank" rel="noreferrer">
-                    Amazon IAM, under Users
-                  </a>
-                  , choose the user you made for Drey, then Security credentials, then Create access key.
-                </li>
-                <li>Copy the Access key ID and the Secret access key into the two boxes above. Amazon shows the secret only once.</li>
-              </ol>
-              <p className="mt-2 text-muted">
-                No user for Drey yet? The permissions it needs are listed in{" "}
-                <a className="font-medium text-link underline" href={BEFORE_YOU_START} target="_blank" rel="noreferrer">
-                  the permissions guide
-                </a>
-                .
-              </p>
+              {r2 ? <R2Steps /> : <AmazonSteps />}
             </details>
           </>
         )}
@@ -304,7 +355,7 @@ export function BucketConnectForm({
             title="Couldn't connect"
             className="mt-5"
             action={
-              <Button type="button" size="sm" icon="refresh" disabled={!!busy || !form.name} onClick={test}>
+              <Button type="button" size="sm" icon="refresh" disabled={!!busy || !filled} onClick={test}>
                 Test again
               </Button>
             }
@@ -313,7 +364,7 @@ export function BucketConnectForm({
           </Banner>
         ))}
       <ActionBar pinned={page}>
-        <Button type="button" size={page ? "lg" : "default"} onClick={test} loading={busy === "test"} disabled={!!busy || !form.name}>
+        <Button type="button" size={page ? "lg" : "default"} onClick={test} loading={busy === "test"} disabled={!!busy || !filled}>
           {busy === "test" ? "Testing" : "Test connection"}
         </Button>
         <Button type="submit" variant="primary" size={page ? "lg" : "default"} loading={busy === "connect"} disabled={!!busy}>
@@ -321,6 +372,53 @@ export function BucketConnectForm({
         </Button>
       </ActionBar>
     </form>
+  );
+}
+
+function AmazonSteps() {
+  return (
+    <>
+      <ol className="mt-2 flex list-decimal flex-col gap-2 pl-5 text-ink marker:text-muted">
+        <li>
+          The storage name is in{" "}
+          <a className="font-medium text-link underline" href="https://console.aws.amazon.com/s3/buckets" target="_blank" rel="noreferrer">
+            Amazon S3, under Buckets
+          </a>
+          . Copy the name exactly.
+        </li>
+        <li>
+          Open{" "}
+          <a className="font-medium text-link underline" href="https://console.aws.amazon.com/iam/home#/users" target="_blank" rel="noreferrer">
+            Amazon IAM, under Users
+          </a>
+          , choose the user you made for Drey, then Security credentials, then Create access key.
+        </li>
+        <li>Copy the Access key ID and the Secret access key into the two boxes above. Amazon shows the secret only once.</li>
+      </ol>
+      <p className="mt-2 text-muted">
+        No user for Drey yet? The permissions it needs are listed in{" "}
+        <a className="font-medium text-link underline" href={BEFORE_YOU_START} target="_blank" rel="noreferrer">
+          the permissions guide
+        </a>
+        .
+      </p>
+    </>
+  );
+}
+
+function R2Steps() {
+  return (
+    <ol className="mt-2 flex list-decimal flex-col gap-2 pl-5 text-ink marker:text-muted">
+      <li>
+        In{" "}
+        <a className="font-medium text-link underline" href="https://dash.cloudflare.com/" target="_blank" rel="noreferrer">
+          the Cloudflare dashboard
+        </a>
+        , open R2, then your bucket, then Settings. Copy the address under S3 API into Bucket address.
+      </li>
+      <li>Back on the R2 page, choose Manage API tokens, then Create API token. Give it Object Read &amp; Write, for this bucket only.</li>
+      <li>Copy the Access Key ID and the Secret Access Key into the two boxes above. Cloudflare shows the secret only once.</li>
+    </ol>
   );
 }
 
@@ -348,6 +446,8 @@ function describe(c: Check): { title: string; note?: string } {
         : { title: "Browsers can't upload straight to your storage yet", note: "Without this, uploads and previews won't work." };
     case "versioning":
       return pass ? { title: "Deleted files are kept" } : { title: "Deleted files aren't kept yet", note: "Turn on “Keep deleted files” so Recently deleted and Undo always work." };
+    case "no-versions":
+      return { title: "Deleted files can't be kept", note: "Cloudflare R2 has no Recently deleted, so a deleted file is gone for good. Drey asks before big deletions." };
     default:
       return { title: c.label };
   }

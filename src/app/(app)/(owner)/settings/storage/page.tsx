@@ -9,11 +9,14 @@ import { BucketChecks, IndexProgress } from "@/components/BucketSetup";
 import { Badge, Banner, Button, Card, CardHeader, EmptyState, Fab, Field, InlinePanel, Input, PageHeader, RadioGroup, Select, SkeletonRows, Spinner, toast, type DotTone } from "@/components/ui";
 import { CheckRow, Stat, TileIcon } from "@/components/settings/parts";
 import { SettingsFrame } from "../SettingsNav";
+import { parseR2Address, r2Address, whereStored, type Provider } from "@/lib/r2";
 
 type Bucket = {
   id: number;
   name: string;
   region: string;
+  provider: Provider;
+  endpoint: string | null;
   auth: string;
   accessKeyHint: string | null;
   reachable: boolean;
@@ -36,7 +39,8 @@ type Bucket = {
 type Panel = null | "checks" | "scan" | "rebuild" | "keys" | "remove";
 type Check = { tone: DotTone; state: string; title: string; note?: string; hover?: string };
 
-function versionsCheck(v: string | null): Check {
+function versionsCheck(v: string | null, provider: Provider): Check {
+  if (provider === "r2") return { tone: "warn", state: "Not offered", title: "Keep deleted files isn't offered on R2", note: "A deleted file is gone for good." };
   if (v === "Enabled") return { tone: "ok", state: "On", title: "Keep deleted files", note: "Deleted and replaced files can be brought back." };
   if (v == null) return { tone: "idle", state: "Not checked", title: "Keep deleted files: not checked" };
   if (v === "unknown") return { tone: "idle", state: "Unknown", title: "Keep deleted files: couldn't check", note: "Run Check storage to try again." };
@@ -44,18 +48,25 @@ function versionsCheck(v: string | null): Check {
   return { tone: "warn", state: paused ? "Paused" : "Off", title: paused ? "Keep deleted files is paused" : "Keep deleted files is off", note: "Deleted and replaced files can't be brought back." };
 }
 
-function encryptionCheck(e: string | null): Check {
+function encryptionCheck(e: string | null, provider: Provider): Check {
   if (e == null) return { tone: "idle", state: "Not checked", title: "Encryption not checked" };
   if (e === "unknown") return { tone: "idle", state: "Unknown", title: "Couldn't read encryption", note: "Run Check storage to try again." };
   if (e === "none") return { tone: "warn", state: "Off", title: "Not encrypted by default", note: "Turn on default encryption for this storage in the AWS console." };
-  return { tone: "ok", state: "On", title: "Files are encrypted at rest", note: "Amazon encrypts everything on disk.", hover: e };
+  return { tone: "ok", state: "On", title: "Files are encrypted at rest", note: `${provider === "r2" ? "Cloudflare" : "Amazon"} encrypts everything on disk.`, hover: e };
 }
 
 function BucketCard({ b, reload, onNavChange, timeZone }: { b: Bucket; reload: () => void; onNavChange: () => void; timeZone?: string }) {
   const [panel, setPanel] = useState<Panel>(null);
   const [rebuild, setRebuild] = useState(false);
   const [scanRun, setScanRun] = useState(0);
-  const [form, setForm] = useState({ region: b.region, auth: b.auth, accessKeyId: "", secretAccessKey: "" });
+  const [form, setForm] = useState({
+    provider: b.provider,
+    region: b.provider === "aws" ? b.region : "",
+    auth: b.auth,
+    address: b.endpoint ? r2Address(b.endpoint, b.name) : "",
+    accessKeyId: "",
+    secretAccessKey: "",
+  });
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -79,9 +90,11 @@ function BucketCard({ b, reload, onNavChange, timeZone }: { b: Bucket; reload: (
   };
   const lastScanAt = b.reachable ? b.scan.finishedAt : b.lastGoodScanAt;
   const running = b.scan.state === "running";
-  const versions = versionsCheck(b.versioning);
-  const encryption = encryptionCheck(b.encryption);
-  const canTurnOnVersions = versions.tone === "warn";
+  const versions = versionsCheck(b.versioning, b.provider);
+  const encryption = encryptionCheck(b.encryption, b.provider);
+  const moving = form.provider !== b.provider;
+  const r2Form = form.provider === "r2";
+  const canTurnOnVersions = versions.tone === "warn" && b.provider === "aws";
   const startScan = (full: boolean) => (setError(""), setRebuild(full), setScanRun((n) => n + 1), setPanel("scan"));
   const tz = { timeZone };
 
@@ -96,7 +109,7 @@ function BucketCard({ b, reload, onNavChange, timeZone }: { b: Bucket; reload: (
             </Link>
           </h2>
           <p className="text-small text-muted tnum">
-            {b.region} · {formatBytes(b.bytes)} · {b.objects.toLocaleString("en-GB")} files
+            {whereStored(b.region)} · {formatBytes(b.bytes)} · {b.objects.toLocaleString("en-GB")} files
           </p>
         </div>
         {b.reachable ? <Badge tone="ok" icon="ok">Connected</Badge> : <Badge tone="bad" icon="error">Can't reach</Badge>}
@@ -221,7 +234,7 @@ function BucketCard({ b, reload, onNavChange, timeZone }: { b: Bucket; reload: (
           tone="info"
           icon="redo"
           title={`Rebuild the index for ${b.name}?`}
-          description="Drey reads this storage again from scratch. Shares, guests and activity are kept, and nothing in S3 is changed."
+          description="Drey reads this storage again from scratch. Shares, guests and activity are kept, and nothing in your storage is changed."
           onClose={() => setPanel(null)}
           footer={
             <>
@@ -240,12 +253,29 @@ function BucketCard({ b, reload, onNavChange, timeZone }: { b: Bucket; reload: (
           className="mt-4"
           onSubmit={(e) => {
             e.preventDefault();
-            void run(() => api(`/buckets/${b.id}`, { method: "PATCH", body: form }).then(() => (setPanel(null), toast.ok("Access saved."), onNavChange())));
+            const keys = { accessKeyId: form.accessKeyId, secretAccessKey: form.secretAccessKey };
+            let body: Record<string, unknown> = { provider: "aws", region: form.region, auth: form.auth, ...keys };
+            if (r2Form) {
+              const at = parseR2Address(form.address);
+              if (!at) return setError("Paste the address under S3 API on the bucket's Settings page in Cloudflare.");
+              body = { provider: "r2", endpoint: at.endpoint, name: at.name, ...keys };
+            }
+            void run(() =>
+              api<{ moved?: boolean }>(`/buckets/${b.id}`, { method: "PATCH", body }).then((r) => {
+                setPanel(null);
+                toast.ok(r.moved ? "Moved. Drey is reading the new bucket now." : "Access saved.");
+                onNavChange();
+              }),
+            );
           }}
         >
           <InlinePanel
-            title={b.reachable ? "Edit access" : "Update sign-in details"}
-            description="Drey tests the new details before saving them."
+            title={moving ? `Move ${b.name} to ${r2Form ? "Cloudflare R2" : "Amazon S3"}` : b.reachable ? "Edit access" : "Update sign-in details"}
+            description={
+              moving
+                ? `Copy every file into a ${r2Form ? "Cloudflare R2" : "Amazon S3"} bucket named ${b.name} first. Drey then reads the new bucket and keeps your tags, albums, shares and stars.`
+                : "Drey tests the new details before saving them."
+            }
             onClose={() => setPanel(null)}
             footer={
               <>
@@ -253,31 +283,58 @@ function BucketCard({ b, reload, onNavChange, timeZone }: { b: Bucket; reload: (
                   Cancel
                 </Button>
                 <Button type="submit" loading={busy}>
-                  {busy ? "Testing" : "Test and save"}
+                  {busy ? "Testing" : moving ? "Test and move" : "Test and save"}
                 </Button>
               </>
             }
           >
             <div className="flex flex-col gap-4">
-              <Field label="Region">
-                <Input inputClassName="font-mono" value={form.region} onChange={(e) => setForm({ ...form, region: e.target.value })} />
-              </Field>
-              <RadioGroup
-                label="Sign in with"
+              <RadioGroup<Provider>
+                label="Files are kept in"
                 orientation="horizontal"
-                value={form.auth}
-                onValueChange={(v) => setForm({ ...form, auth: v })}
+                value={form.provider}
+                onValueChange={(v) => setForm({ ...form, provider: v })}
                 options={[
-                  { value: "key", label: "Access ID and secret" },
-                  { value: "role", label: "The server's instance role" },
+                  { value: "aws", label: "Amazon S3" },
+                  { value: "r2", label: "Cloudflare R2" },
                 ]}
               />
-              {form.auth === "key" && (
+              {r2Form ? (
+                <Field label="Bucket address" hint="In Cloudflare, open R2, then the bucket, then Settings. Copy the address under S3 API.">
+                  <Input
+                    inputClassName="font-mono"
+                    required
+                    inputMode="url"
+                    placeholder={`https://…r2.cloudflarestorage.com/${b.name}`}
+                    value={form.address}
+                    onChange={(e) => setForm({ ...form, address: e.target.value })}
+                    autoCapitalize="off"
+                    spellCheck={false}
+                  />
+                </Field>
+              ) : (
+                <>
+                  <Field label="Region">
+                    <Input inputClassName="font-mono" required value={form.region} onChange={(e) => setForm({ ...form, region: e.target.value })} />
+                  </Field>
+                  <RadioGroup
+                    label="Sign in with"
+                    orientation="horizontal"
+                    value={form.auth}
+                    onValueChange={(v) => setForm({ ...form, auth: v })}
+                    options={[
+                      { value: "key", label: "Access ID and secret" },
+                      { value: "role", label: "The server's instance role" },
+                    ]}
+                  />
+                </>
+              )}
+              {(r2Form || form.auth === "key") && (
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="Access ID" hint="Starts with AKIA or ASIA.">
+                  <Field label="Access ID" hint={r2Form ? "From an R2 API token with Object Read & Write." : "Starts with AKIA or ASIA."}>
                     <Input inputClassName="font-mono" required value={form.accessKeyId} onChange={(e) => setForm({ ...form, accessKeyId: e.target.value })} autoComplete="off" />
                   </Field>
-                  <Field label="Secret" hint="AWS shows it once, next to the access ID.">
+                  <Field label="Secret" hint={r2Form ? "Cloudflare shows it once, next to the access ID." : "AWS shows it once, next to the access ID."}>
                     <Input type="password" required value={form.secretAccessKey} onChange={(e) => setForm({ ...form, secretAccessKey: e.target.value })} autoComplete="new-password" />
                   </Field>
                 </div>
@@ -297,7 +354,7 @@ function BucketCard({ b, reload, onNavChange, timeZone }: { b: Bucket; reload: (
           <InlinePanel
             tone="bad"
             title={`Disconnect ${b.name}?`}
-            description="Disconnecting removes the index and every share on this storage. Nothing in S3 is touched."
+            description="Disconnecting removes the index and every share on this storage. Nothing in your storage is touched."
             onClose={() => setPanel(null)}
             footer={
               <>
@@ -373,7 +430,7 @@ export default function StoragePage() {
         description={
           buckets?.length
             ? `${buckets.length} connected, ${formatBytes(total)} in all. Scans never change files in your storage.`
-            : "The database only indexes your storage. Rebuild the index any time; files in S3 are never changed by a scan."
+            : "The database only indexes your storage. Rebuild the index any time; files in your storage are never changed by a scan."
         }
         actions={
           !empty && (
@@ -405,7 +462,7 @@ export default function StoragePage() {
         <EmptyState
           pose="carrying"
           title="No storage yet"
-          description="Connect your Amazon S3 storage and Drey lists what's in it. Nothing in S3 is changed."
+          description="Connect your Amazon S3 or Cloudflare R2 storage and Drey lists what's in it. Nothing in your storage is changed."
           drawKey="settings-storage"
           actions={
             <Button variant="primary" icon="plus" href="/settings/storage/connect">
@@ -448,7 +505,7 @@ export default function StoragePage() {
         </Card>
       )}
 
-      <p className="mt-4 text-small text-muted">Disconnecting storage removes it from Drey only. Nothing in S3 is touched.</p>
+      <p className="mt-4 text-small text-muted">Disconnecting storage removes it from Drey only. Nothing in your storage is touched.</p>
     </SettingsFrame>
   );
 }

@@ -14,10 +14,13 @@ import {
   runChecks,
   testConnection,
   findRegion,
+  missingAt,
+  moveBucket,
   updateBucketCredentials,
   validateConnection,
 } from "@/lib/buckets";
-import { badRequest } from "@/lib/errors";
+import { providerOf } from "@/lib/r2";
+import { badRequest, conflict } from "@/lib/errors";
 import { folderStats, isScanning, startScan } from "@/lib/indexer";
 import { logActivity } from "@/lib/activity";
 import { getDb } from "@/lib/db";
@@ -68,12 +71,27 @@ route("GET", "/buckets/:id", (ctx) => {
 route("PATCH", "/buckets/:id", async (ctx) => {
   requireOwner(ctx.principal);
   const b = getBucket(bucketId(ctx));
-  const conn = validateConnection({ ...ctx.body, name: b.name });
+  const provider = ctx.body.provider === "r2" || ctx.body.provider === "aws" ? ctx.body.provider : providerOf(b.endpoint);
+  const conn = validateConnection({ ...ctx.body, provider, name: ctx.body.name ?? b.name, endpoint: provider === "r2" ? (ctx.body.endpoint ?? b.endpoint) : null });
+  // The library's addresses and every saved link use the storage's name, so a move needs a bucket with the same name.
+  if (conn.name !== b.name) throw badRequest(`Name the new bucket “${b.name}”, the same as this storage, then copy your files into it.`, "name_differs");
   const result = await testConnection(conn);
   if (!result.ok) throw badRequest(result.error, "connect_failed");
-  updateBucketCredentials(b.id, conn);
-  logActivity(ctx.principal, "bucket.credentials", b.id);
-  return { bucket: publicBucket(getBucket(b.id)) };
+  if (conn.endpoint === b.endpoint) {
+    updateBucketCredentials(b.id, conn);
+    logActivity(ctx.principal, "bucket.credentials", b.id);
+    return { bucket: publicBucket(getBucket(b.id)) };
+  }
+  const check = await missingAt(conn, b.id);
+  if (check.missing === check.checked && check.checked) throw conflict("The new bucket doesn't have your files yet. Copy them into it first, then try again.", "copy_missing");
+  if (check.missing) {
+    throw conflict(`${check.missing} of ${check.checked} files Drey looked for aren't in the new bucket yet. Finish copying, then try again.`, "copy_unfinished");
+  }
+  moveBucket(b.id, conn);
+  logActivity(ctx.principal, "bucket.moved", b.id, null, { provider, region: conn.region });
+  await runChecks(getBucket(b.id), ctx.origin);
+  void startScan(b.id);
+  return { bucket: publicBucket(getBucket(b.id)), moved: true };
 });
 
 route("DELETE", "/buckets/:id", (ctx) => {

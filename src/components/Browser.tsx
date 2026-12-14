@@ -598,7 +598,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
           picture: !!file && editablePicture(file) && (!file.archived || file.comingBack?.state === "restored"),
           asked: askedMoves.has(key),
         },
-        { star: !!data.can.star, modify: data.can.modify, upload: data.can.upload, share: data.can.share, download: data.can.download, owner: data.role === "owner", member },
+        { star: !!data.can.star, modify: data.can.modify, upload: data.can.upload, share: data.can.share, download: data.can.download, owner: data.role === "owner", member, keeping: data.can.keeping !== false },
         "library",
         { run, busy, href: { open, history: `${open}#history`, edit: `${open}#edit` } },
       );
