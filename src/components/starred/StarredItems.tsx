@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { apiUrl } from "@/client/api";
-import { fileHref, folderHref, formatBytes } from "@/client/format";
+import { folderHref, formatBytes } from "@/client/format";
+import { listHref } from "@/client/opened-list";
 import {
   FileIcon,
   FileName,
@@ -45,7 +46,7 @@ export type StarredItem = {
 
 export const itemId = (i: Pick<StarredItem, "bucket" | "key">) => `${i.bucket.id}:${i.key}`;
 
-export const itemHref = (i: StarredItem) => (i.type === "folder" ? folderHref(i.bucket.name, i.key) : fileHref(i.bucket.name, i.key));
+export const itemHref = (i: StarredItem) => (i.type === "folder" ? folderHref(i.bucket.name, i.key) : listHref({ bucketName: i.bucket.name, key: i.key }, "starred"));
 
 export const placeLabel = (i: StarredItem) => (i.parent ? (i.parent.replace(/\/$/, "").split("/").pop() ?? i.bucket.name) : i.bucket.name);
 

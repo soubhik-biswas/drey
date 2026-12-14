@@ -210,7 +210,7 @@ export function TagView({
             {error}
           </Banner>
         ) : (
-          <MatchList result={result} tags={tagMap} emptyTitle="No files with this tag" emptyText="Open a file’s details and add this tag to see it here." />
+          <MatchList result={result} tags={tagMap} listLabel={tag.name} emptyTitle="No files with this tag" emptyText="Open a file’s details and add this tag to see it here." />
         )}
       </div>
     </div>

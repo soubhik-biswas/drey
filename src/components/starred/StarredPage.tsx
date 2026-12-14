@@ -7,6 +7,7 @@ import { folderHref } from "@/client/format";
 import { fadeSwap, reflow, removeRows } from "@/client/motion";
 import { isStarShortcut, setStarred, starPending } from "@/client/stars";
 import { Banner, Button, EmptyState, LoadingRegion, PageHeader, PageHeaderSkeleton, Segmented, Select, TableSkeleton, TileGridSkeleton, toast, type MenuEntry } from "@/components/ui";
+import { rememberOpened } from "@/client/opened-list";
 import { itemHref, itemId, StarredGrid, StarredList, type StarredItem } from "./StarredItems";
 
 type View = "grid" | "list";
@@ -141,6 +142,10 @@ export function StarredPage({ role }: { role: "owner" | "guest" }) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const noteOpened = rememberOpened("starred", "Starred", () =>
+    sorted.filter((i) => i.type === "file").map((i) => ({ bucketId: i.bucket.id, bucketName: i.bucket.name, key: i.key, thumb: !!i.thumb })),
+  );
+
   const menu = (i: StarredItem): MenuEntry[] => [
     { label: "Open", icon: i.type === "folder" ? "folder-open" : "eye", href: itemHref(i) },
     ...(i.parentAccessible ? [{ label: "Show in folder", icon: "folder" as const, href: folderHref(i.bucket.name, i.parent) }] : []),
@@ -216,7 +221,7 @@ export function StarredPage({ role }: { role: "owner" | "guest" }) {
       )}
 
       {hasItems && (
-        <div ref={itemsRef} className="min-w-0">
+        <div ref={itemsRef} className="min-w-0" onClickCapture={noteOpened}>
           {view === "grid" ? <StarredGrid items={sorted} menu={menu} /> : <StarredList items={sorted} menu={menu} />}
         </div>
       )}

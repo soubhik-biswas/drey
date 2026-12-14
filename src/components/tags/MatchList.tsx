@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { fileHref, folderHref, formatBytes, formatDateTime, formatShortDate } from "@/client/format";
+import { listHref, rememberOpened } from "@/client/opened-list";
 import { EmptyState, FileName, IconButton, Menu, SkeletonRows, StatusMark, Table, TableCell, TableHead, TableHeader, TableRow, fileKind } from "@/components/ui";
 import { storageState } from "@/components/library/util";
 import { TagChips, TagDots, type TagInfo } from "./TagParts";
@@ -29,17 +30,21 @@ export function MatchList({
   tags,
   emptyTitle,
   emptyText,
+  listLabel,
 }: {
   result: { items: MatchItem[]; total: number } | null;
   tags: Map<number, TagInfo>;
   emptyTitle: string;
   emptyText: string;
+  listLabel?: string;
 }) {
   if (!result) return <SkeletonRows rows={4} label="Finding files" />;
   if (!result.items.length) return <EmptyState size="compact" pose="searching" title={emptyTitle} description={emptyText} drawKey="smart-empty" />;
   const manyStorages = new Set(result.items.map((i) => i.bucketId)).size > 1;
+  const open = (f: MatchItem) => (listLabel ? listHref(f, "tags") : fileHref(f.bucketName, f.key));
+  const noteOpened = listLabel ? rememberOpened("tags", listLabel, () => result.items) : undefined;
   return (
-    <>
+    <div onClickCapture={noteOpened}>
       <Table label="Matching files">
         <TableHeader columns={COLUMNS} phoneColumns={PHONE}>
           <TableHead>Name</TableHead>
@@ -56,7 +61,7 @@ export function MatchList({
           return (
             <TableRow key={`${f.bucketId}:${f.key}`} columns={COLUMNS} phoneColumns={PHONE} interactive className="max-md:min-h-16">
               <TableCell className="flex items-center gap-3">
-                <Link href={fileHref(f.bucketName, f.key)} className="flex min-w-0 flex-1 rounded-sm text-ink no-underline">
+                <Link href={open(f)} className="flex min-w-0 flex-1 rounded-sm text-ink no-underline">
                   <FileName
                     name={f.name}
                     kind={fileKind(f.name)}
@@ -85,7 +90,7 @@ export function MatchList({
                 <Menu
                   trigger={<IconButton icon="more" label={`More for ${f.name}`} variant="ghost" dense tooltip={false} />}
                   items={[
-                    { label: "Open", icon: "eye", href: fileHref(f.bucketName, f.key) },
+                    { label: "Open", icon: "eye", href: open(f) },
                     { label: "Show in its folder", icon: "folder-open", href: folderHref(f.bucketName, where) },
                   ]}
                 />
@@ -99,6 +104,6 @@ export function MatchList({
           Showing the {result.items.length.toLocaleString("en-GB")} most recently changed of {result.total.toLocaleString("en-GB")}. Add a rule to narrow it down.
         </p>
       )}
-    </>
+    </div>
   );
 }

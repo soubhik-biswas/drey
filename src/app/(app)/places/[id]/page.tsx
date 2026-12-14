@@ -7,6 +7,7 @@ import { usePageTitle } from "@/client/page-title";
 import { Banner, Breadcrumbs, Button, EmptyState, IconButton, InlinePanel, Menu, PageHeader, Skeleton, toast, type MenuEntry } from "@/components/ui";
 import { PLACE_GRID as GRID, PlacePhotosSkeleton } from "./loading";
 import { PhotoTile, type PhotoItem } from "@/components/photos/PhotoTile";
+import { rememberOpened } from "@/client/opened-list";
 import { RenamePlace } from "@/components/places/RenamePlace";
 import { RemoveLocation } from "@/components/places/RemoveLocation";
 import { dayRange, nameNote, photoCount, resetLabel, savePlace, type Place } from "@/components/places/place";
@@ -199,9 +200,9 @@ export default function PlacePage() {
 
       {items.length > 0 && (
         <section aria-label={place ? `Photos taken at ${place.name}` : "Photos"} className="mt-6">
-          <div className={GRID}>
+          <div className={GRID} onClickCapture={rememberOpened("place", place?.name ?? "the place", () => items, () => (next === null ? undefined : null))}>
             {items.map((i) => (
-              <PhotoTile key={i.bucketId + i.key} item={i} />
+              <PhotoTile key={i.bucketId + i.key} item={i} from="place" />
             ))}
           </div>
         </section>

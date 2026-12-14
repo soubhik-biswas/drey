@@ -6,6 +6,7 @@ import { api, errorText } from "@/client/api";
 import { Banner, Button, EmptyState, IconButton, Menu, PageHeader, Skeleton, cn, toast } from "@/components/ui";
 import { MemoryCardsSkeleton } from "./loading";
 import { PhotoTile } from "@/components/photos/PhotoTile";
+import { rememberOpened } from "@/client/opened-list";
 import { MemoryCover, dayAndMonth, memoryNote, memoryTitle, type MemoriesResp, type MemoryGroup } from "@/components/photos/Memories";
 import { MemorySlideshow, growFrom } from "@/components/photos/MemorySlideshow";
 import { jumpTo } from "@/client/hash";
@@ -245,9 +246,9 @@ export default function MemoriesPage() {
                 </h2>
                 <span className="text-body text-muted">{memoryNote(data.date, group)}</span>
               </div>
-              <div className={GRID}>
+              <div className={GRID} onClickCapture={rememberOpened("memories", "Memories", () => group.items, () => (group.count > group.items.length ? null : undefined))}>
                 {group.items.map((i) => (
-                  <PhotoTile key={i.bucketId + i.key} item={i} />
+                  <PhotoTile key={i.bucketId + i.key} item={i} from="memories" />
                 ))}
               </div>
               {group.count > group.items.length && (
