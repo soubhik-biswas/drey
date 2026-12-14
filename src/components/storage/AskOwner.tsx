@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { formatWhen } from "@/client/format";
-import { Badge, Banner, Button, Field, InlinePanel, RadioGroup, Textarea, toast } from "@/components/ui";
+import { Badge, Banner, Button, Field, InlinePanel, LoadingRegion, RadioGroup, Skeleton, Textarea, toast } from "@/components/ui";
 import type { MoveRequest } from "./PendingMoves";
 
 const plural = (n: number, word: string) => `${n.toLocaleString("en-GB")} ${word}${n === 1 ? "" : "s"}`;
@@ -67,7 +67,13 @@ export function AskBringBack({ bucketId, fileKey }: { bucketId: number; fileKey:
     }
   }
 
-  if (!loaded) return <p className="mt-4 text-body text-muted" role="status">Checking whether you’ve asked already…</p>;
+  if (!loaded)
+    return (
+      <LoadingRegion label="Checking whether you’ve asked already" className="mt-5 flex w-full flex-col items-center gap-3">
+        <Skeleton className="my-1 h-3.5 w-72 max-w-full" />
+        <Skeleton className="h-10 w-64 max-w-full rounded-md" />
+      </LoadingRegion>
+    );
   return (
     <div className="mt-5 flex w-full flex-col items-center gap-3">
       {request ? (
@@ -165,9 +171,11 @@ export function AskMovePanel({
   return (
     <InlinePanel title={`Ask to store ${name} for less`} description="Moving files costs the owner, so they say yes or no first. Nothing moves until then." icon="archive" onClose={onClose}>
       {!loaded ? (
-        <p className="text-body text-muted" role="status">
-          Checking whether you’ve asked already…
-        </p>
+        <LoadingRegion label="Checking whether you’ve asked already" className="flex max-w-[520px] flex-col gap-4">
+          <Skeleton className="h-[68px] w-full rounded-lg" />
+          <Skeleton className="h-[68px] w-full rounded-lg" />
+          <Skeleton className="h-16 w-full rounded-md" />
+        </LoadingRegion>
       ) : request ? (
         <div className="flex max-w-[520px] flex-col items-start gap-3">
           <Badge tone="warn" icon="hourglass">

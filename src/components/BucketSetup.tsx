@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { riseIn } from "@/client/motion";
-import { Banner, Button, cn, Field, FileIcon, Icon, Input, Progress, RadioGroup, Select, SkeletonRows, Spinner, type FileKind, type IconName } from "@/components/ui";
+import { Banner, Button, cn, Field, FileIcon, Icon, Input, ListSkeleton, LoadingRegion, Progress, RadioGroup, Select, Skeleton, Spinner, type FileKind, type IconName } from "@/components/ui";
 import { ActionBar, PasswordInput, StepHeading } from "@/components/setup/WizardChrome";
 import { BEFORE_YOU_START } from "@/lib/iam-policy";
 import { parseR2Address, r2Address, R2_REGION, type Provider } from "@/lib/r2";
@@ -335,7 +335,7 @@ export function BucketConnectForm({
               <PasswordInput required value={form.secretAccessKey} onChange={set("secretAccessKey")} autoComplete="off" spellCheck={false} />
             </Field>
             <details className="rounded-md border border-line bg-surface px-4 py-3 text-small">
-              <summary className="inline-flex cursor-pointer items-center gap-1 rounded-xs font-semibold text-link pointer-coarse:min-h-11">
+              <summary className="inline-flex items-center gap-1 rounded-xs font-semibold text-link pointer-coarse:min-h-11">
                 <Icon name="chev-d" size={16} />
                 Where do I find these?
               </summary>
@@ -355,7 +355,7 @@ export function BucketConnectForm({
             title="Couldn't connect"
             className="mt-5"
             action={
-              <Button type="button" size="sm" icon="refresh" disabled={!!busy || !filled} onClick={test}>
+              <Button type="button" size="sm" icon="refresh" loading={busy === "test"} disabled={!!busy || !filled} onClick={test}>
                 Test again
               </Button>
             }
@@ -544,7 +544,7 @@ export function BucketChecks({
           tone="bad"
           className="mt-4"
           action={
-            <Button type="button" size="sm" icon="refresh" disabled={!!busy} onClick={() => run()}>
+            <Button type="button" size="sm" icon="refresh" loading={busy === "checks"} disabled={!!busy} onClick={() => run()}>
               Check again
             </Button>
           }
@@ -552,7 +552,7 @@ export function BucketChecks({
           {error}
         </Banner>
       )}
-      {!checks && !error && <SkeletonRows rows={5} label="Checking your storage" className="mt-4" />}
+      {!checks && !error && <ListSkeleton rows={5} row="py-3.5" label="Checking your storage" className="mt-4" />}
       {checks && (
         <ul ref={listRef} className="mt-4">
           {checks.map((c) => {
@@ -569,7 +569,7 @@ export function BucketChecks({
                   {d.note && <p className="text-small text-muted">{d.note}</p>}
                   {c.status !== "pass" && (
                     <details className="mt-1 text-small" open={c.fix === "cors" && error ? true : undefined}>
-                      <summary className="inline-flex cursor-pointer items-center gap-1 rounded-xs font-medium text-link pointer-coarse:min-h-11">
+                      <summary className="inline-flex items-center gap-1 rounded-xs font-medium text-link pointer-coarse:min-h-11">
                         <Icon name="chev-d" size={16} />
                         {c.fix === "cors" ? "Details, or set it up by hand" : "Details"}
                       </summary>
@@ -633,6 +633,7 @@ type ScanInfo = {
 };
 
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en-GB")} ${n === 1 ? one : many}`;
+const WAITING_KINDS = ["w-20", "w-16", "w-14", "w-24"];
 
 export function IndexProgress({
   bucketId,
@@ -741,10 +742,19 @@ export function IndexProgress({
     body = errorBanner;
   } else if (!info || !s) {
     body = (
-      <p role="status" className={cn("flex items-center gap-2 text-body text-muted", page && "mt-5")}>
-        <Spinner size={16} />
-        Starting…
-      </p>
+      <LoadingRegion label="Getting ready to read your files" className={page ? "mt-5" : undefined}>
+        <Skeleton className="my-1 h-3.5 w-48" />
+        <Skeleton className="mt-2 h-2 w-full rounded-full" />
+        <div className="mt-4">
+          {WAITING_KINDS.map((width) => (
+            <div key={width} className="flex items-center gap-3 border-t border-line py-2.5">
+              <Skeleton className="size-9 shrink-0 rounded-[9px]" />
+              <Skeleton className={cn("h-3.5", width)} />
+              <Skeleton className="ml-auto h-3 w-14" />
+            </div>
+          ))}
+        </div>
+      </LoadingRegion>
     );
   } else {
     const pct = s.total ? Math.min(100, Math.round((s.listed / s.total) * 100)) : null;
