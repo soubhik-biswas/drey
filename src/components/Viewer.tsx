@@ -433,7 +433,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
       d.size > TEXT_LIMIT ? (
         <TextPreview d={d} url={url} />
       ) : (
-        <TextEditor d={d} readOnly={!d.can.modify || !!lockedUntil} />
+        <TextEditor d={d} readOnly={!d.can.modify || !!lockedUntil} onCopied={(key) => router.replace(l.file(d.bucket.name, key))} />
       )
     ) : mode === "zip" ? (
       <ZipPreview d={d} folderLink={l.folder} />

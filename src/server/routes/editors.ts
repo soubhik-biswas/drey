@@ -5,7 +5,7 @@ import { badRequest, conflict, forbidden, notFound } from "@/lib/errors";
 import { ARCHIVED, headObject, restoreStateOf } from "@/lib/files";
 import { logActivity, requestContext } from "@/lib/activity";
 import { isFolderKey, nameOf, parentOf } from "@/lib/paths";
-import { imageInfo, parseImageEdit, readText, saveImage, writeText, type Eol } from "@/lib/editors";
+import { imageInfo, parseImageEdit, readText, saveImage, writeText, writeTextCopy, type Eol } from "@/lib/editors";
 import { listZip, openEntry } from "@/lib/zip";
 import { assertUnlocked } from "@/lib/storage-classes";
 
@@ -22,7 +22,25 @@ const by = (ctx: Ctx) => ({ label: principalLabel(ctx.principal), via: requestCo
 route("GET", "/edit/text", async (ctx) => {
   const { bucket, key } = target(ctx, "query");
   requireRole(ctx.principal, bucket.id, key, "read");
-  return readText(bucket, key);
+  return { ...(await readText(bucket, key)), copy: can(roleAt(ctx.principal, bucket.id, parentOf(key)), "upload") };
+});
+
+route("POST", "/edit/text/copy", async (ctx) => {
+  const { bucket, key } = target(ctx, "body");
+  requireRole(ctx.principal, bucket.id, key, "modify");
+  if (typeof ctx.body.text !== "string") throw badRequest("Send the text to save.");
+  const eol: Eol = ctx.body.eol === "crlf" ? "crlf" : "lf";
+  const r = await writeTextCopy(bucket, key, {
+    text: ctx.body.text,
+    eol,
+    bom: ctx.body.bom === true,
+    by: by(ctx),
+    mayCreate: (k) => {
+      if (!can(roleAt(ctx.principal, bucket.id, k), "upload")) throw forbidden("You can change this file but not add new files beside it.");
+    },
+  });
+  logActivity(ctx.principal, "file.edit-copy", bucket.id, r.key, { from: key, size: r.size });
+  return r;
 });
 
 route("POST", "/edit/text", async (ctx) => {

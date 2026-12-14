@@ -3,7 +3,7 @@ import { s3, s3ErrorMessage, type BucketRow } from "./s3";
 import { badRequest, conflict, HttpError, notFound } from "./errors";
 import { ARCHIVED, headObject, restoreStateOf, syncObject, type HeadInfo } from "./files";
 import { getObjectRow } from "./indexer";
-import { contentTypeFor, extOf, kindOf, nameOf, parentOf, validateKey } from "./paths";
+import { contentTypeFor, extOf, keepBothName, kindOf, nameOf, parentOf, validateKey } from "./paths";
 import { getDb } from "./db";
 import { withCameraProfile } from "./colour-profile";
 
@@ -96,13 +96,40 @@ export async function writeText(bucket: BucketRow, key: string, opts: { text: st
   if (!opts.force && head.etag !== opts.baseEtag) {
     throw conflict("This file changed somewhere else since you opened it.", "edit_conflict", { etag: head.etag, lastModified: head.lastModified });
   }
+  const saved = await putChecked(bucket, key, textBytes(opts), head.contentType ?? contentTypeFor(key), { ifMatch: head.etag ?? undefined });
+  stamp(bucket, key, opts.by);
+  return { etag: saved.etag, size: saved.size, lastModified: saved.lastModified, versionId: saved.versionId };
+}
+
+function textBytes(opts: { text: string; eol: Eol; bom: boolean }): Buffer {
   let text = opts.text.replaceAll("\r\n", "\n");
   if (opts.eol === "crlf") text = text.replaceAll("\n", "\r\n");
   const body = Buffer.from((opts.bom ? "﻿" : "") + text, "utf8");
   if (body.length > TEXT_EDIT_LIMIT) throw badRequest("Files edited here can be up to 2 MB. Download it to edit something bigger.", "too_big");
-  const saved = await putChecked(bucket, key, body, head.contentType ?? contentTypeFor(key), { ifMatch: head.etag ?? undefined });
-  stamp(bucket, key, opts.by);
-  return { etag: saved.etag, size: saved.size, lastModified: saved.lastModified, versionId: saved.versionId };
+  return body;
+}
+
+// The edited text goes into a new file beside the original, which is never written to.
+export async function writeTextCopy(bucket: BucketRow, key: string, opts: { text: string; eol: Eol; bom: boolean; by: By; mayCreate: (key: string) => void }) {
+  validateKey(key);
+  const head = await readable(bucket, key);
+  if (!isTextFile(nameOf(key), head.contentType)) throw badRequest("Only text, code and Markdown files open in the editor.", "not_text");
+  const body = textBytes(opts);
+  const parent = parentOf(key);
+  const tried = new Set<string>();
+  for (let attempt = 0; ; attempt++) {
+    const name = keepBothName(nameOf(key), (candidate) => tried.has(candidate) || !!getObjectRow(bucket.id, parent + candidate));
+    const target = validateKey(parent + name);
+    opts.mayCreate(target);
+    try {
+      const saved = await putChecked(bucket, target, body, head.contentType ?? contentTypeFor(key), { ifNoneMatch: true });
+      stamp(bucket, target, opts.by);
+      return { key: target, name, size: saved.size, etag: saved.etag, lastModified: saved.lastModified };
+    } catch (err) {
+      if (!(err instanceof HttpError && err.code === "exists") || attempt >= 4) throw err;
+      tried.add(name);
+    }
+  }
 }
 
 export type ImageEdit = {

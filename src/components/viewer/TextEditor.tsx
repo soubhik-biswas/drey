@@ -5,13 +5,13 @@ import { useRouter } from "next/navigation";
 import { ApiError, api, errorText, getLinkToken } from "@/client/api";
 import { formatRelative, formatWhen } from "@/client/format";
 import { KEYS } from "@/client/shortcuts";
-import { Banner, Button, Icon, Kbd, Menu, Segmented, Spinner, cn, fileKind, useMediaQuery } from "@/components/ui";
+import { Banner, Button, Icon, Kbd, Menu, Segmented, Spinner, cn, fileKind, toast, useMediaQuery } from "@/components/ui";
 import type { Detail } from "./detail";
 import { Markdown } from "./markdown";
 import { useShortcutLabel } from "@/components/shell/palette-store";
 import { NoPreview } from "./previews";
 
-type Doc = { text: string; etag: string; size: number; lastModified: number; eol: "lf" | "crlf"; bom: boolean; versioning: boolean };
+type Doc = { text: string; etag: string; size: number; lastModified: number; eol: "lf" | "crlf"; bom: boolean; versioning: boolean; copy: boolean };
 type View = "write" | "split" | "preview";
 type Status = "idle" | "saving" | "saved" | "error" | "conflict";
 
@@ -29,7 +29,7 @@ const Line = memo(function Line({ n, text, wrap, gutter }: { n: number; text: st
   );
 });
 
-export function TextEditor({ d, readOnly }: { d: Detail; readOnly: boolean }) {
+export function TextEditor({ d, readOnly, onCopied }: { d: Detail; readOnly: boolean; onCopied?: (key: string) => void }) {
   const router = useRouter();
   const phone = useMediaQuery("(max-width: 767px)");
   const kind = fileKind(d.name, d.contentType);
@@ -46,9 +46,11 @@ export function TextEditor({ d, readOnly }: { d: Detail; readOnly: boolean }) {
   const [leaving, setLeaving] = useState(false);
   const [view, setView] = useState<View>(markdown ? "split" : "write");
   const [wrap, setWrap] = useState(kind !== "code");
+  const [copying, setCopying] = useState(false);
   const [, tick] = useState(0);
   const etag = useRef("");
   const saving = useRef<Promise<boolean> | null>(null);
+  const handedOver = useRef(false);
   const latest = useRef({ value, saved, doc, status });
   latest.current = { value, saved, doc, status };
   const dirty = !readOnly && value !== saved;
@@ -59,6 +61,7 @@ export function TextEditor({ d, readOnly }: { d: Detail; readOnly: boolean }) {
     api<Doc>(`/edit/text?bucket=${d.bucket.id}&key=${encodeURIComponent(d.key)}`).then(
       (r) => {
         if (!live) return;
+        handedOver.current = false;
         etag.current = r.etag;
         setDoc(r);
         setValue(r.text);
@@ -108,11 +111,29 @@ export function TextEditor({ d, readOnly }: { d: Detail; readOnly: boolean }) {
     [d.bucket.id, d.key, readOnly],
   );
 
+  const history = !!doc?.versioning;
+  // With history off a save can't be taken back, so nothing is saved while the person is still typing.
   useEffect(() => {
-    if (!dirty || status === "saving" || status === "conflict" || status === "error") return;
+    if (!dirty || !history || status === "saving" || status === "conflict" || status === "error") return;
     const t = setTimeout(() => void save(), AUTOSAVE_MS);
     return () => clearTimeout(t);
-  }, [dirty, value, status, save]);
+  }, [dirty, history, value, status, save]);
+
+  const saveCopy = async () => {
+    const { value: text, doc: current } = latest.current;
+    if (!current || readOnly || copying) return;
+    setCopying(true);
+    try {
+      const r = await api<{ key: string; name: string }>("/edit/text/copy", { body: { bucket: d.bucket.id, key: d.key, text, eol: current.eol, bom: current.bom } });
+      handedOver.current = true;
+      toast.ok(`Saved as ${r.name}`, { description: `${d.name} is unchanged.` });
+      onCopied?.(r.key);
+    } catch (e) {
+      toast.error("Couldn’t save a copy", { description: `${errorText(e)} Your text is still here.` });
+    } finally {
+      setCopying(false);
+    }
+  };
 
   useEffect(() => {
     if (status !== "saved") return;
@@ -159,7 +180,7 @@ export function TextEditor({ d, readOnly }: { d: Detail; readOnly: boolean }) {
   useEffect(
     () => () => {
       const { value: text, saved: last, doc: current, status: s } = latest.current;
-      if (readOnly || !current || text === last || s === "conflict") return;
+      if (readOnly || !current || text === last || s === "conflict" || handedOver.current) return;
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       const link = getLinkToken();
       if (link) headers["x-drey-link"] = link;
@@ -299,6 +320,11 @@ export function TextEditor({ d, readOnly }: { d: Detail; readOnly: boolean }) {
           align="end"
           items={[{ label: wrap ? "Don’t wrap long lines" : "Wrap long lines", icon: "list", onSelect: () => setWrap((w) => !w) }]}
         />
+        {!readOnly && !doc.versioning && doc.copy && (
+          <Button size="sm" type="button" icon="copy" disabled={!dirty || status === "saving"} loading={copying} onClick={() => void saveCopy()}>
+            Save as a copy
+          </Button>
+        )}
         {!readOnly && (
           <Button
             size="sm"
@@ -348,7 +374,10 @@ export function TextEditor({ d, readOnly }: { d: Detail; readOnly: boolean }) {
             </Banner>
           )}
           {!readOnly && !doc.versioning && status !== "conflict" && status !== "error" && (
-            <Banner tone="info">History is off for this storage, so each save replaces the file and older text can’t be brought back.</Banner>
+            <Banner tone="info">
+              History is off for this storage, so Save replaces the file and older text can’t be brought back.
+              {doc.copy && " Save as a copy keeps this file as it is and puts your changes in a new one beside it."}
+            </Banner>
           )}
         </div>
       )}
