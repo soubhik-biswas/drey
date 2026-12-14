@@ -60,6 +60,25 @@ export function inviteUrl(origin: string, token: string) {
   return `${origin}/invite/${token}`;
 }
 
+export const INVITE_LINK_MS = 7 * 86400_000;
+
+// Only the hash is kept, so a link can be handed out once and never read back.
+function issueInviteLink(shareId: number, opts: { replace?: boolean } = {}): string {
+  const d = getDb();
+  const at = now();
+  if (opts.replace) d.prepare("update invite_links set replaced_at = ? where share_id = ? and replaced_at is null").run(at, shareId);
+  d.prepare("delete from invite_links where share_id = ? and expires_at < ?").run(shareId, at - 30 * 86400_000);
+  const token = randomToken(24);
+  d.prepare("insert into invite_links (token_hash, share_id, created_at, expires_at) values (?, ?, ?, ?)").run(sha256(token), shareId, at, at + INVITE_LINK_MS);
+  return token;
+}
+
+export function inviteLinkEndsAt(s: ShareRow): number | null {
+  if (s.kind !== "user" || s.user_id || s.group_id || !s.invite_email) return null;
+  const row = getDb().prepare("select max(expires_at) as ends from invite_links where share_id = ? and replaced_at is null").get(s.id) as { ends: number | null };
+  return row.ends === null ? null : Math.min(row.ends, s.ends_at);
+}
+
 export function linkUrl(origin: string, token: string) {
   return `${origin}/l/${token}`;
 }
@@ -99,18 +118,15 @@ export async function createShare(owner: User, input: CreateShareInput, origin: 
   if (existing) {
     shareId = existing.id;
     d.prepare("update shares set role = ?, ends_at = ?, message = coalesce(?, message) where id = ?").run(role, endsAt, message, existing.id);
-    if (!existing.user_id) {
-      inviteToken = randomToken(24);
-      d.prepare("update shares set invite_token_hash = ?, invite_used_at = null where id = ?").run(sha256(inviteToken), existing.id);
-    }
+    if (!existing.user_id) inviteToken = issueInviteLink(existing.id);
   } else {
-    if (!existingUser) inviteToken = randomToken(24);
     const r = d
       .prepare(
-        "insert into shares (bucket_id, target, target_type, kind, user_id, invite_email, invite_token_hash, role, message, ends_at, created_by, created_at) values (?, ?, ?, 'user', ?, ?, ?, ?, ?, ?, ?, ?)",
+        "insert into shares (bucket_id, target, target_type, kind, user_id, invite_email, role, message, ends_at, created_by, created_at) values (?, ?, ?, 'user', ?, ?, ?, ?, ?, ?, ?)",
       )
-      .run(bucket.id, input.target, targetType, existingUser?.id ?? null, email, inviteToken ? sha256(inviteToken) : null, role, message, endsAt, owner.id, now());
+      .run(bucket.id, input.target, targetType, existingUser?.id ?? null, email, role, message, endsAt, owner.id, now());
     shareId = Number(r.lastInsertRowid);
+    if (!existingUser) inviteToken = issueInviteLink(shareId);
   }
   const share = getShare(shareId);
   const url = inviteToken ? inviteUrl(origin, inviteToken) : `${origin}/signin`;
@@ -122,7 +138,7 @@ export async function createShare(owner: User, input: CreateShareInput, origin: 
       `${owner.name} shared “${what}” on ${dreyName()} with you as ${role}.`,
       `Access ends ${formatInZone(endsAt)}.`,
       message ? `\n“${message}”\n` : "",
-      inviteToken ? `Set up your guest account: ${url}` : `Sign in to see it: ${url}`,
+      inviteToken ? `Set up your guest account: ${url}\nThis link works for 7 days.` : `Sign in to see it: ${url}`,
     ].join("\n"),
   );
   return { share, url, emailed };
@@ -181,6 +197,7 @@ export function publicShare(s: ShareRow & { bucket_name?: string; user_name?: st
     message: s.message,
     url: s.kind === "link" && s.link_token ? linkUrl(origin, s.link_token) : null,
     person: s.kind !== "user" ? null : s.group_id ? { id: null, name: s.group_name ?? "Group", email: null } : { id: s.user_id, name: s.user_name ?? null, email: s.user_email ?? s.invite_email },
+    invite: s.kind === "user" && !s.user_id && !s.group_id && s.invite_email ? { endsAt: inviteLinkEndsAt(s), byEmail: mailEnabled() } : null,
     group: s.group_id ? { id: s.group_id, name: s.group_name ?? "Group" } : null,
   };
 }
@@ -252,26 +269,41 @@ export function stopShare(id: number) {
   getDb().prepare("update shares set stopped_at = ? where id = ? and stopped_at is null").run(now(), id);
 }
 
-export type InviteState = "ok" | "ended" | "stopped" | "used" | "unknown";
+export type InviteState = "ok" | "ended" | "stopped" | "used" | "replaced" | "expired" | "unknown";
 
-export function inviteByToken(token: string): { state: InviteState; share: ShareRow | null } {
-  const s = getDb().prepare("select * from shares where invite_token_hash = ?").get(sha256(token)) as ShareRow | undefined;
-  if (!s) return { state: "unknown", share: null };
-  if (s.stopped_at) return { state: "stopped", share: s };
-  if (s.ends_at <= now()) return { state: "ended", share: s };
-  if (s.invite_used_at || s.user_id) return { state: "used", share: s };
-  return { state: "ok", share: s };
+export function inviteByToken(token: string): { state: InviteState; share: ShareRow | null; linkEndsAt: number | null } {
+  const link = getDb().prepare("select share_id, expires_at, replaced_at from invite_links where token_hash = ?").get(sha256(token)) as
+    | { share_id: number; expires_at: number; replaced_at: number | null }
+    | undefined;
+  const s = link && (getDb().prepare("select * from shares where id = ?").get(link.share_id) as ShareRow | undefined);
+  if (!link || !s) return { state: "unknown", share: null, linkEndsAt: null };
+  const linkEndsAt = Math.min(link.expires_at, s.ends_at);
+  const state: InviteState = s.stopped_at
+    ? "stopped"
+    : s.ends_at <= now()
+      ? "ended"
+      : s.invite_used_at || s.user_id
+        ? "used"
+        : link.replaced_at
+          ? "replaced"
+          : link.expires_at <= now()
+            ? "expired"
+            : "ok";
+  return { state, share: s, linkEndsAt };
 }
 
+// A link that can't be used says nothing about who owns this Drey or what was shared.
 export function invitePublicInfo(token: string) {
-  const { state, share } = inviteByToken(token);
+  const { state, share, linkEndsAt } = inviteByToken(token);
+  if (state !== "ok" || !share) return { state: state === "replaced" ? ("replaced" as const) : ("invalid" as const) };
   const owner = getOwner();
-  const base = { state, dreyName: dreyName(), ownerName: owner?.name ?? "The owner", ownerEmail: owner?.email ?? null };
-  if (!share) return base;
   const bucket = getBucket(share.bucket_id);
   const stats = share.target_type === "file" ? null : folderStats(bucket.id, share.target);
   return {
-    ...base,
+    state,
+    dreyName: dreyName(),
+    ownerName: owner?.name ?? "The owner",
+    linkEndsAt: linkEndsAt ?? share.ends_at,
     email: share.invite_email,
     targetName: targetLabel(bucket.name, share.target),
     targetType: share.target_type,
@@ -285,7 +317,8 @@ export function invitePublicInfo(token: string) {
 
 export function acceptInvite(token: string, input: { name: string; password: string }): { user: User; share: ShareRow } {
   const { state, share } = inviteByToken(token);
-  if (state !== "ok" || !share) throw badRequest("This invite has ended.", `invite_${state}`);
+  if (state === "replaced") throw badRequest("This invitation was replaced by a newer one. Use the latest link you were sent.", "invite_replaced");
+  if (state !== "ok" || !share) throw badRequest("This invitation isn't valid. Ask the person who invited you for a new one.", "invite_invalid");
   return tx(() => {
     const user = createGuest({ email: share.invite_email!, name: input.name, password: input.password });
     const d = getDb();
@@ -362,16 +395,23 @@ export async function resendInvite(id: number, owner: User, origin: string) {
   const s = getShare(id);
   if (s.kind !== "user" || s.user_id || !s.invite_email) throw badRequest("Only invites that haven't been accepted can be sent again.");
   if (!isActive(s)) throw badRequest("This share has ended. Extend it first.");
-  const token = randomToken(24);
-  getDb().prepare("update shares set invite_token_hash = ?, invite_used_at = null where id = ?").run(sha256(token), id);
-  const url = inviteUrl(origin, token);
+  const url = inviteUrl(origin, issueInviteLink(id, { replace: true }));
   const bucket = getBucket(s.bucket_id);
   const emailed = await sendMail(
     s.invite_email,
     `${owner.name} shared “${targetLabel(bucket.name, s.target)}” with you`,
-    `${owner.name} shared “${targetLabel(bucket.name, s.target)}” on ${dreyName()} with you as ${s.role}.\nAccess ends ${formatInZone(s.ends_at)}.\n\nSet up your guest account: ${url}`,
+    `${owner.name} shared “${targetLabel(bucket.name, s.target)}” on ${dreyName()} with you as ${s.role}.\nAccess ends ${formatInZone(s.ends_at)}.\n\nSet up your guest account: ${url}\nThis link works for 7 days. Earlier links have stopped working.`,
   );
-  return { url, emailed };
+  return { url, emailed, endsAt: inviteLinkEndsAt(s) };
+}
+
+// One more link for the same invite; the ones already handed out keep working.
+export function copyInviteLink(id: number, origin: string) {
+  const s = getShare(id);
+  if (s.kind !== "user" || s.user_id || !s.invite_email) throw badRequest("Only invites that haven't been accepted have a link.");
+  if (!isActive(s)) throw badRequest("This share has ended. Extend it first.");
+  const url = inviteUrl(origin, issueInviteLink(id));
+  return { url, endsAt: inviteLinkEndsAt(s) };
 }
 
 export async function sendShareReminders() {

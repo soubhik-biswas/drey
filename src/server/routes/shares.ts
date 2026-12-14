@@ -5,6 +5,7 @@ import { getDb, now } from "@/lib/db";
 import { badRequest, notFound } from "@/lib/errors";
 import {
   acceptInvite,
+  copyInviteLink,
   countLinkView,
   createShare,
   LINK_VISIT_SECONDS,
@@ -107,6 +108,14 @@ route("POST", "/shares/:id/resend", async (ctx) => {
   const r = await resendInvite(Number(ctx.params.id), owner, ctx.origin);
   const s = getShare(Number(ctx.params.id));
   logActivity(ctx.principal, "share.resend", s.bucket_id, s.target, { email: s.invite_email });
+  return r;
+});
+
+route("POST", "/shares/:id/invite-link", (ctx) => {
+  requireOwner(ctx.principal);
+  const r = copyInviteLink(Number(ctx.params.id), ctx.origin);
+  const s = getShare(Number(ctx.params.id));
+  logActivity(ctx.principal, "share.invite-link", s.bucket_id, s.target, { email: s.invite_email });
   return r;
 });
 

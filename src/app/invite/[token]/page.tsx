@@ -1,87 +1,58 @@
 import { invitePublicInfo } from "@/lib/shares";
 import { getSettings } from "@/lib/settings";
+import { currentUser } from "@/lib/server-session";
+import { zoneLabel } from "@/client/time-zones";
 import { InviteForm } from "./InviteForm";
-import { formatDay, formatTime, ROLE_LABEL } from "@/client/format";
+import { formatDay, formatTime, plural, ROLE_LABEL } from "@/client/format";
 import { Button, FileIcon, Mascot } from "@/components/ui";
 import { AuthCard, AuthProblem, AuthShell } from "@/components/auth/AuthShell";
 
 export const metadata = { title: "Invite" };
-
-function zoneLabel(timeZone: string, ms: number): string {
-  const city = timeZone.split("/").pop();
-  if (timeZone.includes("/") && !timeZone.startsWith("Etc/") && city) return `${city.replace(/_/g, " ")} time`;
-  const named = new Intl.DateTimeFormat("en-GB", { timeZone, timeZoneName: "short" }).formatToParts(new Date(ms)).find((p) => p.type === "timeZoneName");
-  return named?.value ?? timeZone;
-}
 
 export default async function InvitePage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const info = invitePublicInfo(token);
   const { timeZone } = getSettings();
   const tz = { timeZone };
-  if (info.state !== "ok" || !("targetName" in info)) {
-    const what = "targetName" in info ? `“${info.targetName}”` : "a folder";
-    const endedOn = "endsAt" in info && info.endsAt ? ` on ${formatDay(info.endsAt, tz)}` : "";
-    const title =
-      info.state === "used"
-        ? "This invitation was already used"
-        : info.state === "stopped"
-          ? "This invitation was stopped"
-          : info.state === "unknown"
-            ? "This invitation link isn’t valid"
-            : "This invitation has ended";
-    const reason =
-      info.state === "used"
-        ? "If that was you, just sign in with the account you made."
-        : info.state === "stopped"
-          ? `${info.ownerName} stopped sharing ${what}. Ask them to share it again.`
-          : info.state === "unknown"
-            ? "The link may be incomplete. Check that you copied all of it."
-            : `${info.ownerName}’s invitation to ${what} ended${endedOn}. Ask them to extend it and you’ll get a new invite.`;
-    const mail = info.ownerEmail ? `mailto:${info.ownerEmail}?subject=${encodeURIComponent(`Drey access to ${"targetName" in info ? info.targetName : "a share"}`)}` : null;
-    const signInFirst = info.state === "used" || !mail;
+  if (info.state !== "ok") {
+    const replaced = info.state === "replaced";
     return (
       <AuthShell>
         <AuthProblem
-          mascot={<Mascot pose={info.state === "ended" ? "goodbye" : "confused"} size={90} drawKey={`invite-${info.state}`} />}
-          title={title}
+          mascot={<Mascot pose="confused" size={90} drawKey={`invite-${info.state}`} />}
+          title={replaced ? "This invitation was replaced" : "This invitation isn’t valid"}
           action={
-            signInFirst ? (
-              <Button variant="primary" size="lg" href="/signin" className="max-sm:w-full">
-                Sign in
-              </Button>
-            ) : (
-              <Button variant="primary" size="lg" href={mail!} icon="mail" className="max-sm:w-full">
-                Ask {info.ownerName} for access
-              </Button>
-            )
+            <Button variant="primary" size="lg" href="/signin" className="max-sm:w-full">
+              Sign in
+            </Button>
           }
-          footnote={
-            signInFirst ? (
-              mail && (
-                <>
-                  Not you?{" "}
-                  <a href={mail} className="underline underline-offset-[3px]">
-                    Tell {info.ownerName}
-                  </a>
-                </>
-              )
-            ) : (
-              <>
-                Already have an account?{" "}
-                <a href="/signin" className="underline underline-offset-[3px]">
-                  Sign in
-                </a>
-              </>
-            )
+          footnote="If you already set up your account, sign in to see what was shared with you."
+        >
+          <p>{replaced ? "This invitation was replaced by a newer one. Use the latest link you were sent." : "This invitation isn’t valid. Ask the person who invited you for a new one."}</p>
+        </AuthProblem>
+      </AuthShell>
+    );
+  }
+  const viewer = await currentUser();
+  if (viewer?.role === "owner") {
+    return (
+      <AuthShell>
+        <AuthProblem
+          mascot={<Mascot pose="hello" size={90} drawKey="invite-owner" />}
+          title="This is your guest’s invitation"
+          action={
+            <Button variant="primary" size="lg" href="/people" className="max-sm:w-full">
+              Back to People
+            </Button>
           }
         >
-          <p>{reason}</p>
+          <p>You’re signed in as the owner. Open this in a private window to see what your guest sees.</p>
         </AuthProblem>
         <p className="mt-6 text-center text-caption text-muted">{info.dreyName}</p>
       </AuthShell>
     );
   }
+  const adds = info.role === "uploader" || info.role === "editor";
   const kind = info.targetType === "file" ? "a file" : info.targetType === "bucket" ? "a whole drive" : "a folder";
   return (
     <AuthShell width="wide">
@@ -103,7 +74,7 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
               </p>
               <p className="text-small text-muted">
                 {info.stats
-                  ? `${info.stats.photos.toLocaleString()} photos · ${info.stats.videos.toLocaleString()} videos · ${info.stats.items.toLocaleString()} files in all`
+                  ? `${plural(info.stats.photos, "photo")} · ${plural(info.stats.videos, "video")} · ${plural(info.stats.items, "file")} in all`
                   : `${info.ownerName} invited you to ${kind}`}
               </p>
             </div>
@@ -122,6 +93,9 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
               </dd>
             </div>
           </dl>
+          <p className="mt-3 text-small text-muted">
+            This invitation works until {formatDay(info.linkEndsAt, tz)}, {formatTime(info.linkEndsAt, tz)}. After that, ask {info.ownerName} for a new one.
+          </p>
           {info.message && (
             <blockquote className="mt-3 font-hand text-[17px] leading-[1.4] text-ink">
               “{info.message}” <span className="text-muted">— {info.ownerName}</span>
@@ -132,7 +106,7 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
         <InviteForm token={token} email={info.email ?? ""} />
       </AuthCard>
       <p className="mx-auto mt-6 max-w-[440px] text-center text-small text-muted">
-        This Drey belongs to {info.ownerName}. Files you add are kept in their own storage.
+        This Drey belongs to {info.ownerName}.{adds ? " Files you add are kept in their own storage." : ""}
       </p>
     </AuthShell>
   );

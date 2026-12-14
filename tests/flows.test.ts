@@ -235,7 +235,7 @@ describe("sharing", () => {
     expect(info.data).toMatchObject({ state: "ok", role: "uploader", targetName: "Wedding 2026", stats: { photos: 2 } });
     const accepted = await guest.post(`/invites/${token}/accept`, { name: "Ananya Kar", password: "long-enough-pass" });
     expect(accepted.status).toBe(200);
-    expect((await guest.get(`/invites/${token}`)).data.state).toBe("used");
+    expect((await guest.get(`/invites/${token}`)).data).toEqual({ state: "invalid" });
     expect((await guest.get(`/list?bucket=${bucketId}&prefix=Wedding%202026/`)).status).toBe(200);
     expect((await guest.get(`/list?bucket=${bucketId}&prefix=Private/`)).status).toBe(403);
     expect((await guest.get(`/list?bucket=${bucketId}&prefix=`)).status).toBe(403);

@@ -861,6 +861,18 @@ export const MIGRATIONS: string[] = [
   ) without rowid;
   create index folder_looks_parent on folder_looks(bucket_id, parent);
   `,
+  `
+  create table invite_links (
+    token_hash text primary key,
+    share_id integer not null references shares(id) on delete cascade,
+    created_at integer not null,
+    expires_at integer not null,
+    replaced_at integer
+  ) without rowid;
+  create index invite_links_share on invite_links(share_id);
+  insert into invite_links (token_hash, share_id, created_at, expires_at)
+    select invite_token_hash, id, created_at, cast(strftime('%s', 'now') as integer) * 1000 + 604800000 from shares where invite_token_hash is not null;
+  `,
 ];
 
 let db: DatabaseSync | null = null;
