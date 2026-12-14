@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { folderHref, formatDateTime } from "@/client/format";
 import { Banner, Button, EmptyState, Icon, IconButton, Menu, TableSkeleton } from "@/components/ui";
+import { RetryButton } from "@/components/settings/RetryButton";
 import { extendChoices } from "@/components/sharing/text";
 import {
   CloseRequestConfirm,
@@ -116,16 +117,12 @@ function RequestTableRow({ request, onChange }: { request: FileRequest; onChange
   );
 }
 
-export function RequestsTable({ requests, error, onRetry, onChange }: { requests: FileRequest[] | null; error: string; onRetry: () => void; onChange: () => void }) {
+export function RequestsTable({ requests, error, onRetry, onChange }: { requests: FileRequest[] | null; error: string; onRetry: () => unknown; onChange: () => void }) {
   if (error) {
     return (
       <Banner
         tone="bad"
-        action={
-          <Button size="sm" type="button" icon="refresh" onClick={onRetry}>
-            Try again
-          </Button>
-        }
+        action={<RetryButton onRetry={onRetry} />}
       >
         {error}
       </Banner>

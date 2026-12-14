@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { api, errorText } from "@/client/api";
+import { RetryButton } from "./RetryButton";
 import { formatTime, formatWhen } from "@/client/format";
 import { Banner, Button, LoadingRegion, Skeleton, StatusDot } from "@/components/ui";
 
@@ -118,11 +119,7 @@ export function UpdateRunner({ offer, version, onFinished }: { offer: boolean; v
       <Banner
         tone="bad"
         className="mt-4"
-        action={
-          <Button size="sm" icon="refresh" onClick={() => void load()}>
-            Try again
-          </Button>
-        }
+        action={<RetryButton onRetry={load} />}
       >
         {error}
       </Banner>

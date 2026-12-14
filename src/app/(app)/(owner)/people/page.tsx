@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { api, errorText } from "@/client/api";
+import { RetryButton } from "@/components/settings/RetryButton";
 import { formatDate, formatDateTime, plural } from "@/client/format";
 import { ShareDialog, type Share } from "@/components/ShareDialog";
 import { CopyLink } from "@/components/sharing/CopyLink";
@@ -110,7 +111,7 @@ function PersonCell({ name, email, extra, tabletExtra, wrap }: { name: string; e
 
 export default function PeoplePage() {
   const [data, setData] = useState<Data | null>(null);
-  const [error, setError] = useState<{ message: string; retry: () => void } | null>(null);
+  const [error, setError] = useState<{ message: string; retry: () => unknown } | null>(null);
   const [inviting, setInviting] = useState(false);
   const [reset, setReset] = useState<{ id: number; url: string; emailed: boolean } | null>(null);
   const [resent, setResent] = useState<Record<string, InviteLinkResult>>({});
@@ -122,7 +123,7 @@ export default function PeoplePage() {
   const load = () =>
     api<Data>("/people").then(
       (d) => (setData(d), setError(null)),
-      (e) => setError({ message: errorText(e), retry: () => void load() }),
+      (e) => setError({ message: errorText(e), retry: load }),
     );
   useEffect(() => {
     void load();
@@ -134,7 +135,7 @@ export default function PeoplePage() {
     try {
       await fn();
     } catch (e) {
-      setError({ message: errorText(e), retry: () => void act(id, fn) });
+      setError({ message: errorText(e), retry: () => act(id, fn) });
     } finally {
       setBusy(null);
     }
@@ -223,11 +224,7 @@ export default function PeoplePage() {
         <Banner
           tone="bad"
           className="mb-4"
-          action={
-            <Button size="sm" icon="refresh" onClick={error.retry}>
-              Try again
-            </Button>
-          }
+          action={<RetryButton onRetry={error.retry} />}
         >
           {error.message}
         </Banner>

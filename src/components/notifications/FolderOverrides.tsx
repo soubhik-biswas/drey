@@ -173,7 +173,7 @@ export function FolderOverrides({ onClose }: { onClose: () => void }) {
                         {!r.found && " · nothing here yet"}
                       </span>
                     </div>
-                    <Segmented<Mode> aria-label={`Setting for ${placeOf(r)}`} value={r.mode} onValueChange={(v) => v !== r.mode && void change(r, v)} options={MODES} />
+                    <Segmented<Mode> aria-label={`Setting for ${placeOf(r)}`} value={r.mode} onValueChange={(v) => v !== r.mode && busy === null && void change(r, v)} options={MODES} />
                     <IconButton icon="trash" label={`Remove the setting for ${placeOf(r)}`} variant="ghost" loading={busy === r.id} onClick={() => void remove(r)} />
                   </div>
                   {rowError?.id === r.id && (

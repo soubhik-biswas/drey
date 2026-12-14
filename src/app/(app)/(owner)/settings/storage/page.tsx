@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api, errorText } from "@/client/api";
+import { RetryButton } from "@/components/settings/RetryButton";
 import { formatBytes, formatWhen, folderHref } from "@/client/format";
 import { BucketChecks, IndexProgress } from "@/components/BucketSetup";
 import { Badge, Banner, Button, Card, CardHeader, EmptyState, Fab, Field, InlinePanel, Input, PageHeader, RadioGroup, Select, Spinner, toast, type DotTone } from "@/components/ui";
@@ -70,6 +71,7 @@ function BucketCard({ b, reload, onNavChange, timeZone }: { b: Bucket; reload: (
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [scanning, setScanning] = useState(false);
 
   async function run(fn: () => Promise<unknown>) {
     setError("");
@@ -86,16 +88,18 @@ function BucketCard({ b, reload, onNavChange, timeZone }: { b: Bucket; reload: (
 
   const toggle = (p: Panel) => {
     setError("");
+    setScanning(false);
     setPanel(panel === p ? null : p);
   };
   const lastScanAt = b.reachable ? b.scan.finishedAt : b.lastGoodScanAt;
   const running = b.scan.state === "running";
+  const scanBusy = running || scanning;
   const versions = versionsCheck(b.versioning, b.provider);
   const encryption = encryptionCheck(b.encryption, b.provider);
   const moving = form.provider !== b.provider;
   const r2Form = form.provider === "r2";
   const canTurnOnVersions = versions.tone === "warn" && b.provider === "aws";
-  const startScan = (full: boolean) => (setError(""), setRebuild(full), setScanRun((n) => n + 1), setPanel("scan"));
+  const startScan = (full: boolean) => (setError(""), setRebuild(full), setScanning(true), setScanRun((n) => n + 1), setPanel("scan"));
   const tz = { timeZone };
 
   return (
@@ -180,6 +184,7 @@ function BucketCard({ b, reload, onNavChange, timeZone }: { b: Bucket; reload: (
           <Select
             block
             value={b.scanEveryMin ?? ""}
+            disabled={busy}
             onChange={(e) => void run(() => api(`/buckets/${b.id}/scan-interval`, { method: "PATCH", body: { minutes: e.target.value ? Number(e.target.value) : null } }))}
           >
             <option value="">Server default</option>
@@ -196,10 +201,10 @@ function BucketCard({ b, reload, onNavChange, timeZone }: { b: Bucket; reload: (
         <Button type="button" size="sm" icon="shield-check" aria-expanded={panel === "checks"} onClick={() => toggle("checks")}>
           Check storage
         </Button>
-        <Button type="button" size="sm" icon="refresh" onClick={() => startScan(false)}>
-          Scan now
+        <Button type="button" size="sm" icon="refresh" loading={scanBusy} onClick={() => startScan(false)}>
+          {scanBusy ? "Scanning" : "Scan now"}
         </Button>
-        <Button type="button" size="sm" icon="redo" aria-expanded={panel === "rebuild"} onClick={() => toggle("rebuild")}>
+        <Button type="button" size="sm" icon="redo" aria-expanded={panel === "rebuild"} disabled={scanBusy} onClick={() => toggle("rebuild")}>
           Rebuild index
         </Button>
         {b.reachable && (
@@ -225,7 +230,7 @@ function BucketCard({ b, reload, onNavChange, timeZone }: { b: Bucket; reload: (
       )}
       {panel === "scan" && (
         <div className="mt-4 motion-safe:animate-rise-in">
-          <ScanPanel key={scanRun} bucketId={b.id} rebuild={rebuild} onDone={reload} />
+          <ScanPanel key={scanRun} bucketId={b.id} rebuild={rebuild} onDone={() => (setScanning(false), reload())} onFailed={() => setScanning(false)} />
         </div>
       )}
       {panel === "rebuild" && (
@@ -377,17 +382,18 @@ function BucketCard({ b, reload, onNavChange, timeZone }: { b: Bucket; reload: (
   );
 }
 
-function ScanPanel({ bucketId, rebuild, onDone }: { bucketId: number; rebuild: boolean; onDone: () => void }) {
+function ScanPanel({ bucketId, rebuild, onDone, onFailed }: { bucketId: number; rebuild: boolean; onDone: () => void; onFailed: () => void }) {
   const [started, setStarted] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
-    api(`/buckets/${bucketId}/scan`, { body: { rebuild } }).then(() => setStarted(true), (e) => setError(errorText(e)));
+    api(`/buckets/${bucketId}/scan`, { body: { rebuild } }).then(() => setStarted(true), (e) => (setError(errorText(e)), onFailed()));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bucketId, rebuild]);
   if (error) return <Banner tone="bad">{error}</Banner>;
   return started ? (
     <IndexProgress bucketId={bucketId} start={false} onDone={onDone} />
   ) : (
-    <p className="flex items-center gap-2 text-small text-muted">
+    <p role="status" className="flex items-center gap-2 text-small text-muted">
       <Spinner size={16} /> Starting…
     </p>
   );
@@ -400,14 +406,14 @@ export default function StoragePage() {
   const [error, setError] = useState("");
   const [clearing, setClearing] = useState(false);
   const load = () => {
-    api<{ buckets: Bucket[] }>("/buckets").then(
+    api("/settings").then(setInfo, () => {});
+    return api<{ buckets: Bucket[] }>("/buckets").then(
       (r) => (setError(""), setBuckets(r.buckets)),
       (e) => setError(errorText(e)),
     );
-    api("/settings").then(setInfo, () => {});
   };
   useEffect(() => {
-    load();
+    void load();
   }, []);
 
   const clearThumbnails = () => {
@@ -446,11 +452,7 @@ export default function StoragePage() {
         <Banner
           tone="bad"
           className="mb-4"
-          action={
-            <Button size="sm" type="button" onClick={load}>
-              Try again
-            </Button>
-          }
+          action={<RetryButton onRetry={load} />}
         >
           {error}
         </Banner>

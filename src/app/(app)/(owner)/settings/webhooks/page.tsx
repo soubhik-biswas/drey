@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { api, errorText } from "@/client/api";
+import { RetryButton } from "@/components/settings/RetryButton";
 import { formatRelative, formatWhen } from "@/client/format";
 import {
   Badge,
@@ -335,6 +336,7 @@ function EditWebhook({ hook, data, showLog, onChanged, onDeleted }: { hook: Hook
           <Switch
             checked={hook.enabled}
             label="Sending"
+            disabled={busy === "toggle"}
             description={hook.enabled ? "New events go out straight away." : hook.pausedReason === "failing" ? "Paused after a day of failed tries. Turn it on to send what's waiting." : "Paused. New events aren't sent."}
             onCheckedChange={(on) =>
               void run("toggle", async () => {
@@ -410,11 +412,7 @@ function EditWebhook({ hook, data, showLog, onChanged, onDeleted }: { hook: Hook
         {logError ? (
           <Banner
             tone="bad"
-            action={
-              <Button size="sm" icon="refresh" onClick={() => void loadLog()}>
-                Try again
-              </Button>
-            }
+            action={<RetryButton onRetry={loadLog} />}
           >
             {logError}
           </Banner>
@@ -447,6 +445,7 @@ export default function WebhooksPage() {
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<{ secret: string; host: string } | null>(null);
   const [open, setOpen] = useState<{ id: number; log: boolean } | null>(null);
+  const [toggling, setToggling] = useState<number | null>(null);
 
   const load = () =>
     api<Data>("/webhooks").then(
@@ -460,12 +459,16 @@ export default function WebhooksPage() {
   }, []);
 
   const toggle = async (h: Hook) => {
+    if (toggling !== null) return;
+    setToggling(h.id);
     try {
       await api(`/webhooks/${h.id}`, { method: "PATCH", body: { enabled: !h.enabled } });
       toast(h.enabled ? `Paused ${h.host}` : `Resumed ${h.host}`);
-      void load();
+      await load();
     } catch (e) {
       toast.error("Couldn't change it", { description: errorText(e) });
+    } finally {
+      setToggling(null);
     }
   };
 
@@ -492,11 +495,7 @@ export default function WebhooksPage() {
         <Banner
           tone="bad"
           className="mb-4"
-          action={
-            <Button size="sm" icon="refresh" onClick={() => void load()}>
-              Try again
-            </Button>
-          }
+          action={<RetryButton onRetry={load} />}
         >
           {error}
         </Banner>
@@ -537,7 +536,7 @@ export default function WebhooksPage() {
           tone="warn"
           className="mb-4"
           action={
-            <Button size="sm" icon="play" onClick={() => void toggle(h)}>
+            <Button size="sm" icon="play" loading={toggling === h.id} onClick={() => void toggle(h)}>
               Resume
             </Button>
           }
@@ -594,7 +593,7 @@ export default function WebhooksPage() {
                         trigger={<IconButton icon="more" label={`More options for ${h.host}`} dense />}
                         align="end"
                         items={[
-                          { label: h.enabled ? "Pause" : "Resume", icon: h.enabled ? "pause" : "play", onSelect: () => void toggle(h) },
+                          { label: h.enabled ? "Pause" : "Resume", icon: h.enabled ? "pause" : "play", disabled: toggling !== null, onSelect: () => void toggle(h) },
                           { label: "See deliveries", icon: "list", onSelect: () => setOpen({ id: h.id, log: true }) },
                         ]}
                       />

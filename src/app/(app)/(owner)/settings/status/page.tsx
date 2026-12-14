@@ -135,7 +135,7 @@ export default function StatusPage() {
           className="mb-4"
           title="Couldn't run the checks"
           action={
-            <Button size="sm" icon="refresh" onClick={() => void load()}>
+            <Button size="sm" icon="refresh" loading={checking} onClick={() => void load()}>
               Try again
             </Button>
           }

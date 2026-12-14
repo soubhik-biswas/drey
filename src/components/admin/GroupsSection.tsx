@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { api, errorText } from "@/client/api";
+import { RetryButton } from "@/components/settings/RetryButton";
 import { formatEnds, ROLE_LABEL, ROLE_TEXT } from "@/client/format";
 import { AccessRow } from "@/components/sharing/AccessTree";
 import { readablePath } from "@/components/sharing/folder-choice";
@@ -417,11 +418,7 @@ export function GroupsSection({ version, onChange }: { version: number; onChange
         <Banner
           tone="bad"
           className="mb-4"
-          action={
-            <Button size="sm" icon="refresh" onClick={() => void load()}>
-              Try again
-            </Button>
-          }
+          action={<RetryButton onRetry={load} />}
         >
           {error}
         </Banner>

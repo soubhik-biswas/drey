@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { api, errorText } from "@/client/api";
+import { RetryButton } from "@/components/settings/RetryButton";
 import { Badge, Banner, Button, Card, CardHeader, Checkbox, PageHeader, Progress, Switch } from "@/components/ui";
 import { ChecksSkeleton } from "@/components/settings/waiting";
 import { AddonsSkeleton } from "./loading";
@@ -22,10 +23,15 @@ export default function AddonsPage() {
   const [buckets, setBuckets] = useState<{ id: number; name: string }[] | null>(null);
   const [bucketsError, setBucketsError] = useState("");
   const [error, setError] = useState("");
-  const [retry, setRetry] = useState<(() => void) | null>(null);
+  const [retry, setRetry] = useState<(() => unknown) | null>(null);
+  const [saving, setSaving] = useState(false);
   const [showFailed, setShowFailed] = useState(false);
   const [rereading, setRereading] = useState(false);
-  const load = () => api("/settings").then(setData, (e) => (setError(errorText(e)), setRetry(() => () => void load())));
+  const load = () =>
+    api("/settings").then(
+      (d) => (setData(d), setError(""), setRetry(null)),
+      (e) => (setError(errorText(e)), setRetry(() => load)),
+    );
   const loadBuckets = () => {
     setBucketsError("");
     api<{ buckets: { id: number; name: string }[] }>("/buckets").then(
@@ -39,14 +45,18 @@ export default function AddonsPage() {
   }, []);
 
   async function patch(addons: Record<string, unknown>) {
+    if (saving) return;
     setError("");
     setRetry(null);
+    setSaving(true);
     try {
       await api("/settings", { method: "PATCH", body: { addons } });
       await load();
     } catch (e) {
       setError(errorText(e));
-      setRetry(() => () => void patch(addons));
+      setRetry(() => () => patch(addons));
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -59,7 +69,7 @@ export default function AddonsPage() {
       await load();
     } catch (e) {
       setError(errorText(e));
-      setRetry(() => () => void readAgain());
+      setRetry(() => readAgain);
     } finally {
       setRereading(false);
     }
@@ -69,13 +79,7 @@ export default function AddonsPage() {
     <Banner
       tone="bad"
       className="mb-4"
-      action={
-        retry && (
-          <Button size="sm" type="button" onClick={retry}>
-            Try again
-          </Button>
-        )
-      }
+      action={retry && <RetryButton onRetry={retry} />}
     >
       {error}
     </Banner>
@@ -115,9 +119,9 @@ export default function AddonsPage() {
             {!a.search ? <Badge>Off</Badge> : a.searchPaused ? <Badge tone="warn" icon="pause">Paused</Badge> : <Badge tone="ok">Running</Badge>}
           </div>
           <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-line pt-4">
-            <Switch label="Read documents" labelPosition="end" checked={a.search} onCheckedChange={(on) => void patch({ search: on })} className="flex-1" />
+            <Switch label="Read documents" labelPosition="end" checked={a.search} disabled={saving} onCheckedChange={(on) => void patch({ search: on })} className="flex-1" />
             {a.search && (
-              <Button size="sm" type="button" variant="ghost" icon={a.searchPaused ? "play" : "pause"} onClick={() => void patch({ searchPaused: !a.searchPaused })}>
+              <Button size="sm" type="button" variant="ghost" icon={a.searchPaused ? "play" : "pause"} disabled={saving} onClick={() => void patch({ searchPaused: !a.searchPaused })}>
                 {a.searchPaused ? "Resume" : "Pause"}
               </Button>
             )}
@@ -136,7 +140,7 @@ export default function AddonsPage() {
             {a.posters ? <Badge tone="ok">Running</Badge> : <Badge>Off</Badge>}
           </div>
           <div className="mt-4 border-t border-line pt-4">
-            <Switch label="Make video posters" labelPosition="end" checked={a.posters} onCheckedChange={(on) => void patch({ posters: on })} />
+            <Switch label="Make video posters" labelPosition="end" checked={a.posters} disabled={saving} onCheckedChange={(on) => void patch({ posters: on })} />
           </div>
           {!env.ffmpeg && (
             <Banner tone="warn" className="mt-4" title="ffmpeg isn't installed on this server">
@@ -185,7 +189,7 @@ export default function AddonsPage() {
                       label={label}
                       description={missing && <span className="text-warn">{missing}</span>}
                       checked={a.searchTypes.includes(id)}
-                      disabled={!!missing}
+                      disabled={!!missing || saving}
                       onCheckedChange={(on) => void patch({ searchTypes: on ? [...a.searchTypes, id] : a.searchTypes.filter((t: string) => t !== id) })}
                     />
                   );
@@ -215,6 +219,7 @@ export default function AddonsPage() {
                       key={b.id}
                       label={<span className="font-mono text-small">{b.name}</span>}
                       checked={chosenBuckets.includes(b.id)}
+                      disabled={saving}
                       onCheckedChange={(on) => void patch({ searchBuckets: on ? [...chosenBuckets, b.id] : chosenBuckets.filter((id) => id !== b.id) })}
                     />
                   ))}

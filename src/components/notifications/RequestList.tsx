@@ -5,7 +5,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { api, errorText } from "@/client/api";
 import { formatDateTime, formatWhen } from "@/client/format";
 import { riseIn } from "@/client/motion";
-import { Avatar, Badge, Banner, Button, EmptyState, ListSkeleton } from "@/components/ui";
+import { Avatar, Badge, Banner, EmptyState, ListSkeleton } from "@/components/ui";
+import { RetryButton } from "@/components/settings/RetryButton";
 import { RequestActions, type RequestOutcome } from "./RequestActions";
 import { refreshUnread, setRequests } from "./store";
 
@@ -86,11 +87,7 @@ export function RequestList({ compact = false, onNavigate }: { compact?: boolean
         <Banner
           tone="bad"
           title="Couldn’t load requests"
-          action={
-            <Button size="sm" type="button" icon="refresh" onClick={() => void load()}>
-              Try again
-            </Button>
-          }
+          action={<RetryButton onRetry={load} />}
         >
           {error}
         </Banner>

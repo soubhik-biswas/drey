@@ -6,6 +6,7 @@ import { updateSteps } from "@/client/hosting-help";
 import type { Hosting } from "@/lib/hosting";
 import { formatDay, formatWhen } from "@/client/format";
 import { Banner, Button, Card, CardHeader, CardSkeleton, Icon, LoadingRegion, PageHeader } from "@/components/ui";
+import { RetryButton } from "@/components/settings/RetryButton";
 import { SettingRow } from "@/components/settings/parts";
 import { UpdateRunner } from "@/components/settings/UpdateRunner";
 
@@ -205,11 +206,7 @@ export default function AboutPage() {
         <Banner
           tone="bad"
           className="mb-4"
-          action={
-            <Button size="sm" icon="refresh" onClick={() => void load()}>
-              Try again
-            </Button>
-          }
+          action={<RetryButton onRetry={load} />}
         >
           {error}
         </Banner>
