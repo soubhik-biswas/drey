@@ -69,4 +69,4 @@ export type Sort = "name" | "size" | "modified" | "taken";
 
 export type ViewMode = "grid" | "list";
 
-export type Panel = null | "folder" | "move" | "copy" | "delete" | "share" | "storage" | "bring-back" | "lock" | "rule" | "ask-move";
+export type Panel = null | "folder" | "move" | "copy" | "delete" | "share" | "storage" | "bring-back" | "lock" | "rule" | "ask-move" | "look";

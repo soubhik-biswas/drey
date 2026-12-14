@@ -25,6 +25,7 @@ import { RecentCard } from "./library/RecentCard";
 import { MemoriesCard } from "./photos/Memories";
 import { SelectionBar } from "./library/SelectionBar";
 import { DeletePanel, MoveDialog, NewFolderPanel } from "./library/ActionPanels";
+import { FolderLookPanel } from "./library/FolderLookPanel";
 import { DetailsPanel } from "./library/DetailsPanel";
 import type { TagInfo } from "./tags/TagParts";
 import { AddToAlbumDialog } from "./albums/AddToAlbumDialog";
@@ -225,7 +226,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
 
   // Row menus open these panels from far down the list, so bring them into view.
   useEffect(() => {
-    if (panel !== "folder" && panel !== "delete") return;
+    if (panel !== "folder" && panel !== "delete" && panel !== "look") return;
     const el = panelsRef.current;
     if (!el) return;
     el.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
@@ -494,6 +495,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
           { label: "Copy", icon: "copy", onSelect: () => (only(key), openPanel("copy", key)) },
           { label: "Rename", icon: "rename", shortcut: "F2", onSelect: () => startRename(key) },
         );
+        if (folder) entries.push({ label: "Colour and emoji", icon: "palette", onSelect: () => (only(key), openPanel("look", key)) });
         if (owner) keeping.push({ label: file?.archived ? "Change where it’s kept" : "Store for less", icon: "archive", onSelect: () => (only(key), openPanel("storage", key)) });
         else if (links === appLinks && !file?.archived)
           keeping.push(
@@ -921,6 +923,17 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
                   return { focus: r.key };
                 })
               }
+            />
+          )}
+          {panel === "look" && target?.endsWith("/") && (
+            <FolderLookPanel
+              key={target}
+              bucketId={bucketId}
+              folderKey={target}
+              name={nameOfKey(target)}
+              look={data.folders.find((f) => f.key === target)?.look ?? {}}
+              onChange={(look) => setData((d) => d && { ...d, folders: d.folders.map((f) => (f.key === target ? { ...f, look } : f)) })}
+              onClose={closePanel}
             />
           )}
           {panel === "delete" && (
