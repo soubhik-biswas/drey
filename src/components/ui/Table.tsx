@@ -132,10 +132,10 @@ export function FileIcon({ kind, size = "md", className }: { kind: FileKind; siz
   );
 }
 
-export function FileName({ name, kind, sub, className }: { name: string; kind?: FileKind; sub?: React.ReactNode; className?: string }) {
+export function FileName({ name, kind, icon, sub, className }: { name: string; kind?: FileKind; icon?: React.ReactNode; sub?: React.ReactNode; className?: string }) {
   return (
     <span className={cn("flex min-w-0 items-center gap-3", className)}>
-      <FileIcon kind={kind ?? fileKind(name)} />
+      {icon ?? <FileIcon kind={kind ?? fileKind(name)} />}
       <span className="flex min-w-0 flex-col">
         <MiddleEllipsis text={name} className="font-medium text-ink" />
         {sub && <span className="block text-small text-muted ellipsis">{sub}</span>}

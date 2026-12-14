@@ -2,16 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { FileIcon, Icon, cn } from "@/components/ui";
-import { badgeFor, coverKind } from "./folder-cover";
-import type { Folder, FolderColor } from "./types";
-
-const TINT: Record<FolderColor, string> = {
-  files: "bg-group-files-tint text-group-files",
-  photos: "bg-group-photos-tint text-group-photos",
-  sharing: "bg-group-sharing-tint text-group-sharing",
-  protect: "bg-group-protect-tint text-group-protect",
-  manage: "bg-group-manage-tint text-group-manage",
-};
+import { FOLDER_TINT, badgeFor, coverKind, folderMark } from "./folder-cover";
+import type { Folder, FolderColor, FolderLook } from "./types";
 
 export const FOLDER_EDGE: Record<FolderColor, string> = {
   files: "border-group-files/45",
@@ -20,6 +12,16 @@ export const FOLDER_EDGE: Record<FolderColor, string> = {
   protect: "border-group-protect/45",
   manage: "border-group-manage/45",
 };
+
+export function FolderMark({ look, size = "md" }: { look: FolderLook | undefined; size?: "sm" | "md" }) {
+  const mark = folderMark(look);
+  const md = size === "md";
+  return (
+    <span aria-hidden="true" className={cn("inline-flex shrink-0 items-center justify-center leading-none", md ? "size-9 rounded-[9px] text-[19px]" : "size-7 rounded-[7px] text-[15px]", mark.tint)}>
+      {mark.emoji ?? <Icon name="folder" size={md ? 18 : 16} />}
+    </span>
+  );
+}
 
 const MOSAIC = ["", "grid-rows-1", "grid-cols-2 grid-rows-1", "grid-cols-2 grid-rows-2", "grid-cols-2 grid-rows-2"];
 const STEP = 700;
@@ -75,7 +77,7 @@ export function FolderCover({ folder, thumbUrl }: { folder: Pick<Folder, "covers
   }, [cycles, count]);
 
   const fail = (key: string) => setFailed((prev) => new Set(prev).add(key));
-  const tint = TINT[folder.look?.color ?? "files"];
+  const tint = FOLDER_TINT[folder.look?.color ?? "files"];
 
   if (kind === "emoji")
     return (

@@ -29,6 +29,7 @@ import { StarMark } from "./Star";
 import { TagChips, TagDots, type TagInfo } from "@/components/tags/TagParts";
 import { namesBut } from "./handling";
 import { RenameField, type Renaming } from "./RenameField";
+import { FolderMark } from "./FolderCover";
 
 export type ItemsViewProps = {
   bucketName: string;
@@ -84,14 +85,14 @@ export const ListView = memo(function ListView({ bucketName, links, folders, fil
               </span>
               {renaming?.key === f.key ? (
                 <span className="flex min-w-0 flex-1 items-center gap-3">
-                  <FileIcon kind="folder" />
+                  <FolderMark look={f.look} />
                   <RenameField name={f.name} folder taken={namesBut(folders, f.key)} renaming={renaming} className="flex-1" />
                 </span>
               ) : (
                 <Link href={links.folder(bucketName, f.key)} className="flex min-w-0 flex-1 rounded-sm text-ink no-underline">
                   <FileName
                     name={f.name}
-                    kind="folder"
+                    icon={<FolderMark look={f.look} />}
                     sub={
                       <>
                         {plural(f.items, "item")}
