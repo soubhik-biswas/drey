@@ -3,11 +3,15 @@
 import { useEffect, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { formatWhen } from "@/client/format";
+import { usePageClock } from "@/client/page-clock";
 import { Banner, Button } from "@/components/ui";
 import { useAccessSummary } from "./AccessTabs";
 
 export function AccessInbox() {
   const s = useAccessSummary();
+  const clock = usePageClock();
+  // A banner that is there when the page opens stays put; one that turns up later rises in.
+  const [first] = useState(s);
   if (!s) return null;
   const { requests, reports, review } = s;
   if (!requests && !reports && !review.due) return null;
@@ -16,6 +20,7 @@ export function AccessInbox() {
       {reports > 0 && (
         <Banner
           tone="warn"
+          still={!!first?.reports}
           title={reports === 1 ? "Someone reported one of your links" : `${reports} reports about your links`}
           action={
             <Button size="sm" href="/access/reports">
@@ -29,6 +34,7 @@ export function AccessInbox() {
       {requests > 0 && (
         <Banner
           tone="info"
+          still={!!first?.requests}
           title={requests === 1 ? "1 person asked for access" : `${requests} people asked for access`}
           action={
             <Button size="sm" href="/access/requests">
@@ -42,6 +48,7 @@ export function AccessInbox() {
       {review.due && (
         <Banner
           tone="neutral"
+          still={!!first?.review.due}
           title="Time to check who has access"
           action={
             <Button size="sm" href="/access">
@@ -50,7 +57,7 @@ export function AccessInbox() {
           }
         >
           {review.doneAt
-            ? `Your last review was ${formatWhen(review.doneAt, { style: "sentence" })}.`
+            ? `Your last review was ${formatWhen(review.doneAt, { style: "sentence", ...clock })}.`
             : "It takes a minute: keep what’s still needed, end the rest."}
         </Banner>
       )}

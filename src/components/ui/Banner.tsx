@@ -33,15 +33,17 @@ export type BannerProps = {
   icon?: IconName;
   action?: React.ReactNode;
   onDismiss?: () => void;
+  // For a banner that is part of the page as it first appears, so it doesn't move while the page settles.
+  still?: boolean;
   className?: string;
   children?: React.ReactNode;
 };
 
-export function Banner({ tone = "info", title, icon, action, onDismiss, className, children }: BannerProps) {
+export function Banner({ tone = "info", title, icon, action, onDismiss, still, className, children }: BannerProps) {
   return (
     <div
       role={tone === "bad" ? "alert" : "status"}
-      className={cn("flex flex-wrap items-start gap-x-3 gap-y-2 rounded-[12px] px-4 py-3.5 text-body text-ink motion-safe:animate-rise-in", surface[tone], className)}
+      className={cn("flex flex-wrap items-start gap-x-3 gap-y-2 rounded-[12px] px-4 py-3.5 text-body text-ink", !still && "motion-safe:animate-rise-in", surface[tone], className)}
     >
       <Icon name={icon ?? toneIcon[tone]} size={18} className={cn("mt-px", ink[tone])} />
       <div className="min-w-0 flex-1 basis-48">

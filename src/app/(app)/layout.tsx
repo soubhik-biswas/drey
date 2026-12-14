@@ -14,7 +14,10 @@ import { ShellUploadPanel } from "@/components/shell/ShellUploadPanel";
 import { TwoStepNotice } from "@/components/shell/TwoStepNotice";
 import { BudgetBanner } from "@/components/cost/BudgetBanner";
 import { AdoptTimeZone } from "@/components/shell/AdoptTimeZone";
-import { timeZoneChosen } from "@/lib/settings";
+import { getSettings, timeZoneChosen } from "@/lib/settings";
+import { accessSummary } from "@/lib/access-review";
+import { AccessSummarySeed } from "@/components/access/summary-store";
+import { PageClock } from "@/client/page-clock";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const me = await requirePageUser();
@@ -23,35 +26,41 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const endingSoon = isOwner ? endingSoonCount() : 0;
   const who = { name: me.name, email: me.email, role: me.role };
   const name = dreyName();
+  const access = isOwner ? accessSummary() : null;
+  // Floating buttons and selection bars clear the phone's bottom bar only here; shared-link pages have no bar.
+  const shell = "flex min-h-dvh bg-paper text-ink max-md:[--bottombar-space:var(--bottombar-height)]";
   return (
-    // Floating buttons and selection bars clear the phone's bottom bar only here; shared-link pages have no bar.
-    <div className="flex min-h-dvh bg-paper text-ink max-md:[--bottombar-space:var(--bottombar-height)]">
-      <a
-        href="#main"
-        className="sr-only z-50 rounded-md bg-surface px-4 py-2 text-ink shadow-md focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
-      >
-        Skip to content
-      </a>
-      <Sidebar dreyName={name} me={who} buckets={buckets} endingSoon={endingSoon} />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <TopBar me={who} />
-        <PhoneAppBar me={who} />
-        <OfflineBanner />
-        {isOwner && <BudgetBanner />}
-        {isOwner && !timeZoneChosen() && <AdoptTimeZone />}
-        <main
-          id="main"
-          tabIndex={-1}
-          className="min-w-0 flex-1 px-4 pt-1 pb-[calc(var(--bottombar-height)+var(--safe-bottom)+88px)] outline-none md:px-6 md:pt-6 md:pb-24 lg:px-8 lg:pt-7"
-        >
-          <TwoStepNotice user={me} />
-          <PageTone role={me.role}>{children}</PageTone>
-        </main>
-      </div>
-      <PhoneBottomBar me={who} storage={buckets} endingSoon={endingSoon} dreyName={name} />
-      <CommandPalette role={me.role} storage={buckets.map((b) => ({ id: b.id, name: b.name }))} />
-      <ShortcutSheet role={me.role} />
-      <ShellUploadPanel />
-    </div>
+    <PageClock value={{ timeZone: getSettings().timeZone, now: Date.now() }}>
+      <AccessSummarySeed value={access}>
+        <div className={shell}>
+          <a
+            href="#main"
+            className="sr-only z-50 rounded-md bg-surface px-4 py-2 text-ink shadow-md focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
+          >
+            Skip to content
+          </a>
+          <Sidebar dreyName={name} me={who} buckets={buckets} endingSoon={endingSoon} />
+          <div className="flex min-w-0 flex-1 flex-col">
+            <TopBar me={who} />
+            <PhoneAppBar me={who} />
+            <OfflineBanner />
+            {isOwner && <BudgetBanner />}
+            {isOwner && !timeZoneChosen() && <AdoptTimeZone />}
+            <main
+              id="main"
+              tabIndex={-1}
+              className="min-w-0 flex-1 px-4 pt-1 pb-[calc(var(--bottombar-height)+var(--safe-bottom)+88px)] outline-none md:px-6 md:pt-6 md:pb-24 lg:px-8 lg:pt-7"
+            >
+              <TwoStepNotice user={me} />
+              <PageTone role={me.role}>{children}</PageTone>
+            </main>
+          </div>
+          <PhoneBottomBar me={who} storage={buckets} endingSoon={endingSoon} dreyName={name} />
+          <CommandPalette role={me.role} storage={buckets.map((b) => ({ id: b.id, name: b.name }))} />
+          <ShortcutSheet role={me.role} />
+          <ShellUploadPanel />
+        </div>
+      </AccessSummarySeed>
+    </PageClock>
   );
 }

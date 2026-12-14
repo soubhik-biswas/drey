@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useSyncExternalStore } from "react";
+import { createContext, createElement, useContext, useEffect, useSyncExternalStore } from "react";
 import { api } from "@/client/api";
 
 export type AccessSummary = {
@@ -11,6 +11,13 @@ export type AccessSummary = {
 
 let summary: AccessSummary | null = null;
 const listeners = new Set<() => void>();
+
+const Seed = createContext<AccessSummary | null>(null);
+
+// The counts read while the page was drawn, so banners and badges are there before the first answer from the API.
+export function AccessSummarySeed({ value, children }: { value: AccessSummary | null; children: React.ReactNode }) {
+  return createElement(Seed.Provider, { value }, children);
+}
 
 function emit() {
   for (const l of listeners) l();
@@ -32,11 +39,14 @@ export function refreshAccessSummary(): Promise<void> {
   return inflight;
 }
 
+const subscribe = (cb: () => void) => (listeners.add(cb), () => listeners.delete(cb));
+
 export function useAccessSummaryValue(): AccessSummary | null {
+  const seed = useContext(Seed);
   return useSyncExternalStore(
-    (cb) => (listeners.add(cb), () => listeners.delete(cb)),
-    () => summary,
-    () => null,
+    subscribe,
+    () => summary ?? seed,
+    () => seed,
   );
 }
 
