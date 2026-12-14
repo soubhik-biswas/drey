@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { api, errorText } from "@/client/api";
-import { Banner, Button, Icon, Spinner, cn } from "@/components/ui";
+import { Banner, Button, Icon, LoadingRegion, Skeleton, cn } from "@/components/ui";
 
 export type Place = { bucketId: number; bucketName: string; prefix: string };
 
@@ -116,9 +116,11 @@ export function WherePicker({ value, onPick, onClose }: { value: Place | null; o
       </ul>
 
       {!error && ((!at && !roots) || (at && !folders)) && (
-        <p className="flex items-center gap-2 px-2 py-2 text-small text-muted">
-          <Spinner size={14} /> Loading folders
-        </p>
+        <LoadingRegion label="Loading folders" className="grid gap-1">
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} className="h-9 w-full rounded-sm pointer-coarse:h-10" />
+          ))}
+        </LoadingRegion>
       )}
       {!error && !at && roots && !roots.length && <p className="px-2 py-2 text-small text-muted">No folders are shared with you yet.</p>}
       {!error && at && folders && !folders.length && <p className="px-2 py-2 text-small text-muted">No folders inside {lastName(at)}.</p>}

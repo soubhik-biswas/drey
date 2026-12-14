@@ -99,7 +99,7 @@ export function TagView({
         <div className="min-w-0 flex-1">
           <h2 className="text-h3 break-words text-ink">{tag.name}</h2>
           <p className="text-small text-muted">
-            {result ? countLabel(result.total, result.bytes) : "Counting files…"}
+            {result ? countLabel(result.total, result.bytes) : error ? "Couldn’t count the files" : "Counting files…"}
             {showStorage && ` · ${tag.bucketName}`}
           </p>
         </div>

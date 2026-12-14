@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { fileHref, folderHref, formatBytes, formatDateTime, formatShortDate } from "@/client/format";
 import { listHref, rememberOpened } from "@/client/opened-list";
-import { EmptyState, FileName, IconButton, Menu, SkeletonRows, StatusMark, Table, TableCell, TableHead, TableHeader, TableRow, fileKind } from "@/components/ui";
+import { EmptyState, FileName, IconButton, Menu, StatusMark, Table, TableCell, TableHead, TableHeader, TableRow, TableSkeleton, fileKind } from "@/components/ui";
 import { storageState } from "@/components/library/util";
 import { TagChips, TagDots, type TagInfo } from "./TagParts";
 
@@ -22,6 +22,7 @@ export type MatchItem = {
 
 const COLUMNS = "minmax(0,1fr) 90px 110px 40px";
 const PHONE = "minmax(0,1fr) 40px";
+const WAITING_GRID = "grid grid-cols-[minmax(0,1fr)_90px_110px_40px] items-center gap-3 px-4 max-md:grid-cols-[minmax(0,1fr)_40px]";
 
 const parentOf = (key: string) => key.slice(0, key.lastIndexOf("/") + 1);
 
@@ -38,7 +39,15 @@ export function MatchList({
   emptyText: string;
   listLabel?: string;
 }) {
-  if (!result) return <SkeletonRows rows={4} label="Finding files" />;
+  if (!result)
+    return (
+      <TableSkeleton
+        label="Finding files"
+        rows={4}
+        grid={WAITING_GRID}
+        columns={[{ icon: true, lines: 2 }, { className: "max-md:hidden" }, { className: "max-md:hidden" }, { kind: "icon" }]}
+      />
+    );
   if (!result.items.length) return <EmptyState size="compact" pose="searching" title={emptyTitle} description={emptyText} drawKey="smart-empty" />;
   const manyStorages = new Set(result.items.map((i) => i.bucketId)).size > 1;
   const open = (f: MatchItem) => (listLabel ? listHref(f, "tags") : fileHref(f.bucketName, f.key));

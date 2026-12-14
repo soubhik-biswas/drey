@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { api, errorText } from "@/client/api";
-import { Banner, Button, Icon, Input, Spinner, cn } from "@/components/ui";
+import { Banner, Button, Icon, Input, LoadingRegion, Skeleton, Spinner, WaitMark, cn } from "@/components/ui";
 
 export type TagInfo = { id: number; bucketId: number; bucketName: string; name: string; colour: string; count: number };
 
@@ -48,7 +48,7 @@ export function TagDot({ colour, className }: { colour: string; className?: stri
   return <span aria-hidden="true" className={cn("inline-block size-2.5 shrink-0 rounded-[3px]", TAG_SWATCH[colour] ?? "bg-muted", className)} />;
 }
 
-export function TagChip({ tag, onRemove, className }: { tag: Pick<TagInfo, "name" | "colour">; onRemove?: () => void; className?: string }) {
+export function TagChip({ tag, onRemove, busy, className }: { tag: Pick<TagInfo, "name" | "colour">; onRemove?: () => void; busy?: boolean; className?: string }) {
   return (
     <span className={cn("inline-flex h-6 max-w-40 shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface pr-2 pl-2 text-caption font-medium text-ink", onRemove && "pr-0.5", className)}>
       <TagDot colour={tag.colour} className="size-2" />
@@ -57,10 +57,12 @@ export function TagChip({ tag, onRemove, className }: { tag: Pick<TagInfo, "name
         <button
           type="button"
           onClick={onRemove}
+          disabled={busy}
+          aria-busy={busy || undefined}
           aria-label={`Remove tag ${tag.name}`}
           className="hit-area inline-flex size-5 items-center justify-center rounded-full border-0 bg-transparent text-muted hover:bg-sunken hover:text-ink"
         >
-          <Icon name="close" size={12} />
+          {busy ? <WaitMark size={12} /> : <Icon name="close" size={12} />}
         </button>
       )}
     </span>
@@ -190,6 +192,7 @@ export function TagPicker({
               <button
                 type="button"
                 aria-pressed={on}
+                aria-busy={busy === t.id || undefined}
                 disabled={busy !== null}
                 onClick={() => toggle(t)}
                 className="flex min-h-9 w-full items-center gap-2.5 rounded-sm border-0 bg-transparent px-2 text-left text-body text-ink hover:bg-sunken disabled:opacity-60 pointer-coarse:min-h-11"
@@ -205,6 +208,7 @@ export function TagPicker({
           <li>
             <button
               type="button"
+              aria-busy={busy === "new" || undefined}
               disabled={busy !== null}
               onClick={create}
               className="flex min-h-9 w-full items-center gap-2.5 rounded-sm border-0 bg-transparent px-2 text-left text-body font-medium text-link hover:bg-sunken disabled:opacity-60 pointer-coarse:min-h-11"
@@ -259,6 +263,7 @@ export function FileTags({
   const [open, setOpen] = useState(!!autoOpen && canModify);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const [removing, setRemoving] = useState<number | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -293,11 +298,14 @@ export function FileTags({
   };
 
   const remove = async (tag: TagInfo) => {
+    setRemoving(tag.id);
     try {
       const r = await api<{ tags: number[] }>("/tags/file", { body: { bucket: bucketId, key: fileKey, remove: [tag.id] } });
       change(r.tags);
     } catch (err) {
       setError(errorText(err));
+    } finally {
+      setRemoving(null);
     }
   };
 
@@ -324,13 +332,14 @@ export function FileTags({
           {error}
         </Banner>
       ) : !tags ? (
-        <span className="mt-1 inline-flex items-center gap-2 text-small text-muted">
-          <Spinner size={14} label="Loading tags" />
-        </span>
+        <LoadingRegion label="Loading tags" className="mt-1.5 flex gap-1.5">
+          <Skeleton className="h-6 w-20 rounded-full" />
+          <Skeleton className="h-6 w-14 rounded-full" />
+        </LoadingRegion>
       ) : mine.length ? (
         <div className="mt-1.5 flex flex-wrap gap-1.5">
           {mine.map((t) => (
-            <TagChip key={t.id} tag={t} onRemove={canModify ? () => remove(t) : undefined} />
+            <TagChip key={t.id} tag={t} busy={removing === t.id} onRemove={canModify ? () => remove(t) : undefined} />
           ))}
         </div>
       ) : (

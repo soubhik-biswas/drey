@@ -364,7 +364,7 @@ export function SmartFolderEditor({
               {countLabel(preview.total, preview.bytes, payload.kind)}
             </span>
           ) : (
-            <span className="font-normal text-muted">Counting…</span>
+            <span className="font-normal text-muted">{previewError ? "Couldn’t count the files" : "Counting…"}</span>
           )}
           {previewing && preview && <Spinner size={14} className="ml-2 align-[-2px] text-muted" />}
         </p>
