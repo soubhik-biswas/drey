@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { ApiError, api, errorText } from "@/client/api";
+import { usePageTitle } from "@/client/page-title";
 import { Banner, Breadcrumbs, Button, EmptyState, IconButton, InlinePanel, Menu, PageHeader, Skeleton, Spinner, toast, type MenuEntry } from "@/components/ui";
 import { PhotoTile, type PhotoItem } from "@/components/photos/PhotoTile";
 import { RenamePlace } from "@/components/places/RenamePlace";
@@ -17,6 +18,7 @@ const GRID = "grid grid-cols-3 gap-1 sm:grid-cols-4 sm:gap-3 lg:grid-cols-6 lg:g
 export default function PlacePage() {
   const { id } = useParams<{ id: string }>();
   const [place, setPlace] = useState<Place | null>(null);
+  usePageTitle(place?.name);
   const [canEdit, setCanEdit] = useState(false);
   const [items, setItems] = useState<PhotoItem[]>([]);
   const [next, setNext] = useState<Cursor | null>(null);

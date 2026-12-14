@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, apiUrl, ApiError, errorText } from "@/client/api";
 import { fileHref, formatDay, formatEnds } from "@/client/format";
+import { usePageTitle } from "@/client/page-title";
 import { AvatarStack, Banner, Button, Checkbox, EmptyState, Fab, Field, Icon, IconButton, InlinePanel, Input, Menu, Skeleton, cn, toast, type MenuEntry } from "@/components/ui";
 import { useShortcutAbilities } from "@/components/shell/shortcut-store";
 import { AlbumViewer } from "./AlbumViewer";
@@ -38,6 +39,7 @@ const memberUrls = (albumId: number) => ({
 export function AlbumPage({ id }: { id: number }) {
   const router = useRouter();
   const [data, setData] = useState<AlbumDetail | null>(null);
+  usePageTitle(data?.album.name);
   const [loadError, setLoadError] = useState<{ status: number; message: string } | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
   const [name, setName] = useState("");

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, errorText } from "@/client/api";
 import { formatDay, formatEnds } from "@/client/format";
+import { usePageTitle } from "@/client/page-title";
 import { Banner, Button, EmptyState, Fab, Field, IconButton, Input, Lockup, Mascot, Skeleton, cn, type MascotPose } from "@/components/ui";
 import { AlbumViewer } from "./AlbumViewer";
 import { MEDIA_GRID, MediaTile } from "./MediaTile";
@@ -51,6 +52,7 @@ function Note({ pose, title, children }: { pose: MascotPose; title: React.ReactN
 
 export function SharedAlbumView({ token }: { token: string }) {
   const [info, setInfo] = useState<Info | null>(null);
+  usePageTitle(info?.albumName);
   const [error, setError] = useState("");
   const [blocked, setBlocked] = useState(false);
   const [password, setPassword] = useState("");

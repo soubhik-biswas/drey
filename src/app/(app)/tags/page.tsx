@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, errorText } from "@/client/api";
+import { usePageTitle, withSection } from "@/client/page-title";
 import { reducedMotion } from "@/client/motion";
 import { Banner, Button, Card, EmptyState, Icon, PageHeader, Skeleton, cn, toast } from "@/components/ui";
 import { NewTagForm, type Storage } from "@/components/tags/NewTagForm";
@@ -28,6 +29,12 @@ function writePick(p: Pick) {
   history.replaceState(history.state, "", url);
 }
 
+function pickTitle(pick: Pick, folders: SmartFolder[] | null, tags: TagInfo[] | null): string | null {
+  if (pick?.type === "folder") return withSection(folders?.find((f) => f.id === pick.id)?.name, "Smart folders");
+  if (pick?.type === "tag") return withSection(tags?.find((t) => t.id === pick.id)?.name, "Tags");
+  return null;
+}
+
 const itemClass = (on: boolean) =>
   cn(
     "relative flex min-h-10 w-full items-center gap-3 rounded-md border-0 bg-transparent px-3 text-left text-body font-medium no-underline transition-[background-color,color] duration-(--duration-quick) ease-drey pointer-coarse:min-h-11",
@@ -44,6 +51,7 @@ export default function TagsPage() {
   const [attempt, setAttempt] = useState(0);
   const [pick, setPickState] = useState<Pick>(null);
   const detail = useRef<HTMLDivElement>(null);
+  usePageTitle(pickTitle(pick, folders, tags));
 
   const load = useCallback(async () => {
     setError("");
