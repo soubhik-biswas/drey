@@ -293,7 +293,7 @@ function GroupCard({ group, data, onChange }: { group: Group; data: Data; onChan
               </span>
               <IconButton
                 icon="link-off"
-                label={`Stop sharing ${s.targetName} with ${group.name}`}
+                label={`End sharing ${s.targetName} with ${group.name}`}
                 dense
                 loading={busy === "stop" + s.id}
                 onClick={() =>

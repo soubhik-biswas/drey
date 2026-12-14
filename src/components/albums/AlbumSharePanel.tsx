@@ -100,7 +100,7 @@ function LinkRow({ albumId, link, onChange }: { albumId: number; link: AlbumLink
           </Button>
         )}
         <Button size="sm" variant="ghost" icon="link-off" className="text-bad" onClick={() => setStopping(true)}>
-          Stop link
+          End link
         </Button>
       </div>
       {error && (
@@ -112,13 +112,13 @@ function LinkRow({ albumId, link, onChange }: { albumId: number; link: AlbumLink
         open={stopping}
         onOpenChange={setStopping}
         tone="danger"
-        title="Stop this link?"
-        description="Anyone who has it sees that sharing stopped. The photos stay in the album and in their folders."
-        confirmLabel="Stop link"
+        title="End this link?"
+        description="Anyone who has it sees that sharing ended. The photos stay in the album and in their folders."
+        confirmLabel="End link"
         onConfirm={async () => {
           await api(`/albums/${albumId}/links/${link.id}`, { method: "DELETE" });
           await onChange();
-          toast.ok("Link stopped");
+          toast.ok("Link ended");
         }}
       />
     </li>
