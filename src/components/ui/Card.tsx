@@ -8,7 +8,7 @@ export function cardClass(opts: { padding?: CardPadding; interactive?: boolean; 
   return cn(
     "rounded-lg border bg-surface text-ink",
     opts.selected ? "border-link bg-selected shadow-[inset_0_0_0_1px_var(--link)]" : "border-line",
-    opts.interactive && "transition-[border-color,background-color,translate] duration-(--duration-quick) ease-drey hover:border-line-strong motion-safe:hover:-translate-y-px motion-safe:active:translate-y-0",
+    opts.interactive && "transition-[border-color,background-color,translate] duration-(--duration-quick) ease-drey lift-strip hover:border-line-strong motion-safe:hover:-translate-y-px",
     pads[opts.padding ?? "md"],
     opts.className,
   );

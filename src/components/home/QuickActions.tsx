@@ -12,7 +12,7 @@ const SHARE_PANEL = "home-share-folder";
 const PLACES_SHOWN = 6;
 
 const cardClass =
-  "flex min-h-16 w-full items-center gap-3 rounded-lg border border-line bg-surface px-4 py-3 text-left text-ink no-underline transition-[background-color,translate] duration-(--duration-quick) ease-drey hover:not-disabled:bg-sunken motion-safe:hover:not-disabled:-translate-y-0.5 motion-safe:active:translate-y-0 disabled:opacity-55 aria-expanded:bg-sunken";
+  "flex min-h-16 w-full items-center gap-3 rounded-lg border border-line bg-surface px-4 py-3 text-left text-ink no-underline transition-[background-color,translate] duration-(--duration-quick) ease-drey lift-strip hover:not-disabled:bg-sunken motion-safe:hover:not-disabled:-translate-y-0.5 motion-safe:active:not-disabled:translate-y-0 disabled:opacity-55 aria-expanded:bg-sunken";
 
 const TONE = {
   files: "bg-group-files-tint text-group-files",

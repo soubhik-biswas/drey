@@ -35,8 +35,8 @@ export function PlaceCard({ place, canEdit, onChange }: { place: Place; canEdit:
   ];
 
   return (
-    <li className={cn(cardClass({ padding: "none", interactive: !renaming }), "group relative flex flex-col overflow-hidden motion-safe:animate-rise-in has-[a:focus-visible]:shadow-(--focus-ring)")}>
-      <div className="aspect-[4/3] overflow-hidden bg-sunken">
+    <li className={cn(cardClass({ padding: "none", interactive: !renaming }), "group relative flex flex-col motion-safe:animate-rise-in has-[a:focus-visible]:shadow-(--focus-ring)")}>
+      <div className="aspect-[4/3] overflow-hidden rounded-t-[13px] bg-sunken">
         {place.cover?.thumb ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
