@@ -116,12 +116,6 @@ export function timeLeft(start: { n: number; at: number }, now: { n: number; at:
   return `About ${hours} ${hours === 1 ? "hour" : "hours"} left`;
 }
 
-export type PartOfDay = "morning" | "afternoon" | "evening";
-
-export function partOfDay(hour: number): PartOfDay {
-  return hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
-}
-
 const relativeFmt = new Intl.RelativeTimeFormat("en-GB", { numeric: "auto" });
 
 export function formatRelative(ms: number, opts: { now?: number } = {}): string {

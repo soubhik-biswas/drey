@@ -3,7 +3,6 @@ import { Client, freshEnv, setupOwner } from "./helpers";
 import type { FakeS3 } from "./fake-s3";
 import { timeZoneChosen } from "@/lib/settings";
 import { setMeta } from "@/lib/db";
-import { partOfDay } from "@/client/format";
 import { zoneCity, zoneGroups, zoneLabel } from "@/client/time-zones";
 
 let fake: FakeS3;
@@ -77,13 +76,5 @@ describe("naming a time zone in plain words", () => {
     expect(zoneGroups(zones, "new york")).toEqual([{ region: "Americas", zones: ["America/New_York"] }]);
     expect(zoneGroups(zones, "asia").flatMap((g) => g.zones)).toEqual(["Asia/Kolkata", "Asia/Tokyo"]);
     expect(zoneGroups(zones, "atlantis")).toEqual([]);
-  });
-});
-
-describe("the greeting on Home", () => {
-  it("follows the hour on the viewer's clock", () => {
-    expect([0, 5, 11].map(partOfDay)).toEqual(["morning", "morning", "morning"]);
-    expect([12, 17].map(partOfDay)).toEqual(["afternoon", "afternoon"]);
-    expect([18, 23].map(partOfDay)).toEqual(["evening", "evening"]);
   });
 });

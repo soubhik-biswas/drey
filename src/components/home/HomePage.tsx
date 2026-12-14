@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, errorText } from "@/client/api";
-import { partOfDay as partOfDayAt, type PartOfDay } from "@/client/format";
+import { greeting, momentOf, type GreetingMoment } from "@/client/greeting";
 import { riseIn } from "@/client/motion";
 import { Banner, Button, EmptyState, IconButton, InlinePanel, Mascot, Menu, Skeleton, Switch, cn, toast } from "@/components/ui";
 import { CoverStrip } from "./CoverStrip";
@@ -120,8 +120,8 @@ function Customise({
   );
 }
 
-export function HomePage({ firstName, partOfDay, initial, opens }: { firstName: string; partOfDay: PartOfDay; initial?: HomeData; opens?: Opened[] }) {
-  const [part, setPart] = useState(partOfDay);
+export function HomePage({ firstName, moment, initial, opens }: { firstName: string; moment: GreetingMoment; initial?: HomeData; opens?: Opened[] }) {
+  const [hello, setHello] = useState(() => greeting(moment));
   const [data, setData] = useState<HomeData | null>(initial ?? null);
   const [error, setError] = useState("");
   const [customising, setCustomising] = useState(false);
@@ -133,7 +133,7 @@ export function HomePage({ firstName, partOfDay, initial, opens }: { firstName: 
   const saveSeq = useRef(0);
 
   useEffect(() => {
-    setPart(partOfDayAt(new Date().getHours()));
+    setHello(greeting(momentOf(new Date())));
   }, []);
 
   const load = useCallback(() => {
@@ -226,7 +226,9 @@ export function HomePage({ firstName, partOfDay, initial, opens }: { firstName: 
     <div className="mx-auto w-full max-w-[1280px]">
       <div className="mb-5 flex items-center gap-4 md:mb-6">
         <h1 className="min-w-0 flex-1 font-hand text-[34px] leading-[40px] font-bold text-ink lg:text-[44px] lg:leading-[50px]">
-          Good {part}, <span className="marker">{firstName}</span>
+          {hello.before}
+          <span className="marker">{firstName}</span>
+          {hello.after}
         </h1>
         <Mascot pose="hello" size={72} className="max-md:hidden" />
         <Menu
