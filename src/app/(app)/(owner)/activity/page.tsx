@@ -36,6 +36,7 @@ const LABELS: Record<string, string> = {
   "bucket.reachable": "got access back to",
   "scan.found": "found changes made outside Drey in",
   "folder.create": "made a folder",
+  "folder.look": "changed the colour or emoji of",
   "file.upload": "uploaded",
   "file.move": "moved",
   "file.copy": "copied",

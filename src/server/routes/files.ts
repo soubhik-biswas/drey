@@ -40,6 +40,7 @@ import { shownAt, takenWall } from "@/lib/wall-clock";
 import { thumbnailsEnabled } from "@/lib/config";
 import { installTimeZone } from "@/lib/settings";
 import { foldersInside } from "@/lib/folder-covers";
+import { looksIn, setFolderLook } from "@/lib/folder-looks";
 
 function bucketFrom(ctx: Ctx, source: "query" | "body" = "query"): BucketRow {
   const raw = source === "query" ? ctx.query.get("bucket") : ctx.body.bucket;
@@ -112,6 +113,7 @@ route("GET", "/list", async (ctx) => {
   const pending = files.filter(waiting).length;
   if (pending) wantThumbs(bucket.id, prefix);
   const inside = foldersInside(bucket.id, folders.map((f) => f.prefix));
+  const looks = looksIn(bucket.id, prefix);
   return {
     checkedAt: lastChecked(bucket.id, prefix),
     previews: { waiting: pending, total: pending + files.filter((o) => !!o.thumb && !["fail", "none"].includes(o.thumb)).length },
@@ -153,6 +155,7 @@ route("GET", "/list", async (ctx) => {
       archived: isOwner && hasArchived(bucket.id, f.prefix),
       covers: inside.get(f.prefix)?.covers ?? [],
       kinds: inside.get(f.prefix)?.kinds ?? [],
+      look: looks.get(f.prefix) ?? {},
     })),
     archived: isOwner && hasArchived(bucket.id, prefix),
     files: files.map((o) => ({ ...fileJson(o, shares), takenAt: o.kind === "image" || o.kind === "video" ? takenWall(o) : null, starred: stars.has(o.key), previewPending: waiting(o) })),
@@ -329,6 +332,16 @@ route("POST", "/folders", async (ctx) => {
   const key = await createFolder(bucket, parent, str(ctx.body.name));
   logActivity(ctx.principal, "folder.create", bucket.id, key);
   return { key };
+});
+
+route("POST", "/folders/look", (ctx) => {
+  const bucket = bucketFrom(ctx, "body");
+  const key = str(ctx.body.key);
+  if (!isFolderKey(key) || !folderExists(bucket.id, key)) throw notFound("This folder doesn't exist.");
+  requireRole(ctx.principal, bucket.id, key, "modify");
+  const look = setFolderLook(bucket.id, key, { color: ctx.body.color, emoji: ctx.body.emoji });
+  logActivity(ctx.principal, "folder.look", bucket.id, key, { color: look.color ?? null, emoji: !!look.emoji });
+  return { look };
 });
 
 route("POST", "/uploads/start", async (ctx) => {

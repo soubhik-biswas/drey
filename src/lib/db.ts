@@ -849,6 +849,18 @@ export const MIGRATIONS: string[] = [
   `
   create index objects_ready_thumb on objects(bucket_id, key) where thumb not in ('fail', 'none');
   `,
+  `
+  create table folder_looks (
+    bucket_id integer not null references buckets(id) on delete cascade,
+    prefix text not null,
+    parent text not null,
+    color text,
+    emoji text,
+    updated_at integer not null,
+    primary key (bucket_id, prefix)
+  ) without rowid;
+  create index folder_looks_parent on folder_looks(bucket_id, parent);
+  `,
 ];
 
 let db: DatabaseSync | null = null;
