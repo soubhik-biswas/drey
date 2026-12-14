@@ -4,6 +4,9 @@
 
 ### Added
 
+- Places are named after the nearest town ("Kolkata, India", or "Near Contai, India" when it is further off), from a list kept inside Drey, so a photo's location is never sent anywhere. A place far from any town keeps its folder's name and says so.
+- Selection bars and inline panels on Photos, photo search, albums and Clean up fade out instead of vanishing, and the Library selection bar fades at the edge when its actions scroll sideways on a phone.
+- A move that stops part way is recorded in Activity with how many files made it.
 - Sorting runs either way: a button beside the sort choice turns the order round and says which way it runs. In the list view, the Name, Size and Date headings sort when pressed and show the direction, and the order is kept in the address.
 - The list header has a tick box that selects or clears everything shown, and the selection bar can star or unstar everything selected and tag every selected file at once.
 - A file's menu is the same in the Library and in the viewer: same items, same order, same names. History, Add to album, Copy path and Edit picture are now on tiles; Tags and Copy are now in the viewer.
@@ -60,6 +63,14 @@
 
 ### Fixed
 
+- Hovering a file tile, folder card, card or Home quick action no longer makes it flicker when the pointer sits on its bottom edge; tiles that hold other buttons no longer press down.
+- Opening a very large folder measures only the first 24 tiles for the rise-in, and thumbnails fade in to their real opacity.
+- Busy buttons show the waiting cursor; disabled choice cards and unreadable vault rows no longer show a hand.
+- Access settings glide to the blocked list once instead of on every refresh; Groups scrolls like the other sections.
+- A menu's highlight moves at once and a choice card's focus ring appears at once.
+- Every count uses the same thousands grouping on every device.
+- The More button on album photos and album cards is dark glass instead of a white box, and Clean up's bottom-bar delete button is in the danger colour.
+- The shortcut list hides the save-text and crop keys when the file is view-only or locked.
 - Deleting a folder shows how many files and how much data it holds, in a dialog the page behind cannot be clicked through. A folder that cannot be brought back, or that holds more than 100 files, is deleted only after its name is typed; the server checks this too.
 - A wrong or old invitation address no longer shows the owner's name or email; it says the invitation isn't valid. Wrong addresses for shared links, file requests and album invitations no longer show the owner's name either.
 - A public link shows only what was shared: the folder trail, file details and addresses start at the shared folder, the storage is never named, and "Last checked · Check now" is hidden from visitors.
