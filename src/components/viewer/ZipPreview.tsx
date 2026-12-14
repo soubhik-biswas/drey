@@ -11,13 +11,15 @@ import {
   FileName,
   Icon,
   IconButton,
+  LoadingRegion,
   Menu,
-  SkeletonRows,
+  Skeleton,
   Table,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
+  TableSkeleton,
   cn,
   fileKind,
   toast,
@@ -44,6 +46,7 @@ type Node = Folder | FileNode;
 
 const COLUMNS = "minmax(0,1fr) 110px 130px 64px";
 const PHONE_COLUMNS = "minmax(0,1fr) 64px";
+const WAITING_GRID = "grid grid-cols-[minmax(0,1fr)_110px_130px_64px] items-center gap-3 px-4 max-md:grid-cols-[minmax(0,1fr)_64px]";
 const PAGE = 500;
 
 function buildTree(entries: Entry[]): Folder {
@@ -188,9 +191,21 @@ export function ZipPreview({ d, folderLink }: { d: Detail; folderLink?: (bucketN
 
   if (!data || !tree) {
     return (
-      <div className="mx-auto w-full max-w-[1040px] px-8 py-6 max-md:px-4">
-        <SkeletonRows rows={6} label="Reading what’s inside" />
-      </div>
+      <LoadingRegion label="Reading what’s inside" className="mx-auto w-full max-w-[1040px] px-8 py-6 max-md:px-0 max-md:py-4">
+        <div className="max-md:px-4">
+          <Skeleton className="h-14 w-full rounded-lg" />
+          <div className="mt-4 mb-3 flex h-5 items-center">
+            <Skeleton className="h-3 w-64 max-w-full" />
+          </div>
+        </div>
+        <TableSkeleton
+          label={null}
+          grid={WAITING_GRID}
+          rows={6}
+          columns={[{ icon: true }, { className: "max-md:hidden" }, { className: "max-md:hidden" }, { kind: "icon" }]}
+          className="max-md:rounded-none max-md:border-x-0"
+        />
+      </LoadingRegion>
     );
   }
 

@@ -3,7 +3,7 @@
 import { forwardRef, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, api, apiUrl, errorText } from "@/client/api";
 import { offerTrayDock } from "@/client/tray-place";
-import { Banner, Button, Chip, Icon, InlinePanel, Segmented, Spinner, cn } from "@/components/ui";
+import { Banner, Button, Chip, Icon, InlinePanel, LoadingRegion, Segmented, Skeleton, cn } from "@/components/ui";
 import { previewUrl, type Detail } from "./detail";
 
 export type ImageEditorHandle = { replace(): void; reset(): void };
@@ -271,7 +271,7 @@ export const ImageEditor = forwardRef<ImageEditorHandle, { d: Detail; onCancel: 
         value={adjust[key]}
         onChange={(e) => setAdjust((a) => ({ ...a, [key]: Number(e.target.value) }))}
         onDoubleClick={() => setAdjust((a) => ({ ...a, [key]: 0 }))}
-        className="mt-1 h-11 w-full cursor-pointer accent-action"
+        className="mt-1 h-11 w-full accent-action enabled:cursor-pointer"
       />
     </div>
   );
@@ -348,10 +348,11 @@ export const ImageEditor = forwardRef<ImageEditorHandle, { d: Detail; onCancel: 
             </div>
           )}
           {!natural && !imgError && (
-            <span className="absolute inset-0 flex items-center justify-center gap-2 text-body text-muted" role="status">
-              <Spinner size={16} />
-              Loading the picture
-            </span>
+            <LoadingRegion label="Loading the picture" className="absolute inset-0 flex items-center justify-center">
+              <span className="block h-full max-w-full overflow-hidden rounded-xs border border-line" style={{ aspectRatio: d.media?.width && d.media.height ? `${d.media.width} / ${d.media.height}` : "4 / 3" }}>
+                <Skeleton className="size-full" />
+              </span>
+            </LoadingRegion>
           )}
         </div>
       </div>

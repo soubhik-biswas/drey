@@ -62,6 +62,7 @@ export function ZipUnpack({ d, intro, folderLink = folderHref }: { d: Detail; in
   const [onClash, setOnClash] = useState<OnClash>("keepBoth");
   const [checking, setChecking] = useState(false);
   const [starting, setStarting] = useState(false);
+  const [stopping, setStopping] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
   const [checkError, setCheckError] = useState<string | null>(null);
   const checkedFor = useRef("");
@@ -153,12 +154,15 @@ export function ZipUnpack({ d, intro, folderLink = folderHref }: { d: Detail; in
   };
 
   const cancel = async () => {
-    if (!job) return;
+    if (!job || stopping) return;
+    setStopping(true);
     try {
       const r = await api<{ job: Job }>(`/zip/unpack/${job.id}/cancel`, { body: {} });
       setJob({ ...r.job, state: "running" });
     } catch (err) {
       setStartError(errorText(err));
+    } finally {
+      setStopping(false);
     }
   };
 
@@ -276,8 +280,8 @@ export function ZipUnpack({ d, intro, folderLink = folderHref }: { d: Detail; in
                 {job.doneFiles.toLocaleString("en-GB")} of {count(job.totalFiles, "file", "files")} · {formatBytes(job.doneBytes)} of {formatBytes(job.totalBytes)}
               </p>
             </div>
-            <Button type="button" size="sm" variant="ghost" onClick={() => void cancel()}>
-              Stop
+            <Button type="button" size="sm" variant="ghost" loading={stopping} onClick={() => void cancel()}>
+              {stopping ? "Stopping" : "Stop"}
             </Button>
           </div>
           <Progress value={pct} label="Unpacking progress" className="mt-3" />

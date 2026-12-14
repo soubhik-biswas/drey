@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { ApiError, api, errorText, getLinkToken } from "@/client/api";
 import { formatRelative, formatWhen } from "@/client/format";
 import { KEYS } from "@/client/shortcuts";
-import { Banner, Button, Icon, Kbd, Menu, Segmented, Spinner, cn, fileKind, toast, useMediaQuery } from "@/components/ui";
+import { Banner, Button, Icon, Kbd, LoadingRegion, Menu, Segmented, Skeleton, SkeletonLines, Spinner, cn, fileKind, toast, useMediaQuery } from "@/components/ui";
 import type { Detail } from "./detail";
 import { Markdown } from "./markdown";
 import { useShortcutLabel } from "@/components/shell/palette-store";
@@ -225,10 +225,18 @@ export function TextEditor({ d, readOnly, onCopied }: { d: Detail; readOnly: boo
 
   if (!doc) {
     return (
-      <div className="flex flex-1 items-center justify-center gap-2 p-10 text-body text-muted" role="status">
-        <Spinner size={16} />
-        Opening the text
-      </div>
+      <LoadingRegion label="Opening the text" className="flex h-full min-h-0 w-full flex-1 flex-col">
+        <div className="flex min-h-12 shrink-0 items-center gap-3 border-b border-line bg-paper px-4 py-2 max-md:px-3">
+          <Skeleton className="h-3 w-12 max-md:hidden" />
+          <Skeleton className="h-3 w-40" />
+          <span className="flex-1" />
+          <Skeleton className="h-8 w-16 rounded-[8px]" />
+          <Skeleton className="h-8 w-20 rounded-[8px]" />
+        </div>
+        <div className="min-h-0 flex-1 bg-surface px-6 py-5">
+          <SkeletonLines lines={10} first="h-3" rest="h-3" />
+        </div>
+      </LoadingRegion>
     );
   }
 
@@ -349,7 +357,8 @@ export function TextEditor({ d, readOnly, onCopied }: { d: Detail; readOnly: boo
             size="sm"
             type="button"
             icon="check"
-            disabled={!dirty || status === "saving" || status === "conflict"}
+            loading={status === "saving"}
+            disabled={!dirty || status === "conflict"}
             onClick={() => void save()}
             className="gap-2"
           >

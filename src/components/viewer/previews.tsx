@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { apiUrl, errorText } from "@/client/api";
 import { formatBytes, formatDay, formatShortDate, WALL_CLOCK } from "@/client/format";
-import { Banner, Button, Card, Icon, IconButton, Mascot, Spinner, StatusMark, cn, fileKind } from "@/components/ui";
+import { Banner, Button, Card, Icon, IconButton, LoadingRegion, Mascot, SkeletonLines, Spinner, StatusMark, cn, fileKind } from "@/components/ui";
 import { storageState } from "@/components/library/util";
 import { type Detail, clock, extensionOf, kindLabel, previewUrl, smallerCopy, whereLabel } from "./detail";
 import { REST, TAP_ZOOM, between, middle, settle, zoomAround, zoomLevel, type Point, type View } from "./zoom";
@@ -128,7 +128,7 @@ export function ImagePreview({ d, onFail, onTap, onZoom }: { d: Detail; onFail: 
       <div
         ref={box}
         data-flight=""
-        className={cn("relative min-h-0 max-w-full flex-initial touch-none select-none", view.s > 1 ? "cursor-grab" : "cursor-zoom-in")}
+        className={cn("relative min-h-0 max-w-full flex-initial touch-none select-none", view.s > 1 ? "cursor-grab active:cursor-grabbing" : "cursor-zoom-in")}
         style={size ? { width: size.w, aspectRatio: `${size.w} / ${size.h}` } : { width: "100%", flex: "1 1 0%" }}
         aria-busy={!ready}
         {...handlers}
@@ -258,7 +258,7 @@ export function AudioPlayer({ d, url, onFail }: { d: Detail; url: string; onFail
           value={Math.min(time, length || 0)}
           onChange={(e) => seek(Number(e.target.value))}
           disabled={!length}
-          className="mt-6 h-11 w-full cursor-pointer accent-action"
+          className="mt-6 h-11 w-full accent-action enabled:cursor-pointer"
         />
         <div className="flex justify-between text-small text-muted">
           <span>{clock(time)}</span>
@@ -328,10 +328,9 @@ export function TextPreview({ d, url }: { d: Detail; url: string }) {
             </Banner>
           </div>
         ) : text === null ? (
-          <div className="flex flex-1 items-center justify-center gap-2 p-10 text-body text-muted" role="status">
-            <Spinner size={16} />
-            Loading the text
-          </div>
+          <LoadingRegion label="Loading the text" className="min-h-0 flex-1 px-7 py-6 max-md:px-4">
+            <SkeletonLines lines={9} first="h-3" rest="h-3" />
+          </LoadingRegion>
         ) : (
           <pre className="m-0 min-h-0 flex-1 overflow-auto px-7 py-6 font-mono text-[14px]/[1.8] font-medium break-words whitespace-pre-wrap text-ink max-md:px-4 max-md:text-[13px]/[1.7]">
             {text}
