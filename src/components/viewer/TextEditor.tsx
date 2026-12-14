@@ -10,13 +10,15 @@ import type { Detail } from "./detail";
 import { Markdown } from "./markdown";
 import { useShortcutLabel } from "@/components/shell/palette-store";
 import { NoPreview } from "./previews";
+import { isSheet } from "./sheet";
+import { SheetTable } from "./SheetTable";
 
 type Doc = { text: string; etag: string; size: number; lastModified: number; eol: "lf" | "crlf"; bom: boolean; versioning: boolean; copy: boolean };
 type View = "write" | "split" | "preview";
 type Status = "idle" | "saving" | "saved" | "error" | "conflict";
 
 const AUTOSAVE_MS = 1500;
-const LABEL: Record<string, string> = { markdown: "Markdown", code: "Code" };
+const LABEL: Record<string, string> = { markdown: "Markdown", code: "Code", sheet: "Spreadsheet" };
 
 const Line = memo(function Line({ n, text, wrap, gutter }: { n: number; text: string; wrap: boolean; gutter: string }) {
   return (
@@ -34,6 +36,7 @@ export function TextEditor({ d, readOnly, onCopied }: { d: Detail; readOnly: boo
   const phone = useMediaQuery("(max-width: 767px)");
   const kind = fileKind(d.name, d.contentType);
   const markdown = kind === "markdown";
+  const sheet = isSheet(d.name);
   const mac = useShortcutLabel().startsWith("⌘");
   const [doc, setDoc] = useState<Doc | null>(null);
   const [loadError, setLoadError] = useState<ApiError | Error | null>(null);
@@ -44,8 +47,8 @@ export function TextEditor({ d, readOnly, onCopied }: { d: Detail; readOnly: boo
   const [saveError, setSaveError] = useState("");
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const [leaving, setLeaving] = useState(false);
-  const [view, setView] = useState<View>(markdown ? "split" : "write");
-  const [wrap, setWrap] = useState(kind !== "code");
+  const [view, setView] = useState<View>(markdown ? "split" : sheet ? "preview" : "write");
+  const [wrap, setWrap] = useState(kind !== "code" && !sheet);
   const [copying, setCopying] = useState(false);
   const [, tick] = useState(0);
   const etag = useRef("");
@@ -194,7 +197,10 @@ export function TextEditor({ d, readOnly, onCopied }: { d: Detail; readOnly: boo
   const deferred = useDeferredValue(value);
   const lines = useMemo(() => deferred.split("\n"), [deferred]);
   const gutter = `calc(${Math.max(2, String(lines.length).length)}ch + 28px)`;
-  const preview = useMemo(() => (markdown && view !== "write" ? <Markdown source={deferred} /> : null), [markdown, view, deferred]);
+  const preview = useMemo(
+    () => (view === "write" ? null : markdown ? <Markdown source={deferred} /> : sheet ? <SheetTable name={d.name} source={deferred} /> : null),
+    [markdown, sheet, d.name, view, deferred],
+  );
   const shownView: View = phone && view === "split" ? "write" : view;
 
   if (loadError) {
@@ -289,6 +295,17 @@ export function TextEditor({ d, readOnly, onCopied }: { d: Detail; readOnly: boo
     <div className="flex h-full min-h-0 w-full flex-1 flex-col">
       <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-paper px-4 py-2 max-md:px-3">
         <p className="text-label tracking-[0.06em] text-muted uppercase max-md:hidden">{LABEL[kind] ?? "Text"}</p>
+        {sheet && (
+          <Segmented<View>
+            aria-label="Show as"
+            value={shownView}
+            onValueChange={setView}
+            options={[
+              { value: "preview", label: "Table" },
+              { value: "write", label: "Text" },
+            ]}
+          />
+        )}
         {markdown && (
           <Segmented<View>
             aria-label="Editor view"
@@ -311,15 +328,17 @@ export function TextEditor({ d, readOnly, onCopied }: { d: Detail; readOnly: boo
         <p className="flex min-w-0 flex-1 items-center gap-1.5 text-small text-muted" aria-live="polite">
           {statusLine}
         </p>
-        <Menu
-          trigger={
-            <Button size="sm" variant="ghost" iconEnd="chev-d">
-              View
-            </Button>
-          }
-          align="end"
-          items={[{ label: wrap ? "Don’t wrap long lines" : "Wrap long lines", icon: "list", onSelect: () => setWrap((w) => !w) }]}
-        />
+        {!(sheet && shownView === "preview") && (
+          <Menu
+            trigger={
+              <Button size="sm" variant="ghost" iconEnd="chev-d">
+                View
+              </Button>
+            }
+            align="end"
+            items={[{ label: wrap ? "Don’t wrap long lines" : "Wrap long lines", icon: "list", onSelect: () => setWrap((w) => !w) }]}
+          />
+        )}
         {!readOnly && !doc.versioning && doc.copy && (
           <Button size="sm" type="button" icon="copy" disabled={!dirty || status === "saving"} loading={copying} onClick={() => void saveCopy()}>
             Save as a copy
@@ -384,6 +403,7 @@ export function TextEditor({ d, readOnly, onCopied }: { d: Detail; readOnly: boo
 
       <div className="flex min-h-0 flex-1">
         {shownView !== "preview" && writePane}
+        {sheet && shownView !== "write" && <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface">{preview}</div>}
         {markdown && shownView !== "write" && (
           <div className={cn("min-h-0 min-w-0 flex-1 overflow-auto bg-paper px-9 py-6 max-md:px-4", shownView === "split" && "border-l border-line")}>
             <p className="mb-3 text-label tracking-[0.06em] text-muted uppercase">Preview</p>
