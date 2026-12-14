@@ -192,28 +192,28 @@ describe("home", () => {
     const { owner, bucketId } = await seeded();
     const first = await owner.get("/home");
     expect(first.status).toBe(200);
-    expect(first.data.layout).toEqual({ order: ["continue", "pinned", "memory", "suggestion", "storage"], hidden: [], custom: false });
+    expect(first.data.layout).toEqual({ order: ["cover", "actions", "continue", "pinned", "memory", "suggestion", "storage"], hidden: [], custom: false });
     expect(first.data.storage).toMatchObject({ ready: 5624, archive: 0, freeze: 0, storages: 1 });
     expect(first.data.storage.bytes).toBe(5624);
 
     const saved = await owner.call("PUT", "/home/layout", { order: ["memory", "pinned"], hidden: ["storage"] });
-    expect(saved.data.layout).toEqual({ order: ["memory", "pinned", "continue", "suggestion", "storage"], hidden: ["storage"], custom: true });
-    expect((await owner.get("/home")).data.layout.order[0]).toBe("memory");
+    expect(saved.data.layout).toEqual({ order: ["cover", "actions", "memory", "pinned", "continue", "suggestion", "storage"], hidden: ["storage"], custom: true });
+    expect((await owner.get("/home")).data.layout.order[2]).toBe("memory");
     expect((await owner.call("PUT", "/home/layout", { order: ["memory", "memory"] })).status).toBe(400);
     expect((await owner.call("PUT", "/home/layout", { order: ["weather"] })).status).toBe(400);
     expect((await owner.call("PUT", "/home/layout", { hidden: "storage" })).status).toBe(400);
-    expect((await owner.call("PUT", "/home/layout", { hidden: [] })).data.layout.order[0]).toBe("memory");
+    expect((await owner.call("PUT", "/home/layout", { hidden: [] })).data.layout.order[2]).toBe("memory");
 
     const guest = await invite(owner, bucketId, "Wedding/", "viewer", "view@example.com");
     const theirs = await guest.get("/home");
-    expect(theirs.data.layout.order).toEqual(["continue", "pinned", "memory", "suggestion"]);
+    expect(theirs.data.layout.order).toEqual(["cover", "actions", "continue", "pinned", "memory", "suggestion"]);
     expect(theirs.data.storage).toBeNull();
     expect((await guest.call("PUT", "/home/layout", { hidden: ["storage"] })).status).toBe(400);
     await guest.call("PUT", "/home/layout", { hidden: ["memory"] });
     expect((await owner.get("/home")).data.layout.hidden).toEqual([]);
 
     const reset = await owner.del("/home/layout");
-    expect(reset.data.layout).toEqual({ order: ["continue", "pinned", "memory", "suggestion", "storage"], hidden: [], custom: false });
+    expect(reset.data.layout).toEqual({ order: ["cover", "actions", "continue", "pinned", "memory", "suggestion", "storage"], hidden: [], custom: false });
     expect((await guest.get("/home")).data.layout.hidden).toEqual(["memory"]);
     expect((await new Client().get("/home")).status).toBe(401);
     expect((await new Client().call("PUT", "/home/layout", { hidden: [] })).status).toBe(401);

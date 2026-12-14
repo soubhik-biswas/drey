@@ -8,7 +8,8 @@ import { Banner, Button, EmptyState, IconButton, InlinePanel, Mascot, Menu, Skel
 import { CoverStrip } from "./CoverStrip";
 import { QuickActions } from "./QuickActions";
 import { ContinueTile, MemoryTile, PinnedTile, StartTile, StorageTile, SuggestionTile, TileIcon } from "./HomeTiles";
-import { TILE_INFO, type HomeData, type Layout, type Opened, type Suggestion, type TileId } from "./types";
+import { homeRows, shownPieces } from "./layout";
+import { TILE_INFO, type GridTileId, type HomeData, type Layout, type Opened, type Suggestion, type TileId } from "./types";
 
 const GRID = "grid grid-flow-row-dense grid-cols-1 items-start gap-4 md:grid-cols-2 lg:grid-cols-[1.2fr_1fr_1fr]";
 
@@ -50,7 +51,7 @@ function Customise({
     <InlinePanel
       className="mb-5"
       title="Customise Home"
-      description="Choose which tiles show and in what order. It’s saved to your account, so Home looks the same on every device."
+      description="Choose what shows on Home and in what order. It’s saved to your account, so Home looks the same on every device."
       onClose={onClose}
       footer={
         <>
@@ -66,7 +67,7 @@ function Customise({
         </>
       }
     >
-      <ol ref={list} aria-label="Home tiles" className="grid">
+      <ol ref={list} aria-label="What shows on Home" className="grid">
         {order.map((id, n) => {
           const shown = !layout.hidden.includes(id);
           const info = TILE_INFO[id];
@@ -128,7 +129,7 @@ export function HomePage({ firstName, moment, initial, opens }: { firstName: str
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [pending, setPending] = useState<Layout | null>(null);
-  const grid = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
   const arrived = useRef(!!initial);
   const saveSeq = useRef(0);
 
@@ -146,9 +147,9 @@ export function HomePage({ firstName, moment, initial, opens }: { firstName: str
   }, [load]);
 
   useLayoutEffect(() => {
-    if (!data || arrived.current || !grid.current) return;
+    if (!data || arrived.current || !body.current) return;
     arrived.current = true;
-    const t = riseIn(grid.current.children, { stagger: 0.04 });
+    const t = riseIn(body.current.querySelectorAll("[data-home-grid] > *"), { stagger: 0.04 });
     return () => void t?.progress(1).kill();
   }, [data]);
 
@@ -211,7 +212,7 @@ export function HomePage({ firstName, moment, initial, opens }: { firstName: str
 
   // While the getting-started list shows, tiles with nothing in them stay out of the way.
   const starting = !!data?.started;
-  const tile = (id: TileId) => {
+  const tile = (id: GridTileId) => {
     if (!data) return null;
     if (id === "continue") return <ContinueTile key={id} initial={opens} />;
     if (id === "pinned") return <PinnedTile key={id} quiet={starting} />;
@@ -220,7 +221,9 @@ export function HomePage({ firstName, moment, initial, opens }: { firstName: str
     return <StorageTile key={id} storage={data.storage} />;
   };
 
-  const visible = data ? data.layout.order.filter((t) => data.tiles.includes(t) && !data.layout.hidden.includes(t)) : [];
+  const shown = data ? shownPieces(data) : [];
+  const rows = data ? homeRows(shown, !!data.started) : [];
+  const firstGrid = rows.findIndex((r) => "tiles" in r);
 
   return (
     <div className="mx-auto w-full max-w-[1280px]">
@@ -265,9 +268,6 @@ export function HomePage({ firstName, moment, initial, opens }: { firstName: str
         </Banner>
       )}
 
-      {data?.cover && <CoverStrip cover={data.cover} />}
-      {data && <QuickActions canShare={!!data.can?.share} />}
-
       {!data && !error && (
         <div role="status" aria-label="Loading Home" className={GRID}>
           <Skeleton className="h-56 w-full rounded-lg" />
@@ -278,12 +278,12 @@ export function HomePage({ firstName, moment, initial, opens }: { firstName: str
         </div>
       )}
 
-      {data && !visible.length && !data.started && (
+      {data && !rows.length && (
         <EmptyState
           pose="sleeping"
           drawKey="home-empty"
           title="Your Home is empty"
-          description="Every tile is hidden. Turn some back on to see your recent files, pinned items and memories here."
+          description="Everything here is hidden. Turn some of it back on to see your recent files, pinned items and memories."
           actions={
             <Button type="button" icon="settings" onClick={() => setCustomising(true)}>
               Customise Home
@@ -292,10 +292,17 @@ export function HomePage({ firstName, moment, initial, opens }: { firstName: str
         />
       )}
 
-      {data && (visible.length > 0 || data.started) && (
-        <div ref={grid} className={GRID}>
-          {data.started && <StartTile steps={data.started} onHide={hideStart} />}
-          {visible.map(tile)}
+      {data && rows.length > 0 && (
+        <div ref={body}>
+          {rows.map((row, n) => {
+            if ("wide" in row) return row.wide === "actions" ? <QuickActions key="actions" canShare={!!data.can?.share} /> : data.cover && <CoverStrip key="cover" cover={data.cover} />;
+            return (
+              <div key={n === firstGrid ? "grid" : `grid-${n}`} data-home-grid className={cn(GRID, n < rows.length - 1 && "mb-4")}>
+                {n === firstGrid && data.started && <StartTile steps={data.started} onHide={hideStart} />}
+                {row.tiles.map(tile)}
+              </div>
+            );
+          })}
         </div>
       )}
     </div>

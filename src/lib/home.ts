@@ -8,7 +8,7 @@ import { nameOf } from "./paths";
 import { scopeWhere } from "./photo-tools";
 import { placeOf } from "./storage-classes";
 
-export const HOME_TILES = ["continue", "pinned", "memory", "suggestion", "storage"] as const;
+export const HOME_TILES = ["cover", "actions", "continue", "pinned", "memory", "suggestion", "storage"] as const;
 export type HomeTile = (typeof HOME_TILES)[number];
 export type HomeLayout = { order: HomeTile[]; hidden: HomeTile[]; custom: boolean };
 
@@ -46,11 +46,18 @@ function parseDismissed(text: string | undefined): Record<string, number> {
   }
 }
 
-// New tiles added later show up at the end instead of staying invisible.
+// These two opened Home before they could be moved, so a layout saved back then keeps them on top.
+const ON_TOP: HomeTile[] = ["cover", "actions"];
+
+// Anything else a saved layout doesn't mention shows up at the end instead of staying invisible.
 function complete(allowed: HomeTile[], order: string[], hidden: string[]): { order: HomeTile[]; hidden: HomeTile[] } {
   const known = (t: string): t is HomeTile => (allowed as string[]).includes(t);
   const seen = [...new Set(order.filter(known))];
-  return { order: [...seen, ...allowed.filter((t) => !seen.includes(t))], hidden: [...new Set(hidden.filter(known))] };
+  const missing = allowed.filter((t) => !seen.includes(t));
+  return {
+    order: [...missing.filter((t) => ON_TOP.includes(t)), ...seen, ...missing.filter((t) => !ON_TOP.includes(t))],
+    hidden: [...new Set(hidden.filter(known))],
+  };
 }
 
 export function getHomeLayout(user: User): HomeLayout {

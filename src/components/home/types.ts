@@ -1,6 +1,8 @@
 import type { IconName } from "@/components/ui";
 
-export type TileId = "continue" | "pinned" | "memory" | "suggestion" | "storage";
+export type TileId = "cover" | "actions" | "continue" | "pinned" | "memory" | "suggestion" | "storage";
+export type WideId = "cover" | "actions";
+export type GridTileId = Exclude<TileId, WideId>;
 export type Layout = { order: TileId[]; hidden: TileId[]; custom: boolean };
 
 type Target = { bucketId: number; bucketName: string; target: string; targetType: "bucket" | "folder" | "file"; targetName: string; endsAt: number };
@@ -39,6 +41,8 @@ export const START_INFO: Record<StartId, { label: string; why: string; href: str
 };
 
 export const TILE_INFO: Record<TileId, { label: string; description: string; icon: IconName }> = {
+  cover: { label: "Cover photos", description: "Your newest album, or the photos you added last", icon: "photos" },
+  actions: { label: "Quick actions", description: "Upload, start an album or share a folder in one press", icon: "plus" },
   continue: { label: "Continue where you left off", description: "Files you opened lately", icon: "recent" },
   pinned: { label: "Pinned", description: "Your starred files and folders", icon: "star" },
   memory: { label: "A memory", description: "Photos taken on this day in earlier years", icon: "sparkle" },
