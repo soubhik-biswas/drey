@@ -1,3 +1,4 @@
+import { plural } from "@/client/format";
 import { hashCandidates } from "./duplicates";
 import { formatBytes } from "./engine";
 import { pathKey } from "./planner";
@@ -13,7 +14,7 @@ export const WORDS: Record<Mode, { verb: string; doing: string; done: string; ta
 };
 
 export const count = (n: number) => Math.round(n).toLocaleString("en-GB");
-export const plural = (n: number, one: string, many = one + "s") => `${count(n)} ${n === 1 ? one : many}`;
+export { plural } from "@/client/format";
 
 export type FolderStats = { files: number; photos: number; videos: number; duplicates: number; spaceToFree: number };
 
