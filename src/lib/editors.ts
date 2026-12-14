@@ -207,7 +207,7 @@ async function render(input: Buffer, ext: string, e: ImageEdit): Promise<Buffer>
   };
   let raw: Raw;
   try {
-    raw = await step(await withCameraProfile(input), (img) => img.rotate().toColourspace("srgb"));
+    raw = await step(await withCameraProfile(input), (img) => img.pipelineColourspace("srgb").rotate().toColourspace("srgb"));
   } catch {
     throw badRequest("This picture couldn't be read. It may be damaged.", "bad_image");
   }

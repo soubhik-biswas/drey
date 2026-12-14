@@ -64,7 +64,8 @@ async function download(bucket: BucketRow, key: string): Promise<Buffer> {
 
 async function toWebp(input: Buffer): Promise<Buffer> {
   const sharp = (await import("sharp")).default;
-  return sharp(input, { failOn: "none", limitInputPixels: 268_402_689 }).rotate().resize(480, 480, { fit: "inside", withoutEnlargement: true }).webp({ quality: 72 }).toBuffer();
+  // Working in sRGB from the start converts 16-bit wide-colour pictures too, which the default path can leave as they are.
+  return sharp(input, { failOn: "none", limitInputPixels: 268_402_689 }).pipelineColourspace("srgb").rotate().resize(480, 480, { fit: "inside", withoutEnlargement: true }).webp({ quality: 72 }).toBuffer();
 }
 
 export async function makeThumb(bucket: BucketRow, o: ObjectRow): Promise<"ok" | "fail"> {
@@ -154,6 +155,7 @@ export async function previewFor(bucket: BucketRow, o: ObjectRow): Promise<Buffe
   try {
     const sharp = (await import("sharp")).default;
     const out = await sharp(await withCameraProfile(await download(bucket, o.key)), { failOn: "none", limitInputPixels: 268_402_689 })
+      .pipelineColourspace("srgb")
       .rotate()
       .resize(2048, 2048, { fit: "inside", withoutEnlargement: true })
       .webp({ quality: 82 })
