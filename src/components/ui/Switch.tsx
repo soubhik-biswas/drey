@@ -9,6 +9,7 @@ export type SwitchProps = {
   defaultChecked?: boolean;
   onCheckedChange?: (checked: boolean) => void;
   disabled?: boolean;
+  busy?: boolean;
   name?: string;
   id?: string;
   label?: React.ReactNode;
@@ -18,7 +19,7 @@ export type SwitchProps = {
   "aria-label"?: string;
 };
 
-export function Switch({ label, description, labelPosition = "start", className, onCheckedChange, id, ...props }: SwitchProps) {
+export function Switch({ label, description, labelPosition = "start", className, onCheckedChange, busy, id, ...props }: SwitchProps) {
   const auto = useId();
   const switchId = id ?? `s${auto}`;
   const descId = description ? `${switchId}-desc` : undefined;
@@ -27,6 +28,9 @@ export function Switch({ label, description, labelPosition = "start", className,
       {...props}
       id={switchId}
       aria-describedby={descId}
+      // A switch that is saving stays focusable and keeps its place; it only ignores a second flip.
+      readOnly={busy}
+      aria-busy={busy || undefined}
       onCheckedChange={(checked) => onCheckedChange?.(checked)}
       className={cn(
         "hit-area relative inline-flex h-[22px] w-9 shrink-0 items-center rounded-full bg-control p-[3px] transition-colors duration-(--duration-quick) ease-drey focus-visible:focus-ring data-[checked]:bg-action data-[disabled]:opacity-45",
@@ -39,7 +43,7 @@ export function Switch({ label, description, labelPosition = "start", className,
   if (!label) return control;
   const text = (
     <span className="flex min-w-0 flex-1 flex-col">
-      <label htmlFor={switchId} className="font-semibold text-ink">
+      <label htmlFor={switchId} data-toggle="" data-disabled={props.disabled ? "" : undefined} data-busy={busy ? "" : undefined} className="font-semibold text-ink">
         {label}
       </label>
       {description && (

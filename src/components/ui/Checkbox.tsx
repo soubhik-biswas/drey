@@ -9,6 +9,7 @@ export type CheckboxProps = {
   onCheckedChange?: (checked: boolean) => void;
   indeterminate?: boolean;
   disabled?: boolean;
+  busy?: boolean;
   required?: boolean;
   name?: string;
   value?: string;
@@ -21,11 +22,13 @@ export type CheckboxProps = {
   "aria-label"?: string;
 };
 
-export function Checkbox({ label, description, className, invalid, onPhoto, onCheckedChange, indeterminate, ...props }: CheckboxProps) {
+export function Checkbox({ label, description, className, invalid, onPhoto, onCheckedChange, indeterminate, busy, ...props }: CheckboxProps) {
   const box = (
     <BaseCheckbox.Root
       {...props}
       indeterminate={indeterminate}
+      readOnly={busy}
+      aria-busy={busy || undefined}
       onCheckedChange={(checked) => onCheckedChange?.(checked)}
       aria-invalid={invalid || undefined}
       className={cn(

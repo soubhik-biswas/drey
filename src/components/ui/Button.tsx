@@ -62,16 +62,22 @@ export function Button(props: ButtonProps) {
   const cls = buttonClass({ variant, size, block, className });
   const inner = <Inner loading={loading} icon={icon} iconEnd={iconEnd} size={size}>{children}</Inner>;
   if (rest.href !== undefined) {
-    const { external, href, ...anchor } = rest as Omit<AsLink, keyof Common>;
+    const { external, href, onClick, ...anchor } = rest as Omit<AsLink, keyof Common>;
+    // Server pages render link buttons, so a handler is only attached when there is something to stop.
+    const waiting = {
+      "aria-busy": loading || undefined,
+      "aria-disabled": loading || undefined,
+      onClick: loading ? (e: React.MouseEvent<HTMLAnchorElement>) => e.preventDefault() : onClick,
+    };
     if (external || anchor.download !== undefined || /^[a-z]+:/i.test(href)) {
       return (
-        <a href={href} className={cls} aria-busy={loading || undefined} {...anchor}>
+        <a href={href} className={cls} {...anchor} {...waiting}>
           {inner}
         </a>
       );
     }
     return (
-      <Link href={href} className={cls} aria-busy={loading || undefined} {...anchor}>
+      <Link href={href} className={cls} {...anchor} {...waiting}>
         {inner}
       </Link>
     );

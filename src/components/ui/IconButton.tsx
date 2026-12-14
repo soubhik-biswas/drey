@@ -50,13 +50,19 @@ export function IconButton(props: IconButtonProps) {
   );
   let el: React.ReactElement<Record<string, unknown>>;
   if (rest.href !== undefined) {
-    const { href, ...anchor } = rest as Omit<AsLink, keyof Common>;
+    const { href, onClick, ...anchor } = rest as Omit<AsLink, keyof Common>;
+    // Server pages render link buttons, so a handler is only attached when there is something to stop.
+    const waiting = {
+      "aria-busy": loading || undefined,
+      "aria-disabled": loading || undefined,
+      onClick: loading ? (e: React.MouseEvent<HTMLAnchorElement>) => e.preventDefault() : onClick,
+    };
     el = /^[a-z]+:/i.test(href) || anchor.download !== undefined ? (
-      <a href={href} aria-label={label} className={cls} {...anchor}>
+      <a href={href} aria-label={label} className={cls} {...anchor} {...waiting}>
         {glyph}
       </a>
     ) : (
-      <Link href={href} aria-label={label} className={cls} {...anchor}>
+      <Link href={href} aria-label={label} className={cls} {...anchor} {...waiting}>
         {glyph}
       </Link>
     );
