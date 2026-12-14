@@ -41,7 +41,7 @@ export function Banner({ tone = "info", title, icon, action, onDismiss, classNam
   return (
     <div
       role={tone === "bad" ? "alert" : "status"}
-      className={cn("flex flex-wrap items-start gap-x-3 gap-y-2 rounded-[12px] px-4 py-3.5 text-body text-ink", surface[tone], className)}
+      className={cn("flex flex-wrap items-start gap-x-3 gap-y-2 rounded-[12px] px-4 py-3.5 text-body text-ink motion-safe:animate-rise-in", surface[tone], className)}
     >
       <Icon name={icon ?? toneIcon[tone]} size={18} className={cn("mt-px", ink[tone])} />
       <div className="min-w-0 flex-1 basis-48">

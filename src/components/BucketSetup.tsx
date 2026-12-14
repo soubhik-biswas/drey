@@ -295,7 +295,7 @@ export function BucketConnectForm({
       </div>
       {status &&
         (status.kind === "ok" ? (
-          <Banner tone="ok" className="mt-5 motion-safe:animate-fade-in">
+          <Banner tone="ok" className="mt-5">
             <b className="font-semibold">Connected.</b> {status.text}
           </Banner>
         ) : (

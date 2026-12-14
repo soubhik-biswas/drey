@@ -61,12 +61,12 @@ export function Sheet({ open, defaultOpen, onOpenChange, trigger, title, descrip
       <BaseDialog.Portal>
         <BaseDialog.Backdrop
           ref={scrimRef}
-          className="fixed inset-0 z-40 bg-scrim transition-opacity duration-(--duration-sheet) ease-drey data-[ending-style]:opacity-0 data-[starting-style]:opacity-0"
+          className="fixed inset-0 z-40 bg-scrim transition-opacity duration-(--duration-sheet) ease-drey data-[ending-style]:opacity-0 data-[starting-style]:opacity-0 data-[ending-style]:duration-(--duration-base) data-[ending-style]:ease-exit"
         />
         <BaseDialog.Popup
           ref={popupRef}
           className={cn(
-            "fixed z-40 flex flex-col bg-surface text-ink outline-none transition-[translate,opacity] duration-(--duration-sheet) ease-drey motion-reduce:data-[ending-style]:translate-x-0 motion-reduce:data-[ending-style]:translate-y-0 motion-reduce:data-[ending-style]:opacity-0 motion-reduce:data-[starting-style]:translate-x-0 motion-reduce:data-[starting-style]:translate-y-0 motion-reduce:data-[starting-style]:opacity-0",
+            "fixed z-40 flex flex-col bg-surface text-ink outline-none transition-[translate,opacity] duration-(--duration-sheet) ease-drey data-[ending-style]:duration-(--duration-base) data-[ending-style]:ease-exit motion-reduce:data-[ending-style]:translate-x-0 motion-reduce:data-[ending-style]:translate-y-0 motion-reduce:data-[ending-style]:opacity-0 motion-reduce:data-[starting-style]:translate-x-0 motion-reduce:data-[starting-style]:translate-y-0 motion-reduce:data-[starting-style]:opacity-0",
             bottom
               ? "inset-x-0 bottom-0 max-h-[92dvh] rounded-t-[24px] pb-safe shadow-[0_-12px_40px_rgba(20,27,43,.18)] data-[ending-style]:translate-y-full data-[starting-style]:translate-y-full"
               : "inset-y-0 right-0 w-[440px] max-w-full border-l border-line shadow-xl data-[ending-style]:translate-x-full data-[starting-style]:translate-x-full",

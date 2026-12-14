@@ -131,7 +131,7 @@ export function NotificationBell() {
       </BasePopover.Trigger>
       <BasePopover.Portal>
         <BasePopover.Positioner side="bottom" align="end" sideOffset={8} collisionPadding={12} className="z-50">
-          <BasePopover.Popup className="flex max-h-[min(640px,calc(100dvh-96px))] w-[min(420px,calc(100vw-24px))] origin-(--transform-origin) flex-col overflow-hidden rounded-lg border border-line bg-surface text-ink shadow-lg outline-none transition-[opacity,scale] duration-(--duration-base) ease-drey data-[ending-style]:opacity-0 data-[starting-style]:scale-[.98] data-[starting-style]:opacity-0">
+          <BasePopover.Popup className="flex max-h-[min(640px,calc(100dvh-96px))] w-[min(420px,calc(100vw-24px))] origin-(--transform-origin) flex-col overflow-hidden rounded-lg border border-line bg-surface text-ink shadow-lg outline-none transition-[opacity,scale] duration-(--duration-base) ease-drey data-[ending-style]:opacity-0 data-[starting-style]:scale-[.98] data-[starting-style]:opacity-0 data-[ending-style]:duration-(--duration-instant) data-[ending-style]:ease-exit">
             <div className="flex items-center gap-2 py-2.5 pr-2 pl-4">
               <BasePopover.Title className="flex-1 text-body-lg font-semibold">Notifications</BasePopover.Title>
               <MarkAllRead unread={unread} />

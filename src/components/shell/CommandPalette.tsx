@@ -227,7 +227,7 @@ export function CommandPalette({ role, storage }: { role: Role; storage: { id: n
   return (
     <BaseDialog.Root open={open} onOpenChange={(o) => (o ? setPaletteOpen(true) : close())}>
       <BaseDialog.Portal>
-        <BaseDialog.Backdrop className="fixed inset-0 z-40 bg-scrim transition-opacity duration-(--duration-quick) ease-drey data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
+        <BaseDialog.Backdrop className="fixed inset-0 z-40 bg-scrim transition-opacity duration-(--duration-quick) ease-drey data-[ending-style]:opacity-0 data-[starting-style]:opacity-0 data-[ending-style]:duration-(--duration-instant) data-[ending-style]:ease-exit" />
         <BaseDialog.Popup
           ref={popup}
           initialFocus={input}

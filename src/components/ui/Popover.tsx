@@ -23,7 +23,7 @@ export function Popover({ trigger, title, description, side = "bottom", align = 
         <BasePopover.Positioner side={side} align={align} sideOffset={8} collisionPadding={12} className="z-50">
           <BasePopover.Popup
             className={cn(
-              "w-[min(360px,calc(100vw-24px))] origin-(--transform-origin) rounded-lg border border-line bg-surface p-4 text-ink shadow-lg outline-none transition-[opacity,scale] duration-(--duration-quick) ease-drey data-[ending-style]:opacity-0 data-[starting-style]:scale-[.98] data-[starting-style]:opacity-0",
+              "w-[min(360px,calc(100vw-24px))] origin-(--transform-origin) rounded-lg border border-line bg-surface p-4 text-ink shadow-lg outline-none transition-[opacity,scale] duration-(--duration-quick) ease-drey data-[ending-style]:opacity-0 data-[starting-style]:scale-[.98] data-[starting-style]:opacity-0 data-[ending-style]:duration-(--duration-instant) data-[ending-style]:ease-exit",
               className,
             )}
           >

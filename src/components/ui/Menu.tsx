@@ -35,7 +35,7 @@ export const menuItemClass =
   "flex h-9 select-none items-center gap-2.5 rounded-[8px] px-2.5 text-body no-underline outline-none data-[disabled]:opacity-45 data-[highlighted]:bg-sunken pointer-coarse:h-11";
 
 export const menuPopupClass =
-  "max-h-(--available-height) min-w-[220px] origin-(--transform-origin) overflow-y-auto rounded-lg border border-line bg-surface p-1.5 shadow-lg outline-none transition-[opacity,scale] duration-(--duration-quick) ease-drey data-[ending-style]:opacity-0 data-[starting-style]:scale-[.98] data-[starting-style]:opacity-0";
+  "max-h-(--available-height) min-w-[220px] origin-(--transform-origin) overflow-y-auto rounded-lg border border-line bg-surface p-1.5 shadow-lg outline-none transition-[opacity,scale] duration-(--duration-quick) ease-drey data-[ending-style]:opacity-0 data-[starting-style]:scale-[.98] data-[starting-style]:opacity-0 data-[ending-style]:duration-(--duration-instant) data-[ending-style]:ease-exit";
 
 function Body({ item }: { item: MenuAction }) {
   return (
