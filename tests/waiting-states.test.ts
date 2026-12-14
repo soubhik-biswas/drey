@@ -3,7 +3,7 @@ import { freshEnv, scan, setupOwner } from "./helpers";
 import type { FakeS3 } from "./fake-s3";
 import { getDb } from "@/lib/db";
 import { pendingThumbs, wantThumbs } from "@/lib/thumbs";
-import { formatChecked } from "@/client/format";
+import { formatChecked, formatStorageRead } from "@/client/format";
 import { listingSignature } from "@/components/library/util";
 
 let fake: FakeS3;
@@ -90,8 +90,15 @@ describe("noticing that a folder changed", () => {
 
   it("says when it last checked in plain words", () => {
     const now = new Date(2026, 11, 12, 18, 0).getTime();
-    expect(formatChecked(new Date(2026, 11, 12, 17, 17).getTime(), { now })).toBe("Last checked 5:17 PM");
-    expect(formatChecked(new Date(2026, 11, 11, 9, 5).getTime(), { now })).toBe("Last checked yesterday at 9:05 AM");
+    expect(formatChecked(new Date(2026, 11, 12, 17, 17).getTime(), { now })).toBe("Folder checked 5:17 PM");
+    expect(formatChecked(new Date(2026, 11, 11, 9, 5).getTime(), { now })).toBe("Folder checked yesterday at 9:05 AM");
+  });
+
+  it("keeps one folder's check and the whole storage's read apart in words", () => {
+    const now = new Date(2026, 11, 14, 8, 30).getTime();
+    expect(formatChecked(new Date(2026, 11, 14, 8, 29).getTime(), { now })).toBe("Folder checked 8:29 AM");
+    expect(formatStorageRead(new Date(2026, 11, 14, 2, 55).getTime(), { now })).toBe("Whole storage read 2:55 AM");
+    expect(formatStorageRead(new Date(2026, 11, 13, 2, 55).getTime(), { now })).toBe("Whole storage read yesterday at 2:55 AM");
   });
 });
 

@@ -9,6 +9,7 @@ import { isScanning } from "./indexer";
 import { workerInfo } from "./worker";
 import { getSettings } from "./settings";
 import { pendingDeliveryCount } from "./webhooks";
+import { indexAge } from "./index-age";
 
 export type Tone = "ok" | "warn" | "bad" | "busy" | "idle";
 export type StatusCheck = { id: string; group: "app" | "storage"; label: string; tone: Tone; state: string; note: string; at?: number | null; atLabel?: string; fix?: { label: string; href: string } };
@@ -131,8 +132,18 @@ function scanCheck(b: BucketRow): StatusCheck {
   }
   if (!row.scan_finished_at) return check({ id, group: "storage", label, tone: "warn", state: "Not read yet", note: "Drey hasn't finished reading this storage yet.", fix: { label: "Check storage", href: "/settings/storage" } });
   const every = row.scan_every_min ? row.scan_every_min * 60_000 : scanEveryMs();
-  const stale = every && now() - row.scan_finished_at > every * 3;
-  return check({ id, group: "storage", label, tone: stale ? "warn" : "ok", state: stale ? "Out of date" : "Up to date", note: "", at: row.scan_finished_at, atLabel: "Last read", fix: stale ? { label: "Check storage", href: "/settings/storage" } : undefined });
+  const age = indexAge(row.scan_finished_at, every, now());
+  return check({
+    id,
+    group: "storage",
+    label,
+    tone: age.tone,
+    state: age.state,
+    note: age.note,
+    at: age.showLastRead ? row.scan_finished_at : null,
+    atLabel: "Last read",
+    fix: age.stale ? { label: "Check storage", href: "/settings/storage" } : undefined,
+  });
 }
 
 export async function runStatus() {

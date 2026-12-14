@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, errorText } from "@/client/api";
-import { formatChecked, monthLabel, timeLeft, WALL_CLOCK } from "@/client/format";
+import { formatStorageRead, monthLabel, timeLeft, WALL_CLOCK } from "@/client/format";
 import { Banner, Button, Chip, EmptyState, Icon, PageHeader, Select, Skeleton } from "@/components/ui";
 import { PhotoTile, type PhotoItem } from "@/components/photos/PhotoTile";
 import { TagDot, useTagMap } from "@/components/tags/TagParts";
@@ -265,7 +265,7 @@ export default function PhotosPage() {
 
       {!error && meta && (
         <p className="mb-2 flex min-h-8 flex-wrap items-center gap-x-1 text-small text-muted">
-          <span>{checked.checking ? "Checking your storage for new files" : checked.at ? formatChecked(checked.at) : "Not checked yet"}</span>
+          <span>{checked.checking ? "Reading your whole storage for new files" : checked.at ? formatStorageRead(checked.at) : "Storage not read yet"}</span>
           {checked.can && !checked.checking && (
             <Button size="sm" variant="ghost" icon="refresh" onClick={() => void checkNow()}>
               Check now

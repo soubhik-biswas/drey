@@ -99,9 +99,16 @@ export function formatWhen(ms: number, opts: DateOptions & { relative?: boolean;
   return `${word ? cap(word) : formatDay(ms, opts)} · ${time}`;
 }
 
-// "Last checked 5:17 PM", with the day once it is no longer today.
+const timeOrDay = (ms: number, opts: DateOptions) => (calendarDayOffset(ms, opts) === 0 ? formatTime(ms, opts) : formatWhen(ms, { ...opts, style: "sentence" }));
+
+// One folder compared with the storage: "Folder checked 5:17 PM", with the day once it is no longer today.
 export function formatChecked(ms: number, opts: DateOptions = {}): string {
-  return `Last checked ${calendarDayOffset(ms, opts) === 0 ? formatTime(ms, opts) : formatWhen(ms, { ...opts, style: "sentence" })}`;
+  return `Folder checked ${timeOrDay(ms, opts)}`;
+}
+
+// The whole storage read from end to end, which is what Photos is built from. A different fact from one folder's check.
+export function formatStorageRead(ms: number, opts: DateOptions = {}): string {
+  return `Whole storage read ${timeOrDay(ms, opts)}`;
 }
 
 // Time left for a count that is going down; null until it has moved.
