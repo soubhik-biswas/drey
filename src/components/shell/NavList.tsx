@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
-import { folderHref, formatBytes } from "@/client/format";
+import { folderHref } from "@/client/format";
 import { errorText } from "@/client/api";
 import { Avatar, Badge, Icon, cn, toast, type IconName } from "@/components/ui";
-import { ACCOUNT_HREF, GROUP_TONE, isActive, navGroups, roleLabel, signOut, type GroupId, type Me, type StorageItem } from "./nav";
+import { ACCOUNT_HREF, GROUP_TONE, isActive, navGroups, roleLabel, signOut, storageSummary, type GroupId, type Me, type StorageItem } from "./nav";
 import { inboxCount, inboxLabel, useAccessSummaryValue } from "@/components/access/summary-store";
 import { useWaitingCounts, waitingLabel } from "@/components/storage/waiting-store";
 
@@ -175,15 +175,28 @@ export function NavList({ me, storage, endingSoon, expanded = false }: NavListPr
 }
 
 export function StorageLine({ storage }: { storage: StorageItem[] }) {
-  if (!storage.length) return null;
-  const total = storage.reduce((a, s) => a + s.bytes, 0);
+  const s = storageSummary(storage);
+  if (!s) return null;
   return (
-    <p className="px-3 pt-3.5 pb-1 text-small text-muted">
-      <Link href="/cost" className="font-semibold text-ink no-underline hover:underline">
-        {formatBytes(total)} stored
-      </Link>
-      {storage.length > 1 && <span className="block text-caption font-normal">Across {storage.length} storage connections</span>}
-    </p>
+    <Link
+      href="/cost"
+      className="group/storage flex min-h-14 items-center gap-3 rounded-md px-3 py-2 text-ink no-underline transition-colors duration-(--duration-quick) ease-drey hover:bg-sunken"
+    >
+      <span className="grid size-9 shrink-0 place-items-center rounded-[9px] bg-group-manage-tint text-group-manage">
+        <Icon name="drive" size={18} duo />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block ellipsis text-body font-semibold tnum">
+          {s.size} <span className="font-normal text-muted">stored</span>
+        </span>
+        <span className={cn("block ellipsis text-caption font-normal", s.trouble ? "text-bad" : "text-muted")}>{s.trouble ?? s.where}</span>
+      </span>
+      <Icon
+        name="chev-r"
+        size={14}
+        className="shrink-0 text-muted opacity-0 transition-opacity duration-(--duration-quick) ease-drey group-hover/storage:opacity-100 group-focus-visible/storage:opacity-100 pointer-coarse:opacity-100"
+      />
+    </Link>
   );
 }
 

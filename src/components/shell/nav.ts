@@ -1,9 +1,20 @@
 import type { IconName } from "@/components/ui";
 import { api } from "@/client/api";
+import { formatBytes } from "@/client/format";
 
 export type Role = "owner" | "guest";
 export type Me = { name: string; role: Role; email: string };
 export type StorageItem = { id: number; name: string; reachable: boolean; bytes: number };
+
+export function storageSummary(storage: StorageItem[]): { size: string; where: string; trouble: string | null } | null {
+  if (!storage.length) return null;
+  const down = storage.filter((s) => !s.reachable).length;
+  return {
+    size: formatBytes(storage.reduce((a, s) => a + s.bytes, 0)),
+    where: storage.length > 1 ? `Across ${storage.length} storage connections` : `In ${storage[0].name}`,
+    trouble: !down ? null : storage.length === 1 ? "Can’t be reached right now" : `${down} of ${storage.length} can’t be reached`,
+  };
+}
 
 export type GroupId = "files" | "photos" | "sharing" | "protect" | "manage";
 
