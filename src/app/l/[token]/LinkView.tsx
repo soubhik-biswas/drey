@@ -6,12 +6,13 @@ import { useSearchParams } from "next/navigation";
 import { api, ApiError, errorText, LINK_PAUSED_EVENT, setLinkToken } from "@/client/api";
 import { linkAddress, linkBase, linkPlace } from "@/client/link-address";
 import { formatDateTime, formatDay, formatEnds, formatShortDate, formatWhen, ROLE_TEXT } from "@/client/format";
-import { Badge, Button, Field, IconButton, Input, Lockup, Mascot, Spinner, type MascotPose } from "@/components/ui";
+import { Badge, Button, Field, IconButton, Input, Lockup, Mascot, type MascotPose } from "@/components/ui";
 import { Browser, type BrowserLinks } from "@/components/Browser";
 import { Viewer } from "@/components/Viewer";
 import { UploadPanel } from "@/components/UploadPanel";
 import { roleOf } from "@/components/sharing/text";
 import { AskAccessForm } from "@/components/access/AskAccess";
+import { LinkWaiting } from "./LinkWaiting";
 
 type Info = {
   state: "ok" | "paused" | "ended" | "stopped" | "unknown";
@@ -117,11 +118,7 @@ export function LinkView({ token }: { token: string }) {
     );
   }
   if (!info) {
-    return (
-      <main className="grid min-h-dvh place-items-center">
-        <Spinner size={24} label="Opening the link" />
-      </main>
-    );
+    return <LinkWaiting />;
   }
 
   const owner = info.ownerName ?? "The owner";

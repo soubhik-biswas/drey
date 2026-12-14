@@ -5,8 +5,9 @@ import { api, ApiError, errorText } from "@/client/api";
 import { filesFromDrop, UploadManager, type UploadJob } from "@/client/uploader";
 import { formatBytes, formatDay, formatWhen, plural } from "@/client/format";
 import { flyIn } from "@/client/motion-sharing";
-import { Banner, Button, Field, FileName, fileKind, IconButton, Input, Lockup, Mascot, Spinner, cn, type MascotPose } from "@/components/ui";
+import { Banner, Button, Field, FileName, fileKind, IconButton, Input, Mascot, cn, type MascotPose } from "@/components/ui";
 import { PencilProgress } from "@/components/requests/PencilProgress";
+import { RequestFrame as Page, RequestOpening } from "./RequestFrame";
 import { sendLabel } from "./words";
 
 type Info = {
@@ -30,19 +31,6 @@ type Picked = { id: string; file: File; path: string };
 
 const ACTIVE = ["queued", "starting", "uploading"];
 const noJobs: UploadJob[] = [];
-
-function Page({ children, width = "max-w-[600px]" }: { children: React.ReactNode; width?: string }) {
-  return (
-    <div className="paper-dots min-h-dvh">
-      <header className="flex h-[72px] items-center px-8 max-sm:px-4">
-        <Lockup height={30} />
-      </header>
-      <main className={cn("mx-auto px-6 pt-12 pb-16 max-sm:px-4 max-sm:pt-4 max-sm:pb-0", width)}>
-        <div className="rounded-lg border border-line bg-surface p-7 shadow-md motion-safe:animate-rise-in max-sm:p-5">{children}</div>
-      </main>
-    </div>
-  );
-}
 
 function Note({ pose, title, children }: { pose: MascotPose; title: string; children: React.ReactNode }) {
   return (
@@ -188,9 +176,9 @@ export function RequestView({ token }: { token: string }) {
   }
   if (!info) {
     return (
-      <main className="grid min-h-dvh place-items-center">
-        <Spinner size={24} label="Opening the request" />
-      </main>
+      <Page>
+        <RequestOpening />
+      </Page>
     );
   }
 
