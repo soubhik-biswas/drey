@@ -3,10 +3,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { api, ApiError, errorText } from "@/client/api";
 import { filesFromDrop, UploadManager, type UploadJob } from "@/client/uploader";
-import { formatBytes, formatDay, formatWhen } from "@/client/format";
+import { formatBytes, formatDay, formatWhen, plural } from "@/client/format";
 import { flyIn } from "@/client/motion-sharing";
 import { Banner, Button, Field, FileName, fileKind, IconButton, Input, Lockup, Mascot, Spinner, cn, type MascotPose } from "@/components/ui";
 import { PencilProgress } from "@/components/requests/PencilProgress";
+import { sendLabel } from "./words";
 
 type Info = {
   state: "ok" | "paused" | "ended" | "stopped" | "unknown";
@@ -29,8 +30,6 @@ type Picked = { id: string; file: File; path: string };
 
 const ACTIVE = ["queued", "starting", "uploading"];
 const noJobs: UploadJob[] = [];
-
-const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-GB")} ${n === 1 ? one : many}`;
 
 function Page({ children, width = "max-w-[600px]" }: { children: React.ReactNode; width?: string }) {
   return (
@@ -387,7 +386,6 @@ export function RequestView({ token }: { token: string }) {
   const totalBytes = jobs.reduce((n, j) => n + j.file.size, 0);
   const loadedBytes = jobs.reduce((n, j) => n + (j.status === "done" ? j.file.size : j.loaded), 0);
   const settled = phase === "sending" && !active.length;
-  const fileWord = ready.length === 1 ? "file" : "files";
 
   return (
     <Page>
@@ -418,7 +416,7 @@ export function RequestView({ token }: { token: string }) {
           <div className="flex justify-center">
             <Mascot pose="carrying" size={90} drawKey="request-drop" />
           </div>
-          <p className="text-h3 text-ink">Drop your photos and videos here</p>
+          <p className="text-h3 text-ink">Drop your files here</p>
           <p className="mt-0.5 text-small text-muted">
             {limit ? `Any number, up to ${formatBytes(limit)} each. Full quality.` : "Any size, any number. Full quality."}
             {room !== null && ` Room for ${formatBytes(room)} more.`}
@@ -546,8 +544,8 @@ export function RequestView({ token }: { token: string }) {
 
       <div className="max-sm:sticky max-sm:bottom-0 max-sm:-mx-5 max-sm:mt-4 max-sm:border-t max-sm:border-line max-sm:bg-surface max-sm:px-5 max-sm:pt-3 max-sm:pb-[calc(12px+var(--safe-bottom))]">
         {phase === "pick" ? (
-          <Button variant="primary" size="lg" block icon="send" className="sm:mt-4" type="button" loading={starting} onClick={() => void send()}>
-            {starting ? "Starting" : `Send ${ready.length} ${fileWord}`}
+          <Button variant="primary" size="lg" block icon="send" className="sm:mt-4" type="button" disabled={!ready.length} loading={starting} onClick={() => void send()}>
+            {starting ? "Starting" : sendLabel(picked.length, ready.length)}
           </Button>
         ) : settled && failed.length ? (
           <Button variant="primary" size="lg" block icon="refresh" className="sm:mt-4" type="button" onClick={() => failed.forEach((j) => manager.retryJob(j.id))}>
