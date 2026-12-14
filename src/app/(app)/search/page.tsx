@@ -5,7 +5,7 @@ import Link from "next/link";
 import { api, errorText } from "@/client/api";
 import { useSaidOnce } from "@/client/said-once";
 import { KEYS } from "@/client/shortcuts";
-import { Banner, Button, EmptyState, Icon, IconButton, Kbd, PageHeader, SkeletonRows, Spinner } from "@/components/ui";
+import { Banner, Button, EmptyState, Icon, IconButton, Kbd, PageHeader, SkeletonRows, Spinner, useEdgeFade } from "@/components/ui";
 import { useShortcutLabel } from "@/components/shell/palette-store";
 import { ContentResults, FilterMenu, NameResults, PhotoResults, SectionLabel, hasPhotoTile, type FilterOption, type Hit } from "@/components/search/SearchParts";
 import { INSIDE_FILES, resultCount, searchStatus } from "@/components/search/words";
@@ -40,6 +40,7 @@ export default function SearchPage() {
   const [shared, setShared] = useState("");
   const [bucket, setBucket] = useState("");
   const [buckets, setBuckets] = useState<{ id: number; name: string }[]>([]);
+  const filters = useEdgeFade<HTMLDivElement>({ key: buckets.length });
   const [isOwner, setIsOwner] = useState(false);
   const [contentSearch, setContentSearch] = useState<boolean | null>(null);
   const [result, setResult] = useState<{ hits: Hit[]; stats?: { names?: number; docs?: number; ms?: number } } | null>(null);
@@ -158,7 +159,7 @@ export default function SearchPage() {
         )}
       </div>
 
-      <div role="group" aria-label="Filters" className="-mx-1 mb-5 flex gap-2 overflow-x-auto px-1 py-1 md:flex-wrap md:overflow-visible">
+      <div ref={filters.ref} style={filters.style} role="group" aria-label="Filters" className="-mx-1 mb-5 flex gap-2 overflow-x-auto px-1 py-1 [scrollbar-width:none] md:flex-wrap md:overflow-visible">
         {buckets.length > 1 && (
           <FilterMenu
             name="Storage"

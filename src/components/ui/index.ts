@@ -17,6 +17,7 @@ export { toast, useToast, toastManager, ToastHost, type ToastOptions, type Toast
 export { Banner, InlinePanel, toneIcon, type BannerProps, type InlinePanelProps, type Tone } from "./Banner";
 export { Badge, Chip, StatusMark, StatusDot, type BadgeTone, type ChipProps, type StorageState, type DotTone } from "./Badge";
 export { Tabs, TabLinks, type TabsProps, type TabItem, type TabLinkItem } from "./Tabs";
+export { useEdgeFade } from "./edge-fade";
 export { Breadcrumbs, type Crumb } from "./Breadcrumbs";
 export { Progress, ProgressRing, type ProgressTone } from "./Progress";
 export { Meter, type MeterProps, type MeterSegment, type MeterTone } from "./Meter";

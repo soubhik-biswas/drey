@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { formatStorageRead, monthLabel, timeLeft, WALL_CLOCK } from "@/client/format";
-import { Banner, Button, Chip, EmptyState, Icon, PageHeader, Select, Skeleton } from "@/components/ui";
+import { Banner, Button, Chip, EmptyState, Icon, PageHeader, Select, Skeleton, useEdgeFade } from "@/components/ui";
 import { PhotoTile, type PhotoItem } from "@/components/photos/PhotoTile";
 import { TagDot, useTagMap } from "@/components/tags/TagParts";
 import { PhotoSelectBar, usePhotoSelection } from "@/components/photos/PhotoSelection";
@@ -174,6 +174,7 @@ export default function PhotosPage() {
   const currentYear = year ?? years[0];
   const filtered = Boolean(kind || bucket || tag);
   const tagChips = tagCounts.map((c) => ({ ...c, tag: tagMap.get(c.id) })).filter((c) => c.tag);
+  const tagRow = useEdgeFade<HTMLDivElement>({ key: tagChips.length });
 
   return (
     <div className="relative">
@@ -248,7 +249,7 @@ export default function PhotosPage() {
       </div>
 
       {tagChips.length > 0 && (
-        <div role="group" aria-label="Tags" className="-mx-1 mb-3 flex items-center gap-2 overflow-x-auto px-1 py-1 md:flex-wrap md:overflow-visible">
+        <div ref={tagRow.ref} style={tagRow.style} role="group" aria-label="Tags" className="-mx-1 mb-3 flex items-center gap-2 overflow-x-auto px-1 py-1 [scrollbar-width:none] md:flex-wrap md:overflow-visible">
           <span className="shrink-0 text-label tracking-[0.06em] text-muted uppercase">Tags</span>
           {tagChips.map((c) => {
             const on = tag === String(c.id);
