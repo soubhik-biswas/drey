@@ -223,7 +223,7 @@ export default function PhotoSearchPage() {
 
       <div className="mt-5 mb-3 flex min-h-10 flex-wrap items-center gap-3" aria-live="polite">
         <b className="text-body font-semibold text-ink">
-          {result ? `${result.total.toLocaleString("en-GB")} ${result.total === 1 ? "match" : "matches"}` : "Searching…"}
+          {result ? `${result.total.toLocaleString("en-GB")} ${result.total === 1 ? "match" : "matches"}` : error ? "Search didn’t finish" : rangeBad ? "Fix the dates to search" : "Searching…"}
         </b>
         {f?.from && f?.to && !rangeBad && (
           <span className="text-small text-muted">

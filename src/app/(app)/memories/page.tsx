@@ -231,7 +231,7 @@ export default function MemoriesPage() {
               <>
                 {" "}
                 {data.hidden === 1 ? "1 memory from today is hidden." : `${data.hidden.toLocaleString("en-GB")} memories from today are hidden.`}{" "}
-                <button type="button" className="hit-area font-semibold text-link underline underline-offset-3" disabled={busy} onClick={() => void showHidden()}>
+                <button type="button" className="hit-area font-semibold text-link underline underline-offset-3 disabled:opacity-60" disabled={busy} aria-busy={busy || undefined} onClick={() => void showHidden()}>
                   Show {data.hidden === 1 ? "it" : "them"} again
                 </button>
               </>

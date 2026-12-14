@@ -10,10 +10,12 @@ import { softImage } from "@/client/soft-image";
 
 export function PlaceCard({ place, canEdit, onChange }: { place: Place; canEdit: boolean; onChange: (p: Place | null, id: number) => void }) {
   const [renaming, setRenaming] = useState(false);
+  const [saving, setSaving] = useState(false);
   const href = `/places/${place.id}`;
   const note = nameNote(place);
 
   async function change(next: { name?: string | null; hidden?: boolean }, done: string, undo?: { hidden?: boolean; name?: string | null }) {
+    setSaving(true);
     try {
       const saved = await savePlace(place.id, next);
       onChange(saved, place.id);
@@ -21,6 +23,8 @@ export function PlaceCard({ place, canEdit, onChange }: { place: Place; canEdit:
       else toast.ok(done);
     } catch (err) {
       toast.error("Couldn't change this place", { description: errorText(err), action: { label: "Try again", onClick: () => void change(next, done, undo) } });
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -35,7 +39,10 @@ export function PlaceCard({ place, canEdit, onChange }: { place: Place; canEdit:
   ];
 
   return (
-    <li className={cn(cardClass({ padding: "none", interactive: !renaming }), "group relative flex flex-col motion-safe:animate-rise-in has-[a:focus-visible]:shadow-(--focus-ring)")}>
+    <li
+      aria-busy={saving || undefined}
+      className={cn(cardClass({ padding: "none", interactive: !renaming }), "group relative flex flex-col aria-busy:opacity-60 motion-safe:animate-rise-in has-[a:focus-visible]:shadow-(--focus-ring)")}
+    >
       <div className="aspect-[4/3] overflow-hidden rounded-t-[13px] bg-sunken">
         {place.cover?.thumb ? (
           // eslint-disable-next-line @next/next/no-img-element
