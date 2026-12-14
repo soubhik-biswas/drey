@@ -250,7 +250,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
 
   const frame = embedded
     ? "relative flex h-[min(88dvh,900px)] min-h-[520px] flex-col overflow-hidden rounded-lg border border-line bg-paper"
-    : "fixed inset-0 z-40 flex flex-col bg-paper pt-safe px-safe";
+    : "fixed inset-0 z-(--layer-viewer) flex flex-col bg-paper pt-safe px-safe";
 
   if (error) {
     const folderUrl = pathname.startsWith("/v/") ? pathname.replace(/^\/v\//, "/b/").replace(/\/[^/]*$/, "") : "/";

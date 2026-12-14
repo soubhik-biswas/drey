@@ -157,7 +157,7 @@ export function UploadPanel({ bottomBar = true, viewerBar = false }: { bottomBar
       ref={trayRef}
       aria-label="Uploads and background work"
       className={cn(
-        "fixed z-40 flex flex-col overflow-hidden border border-line bg-surface text-body text-ink motion-safe:animate-rise-in",
+        "fixed z-(--layer-tray) flex flex-col overflow-hidden border border-line bg-surface text-body text-ink motion-safe:animate-rise-in",
         "max-md:inset-x-0 max-md:rounded-t-[24px] max-md:border-x-0 max-md:border-b-0 max-md:shadow-[0_-12px_40px_rgba(20,27,43,.18)]",
         bottomBar
           ? "max-md:bottom-[calc(var(--bottombar-height)+var(--safe-bottom))]"

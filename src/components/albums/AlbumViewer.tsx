@@ -175,7 +175,7 @@ export function AlbumViewer(props: AlbumViewerProps) {
   const entries = menu?.(item) ?? [];
 
   return (
-    <div role="dialog" aria-modal="true" aria-label={`${title}: ${item.name}`} className="fixed inset-0 z-40 flex flex-col bg-paper pt-safe px-safe motion-safe:animate-fade-in">
+    <div role="dialog" aria-modal="true" aria-label={`${title}: ${item.name}`} className="fixed inset-0 z-(--layer-viewer) flex flex-col bg-paper pt-safe px-safe motion-safe:animate-fade-in">
       <header className="flex h-(--topbar-height) shrink-0 items-center gap-2 border-b border-line px-4 max-md:px-2">
         <IconButton ref={closeRef} icon="arrow-l" label={`Back to ${title}`} onClick={onClose} />
         <div className="min-w-0 flex-1 px-1">
