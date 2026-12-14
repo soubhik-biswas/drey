@@ -117,20 +117,32 @@ describe("mass-delete guard", () => {
     expect((await owner.patch("/protection", { deleteFiles: 3 })).status).toBe(400);
     await owner.patch("/protection", { deleteFiles: 10 });
 
-    const check = await owner.post("/files/delete-check", { bucket: bucketId, keys: ["Wedding/"] });
-    expect(check.data).toMatchObject({ files: 12, needsConfirm: true, phrase: "delete 12", limitFiles: 10 });
+    const check = await owner.post("/files/delete-check", { bucket: bucketId, keys: ["Wedding/", "solo.txt"] });
+    expect(check.data).toMatchObject({ files: 13, needsConfirm: true, phrase: "delete 13", limitFiles: 10, why: "limit" });
     expect((await owner.post("/files/delete-check", { bucket: bucketId, keys: ["solo.txt"] })).data.needsConfirm).toBe(false);
 
-    const refused = await owner.post("/files/delete", { bucket: bucketId, keys: ["Wedding/"] });
+    const refused = await owner.post("/files/delete", { bucket: bucketId, keys: ["Wedding/", "solo.txt"] });
     expect(refused.status).toBe(409);
-    expect(refused.data.error).toMatchObject({ code: "confirm_mass_delete", phrase: "delete 12" });
+    expect(refused.data.error).toMatchObject({ code: "confirm_mass_delete", phrase: "delete 13" });
     expect(fake.liveKeys("family-drive")).toHaveLength(13);
-    expect((await owner.post("/files/delete", { bucket: bucketId, keys: ["Wedding/"], confirm: "delete 11" })).status).toBe(409);
+    expect((await owner.post("/files/delete", { bucket: bucketId, keys: ["Wedding/", "solo.txt"], confirm: "delete 12" })).status).toBe(409);
 
-    const ok = await owner.post("/files/delete", { bucket: bucketId, keys: ["Wedding/"], confirm: "Delete 12" });
+    const ok = await owner.post("/files/delete", { bucket: bucketId, keys: ["Wedding/", "solo.txt"], confirm: "Delete 13" });
     expect(ok.status).toBe(200);
-    expect(fake.liveKeys("family-drive")).toEqual(["solo.txt"]);
-    expect((await owner.post("/files/delete", { bucket: bucketId, keys: ["solo.txt"] })).status).toBe(200);
+    expect(fake.liveKeys("family-drive")).toEqual([]);
+  });
+
+  it("asks for the folder's name, not a number, when one folder is past the limit", async () => {
+    const { owner, bucketId } = await setupOwner(fake);
+    for (let i = 0; i < 12; i++) fake.put("family-drive", `Wedding/p${i}.jpg`, "x");
+    await scan(owner, bucketId);
+    await owner.patch("/protection", { deleteFiles: 10 });
+
+    const check = await owner.post("/files/delete-check", { bucket: bucketId, keys: ["Wedding/"] });
+    expect(check.data).toMatchObject({ files: 12, needsConfirm: true, phrase: "Wedding", why: "limit", folders: 1 });
+    expect((await owner.post("/files/delete", { bucket: bucketId, keys: ["Wedding/"], confirm: "delete 12" })).status).toBe(409);
+    expect((await owner.post("/files/delete", { bucket: bucketId, keys: ["Wedding/"], confirm: " wedding " })).status).toBe(200);
+    expect(fake.liveKeys("family-drive")).toEqual([]);
   });
 
   it("needs the phrase past the size limit too", async () => {
@@ -141,6 +153,65 @@ describe("mass-delete guard", () => {
     const r = await owner.post("/files/delete", { bucket: bucketId, keys: ["huge.mov"] });
     expect(r.status).toBe(409);
     expect(r.data.error.phrase).toBe("delete 1");
+  });
+
+  it("will not delete a folder for good until its name is typed", async () => {
+    const { owner, bucketId } = await setupOwner(fake, { versioning: false });
+    fake.put("family-drive", "Trip/a.jpg", "abc");
+    fake.put("family-drive", "Trip/Day 1/b.jpg", "abcd");
+    fake.put("family-drive", "solo.txt", "x");
+    await scan(owner, bucketId);
+
+    const check = await owner.post("/files/delete-check", { bucket: bucketId, keys: ["Trip/"] });
+    expect(check.data).toMatchObject({ files: 2, bytes: 7, needsConfirm: true, phrase: "Trip", why: "folder", permanent: true, folders: 1 });
+
+    const refused = await owner.post("/files/delete", { bucket: bucketId, keys: ["Trip/"] });
+    expect(refused.status).toBe(409);
+    expect(refused.data.error).toMatchObject({ code: "confirm_folder_delete", phrase: "Trip", files: 2 });
+    expect((await owner.post("/files/delete", { bucket: bucketId, keys: ["Trip/"], confirm: "Trips" })).status).toBe(409);
+    expect(fake.liveKeys("family-drive")).toHaveLength(3);
+    expect((await owner.get("/notifications")).data.notifications.some((n: { type: string }) => n.type === "big_delete")).toBe(false);
+
+    expect((await owner.post("/files/delete-check", { bucket: bucketId, keys: ["solo.txt"] })).data.needsConfirm).toBe(false);
+    expect((await owner.post("/files/delete", { bucket: bucketId, keys: ["Trip/"], confirm: "trip" })).status).toBe(200);
+    expect(fake.liveKeys("family-drive")).toEqual(["solo.txt"]);
+  });
+
+  it("lets an empty folder go without typing, even where deletes are for good", async () => {
+    const { owner, bucketId } = await setupOwner(fake, { versioning: false });
+    expect((await owner.post("/folders", { bucket: bucketId, prefix: "", name: "Empty" })).status).toBe(200);
+    const check = await owner.post("/files/delete-check", { bucket: bucketId, keys: ["Empty/"] });
+    expect(check.data).toMatchObject({ files: 0, needsConfirm: false, why: null });
+    expect((await owner.post("/files/delete", { bucket: bucketId, keys: ["Empty/"] })).status).toBe(200);
+  });
+
+  it("asks for the name of a folder with more than 100 files even when it can be brought back", async () => {
+    const { owner, bucketId } = await setupOwner(fake);
+    for (let i = 0; i < 101; i++) fake.put("family-drive", `Big/p${i}.jpg`, "x");
+    for (let i = 0; i < 100; i++) fake.put("family-drive", `Fine/p${i}.jpg`, "x");
+    await scan(owner, bucketId);
+
+    expect((await owner.post("/files/delete-check", { bucket: bucketId, keys: ["Fine/"] })).data).toMatchObject({ files: 100, needsConfirm: false, permanent: false });
+    const big = await owner.post("/files/delete-check", { bucket: bucketId, keys: ["Big/"] });
+    expect(big.data).toMatchObject({ files: 101, needsConfirm: true, phrase: "Big", why: "folder", permanent: false });
+    expect((await owner.post("/files/delete", { bucket: bucketId, keys: ["Big/"] })).status).toBe(409);
+    expect(fake.liveKeys("family-drive").filter((k) => k.startsWith("Big/"))).toHaveLength(101);
+
+    const both = await owner.post("/files/delete-check", { bucket: bucketId, keys: ["Big/", "Fine/"] });
+    expect(both.data).toMatchObject({ files: 201, needsConfirm: true, phrase: "delete 201", why: "folder", folders: 2 });
+    expect((await owner.post("/files/delete", { bucket: bucketId, keys: ["Big/", "Fine/"], confirm: "Big" })).status).toBe(409);
+    expect((await owner.post("/files/delete", { bucket: bucketId, keys: ["Big/", "Fine/"], confirm: "delete 201" })).status).toBe(200);
+    expect(fake.liveKeys("family-drive")).toEqual([]);
+  });
+
+  it("leaves scripts on access tokens to the size limit alone", async () => {
+    const { owner, bucketId } = await setupOwner(fake, { versioning: false });
+    fake.put("family-drive", "Trip/a.jpg", "x");
+    await scan(owner, bucketId);
+    const t = await owner.post("/tokens", { name: "cleanup-script", role: "editor" });
+    const script = new Client({ authorization: `Bearer ${t.data.token}` });
+    expect((await script.post("/files/delete-check", { bucket: bucketId, keys: ["Trip/"] })).data.needsConfirm).toBe(false);
+    expect((await script.post("/files/delete", { bucket: bucketId, keys: ["Trip/"] })).status).toBe(200);
   });
 
   it("checks permissions before measuring", async () => {

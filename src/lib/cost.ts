@@ -3,7 +3,8 @@ import { badRequest, HttpError } from "./errors";
 import { logActivity } from "./activity";
 import { getSettings } from "./settings";
 import { rangeEnd } from "./indexer";
-import { isFolderKey } from "./paths";
+import { isFolderKey, nameOf } from "./paths";
+import { getBucket } from "./buckets";
 import type { Principal } from "./access";
 
 export const PRICES_AS_OF = "2026-11-21";
@@ -283,16 +284,35 @@ export function checkUploadBudget(p: Principal, size: number) {
   );
 }
 
-export type DeleteSize = { files: number; bytes: number; needsConfirm: boolean; phrase: string; limitFiles: number; limitGb: number };
+export type DeleteSize = {
+  files: number;
+  bytes: number;
+  needsConfirm: boolean;
+  phrase: string;
+  limitFiles: number;
+  limitGb: number;
+  folders: number;
+  permanent: boolean;
+  why: "limit" | "folder" | null;
+};
 
-export function measureDelete(bucketId: number, keys: string[]): DeleteSize {
+// A folder with more files than this asks for its name before it is deleted.
+export const FOLDER_TYPED_OVER = 100;
+
+export const normalisePhrase = (v: string) => v.normalize("NFC").trim().toLowerCase().replace(/\s+/g, " ").replace(/,/g, "");
+
+// folderRule is off for access tokens: the typed name guards a person's slip, not a script.
+export function measureDelete(bucketId: number, keys: string[], opts: { folderRule?: boolean } = {}): DeleteSize {
   const d = getDb();
   const one = d.prepare("select size from objects where bucket_id = ? and key = ?");
   const under = d.prepare("select count(*) as n, coalesce(sum(size), 0) as bytes from objects where bucket_id = ? and key >= ? and key < ?");
   let files = 0;
   let bytes = 0;
-  for (const k of new Set(keys)) {
+  let folders = 0;
+  const unique = [...new Set(keys)];
+  for (const k of unique) {
     if (isFolderKey(k)) {
+      folders += 1;
       const r = under.get(bucketId, k, rangeEnd(k)) as { n: number; bytes: number };
       files += r.n;
       bytes += r.bytes;
@@ -303,28 +323,31 @@ export function measureDelete(bucketId: number, keys: string[]): DeleteSize {
     }
   }
   const p = getProtection();
+  const permanent = getBucket(bucketId).versioning !== "Enabled";
+  const overLimit = files > p.deleteFiles || bytes > p.deleteGb * GB;
+  const wholeFolder = opts.folderRule !== false && folders > 0 && files > 0 && (permanent || files > FOLDER_TYPED_OVER);
   return {
     files,
     bytes,
-    needsConfirm: files > p.deleteFiles || bytes > p.deleteGb * GB,
-    phrase: `delete ${files}`,
+    needsConfirm: overLimit || wholeFolder,
+    phrase: unique.length === 1 && folders === 1 ? nameOf(unique[0]) : `delete ${files}`,
     limitFiles: p.deleteFiles,
     limitGb: p.deleteGb,
+    folders,
+    permanent,
+    why: overLimit ? "limit" : wholeFolder ? "folder" : null,
   };
 }
 
-export function requireDeleteConfirm(bucketId: number, keys: string[], confirm: unknown): DeleteSize {
-  const m = measureDelete(bucketId, keys);
+export function requireDeleteConfirm(bucketId: number, keys: string[], confirm: unknown, opts: { folderRule?: boolean } = {}): DeleteSize {
+  const m = measureDelete(bucketId, keys, opts);
   if (!m.needsConfirm) return m;
-  const typed = typeof confirm === "string" ? confirm.trim().toLowerCase().replace(/\s+/g, " ").replace(/,/g, "") : "";
-  if (typed !== m.phrase) {
-    throw new HttpError(409, `That's a big deletion: ${m.files.toLocaleString("en-GB")} files. Type “${m.phrase}” to confirm.`, "confirm_mass_delete", {
-      files: m.files,
-      bytes: m.bytes,
-      phrase: m.phrase,
-      limitFiles: m.limitFiles,
-      limitGb: m.limitGb,
-    });
+  if (typeof confirm === "string" && normalisePhrase(confirm) === normalisePhrase(m.phrase)) return m;
+  const count = `${m.files.toLocaleString("en-GB")} ${m.files === 1 ? "file" : "files"}`;
+  const extra = { files: m.files, bytes: m.bytes, phrase: m.phrase, limitFiles: m.limitFiles, limitGb: m.limitGb, why: m.why };
+  if (m.why === "folder") {
+    const what = m.permanent ? `This deletes ${count} for good` : `That's a whole folder: ${count}`;
+    throw new HttpError(409, `${what}. Type “${m.phrase}” to confirm.`, "confirm_folder_delete", extra);
   }
-  return m;
+  throw new HttpError(409, `That's a big deletion: ${count}. Type “${m.phrase}” to confirm.`, "confirm_mass_delete", extra);
 }

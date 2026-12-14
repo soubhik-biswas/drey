@@ -446,7 +446,8 @@ route("POST", "/files/delete", async (ctx) => {
   if (!keys.length) throw badRequest("Pick something to delete.");
   for (const k of keys) requireRole(ctx.principal, bucket.id, k, "modify");
   assertUnlocked(bucket.id, keys);
-  const measured = measureDelete(bucket.id, keys);
+  const folderRule = ctx.principal.type !== "token";
+  const measured = measureDelete(bucket.id, keys, { folderRule });
   const waiting = waitingPauseFor(ctx.principal, bucket.id, keys);
   if (waiting || shouldPause(ctx.principal, measured)) {
     const paused = waiting ?? (await pauseDelete(ctx.principal, bucket, keys, measured));
@@ -454,7 +455,7 @@ route("POST", "/files/delete", async (ctx) => {
   }
   let size: ReturnType<typeof requireDeleteConfirm>;
   try {
-    size = requireDeleteConfirm(bucket.id, keys, ctx.body.confirm);
+    size = requireDeleteConfirm(bucket.id, keys, ctx.body.confirm, { folderRule });
   } catch (err) {
     notifyBigDeletePaused(ctx.principal, bucket.id, keys, err);
     throw err;

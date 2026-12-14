@@ -76,7 +76,7 @@ route("POST", "/files/delete-check", (ctx) => {
   const keys = strList(ctx.body.keys);
   if (keys.length > 100_000) throw badRequest("Pick fewer items.");
   for (const k of keys) requireRole(ctx.principal, bucket.id, k, "modify");
-  return measureDelete(bucket.id, keys);
+  return measureDelete(bucket.id, keys, { folderRule: ctx.principal.type !== "token" });
 });
 
 function safetyJson() {
