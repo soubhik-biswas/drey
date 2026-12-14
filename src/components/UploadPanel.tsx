@@ -4,10 +4,13 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalSto
 import { uploads, type UploadJob } from "@/client/uploader";
 import { formatBytes } from "@/client/format";
 import { riseIn } from "@/client/motion";
-import { Button, Icon, IconButton, Progress, ProgressRing, cn } from "@/components/ui";
+import { entryText, tray, trayHeading, type TrayEntry } from "@/client/tray";
+import { Button, Icon, IconButton, Progress, ProgressRing, cn, useMediaQuery } from "@/components/ui";
+import { TrayRow } from "@/components/upload/TrayRow";
 import { UploadRow } from "@/components/upload/UploadRow";
 
 const empty: UploadJob[] = [];
+const none: TrayEntry[] = [];
 
 export function useUploads() {
   const m = uploads();
@@ -15,6 +18,15 @@ export function useUploads() {
     (fn) => m.subscribe(fn),
     () => m.jobs,
     () => empty,
+  );
+}
+
+export function useTray() {
+  const t = tray();
+  return useSyncExternalStore(
+    (fn) => t.subscribe(fn),
+    () => t.entries,
+    () => none,
   );
 }
 
@@ -36,17 +48,22 @@ export function UploadPanel({ bottomBar = true, viewerBar = false }: { bottomBar
   const jobs = useUploads();
   const m = uploads();
   const active = jobs.filter((j) => ["queued", "starting", "uploading"].includes(j.status));
-  const [collapsed, setCollapsed] = useState(false);
+  const t = tray();
+  const entries = useTray();
+  const narrow = useMediaQuery("(max-width: 767px)");
+  const [fold, setFold] = useState<boolean | null>(null);
+  // With nothing uploading, a phone shows the one-line header until it is opened.
+  const collapsed = fold ?? (narrow && !jobs.length);
   const listId = useId();
   const listRef = useRef<HTMLUListElement>(null);
   const seen = useRef(new Set<string>());
   const tweens = useRef<{ kill: () => void }[]>([]);
   const trayRef = useRef<HTMLElement>(null);
-  const hasJobs = jobs.length > 0;
+  const shown = jobs.length > 0 || entries.length > 0;
 
   useLayoutEffect(() => {
     const el = trayRef.current;
-    if (!hasJobs || !el) return;
+    if (!shown || !el) return;
     const root = document.documentElement;
     const ro = new ResizeObserver(() => root.style.setProperty("--tray-height", `${el.offsetHeight}px`));
     ro.observe(el);
@@ -54,7 +71,14 @@ export function UploadPanel({ bottomBar = true, viewerBar = false }: { bottomBar
       ro.disconnect();
       root.style.removeProperty("--tray-height");
     };
-  }, [hasJobs]);
+  }, [shown]);
+
+  useEffect(() => {
+    const next = t.nextLeave();
+    if (next === undefined) return;
+    const timer = window.setTimeout(() => t.sweep(), Math.max(0, next - Date.now()) + 50);
+    return () => window.clearTimeout(timer);
+  }, [t, entries]);
 
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => {
@@ -67,11 +91,11 @@ export function UploadPanel({ bottomBar = true, viewerBar = false }: { bottomBar
   const conflictCount = jobs.filter((j) => j.status === "conflict").length;
   const lastConflicts = useRef(0);
   useEffect(() => {
-    if (conflictCount > lastConflicts.current) setCollapsed(false);
+    if (conflictCount > lastConflicts.current) setFold(false);
     lastConflicts.current = conflictCount;
   }, [conflictCount]);
 
-  const idKey = jobs.map((j) => j.id).join("|");
+  const idKey = [...entries, ...jobs].map((j) => j.id).join("|");
   useLayoutEffect(() => {
     const ids = new Set(idKey.split("|"));
     for (const id of seen.current) if (!ids.has(id)) seen.current.delete(id);
@@ -96,7 +120,10 @@ export function UploadPanel({ bottomBar = true, viewerBar = false }: { bottomBar
   const speed = rate.current && elapsed > 3 ? (doneBytes - rate.current.bytes) / elapsed : 0;
   const eta = speed > 0 ? Math.round((totalBytes - doneBytes) / speed / 60) : null;
 
-  if (!jobs.length) return null;
+  if (!shown) return null;
+  const hasJobs = jobs.length > 0;
+  const running = entries.filter((e) => e.state === "running").length;
+  const said = entries.find((e) => e.announce && e.state !== "running");
   const conflicts = jobs.filter((j) => j.status === "conflict");
   const paused = jobs.some((j) => j.status === "paused");
   const failed = jobs.filter((j) => j.status === "error").length;
@@ -106,28 +133,24 @@ export function UploadPanel({ bottomBar = true, viewerBar = false }: { bottomBar
   const allSent = !active.length && !conflicts.length && !paused && !failed && doneCount > 0;
   const folder = folderName(jobs);
 
-  const title = active.length
-    ? `Uploading ${plural(active.length, "file")}`
-    : conflicts.length
-      ? `${plural(conflicts.length, "file")} need${conflicts.length === 1 ? "s" : ""} a choice`
-      : paused
-        ? "Uploads paused"
-        : allSent
-          ? "All sent"
-          : "Uploads finished";
+  const stuck = entries.filter((e) => e.state === "failed").length;
+  const title = trayHeading({ running: active.length + running, conflicts: conflicts.length, paused, failed: failed + stuck });
   const note = active.length
-    ? `${doneCount.toLocaleString("en-GB")} of ${counted.length.toLocaleString("en-GB")}${eta !== null ? ` · ${etaText(eta)}` : ""}`
-    : allSent && folder
-      ? `In ${folder}`
-      : failed
-        ? `${plural(failed, "file")} didn't finish`
-        : `${doneCount.toLocaleString("en-GB")} of ${counted.length.toLocaleString("en-GB")}`;
-  const announce = active.length ? "Uploading files" : failed && title === "Uploads finished" ? `${title}. ${note}` : title;
+    ? `Uploading ${doneCount.toLocaleString("en-GB")} of ${counted.length.toLocaleString("en-GB")}${eta !== null ? ` · ${etaText(eta)}` : ""}`
+    : !hasJobs
+      ? entries[0] && entryText(entries[0])
+      : allSent && folder
+        ? `Sent to ${folder}`
+        : failed
+          ? `${plural(failed, "file")} didn't upload`
+          : `${doneCount.toLocaleString("en-GB")} of ${counted.length.toLocaleString("en-GB")} sent`;
+  const announce = active.length ? "Uploading files" : failed ? `Uploads finished. ${plural(failed, "file")} didn't upload` : allSent ? "All files sent" : title;
+  const finished = entries.some((e) => e.state !== "running");
 
   return (
     <aside
       ref={trayRef}
-      aria-label="Uploads"
+      aria-label="Uploads and background work"
       className={cn(
         "fixed z-40 flex flex-col overflow-hidden border border-line bg-surface text-body text-ink motion-safe:animate-rise-in",
         "max-md:inset-x-0 max-md:rounded-t-[24px] max-md:border-x-0 max-md:border-b-0 max-md:shadow-[0_-12px_40px_rgba(20,27,43,.18)]",
@@ -136,37 +159,53 @@ export function UploadPanel({ bottomBar = true, viewerBar = false }: { bottomBar
           : viewerBar
             ? "max-md:bottom-[calc(65px+var(--safe-bottom))]"
             : "max-md:bottom-0 max-md:pb-safe",
-        "md:right-5 md:bottom-[calc(20px+var(--safe-bottom))] md:w-[420px] md:max-w-[calc(100vw-40px)] md:rounded-[16px] md:shadow-xl",
+        "md:right-5 md:bottom-[calc(20px+var(--safe-bottom))] md:max-w-[calc(100vw-40px)] md:rounded-[16px] md:shadow-xl",
+        hasJobs ? "md:w-[420px]" : "md:w-[340px]",
         "lg:right-6 lg:bottom-[calc(24px+var(--safe-bottom))]",
       )}
     >
       <span aria-hidden="true" className="mx-auto mt-2.5 mb-0.5 block h-[5px] w-10 rounded-[3px] bg-line-strong md:hidden" />
       <div className="flex items-center gap-3 px-4 py-3.5 max-md:pt-2">
-        <ProgressRing value={percent} done={allSent} label={allSent ? "All files sent" : `Upload progress, ${percent}%`} />
+        {hasJobs ? (
+          <ProgressRing value={percent} done={allSent} label={allSent ? "All files sent" : `Upload progress, ${percent}%`} />
+        ) : (
+          <Icon
+            name={running ? "loading" : stuck ? "error" : "ok"}
+            size={20}
+            className={running ? "text-muted motion-safe:animate-spin" : stuck ? "text-bad" : "text-ok"}
+          />
+        )}
         <div className="min-w-0 flex-1">
           <b className="block font-semibold ellipsis">{title}</b>
-          <span className="block text-caption font-normal text-muted ellipsis">{note}</span>
+          {note && <span className="block text-caption font-normal text-muted ellipsis">{note}</span>}
+          {hasJobs && (
+            <span className="sr-only" role="status">
+              {announce}
+            </span>
+          )}
           <span className="sr-only" role="status">
-            {announce}
+            {said?.title}
           </span>
         </div>
         <IconButton
           icon="chev-d"
-          label={collapsed ? "Show uploads" : "Hide uploads"}
+          label={collapsed ? "Show the list" : "Hide the list"}
           dense
           variant="ghost"
           aria-expanded={!collapsed}
           aria-controls={listId}
-          onClick={() => setCollapsed((c) => !c)}
+          onClick={() => setFold(!collapsed)}
           className={cn("transition-[rotate] duration-(--duration-quick) ease-move", collapsed && "rotate-180")}
         />
       </div>
-      <div className="px-4 pb-3">
-        <Progress value={percent} tone={failed && !active.length ? "bad" : "action"} label="All uploads" />
-        <p className="mt-1.5 text-caption font-normal text-muted">
-          {formatBytes(doneBytes)} of {formatBytes(totalBytes)}
-        </p>
-      </div>
+      {hasJobs && (
+        <div className="px-4 pb-3">
+          <Progress value={percent} tone={failed && !active.length ? "bad" : "action"} label="All uploads" />
+          <p className="mt-1.5 text-caption font-normal text-muted">
+            {formatBytes(doneBytes)} of {formatBytes(totalBytes)}
+          </p>
+        </div>
+      )}
       {!collapsed && (
         <div id={listId}>
           {conflicts.length > 1 && (
@@ -192,29 +231,46 @@ export function UploadPanel({ bottomBar = true, viewerBar = false }: { bottomBar
             </div>
           )}
           <ul ref={listRef} className="m-0 max-h-[min(360px,45dvh)] list-none overflow-y-auto overscroll-contain p-0 max-md:max-h-[38dvh]">
+            {entries.map((e) => (
+              <TrayRow key={e.id} e={e} t={t} />
+            ))}
             {jobs.map((j) => (
               <UploadRow key={j.id} j={j} m={m} />
             ))}
           </ul>
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-line px-4 py-2.5 text-caption font-normal text-muted">
-            <span className="flex min-w-0 flex-1 items-center gap-2 max-sm:basis-full">
-              <Icon name="shield-check" size={16} />
-              Straight to your storage · keep this tab open until it finishes
-            </span>
-            {active.length > 0 && (
-              <Button type="button" size="sm" variant="ghost" icon="pause" onClick={() => m.pauseAll()}>
-                Pause all
+          {(hasJobs || finished) && (
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-line px-4 py-2.5 text-caption font-normal text-muted">
+              {hasJobs ? (
+                <span className="flex min-w-0 flex-1 items-center gap-2 max-sm:basis-full">
+                  <Icon name="shield-check" size={16} />
+                  Straight to your storage · keep this tab open until it finishes
+                </span>
+              ) : (
+                <span className="flex-1" />
+              )}
+              {active.length > 0 && (
+                <Button type="button" size="sm" variant="ghost" icon="pause" onClick={() => m.pauseAll()}>
+                  Pause all
+                </Button>
+              )}
+              {paused && (
+                <Button type="button" size="sm" variant="ghost" icon="play" onClick={() => m.resumeAll()}>
+                  Resume all
+                </Button>
+              )}
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  m.clearFinished();
+                  t.clearFinished();
+                }}
+              >
+                Clear finished
               </Button>
-            )}
-            {paused && (
-              <Button type="button" size="sm" variant="ghost" icon="play" onClick={() => m.resumeAll()}>
-                Resume all
-              </Button>
-            )}
-            <Button type="button" size="sm" variant="ghost" onClick={() => m.clearFinished()}>
-              Clear finished
-            </Button>
-          </div>
+            </div>
+          )}
         </div>
       )}
     </aside>
