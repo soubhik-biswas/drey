@@ -2,6 +2,7 @@
 
 import { forwardRef, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, api, apiUrl, errorText } from "@/client/api";
+import { offerTrayDock } from "@/client/tray-place";
 import { Banner, Button, Chip, Icon, InlinePanel, Segmented, Spinner, cn } from "@/components/ui";
 import { previewUrl, type Detail } from "./detail";
 
@@ -479,6 +480,7 @@ export const ImageEditor = forwardRef<ImageEditorHandle, { d: Detail; onCancel: 
                 ? "Your original stays untouched. Replace it from More options."
                 : "Crop, turn or adjust the light, then save a copy."}
           </p>
+          <div ref={offerTrayDock} />
         </div>
       </div>
     </div>

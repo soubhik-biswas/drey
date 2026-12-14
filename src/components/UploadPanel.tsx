@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { uploads, type UploadJob } from "@/client/uploader";
-import { formatBytes } from "@/client/format";
+import { formatBytes, plural } from "@/client/format";
 import { riseIn } from "@/client/motion";
 import { entryText, tray, trayHeading, type TrayEntry } from "@/client/tray";
+import { closeOffer, startsFolded, trayDock, trayPlace, undoPending, watchTrayDock, type TrayPlace } from "@/client/tray-place";
 import { Button, Icon, IconButton, Progress, ProgressRing, cn, useKept, useLeave, useMediaQuery } from "@/components/ui";
 import { TrayRow } from "@/components/upload/TrayRow";
 import { UploadRow } from "@/components/upload/UploadRow";
@@ -30,7 +32,14 @@ export function useTray() {
   );
 }
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-GB")} ${n === 1 ? one : many}`;
+const noDock = () => null;
+
+const PHONE_BOTTOM: Record<Exclude<TrayPlace, "docked">, string> = {
+  page: "max-md:bottom-[calc(var(--bottombar-height)+var(--safe-bottom))]",
+  // The file viewer's phone action bar is 65 px plus the safe area.
+  viewer: "max-md:bottom-[calc(65px+var(--safe-bottom))]",
+  bare: "max-md:bottom-0 max-md:pb-safe",
+};
 
 function etaText(minutes: number) {
   if (minutes >= 90) return `about ${Math.round(minutes / 60)} h left`;
@@ -57,8 +66,14 @@ export function UploadPanel({ bottomBar = true, viewerBar = false }: { bottomBar
   const t = tray();
   const narrow = useMediaQuery("(max-width: 767px)");
   const [fold, setFold] = useState<boolean | null>(null);
-  // With nothing uploading, a phone shows the one-line header until it is opened.
-  const collapsed = fold ?? (narrow && !jobs.length);
+  const dock = useSyncExternalStore(watchTrayDock, trayDock, noDock);
+  const place = trayPlace({ docked: !!dock, bottomBar, viewerBar });
+  const docked = place === "docked";
+  // With nothing uploading a phone shows the one-line header until it is opened, and so does an editor.
+  const collapsed = fold ?? startsFolded({ place, narrow, uploads: jobs.length });
+  const [asking, setAsking] = useState(false);
+  const backToClose = useRef(false);
+  const askId = useId();
   const listId = useId();
   const listRef = useRef<HTMLUListElement>(null);
   const seen = useRef(new Set<string>());
@@ -73,7 +88,8 @@ export function UploadPanel({ bottomBar = true, viewerBar = false }: { bottomBar
 
   useLayoutEffect(() => {
     const el = trayRef.current;
-    if (!shown || !el) return;
+    // A docked tray is part of the editor's own layout, so nothing has to make room for it.
+    if (!shown || !el || docked) return;
     const root = document.documentElement;
     const ro = new ResizeObserver(() => root.style.setProperty("--tray-height", `${el.offsetHeight}px`));
     ro.observe(el);
@@ -81,7 +97,7 @@ export function UploadPanel({ bottomBar = true, viewerBar = false }: { bottomBar
       ro.disconnect();
       root.style.removeProperty("--tray-height");
     };
-  }, [shown]);
+  }, [shown, docked]);
 
   useEffect(() => {
     const next = t.nextLeave();
@@ -121,6 +137,24 @@ export function UploadPanel({ bottomBar = true, viewerBar = false }: { bottomBar
 
   useEffect(() => () => tweens.current.forEach((t) => t.kill()), []);
 
+  const offer = closeOffer({ folded: collapsed, statuses: jobs.map((j) => j.status), entries });
+  const ask = asking && offer === "ask";
+  useEffect(() => {
+    if (ask || !backToClose.current) return;
+    backToClose.current = false;
+    trayRef.current?.querySelector<HTMLElement>("[data-tray-close]")?.focus();
+  }, [ask]);
+  const keepOpen = () => {
+    backToClose.current = true;
+    setAsking(false);
+  };
+  const close = () => {
+    setAsking(false);
+    m.clearFinished();
+    t.clearFinished();
+    document.getElementById("main")?.focus({ preventScroll: true });
+  };
+
   const rate = useRef<{ at: number; bytes: number } | null>(null);
   const totalBytes = jobs.filter((j) => !["skipped", "cancelled"].includes(j.status)).reduce((a, j) => a + j.file.size, 0);
   const doneBytes = jobs.reduce((a, j) => a + (j.status === "done" ? j.file.size : j.loaded), 0);
@@ -157,27 +191,27 @@ export function UploadPanel({ bottomBar = true, viewerBar = false }: { bottomBar
   const announce = active.length ? "Uploading files" : failed ? `Uploads finished. ${plural(failed, "file")} didn't upload` : allSent ? "All files sent" : title;
   const finished = entries.some((e) => e.state !== "running");
 
-  return (
+  const panel = (
     <aside
       ref={trayRef}
       aria-label="Uploads and background work"
       data-leaving={leaving ? "" : undefined}
       inert={leaving}
       className={cn(
-        "fixed z-(--layer-tray) flex flex-col overflow-hidden border border-line bg-surface text-body text-ink motion-safe:animate-rise-in motion-safe:data-[leaving]:animate-leave",
-        "max-md:inset-x-0 max-md:rounded-t-[24px] max-md:border-x-0 max-md:border-b-0 max-md:shadow-[0_-12px_40px_rgba(20,27,43,.18)]",
-        bottomBar
-          ? "max-md:bottom-[calc(var(--bottombar-height)+var(--safe-bottom))]"
-          : viewerBar
-            ? "max-md:bottom-[calc(65px+var(--safe-bottom))]"
-            : "max-md:bottom-0 max-md:pb-safe",
-        "md:right-5 md:bottom-[calc(20px+var(--safe-bottom))] md:max-w-[calc(100vw-40px)] md:rounded-[16px] md:shadow-xl",
-        hasJobs ? "md:w-[420px]" : "md:w-[340px]",
-        "lg:right-6 lg:bottom-[calc(24px+var(--safe-bottom))]",
+        "flex flex-col overflow-hidden border border-line bg-surface text-body text-ink motion-safe:animate-rise-in motion-safe:data-[leaving]:animate-leave",
+        place === "docked"
+          ? "mt-4 rounded-[12px]"
+          : cn(
+              "fixed z-(--layer-tray) max-md:inset-x-0 max-md:rounded-t-[24px] max-md:border-x-0 max-md:border-b-0 max-md:shadow-[0_-12px_40px_rgba(20,27,43,.18)]",
+              PHONE_BOTTOM[place],
+              "md:right-5 md:bottom-[calc(20px+var(--safe-bottom))] md:max-w-[calc(100vw-40px)] md:rounded-[16px] md:shadow-xl",
+              hasJobs ? "md:w-[420px]" : "md:w-[340px]",
+              "lg:right-6 lg:bottom-[calc(24px+var(--safe-bottom))]",
+            ),
       )}
     >
-      <span aria-hidden="true" className="mx-auto mt-2.5 mb-0.5 block h-[5px] w-10 rounded-[3px] bg-line-strong md:hidden" />
-      <div className="flex items-center gap-3 px-4 py-3.5 max-md:pt-2">
+      {!docked && <span aria-hidden="true" className="mx-auto mt-2.5 mb-0.5 block h-[5px] w-10 rounded-[3px] bg-line-strong md:hidden" />}
+      <div className={cn("flex items-center gap-3 px-4 py-3.5", !docked && "max-md:pt-2")}>
         {hasJobs ? (
           <ProgressRing value={percent} done={allSent} label={allSent ? "All files sent" : `Upload progress, ${percent}%`} />
         ) : (
@@ -206,10 +240,31 @@ export function UploadPanel({ bottomBar = true, viewerBar = false }: { bottomBar
           variant="ghost"
           aria-expanded={!collapsed}
           aria-controls={listId}
-          onClick={() => setFold(!collapsed)}
+          onClick={() => (setAsking(false), setFold(!collapsed))}
           className={cn("transition-[rotate] duration-(--duration-quick) ease-move", collapsed && "rotate-180")}
         />
+        {offer !== "none" && !ask && (
+          <IconButton data-tray-close icon="close" label="Close" dense variant="ghost" onClick={() => (offer === "ask" ? setAsking(true) : close())} />
+        )}
       </div>
+      {ask && (
+        <div
+          role="group"
+          aria-labelledby={askId}
+          onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), keepOpen())}
+          className="flex flex-wrap items-center gap-2 border-t border-line bg-warn-tint px-4 py-3"
+        >
+          <p id={askId} className="basis-full text-small font-semibold">
+            Closing gives up Undo for {plural(undoPending(entries), "change")}.
+          </p>
+          <Button type="button" size="sm" autoFocus onClick={keepOpen}>
+            Keep it open
+          </Button>
+          <Button type="button" size="sm" variant="ghost" onClick={close}>
+            Close anyway
+          </Button>
+        </div>
+      )}
       {hasJobs && (
         <div className="px-4 pb-3">
           <Progress value={percent} tone={failed && !active.length ? "bad" : "action"} label="All uploads" />
@@ -287,4 +342,5 @@ export function UploadPanel({ bottomBar = true, viewerBar = false }: { bottomBar
       )}
     </aside>
   );
+  return dock ? createPortal(panel, dock) : panel;
 }
