@@ -1,3 +1,5 @@
+import { ApiError } from "@/client/api";
+
 export type Move = { keys: string[]; dest: string };
 
 const inside = (key: string, folder: string) => folder.endsWith("/") && key.startsWith(folder);
@@ -10,6 +12,12 @@ export const canCarry = (keys: string[], running: readonly Move[]): boolean =>
 
 // Nothing may be dropped into a folder that is itself on its way somewhere else.
 export const canLandIn = (dest: string, running: readonly Move[]): boolean => !beingMoved(dest, running);
+
+// Where the items that did move ended up, when the server stopped a move part way.
+export function movedBefore(err: unknown): string[] {
+  const to = err instanceof ApiError ? err.data?.to : null;
+  return Array.isArray(to) ? to.filter((k): k is string => typeof k === "string") : [];
+}
 
 type Held = Move & { bucket: number };
 

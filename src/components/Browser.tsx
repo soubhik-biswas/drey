@@ -19,7 +19,7 @@ import type { BrowserLinks, FileItem, Listing, Panel, Sort, ViewMode } from "./l
 import { listingSignature, nameOfKey, plural, sortFiles } from "./library/util";
 import { carriesFiles, rangeBetween } from "./library/handling";
 import { light, unlight, useHandling } from "./library/useHandling";
-import { beingMoved, canCarry, canLandIn, moving } from "./library/moving";
+import { beingMoved, canCarry, canLandIn, movedBefore, moving } from "./library/moving";
 import { LibraryHeader } from "./library/LibraryHeader";
 import { EmptyFolder, LoadErrorState, LoadingFolder, UnreachableState } from "./library/FolderStates";
 import { ListView } from "./library/ListView";
@@ -631,9 +631,15 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
     };
   }, [running, data, files, view]);
 
-  async function moveTo(keys: string[], dest: string, cameFrom: string | null) {
+  async function moveTo(asked: string[], dest: string, cameFrom: string | null) {
     if (!data) return;
     const back = cameFrom === null;
+    // A path that has left the folder since it was picked would stop the move part way.
+    const keys = back ? asked : asked.filter((k) => sizes.has(k));
+    if (!keys.length) {
+      toast.error("That isn’t here any more", { description: "Nothing was moved." });
+      return void latestLoad.current();
+    }
     const what = keys.length === 1 ? nameOfKey(keys[0]) : plural(keys.length, "item");
     const destName = dest ? nameOfKey(dest) : data.bucket.only ? "Library" : data.bucket.name;
     if (!freeToMove(keys, dest)) return void toast.error(`${what} ${keys.length === 1 ? "is" : "are"} still being moved`, { description: "Try again when that has finished." });
@@ -653,7 +659,18 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
           dismiss: toast.dismiss,
         });
     } catch (err) {
-      toast.update(id, back ? `Couldn't put ${what} back` : `Couldn't move ${what}`, { tone: "bad", description: errorText(err), timeout: 8000 });
+      const to = movedBefore(err);
+      const part = `${to.length.toLocaleString()} of ${plural(keys.length, "item")}`;
+      const bad = { tone: "bad", description: errorText(err), timeout: 8000 } as const;
+      if (!to.length) toast.update(id, back ? `Couldn't put ${what} back` : `Couldn't move ${what}`, bad);
+      else if (back) toast.update(id, `Put ${part} back, then stopped`, bad);
+      else {
+        const title = `Moved ${part} to ${destName}, then stopped`;
+        keepUndo(tray(), title, () => void moveTo(to, cameFrom, null), {
+          show: (once) => (toast.update(id, title, { ...bad, action: { label: "Undo", onClick: once } }), id),
+          dismiss: toast.dismiss,
+        });
+      }
     } finally {
       free();
     }
@@ -1075,13 +1092,27 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
           onCancel={closePanel}
           onSubmit={(dest) =>
             act(async () => {
-              const next = neighbourOf(selectedKeys);
-              const what = selectedKeys.length === 1 ? nameOfKey(selectedKeys[0]) : plural(selectedKeys.length, "item");
-              if (!freeToMove(selectedKeys, dest)) throw new Error("Some of these are still being moved. Try again when that has finished.");
-              const free = moving().hold(bucketId, selectedKeys, dest);
-              const r = await api<{ moved: number; to: string[] }>("/files/move", { body: { bucket: bucketId, keys: selectedKeys, dest } }).finally(free);
-              if (r.to.length) keepUndo(tray(), `Moved ${what} to ${dest ? nameOfKey(dest) : data.bucket.only ? "Library" : data.bucket.name}`, () => void moveTo(r.to, prefix, null));
-              return { notice: `Moved ${r.moved} file(s).`, focus: next };
+              const keys = selectedKeys.filter((k) => sizes.has(k));
+              if (!keys.length) throw new Error("That isn’t here any more. Nothing was moved.");
+              if (!freeToMove(keys, dest)) throw new Error("Some of these are still being moved. Try again when that has finished.");
+              const next = neighbourOf(keys);
+              const what = keys.length === 1 ? nameOfKey(keys[0]) : plural(keys.length, "item");
+              const destName = dest ? nameOfKey(dest) : data.bucket.only ? "Library" : data.bucket.name;
+              const free = moving().hold(bucketId, keys, dest);
+              try {
+                const r = await api<{ moved: number; to: string[] }>("/files/move", { body: { bucket: bucketId, keys, dest } });
+                if (r.to.length) keepUndo(tray(), `Moved ${what} to ${destName}`, () => void moveTo(r.to, prefix, null));
+                return { notice: `Moved ${r.moved} file(s).`, focus: next };
+              } catch (err) {
+                const to = movedBefore(err);
+                if (!to.length) throw err;
+                const part = `${to.length.toLocaleString()} of ${plural(keys.length, "item")}`;
+                keepUndo(tray(), `Moved ${part} to ${destName}, then stopped`, () => void moveTo(to, prefix, null));
+                void latestLoad.current();
+                throw new Error(`Moved ${part}, then stopped. ${errorText(err)} Undo for the ones that moved is at the bottom of the screen.`);
+              } finally {
+                free();
+              }
             })
           }
         />

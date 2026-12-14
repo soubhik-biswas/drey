@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { freshEnv, scan, setupOwner } from "./helpers";
 import type { FakeS3 } from "./fake-s3";
 import { dropPlan, renameProblem } from "@/components/library/handling";
+import { movedBefore } from "@/components/library/moving";
+import { ApiError } from "@/client/api";
 
 let fake: FakeS3;
 beforeEach(() => {
@@ -36,6 +38,70 @@ describe("dragging files onto a folder and undoing it", () => {
     const moved = await owner.post("/files/move", { bucket: bucketId, keys: ["Photos/a.jpg"], dest: "Photos/Goa/" });
     expect(moved.status).toBe(409);
     expect(fake.liveKeys("family-drive")).toEqual(["Photos/Goa/a.jpg", "Photos/a.jpg"]);
+  });
+});
+
+describe("a move that stops part way", () => {
+  it("says which ones had already moved, so exactly those can be put back", async () => {
+    const { owner, bucketId } = await setupOwner(fake);
+    fake.put("family-drive", "Photos/a.jpg", "a");
+    fake.put("family-drive", "Photos/b.jpg", "b");
+    fake.put("family-drive", "Photos/c.jpg", "c");
+    fake.put("family-drive", "Photos/Goa/x.jpg", "x");
+    await scan(owner, bucketId);
+    fake.buckets.get("family-drive")!.keys.delete("Photos/b.jpg");
+
+    const moved = await owner.post("/files/move", { bucket: bucketId, keys: ["Photos/a.jpg", "Photos/b.jpg", "Photos/c.jpg"], dest: "Photos/Goa/" });
+    expect(moved.status).toBe(404);
+    const error = (moved.data as { error: { message: string; moved?: number; to?: string[] } }).error;
+    expect(error.message).toContain("b.jpg");
+    expect(error.moved).toBe(1);
+    expect(error.to).toEqual(["Photos/Goa/a.jpg"]);
+    expect(fake.liveKeys("family-drive")).toEqual(["Photos/Goa/a.jpg", "Photos/Goa/x.jpg", "Photos/c.jpg"]);
+
+    const to = movedBefore(new ApiError(moved.status, error.message, "not_found", error));
+    expect(to).toEqual(["Photos/Goa/a.jpg"]);
+    const back = await owner.post("/files/move", { bucket: bucketId, keys: to, dest: "Photos/" });
+    expect(back.status).toBe(200);
+    expect(fake.liveKeys("family-drive")).toEqual(["Photos/Goa/x.jpg", "Photos/a.jpg", "Photos/c.jpg"]);
+  });
+
+  it("counts a folder that moved whole as one thing to put back", async () => {
+    const { owner, bucketId } = await setupOwner(fake);
+    fake.put("family-drive", "Photos/Trip/1.jpg", "1");
+    fake.put("family-drive", "Photos/Trip/2.jpg", "2");
+    fake.put("family-drive", "Photos/b.jpg", "b");
+    fake.put("family-drive", "Photos/Goa/x.jpg", "x");
+    await scan(owner, bucketId);
+    fake.buckets.get("family-drive")!.keys.delete("Photos/b.jpg");
+
+    const moved = await owner.post("/files/move", { bucket: bucketId, keys: ["Photos/Trip/", "Photos/b.jpg"], dest: "Photos/Goa/" });
+    expect(moved.status).toBe(404);
+    const error = (moved.data as { error: { moved?: number; to?: string[] } }).error;
+    expect(error.moved).toBe(2);
+    expect(error.to).toEqual(["Photos/Goa/Trip/"]);
+  });
+
+  it("offers nothing to undo when it stopped before anything moved", async () => {
+    const { owner, bucketId } = await setupOwner(fake);
+    fake.put("family-drive", "Photos/a.jpg", "a");
+    fake.put("family-drive", "Photos/b.jpg", "b");
+    fake.put("family-drive", "Photos/Goa/x.jpg", "x");
+    await scan(owner, bucketId);
+    fake.buckets.get("family-drive")!.keys.delete("Photos/a.jpg");
+
+    const moved = await owner.post("/files/move", { bucket: bucketId, keys: ["Photos/a.jpg", "Photos/b.jpg"], dest: "Photos/Goa/" });
+    expect(moved.status).toBe(404);
+    const error = (moved.data as { error: { message: string; to?: string[] } }).error;
+    expect(error.to).toBeUndefined();
+    expect(movedBefore(new ApiError(moved.status, error.message, "not_found", error))).toEqual([]);
+    expect(fake.liveKeys("family-drive")).toEqual(["Photos/Goa/x.jpg", "Photos/b.jpg"]);
+  });
+
+  it("reads what moved only from a server answer, and only paths", () => {
+    expect(movedBefore(new Error("offline"))).toEqual([]);
+    expect(movedBefore(new ApiError(502, "stopped", "s3_error", { to: "Photos/a.jpg" }))).toEqual([]);
+    expect(movedBefore(new ApiError(502, "stopped", "s3_error", { to: ["Photos/Goa/a.jpg", 7, null] }))).toEqual(["Photos/Goa/a.jpg"]);
   });
 });
 

@@ -186,6 +186,7 @@ export async function moveItems(bucket: BucketRow, items: Item[], destPrefix: st
     plans.push({ src: item.key, dest, folder });
   }
   let moved = 0;
+  const done: string[] = [];
   try {
     for (const plan of plans) {
       if (!plan.folder) {
@@ -199,6 +200,7 @@ export async function moveItems(bucket: BucketRow, items: Item[], destPrefix: st
         moveStars(bucket.id, plan.src, plan.dest);
         albumsFollowMove(bucket.id, plan.src, plan.dest);
         moved++;
+        done.push(plan.dest);
         continue;
       }
       const objects = await listAll(bucket, plan.src);
@@ -222,10 +224,14 @@ export async function moveItems(bucket: BucketRow, items: Item[], destPrefix: st
       folderRulesFollowMove(bucket.id, plan.src, plan.dest);
       moveFolderLooks(bucket.id, plan.src, plan.dest);
       moved += objects.length;
+      done.push(plan.dest);
     }
   } catch (err) {
-    if (err instanceof HttpError) throw err;
-    throw new HttpError(502, `The move stopped part way: ${s3ErrorMessage(err)} Moved ${moved} file(s) so far.`, "s3_error");
+    // What already moved goes back with the error, so it can still be undone.
+    const part = done.length ? { moved, to: done } : undefined;
+    if (!(err instanceof HttpError)) throw new HttpError(502, `The move stopped part way: ${s3ErrorMessage(err)} Moved ${moved} file(s) so far.`, "s3_error", part);
+    if (part) err.extra = { ...err.extra, ...part };
+    throw err;
   }
   return { moved, to: plans.map((p) => p.dest) };
 }
