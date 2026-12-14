@@ -399,12 +399,29 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
       await latestLoad.current();
       setRenaming((cur) => (cur?.key === key ? null : cur));
       setSaid(`Renamed ${nameOfKey(key)} to ${name}`);
+      const to = r.to?.[0];
+      if (to && to !== key) {
+        const title = `Renamed to ${nameOfKey(to)}`;
+        keepUndo(tray(), title, () => void undoRename(to, nameOfKey(key)), { show: (once) => toast.undo(title, once), dismiss: toast.dismiss });
+        refreshRecent();
+      }
       // Someone who clicked away to finish keeps their focus where they put it.
       if (leaving) returnTo.current = { el: null, key: null };
       else restoreFocus(r.to?.[0]);
     } catch (err) {
       setRenaming((cur) => (cur?.key === key ? { key, busy: false, error: errorText(err) } : cur));
     }
+  }
+
+  async function undoRename(key: string, name: string) {
+    try {
+      await api("/files/rename", { body: { bucket: bucketId, key, name } });
+      toast.ok(`Named ${name} again`);
+      refreshRecent();
+    } catch (err) {
+      toast.error(`Couldn't rename it back to ${name}`, { description: errorText(err) });
+    }
+    void latestLoad.current();
   }
 
   function cancelRename(leaving: boolean) {
