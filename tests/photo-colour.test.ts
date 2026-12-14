@@ -10,6 +10,7 @@ import { getBucket } from "@/lib/buckets";
 import type { ObjectRow } from "@/lib/indexer";
 import { makeThumb, previewFor, thumbFile } from "@/lib/thumbs";
 import { adobeRgbProfile, withCameraProfile } from "@/lib/colour-profile";
+import { renderEdit, type ImageEdit } from "@/lib/editors";
 
 type Rgb = [number, number, number];
 
@@ -166,5 +167,20 @@ describe("thumbnails and resized copies", () => {
     const thumb = await sharp(fs.readFileSync(thumbFile(bucketId, row.thumb!))).metadata();
     expect([thumb.width, thumb.height]).toEqual([20, 40]);
     expect([row.width, row.height]).toEqual([20, 40]);
+  });
+});
+
+describe("an edited copy of an Adobe RGB camera photo", () => {
+  const edit: ImageEdit = { rotate: 90, flipH: false, flipV: false, crop: null, adjust: { brightness: 0, contrast: 0, warmth: 0 } };
+
+  it("keeps the photo's real colours, since the saved copy carries no camera details", async () => {
+    const saved = await renderEdit(await camera(ADOBE_RED, ADOBE_CAMERA, 40, 20), "jpg", edit);
+    const meta = await sharp(saved).metadata();
+    expect([meta.width, meta.height, meta.icc, meta.exif]).toEqual([20, 40, undefined, undefined]);
+    near(await middle(saved), [255, 0, 0], 4);
+  });
+
+  it("does not touch the colours of an ordinary photo", async () => {
+    near(await middle(await renderEdit(await camera([40, 200, 60], SRGB_CAMERA), "jpg", edit)), [40, 200, 60], 4);
   });
 });

@@ -5,6 +5,7 @@ import { ARCHIVED, headObject, restoreStateOf, syncObject, type HeadInfo } from 
 import { getObjectRow } from "./indexer";
 import { contentTypeFor, extOf, kindOf, nameOf, parentOf, validateKey } from "./paths";
 import { getDb } from "./db";
+import { withCameraProfile } from "./colour-profile";
 
 export const TEXT_EDIT_LIMIT = 2 * 1024 ** 2;
 export const IMAGE_EDIT_LIMIT = 60 * 1024 ** 2;
@@ -179,7 +180,7 @@ async function render(input: Buffer, ext: string, e: ImageEdit): Promise<Buffer>
   };
   let raw: Raw;
   try {
-    raw = await step(input, (img) => img.rotate().toColourspace("srgb"));
+    raw = await step(await withCameraProfile(input), (img) => img.rotate().toColourspace("srgb"));
   } catch {
     throw badRequest("This picture couldn't be read. It may be damaged.", "bad_image");
   }
