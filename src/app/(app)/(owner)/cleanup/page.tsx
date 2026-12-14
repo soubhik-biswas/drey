@@ -4,9 +4,10 @@ import Link from "next/link";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { api, apiUrl, errorText } from "@/client/api";
-import { fileHref, formatBytes, formatShortDate, formatWhen } from "@/client/format";
+import { fileHref, formatBytes, formatShortDate, formatWhen, plural } from "@/client/format";
 import { Badge, Banner, Button, Card, Checkbox, Chip, EmptyState, FileIcon, PageHeader, Segmented, Select, SkeletonRows, StatusDot, StatusMark, cn, fileKind, toast, type IconName } from "@/components/ui";
 import { CleanupDeleteDialog } from "@/components/cleanup/CleanupDeleteDialog";
+import { markedFiles, marksStillListed, permanentCount, suggestedMarks } from "@/components/cleanup/delete-plan";
 import { LookAlikeCard, PhotoPickGrid, fileWhen, idOf, type CleanFile, type LookAlikeGroup, type PhotoFile } from "@/components/cleanup/PhotoPicks";
 
 type DupGroup = { id: string; size: number; count: number; wasted: number; files: CleanFile[] };
@@ -63,7 +64,6 @@ function videoLength(seconds: number): string {
 }
 
 const n = (v: number) => v.toLocaleString("en-GB");
-const plural = (v: number, one: string, many: string) => `${n(v)} ${v === 1 ? one : many}`;
 const without = (s: Set<string>, gone: Set<string>) => new Set([...s].filter((id) => !gone.has(id)));
 
 function Thumb({ f }: { f: CleanFile }) {
@@ -75,7 +75,7 @@ function Thumb({ f }: { f: CleanFile }) {
   return <FileIcon kind={fileKind(f.name)} />;
 }
 
-function FileLine({ f, children }: { f: CleanFile; children?: React.ReactNode }) {
+function FileLine({ f, hint, children }: { f: CleanFile; hint?: string; children?: React.ReactNode }) {
   const folder = f.key.slice(0, f.key.length - f.name.length).replace(/\/$/, "");
   return (
     <div className="flex min-h-14 items-center gap-3 py-2">
@@ -85,6 +85,7 @@ function FileLine({ f, children }: { f: CleanFile; children?: React.ReactNode })
           {f.name}
         </Link>
         <span className="block text-small text-muted ellipsis" title={`${f.bucketName}/${f.key}`}>
+          {hint && <span className="font-semibold text-ink">{hint} · </span>}
           <span className="font-mono">{f.bucketName}/{folder}</span> · {formatBytes(f.size)} · <span title={formatWhen(f.lastModified)}>{formatShortDate(f.lastModified)}</span>
         </span>
       </div>
@@ -131,6 +132,25 @@ export default function CleanupPage() {
   );
 }
 
+function MarkBar({ marked, suggested, keeps, onMark }: { marked: number; suggested: Set<string>; keeps: string; onMark: (next: Set<string>) => void }) {
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+      <Button size="sm" icon="sparkle" onClick={() => onMark(suggested)} disabled={!suggested.size}>
+        Mark suggestions
+      </Button>
+      {marked > 0 && (
+        <Button size="sm" variant="ghost" onClick={() => onMark(new Set())}>
+          Clear marks
+        </Button>
+      )}
+      <p className="min-w-0 text-small text-muted" role="status">
+        {marked ? "" : "Nothing is marked to delete. "}
+        {suggested.size > 0 && `Mark suggestions keeps ${keeps} in each group and marks the other ${suggested.size === 1 ? "one" : n(suggested.size)}.`}
+      </p>
+    </div>
+  );
+}
+
 function Cleanup() {
   const view = useSearchParams().get("view");
   const [tab, setTab] = useState<Tab>("dupes");
@@ -159,7 +179,7 @@ function Cleanup() {
     try {
       const r = await api<DupResp>("/cleanup/duplicates");
       setDupes(r);
-      setDrop(new Set(r.groups.flatMap((g) => g.files.slice(1).map(idOf))));
+      setDrop((cur) => marksStillListed(cur, r.groups));
       cleared("dupes");
     } catch (err) {
       failed("dupes", err);
@@ -182,7 +202,7 @@ function Cleanup() {
     try {
       const r = await api<AlikeResp>("/cleanup/look-alikes");
       setAlike(r);
-      setAlikeDrop(new Set(r.groups.flatMap((g) => g.files.slice(1).map(idOf))));
+      setAlikeDrop((cur) => marksStillListed(cur, r.groups));
       cleared("alike");
     } catch (err) {
       failed("alike", err);
@@ -249,8 +269,8 @@ function Cleanup() {
   }
 
   const chosen = useMemo((): CleanFile[] => {
-    if (tab === "dupes") return (dupes?.groups ?? []).flatMap((g) => g.files.filter((f) => drop.has(idOf(f))));
-    if (tab === "alike") return (alike?.groups ?? []).flatMap((g) => g.files.filter((f) => alikeDrop.has(idOf(f))));
+    if (tab === "dupes") return markedFiles(dupes?.groups ?? [], drop);
+    if (tab === "alike") return markedFiles(alike?.groups ?? [], alikeDrop);
     if (tab === "blurry") return (blurry?.files ?? []).filter((f) => blurPicked.has(idOf(f)));
     if (tab === "screens") return (shots?.files ?? []).filter((f) => shotPicked.has(idOf(f)));
     if (tab === "videos") return (videos?.files ?? []).filter((f) => videoPicked.has(idOf(f)));
@@ -258,7 +278,7 @@ function Cleanup() {
   }, [tab, dupes, large, alike, blurry, shots, videos, drop, alikeDrop, picked, blurPicked, shotPicked, videoPicked]);
   const bytes = chosen.reduce((s, f) => s + f.size, 0);
   const recoverable = { dupes: dupes?.recoverable, alike: alike?.recoverable, blurry: blurry?.recoverable, screens: shots?.recoverable, videos: videos?.recoverable, large: large?.recoverable }[tab];
-  const permanent = chosen.filter((f) => !recoverable?.[f.bucketId]).length;
+  const permanent = permanentCount(chosen, recoverable);
 
   function toggle(set: React.Dispatch<React.SetStateAction<Set<string>>>, id: string, on: boolean) {
     set((cur) => {
@@ -388,8 +408,9 @@ function Cleanup() {
           {dupes.groups.length > 0 ? (
             <>
               <p className="mt-4 text-small text-muted" aria-live="polite">
-                {plural(dupes.extraCopies, "extra copy", "extra copies")} take up {formatBytes(dupes.wasted)}. Copies match when they have the same size and the same content fingerprint. The oldest copy is kept unless you pick another.
+                {plural(dupes.extraCopies, "extra copy", "extra copies")} take up {formatBytes(dupes.wasted)}. Copies match when they have the same size and the same content fingerprint. Choose Delete on the copies you don&apos;t need.
               </p>
+              <MarkBar marked={drop.size} suggested={suggestedMarks(dupes.groups)} keeps="the oldest copy" onMark={setDrop} />
               {dupes.scanned === false && (
                 <p className="mt-3 flex items-center gap-2 text-small text-muted" role="status">
                   <StatusDot tone="busy" srLabel="Working" />
@@ -406,16 +427,19 @@ function Cleanup() {
                           <b className="min-w-0 flex-1 text-body font-semibold text-ink ellipsis">{g.files[0].name}</b>
                           <Badge>{plural(g.count, "copy", "copies")}</Badge>
                           <span className="text-small text-muted">{formatBytes(g.size)} each</span>
-                          <Button size="sm" variant="ghost" onClick={() => keepAll(setDrop, g.files)} disabled={kept === g.count}>
+                          <Button size="sm" variant="ghost" onClick={() => keepOnly(setDrop, g.files, g.files[0])}>
+                            Keep only the oldest
+                          </Button>
+                          <Button size="sm" variant="ghost" onClick={() => keepAll(setDrop, g.files)} disabled={kept === g.files.length}>
                             Keep all
                           </Button>
                         </div>
                         <ul className="mt-2 divide-y divide-line">
-                          {g.files.map((f) => {
+                          {g.files.map((f, i) => {
                             const keep = !drop.has(idOf(f));
                             return (
                               <li key={idOf(f)}>
-                                <FileLine f={f}>
+                                <FileLine f={f} hint={i === 0 ? "Oldest, suggested keep" : undefined}>
                                   <Segmented<"keep" | "delete">
                                     aria-label={`${f.bucketName}/${f.key}`}
                                     value={keep ? "keep" : "delete"}
@@ -476,8 +500,9 @@ function Cleanup() {
           {alike.groups.length > 0 ? (
             <>
               <p className="mt-4 text-small text-muted" aria-live="polite">
-                {plural(alike.totalGroups, "group of photos looks", "groups of photos look")} almost the same, like bursts and retakes. The sharpest, then the largest, is kept in each group unless you pick another. Ticked photos stay.
+                {plural(alike.totalGroups, "group of photos looks", "groups of photos look")} almost the same, like bursts and retakes. Ticked photos stay, and every photo starts ticked: untick the ones you don&apos;t need.
               </p>
+              <MarkBar marked={alikeDrop.size} suggested={suggestedMarks(alike.groups)} keeps="the sharpest photo, or the largest when they are equally sharp," onMark={setAlikeDrop} />
               <StillReading count={alike.unread} off={alike.readingOff} />
               <ul className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                 {alike.groups.map((g) => (

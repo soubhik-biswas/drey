@@ -4,12 +4,13 @@ import Link from "next/link";
 import { apiUrl } from "@/client/api";
 import { fileHref, formatBytes, formatShortDate, formatWhen } from "@/client/format";
 import { Badge, Banner, Button, Card, Checkbox, FileIcon, Icon, IconButton, Menu, StatusMark, cn, fileKind } from "@/components/ui";
+import { idOf } from "./delete-plan";
 
 export type CleanFile = { bucketId: number; bucketName: string; key: string; name: string; size: number; kind: string; lastModified: number; archived: boolean; thumb: boolean };
 export type PhotoFile = CleanFile & { sharpness?: number | null; width?: number | null; height?: number | null };
 export type LookAlikeGroup = { id: string; count: number; bytes: number; files: PhotoFile[] };
 
-export const idOf = (f: Pick<CleanFile, "bucketId" | "key">) => `${f.bucketId}:${f.key}`;
+export { idOf } from "./delete-plan";
 const n = (v: number) => v.toLocaleString("en-GB");
 
 function Preview({ f }: { f: CleanFile }) {
@@ -93,7 +94,7 @@ export function LookAlikeCard({ group, drop, onToggle, onKeepAll, onKeepBest }: 
       <div className="mt-2.5 grid grid-cols-2 gap-2.5">
         {group.files.map((f, i) => {
           const keep = !drop.has(idOf(f));
-          const note = i === 0 && sharper ? ", sharpest" : "";
+          const note = i === 0 ? (sharper ? " · sharpest, suggested keep" : " · suggested keep") : "";
           return (
             <PickTile
               key={idOf(f)}
