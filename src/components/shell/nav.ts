@@ -57,7 +57,7 @@ export function navItems(role: Role): NavItem[] {
     { href: "/home", label: "Home", short: "Home", icon: "home", group: "files" },
     owner
       ? { href: "/library", label: "Library", short: "Library", icon: "files", group: "files", match: (p) => p === "/library" || p.startsWith("/b/") }
-      : { href: "/shared", label: "Shared with you", short: "Shared", icon: "shared", group: "files" },
+      : { href: "/shared", label: "Shared with you", short: "Shared", icon: "shared", group: "files", match: (p) => p === "/shared" || p.startsWith("/shared/") || p.startsWith("/b/") },
     { href: "/starred", label: "Starred", short: "Starred", icon: "star", group: "files" },
     { href: "/tags", label: "Tags and smart folders", short: "Tags", icon: "tag", group: "files" },
     owner && { href: "/deleted", label: "Recently deleted", short: "Deleted", icon: "trash", group: "files" },

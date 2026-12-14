@@ -16,6 +16,12 @@ describe("the colour of a page's empty-state drawing", () => {
     expect(groupOfPath("/cost", "owner")).toBe("manage");
   });
 
+  it("gives a guest the same colours as an owner inside a folder", () => {
+    expect(groupOfPath("/b/family-drive/Photos/Goa 2026", "guest")).toBe("files");
+    expect(groupOfPath("/shared", "guest")).toBe("files");
+    expect(groupOfPath("/photos", "guest")).toBe("photos");
+  });
+
   it("stays plain on pages outside the groups", () => {
     expect(groupOfPath("/search", "owner")).toBeNull();
     expect(groupOfPath("/notifications", "owner")).toBeNull();

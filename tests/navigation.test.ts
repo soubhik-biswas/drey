@@ -38,6 +38,13 @@ describe("sidebar groups", () => {
     expect(current("/photos")).toEqual(["Photos"]);
   });
 
+  it("keeps a guest on Shared with you while they are inside a shared folder", () => {
+    const current = (path: string) => navItems("guest").filter((i) => isActive(i, path)).map((i) => i.label);
+    expect(current("/shared")).toEqual(["Shared with you"]);
+    expect(current("/b/family-drive/Photos/Goa 2026")).toEqual(["Shared with you"]);
+    expect(current("/backup")).toEqual(["Phone backup"]);
+  });
+
   it("tells the current page apart by weight and a bar, not by colour alone", () => {
     const on = currentMark(true, "photos");
     const off = currentMark(false, "photos");
