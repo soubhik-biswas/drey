@@ -8,6 +8,7 @@ import { readablePath } from "@/components/sharing/folder-choice";
 import { jumpTo } from "@/client/hash";
 import type { Share } from "@/components/ShareDialog";
 import { FolderChoice } from "@/components/sharing/FolderChoice";
+import { isOver } from "@/components/sharing/text";
 import {
   AvatarStack,
   Banner,
@@ -229,6 +230,7 @@ function GroupCard({ group, data, onChange }: { group: Group; data: Data; onChan
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const items = group.shares.map((s) => ({ ...s, via: null }));
+  const liveCount = group.shares.filter((s) => !isOver(s)).length;
 
   const run = async (id: string, fn: () => Promise<void>) => {
     setBusy(id);
@@ -342,8 +344,8 @@ function GroupCard({ group, data, onChange }: { group: Group; data: Data; onChan
           className="mt-4"
           title={`Delete ${group.name}?`}
           description={
-            group.shares.length
-              ? `Its ${group.shares.length} ${group.shares.length === 1 ? "share stops" : "shares stop"} and everyone in it loses that access. Their own shares stay.`
+            liveCount
+              ? `Its ${liveCount} ${liveCount === 1 ? "share stops" : "shares stop"} and everyone in it loses that access. Their own shares stay.`
               : "Nobody loses access to anything. Their own shares stay."
           }
           footer={

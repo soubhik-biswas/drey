@@ -5,7 +5,7 @@ import { getBucket } from "./buckets";
 import { sendMail } from "./mail";
 import { formatInZone } from "./settings";
 import { publicUrl } from "./config";
-import { getShare, listShares, publicShare, targetLabel, targetTypeOf, validateEndsAt, validateRole } from "./shares";
+import { getShare, publicShare, recentPeopleShares, targetLabel, targetTypeOf, validateEndsAt, validateRole } from "./shares";
 import { principalForUser, type ShareRow } from "./access";
 import { logActivity } from "./activity";
 
@@ -92,7 +92,12 @@ export function groupMembers(groupId: number) {
 
 export function listGroups(origin: string) {
   const groups = getDb().prepare("select * from people_groups order by name collate nocase").all() as GroupRow[];
-  const shares = listShares({}).filter((s) => s.group_id);
+  const at = now();
+  const over = (s: ShareRow) => s.ends_at <= at;
+  // Live shares first, soonest to end on top; then the ones that ended lately, newest first, as each person's list keeps them.
+  const shares = recentPeopleShares()
+    .filter((s) => s.group_id)
+    .sort((a, b) => Number(over(a)) - Number(over(b)) || (over(a) ? b.ends_at - a.ends_at : a.ends_at - b.ends_at));
   const members = getDb()
     .prepare("select m.group_id, u.id, u.name, u.email from people_group_members m join users u on u.id = m.user_id order by u.name collate nocase")
     .all() as { group_id: number; id: number; name: string; email: string }[];

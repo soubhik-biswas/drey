@@ -73,6 +73,46 @@ describe("deleting a group", () => {
   });
 });
 
+describe("the groups list", () => {
+  it("keeps a group's shares that ended in the last 30 days, after its live ones, so they can be extended", async () => {
+    const ctx = await drive();
+    const dev = await guest(ctx, "dev@example.com", "Dev Sen");
+    const g = (await ctx.owner.post("/groups", { name: "Family", members: [dev.id] })).data.group;
+    const give = async (target: string, days: number) => {
+      const r = await ctx.owner.post(`/groups/${g.id}/shares`, { bucket: ctx.bucketId, target, role: "viewer", endsAt: Date.now() + days * DAY });
+      expect(r.status).toBe(200);
+      return r.data.share.id as number;
+    };
+    const ends = (id: number, at: number) => getDb().prepare("update shares set ends_at = ? where id = ?").run(at, id);
+    await give("", 60);
+    await give("Photos/", 20);
+    const lately = await give("Wedding/", 5);
+    const earlier = await give("Photos/2026/", 5);
+    const longAgo = await give("Private/", 5);
+    const stopped = await give("Wedding/haldi.jpg", 5);
+    ends(lately, Date.now() - 2 * DAY);
+    ends(earlier, Date.now() - 9 * DAY);
+    ends(longAgo, Date.now() - 40 * DAY);
+    await ctx.owner.del(`/shares/${stopped}`);
+
+    const shown = async () => (await ctx.owner.get("/groups")).data.groups[0].shares.map((x: { target: string; status: string }) => [x.target, x.status]);
+    expect(await shown()).toEqual([
+      ["Photos/", "active"],
+      ["", "active"],
+      ["Wedding/", "ended"],
+      ["Photos/2026/", "ended"],
+    ]);
+
+    expect((await ctx.owner.patch(`/shares/${earlier}`, { endsAt: Date.now() + 3 * DAY })).status).toBe(200);
+    expect(await shown()).toEqual([
+      ["Photos/2026/", "ending"],
+      ["Photos/", "active"],
+      ["", "active"],
+      ["Wedding/", "ended"],
+    ]);
+  });
+});
+
 describe("the people list", () => {
   it("shows access through groups next to a person's own shares", async () => {
     const ctx = await drive();
