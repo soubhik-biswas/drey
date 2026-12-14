@@ -54,4 +54,10 @@ describe("small buttons on a touch screen", () => {
     const card = lines("components/albums/AlbumsList.tsx", "absolute top-2 right-2");
     expect(card).toHaveLength(1);
   });
+
+  it("gives a More button that sits on a picture the dark glass, never a white box", () => {
+    const onPicture = [...lines("components/albums/AlbumPage.tsx", "corner={owner"), ...lines("components/albums/AlbumsList.tsx", "label={`Options for ${album.name}`}")];
+    expect(onPicture).toHaveLength(2);
+    for (const l of onPicture) expect(l).toContain('variant="glass"');
+  });
 });

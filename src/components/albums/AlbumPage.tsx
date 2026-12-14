@@ -322,7 +322,7 @@ export function AlbumPage({ id }: { id: number }) {
               else s.add(i.id);
               setSelected(s);
             }}
-            corner={owner ? <Menu trigger={<IconButton icon="more" label={`Options for ${i.name}`} dense variant="outline" />} items={tileMenu(i)} align="end" /> : undefined}
+            corner={owner ? <Menu trigger={<IconButton icon="more" label={`Options for ${i.name}`} dense variant="glass" />} items={tileMenu(i)} align="end" /> : undefined}
           />
         </li>
       ))}
