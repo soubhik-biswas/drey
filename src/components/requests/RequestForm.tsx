@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { formatEnds, fromDateInput, toDateInput } from "@/client/format";
+import { DEFAULT_FILE_LIMIT, DEFAULT_TOTAL_LIMIT } from "@/client/request-limits";
 import { Banner, Button, Chip, Field, Icon, IconButton, Input, SectionTitle, SkeletonRows, Switch, Textarea } from "@/components/ui";
 import { CopyLink } from "@/components/sharing/CopyLink";
 import { DAY } from "@/components/sharing/text";
@@ -34,8 +35,8 @@ export function RequestForm({
   const [more, setMore] = useState(false);
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [limit, setLimit] = useState(0);
-  const [total, setTotal] = useState(0);
+  const [limit, setLimit] = useState(DEFAULT_FILE_LIMIT);
+  const [total, setTotal] = useState(DEFAULT_TOTAL_LIMIT);
   const [error, setError] = useState("");
   const [made, setMade] = useState<FileRequest | null>(null);
   const [existing, setExisting] = useState<FileRequest[] | null>(null);
@@ -58,10 +59,7 @@ export function RequestForm({
     e.preventDefault();
     setError("");
     setMade(null);
-    if (totalProblem(limit, total)) {
-      setMore(true);
-      return;
-    }
+    if (totalProblem(limit, total)) return;
     onBusy(true);
     try {
       const r = await api<{ request: FileRequest }>("/file-requests", {
@@ -140,6 +138,11 @@ export function RequestForm({
           />
         </div>
 
+        <fieldset className="m-0 flex flex-col gap-3 border-0 p-0">
+          <legend className="mb-2 p-0 text-small font-semibold text-ink">How much they can send</legend>
+          <LimitFields fileLimit={limit} total={total} onFileLimit={setLimit} onTotal={setTotal} />
+        </fieldset>
+
         <div>
           <Button type="button" variant="ghost" size="sm" icon={more ? "chev-d" : "chev-r"} aria-expanded={more} onClick={() => setMore(!more)}>
             More options
@@ -165,7 +168,6 @@ export function RequestForm({
                 }
               />
             </Field>
-            <LimitFields fileLimit={limit} total={total} onFileLimit={setLimit} onTotal={setTotal} />
           </div>
         )}
 

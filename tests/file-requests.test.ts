@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { Client, freshEnv, scan, setupOwner } from "./helpers";
 import type { FakeS3 } from "./fake-s3";
 import { getDb } from "@/lib/db";
+import { DEFAULT_FILE_LIMIT, DEFAULT_TOTAL_LIMIT, FILE_LIMITS, TOTAL_LIMITS } from "@/client/request-limits";
 
 let fake: FakeS3;
 beforeEach(() => {
@@ -167,5 +168,29 @@ describe("file requests", () => {
     expect((await owner.post("/file-requests", { bucket: bucketId, target: "", endsAt: Date.now() + DAY, maxFileBytes: 5 })).status).toBe(400);
     const root = await owner.post("/file-requests", { bucket: bucketId, target: "", endsAt: Date.now() + DAY });
     expect(root.data.request).toMatchObject({ targetName: "family-drive", title: "Send files to family-drive", status: "ending" });
+  });
+
+  it("caps a new request at 5 GB a file and 50 GB in all unless the owner chooses otherwise", async () => {
+    const { owner, bucketId, request } = await withRequest();
+    expect(DEFAULT_FILE_LIMIT).toBe(5 * 1024 ** 3);
+    expect(DEFAULT_TOTAL_LIMIT).toBe(50 * 1024 ** 3);
+    expect(FILE_LIMITS.map(([v]) => v)).toContain(DEFAULT_FILE_LIMIT);
+    expect(TOTAL_LIMITS.map(([v]) => v)).toContain(DEFAULT_TOTAL_LIMIT);
+    expect(request).toMatchObject({ maxFileBytes: DEFAULT_FILE_LIMIT, maxTotalBytes: DEFAULT_TOTAL_LIMIT, hasPassword: false });
+
+    const base = { bucket: bucketId, target: "Wedding 2026/", endsAt: Date.now() + DAY };
+    const open = await owner.post("/file-requests", { ...base, maxFileBytes: null, maxTotalBytes: null });
+    expect(open.data.request).toMatchObject({ maxFileBytes: null, maxTotalBytes: null });
+    const small = await owner.post("/file-requests", { ...base, maxFileBytes: 2 * MB });
+    expect(small.data.request).toMatchObject({ maxFileBytes: 2 * MB, maxTotalBytes: DEFAULT_TOTAL_LIMIT });
+    const tight = await owner.post("/file-requests", { ...base, maxTotalBytes: 3 * MB });
+    expect(tight.data.request).toMatchObject({ maxFileBytes: 3 * MB, maxTotalBytes: 3 * MB });
+    const huge = await owner.post("/file-requests", { ...base, maxFileBytes: 100 * 1024 ** 3 });
+    expect(huge.data.request).toMatchObject({ maxFileBytes: 100 * 1024 ** 3, maxTotalBytes: 100 * 1024 ** 3 });
+
+    const guest = new Client();
+    await guest.post(`/requests/${new URL(small.data.url).pathname.split("/").pop()}/visit`, { name: "Neha" });
+    const over = await guest.post(`/requests/${new URL(small.data.url).pathname.split("/").pop()}/uploads/start`, { path: "big.mov", size: 3 * MB });
+    expect(over.data.error.code).toBe("too_large");
   });
 });

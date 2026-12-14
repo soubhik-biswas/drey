@@ -174,7 +174,7 @@ describe("a total size cap on a file request", () => {
     const { owner, bucketId } = await setupOwner(fake, { versioning });
     fake.put("family-drive", "Wedding 2026/haldi.jpg", "jpg");
     await scan(owner, bucketId);
-    const { id, token } = await fileRequest(owner, bucketId);
+    const { id, token } = await fileRequest(owner, bucketId, { maxFileBytes: null, maxTotalBytes: null });
     const neha = new Client();
     await neha.post(`/requests/${token}/visit`, { name: "Neha" });
     const start = await startSend(neha, token, "late.jpg", MB);

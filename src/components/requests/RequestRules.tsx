@@ -2,29 +2,9 @@
 
 import { useState } from "react";
 import { formatBytes } from "@/client/format";
+import { FILE_LIMITS, TOTAL_LIMITS } from "@/client/request-limits";
 import { Button, Field, Icon, IconButton, Input, Select } from "@/components/ui";
 import type { FileRequest, RequestActions } from "./RequestManage";
-
-const MB = 1024 ** 2;
-const GB = 1024 * MB;
-
-export const FILE_LIMITS: [number, string][] = [
-  [0, "No limit"],
-  [100 * MB, "100 MB"],
-  [GB, "1 GB"],
-  [5 * GB, "5 GB"],
-  [20 * GB, "20 GB"],
-];
-
-export const TOTAL_LIMITS: [number, string][] = [
-  [0, "No total"],
-  [GB, "1 GB"],
-  [5 * GB, "5 GB"],
-  [20 * GB, "20 GB"],
-  [50 * GB, "50 GB"],
-  [100 * GB, "100 GB"],
-  [500 * GB, "500 GB"],
-];
 
 function withCurrent(options: [number, string][], current: number) {
   return options.some(([v]) => v === current) ? options : [...options, [current, formatBytes(current)] as [number, string]].sort((a, b) => a[0] - b[0]);
@@ -55,7 +35,7 @@ export function LimitFields({
   const full = received !== undefined && total > 0 && received >= total;
   return (
     <div className="grid gap-4 sm:grid-cols-2">
-      <Field label="Size limit for each file" hint={fileLimit ? "Bigger files are refused before they upload." : "People can send files of any size."}>
+      <Field label="Size limit for each file" hint={fileLimit ? "Bigger files are refused before they upload." : "People can send files of any size, which can raise your storage bill."}>
         <Select block value={String(fileLimit)} disabled={disabled} onChange={(e) => onFileLimit(Number(e.target.value))}>
           {withCurrent(FILE_LIMITS, fileLimit).map(([v, label]) => (
             <option key={v} value={v}>
@@ -71,7 +51,7 @@ export function LimitFields({
             ? `${formatBytes(received!)} has already arrived, so nothing more fits until you raise it.`
             : total
               ? `Once ${formatBytes(total)} has arrived, the page stops taking files.${received ? ` ${formatBytes(received)} so far.` : ""}`
-              : "No cap on how much arrives in all."
+              : "No cap on how much arrives in all. Anyone with the link could fill your storage."
         }
         error={problem?.text}
         fix={

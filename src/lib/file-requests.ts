@@ -13,6 +13,7 @@ import { mailEnabled, sendMail } from "./mail";
 import { formatInZone } from "./settings";
 import { publicUrl } from "./config";
 import { checkUploadCap, recordUploadCap } from "./usage";
+import { DEFAULT_FILE_LIMIT, DEFAULT_TOTAL_LIMIT } from "@/client/request-limits";
 import { abortUpload, cleanRelativePath, completeUpload, getUpload, listUploadedParts, signParts, startUpload, type StartResult, type UploadRow } from "./uploads";
 
 export type FileRequestRow = {
@@ -138,8 +139,10 @@ export function createRequest(owner: User, input: CreateRequestInput): FileReque
   const title = (input.title ?? "").trim().slice(0, 140) || `Send files to ${target ? nameOf(target) : bucket.name}`;
   const message = input.message?.trim().slice(0, 1000) || null;
   const endsAt = validateEndsAt(input.endsAt);
-  const limit = validateLimit(input.maxFileBytes);
-  const total = validateTotal(input.maxTotalBytes, limit);
+  // Left out means the usual caps; no cap at all has to be asked for with null.
+  const askedTotal = input.maxTotalBytes === undefined ? undefined : validateTotal(input.maxTotalBytes, null);
+  const limit = input.maxFileBytes === undefined ? Math.min(DEFAULT_FILE_LIMIT, askedTotal || DEFAULT_FILE_LIMIT) : validateLimit(input.maxFileBytes);
+  const total = askedTotal === undefined ? Math.max(DEFAULT_TOTAL_LIMIT, limit ?? 0) : validateTotal(input.maxTotalBytes, limit);
   const askEmail = input.askEmail === true;
   const askName = input.askName !== false || input.perPersonFolder === true;
   const password = input.password?.trim() ? hashPassword(input.password.trim()) : null;
