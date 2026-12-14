@@ -337,8 +337,9 @@ route("POST", "/folders", async (ctx) => {
 route("POST", "/folders/look", (ctx) => {
   const bucket = bucketFrom(ctx, "body");
   const key = str(ctx.body.key);
-  if (!isFolderKey(key) || !folderExists(bucket.id, key)) throw notFound("This folder doesn't exist.");
+  // Asked first, so the answer never tells someone whether a folder they can't open exists.
   requireRole(ctx.principal, bucket.id, key, "modify");
+  if (!isFolderKey(key) || !folderExists(bucket.id, key)) throw notFound("This folder doesn't exist.");
   const look = setFolderLook(bucket.id, key, { color: ctx.body.color, emoji: ctx.body.emoji });
   logActivity(ctx.principal, "folder.look", bucket.id, key, { color: look.color ?? null, emoji: !!look.emoji });
   return { look };

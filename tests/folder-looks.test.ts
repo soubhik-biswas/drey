@@ -18,8 +18,8 @@ async function cards(client: Client, bucketId: number, prefix = "") {
 
 const card = async (client: Client, bucketId: number, key: string, prefix = "") => (await cards(client, bucketId, prefix)).find((f) => f.key === key);
 
-async function viewerOf(owner: Client, bucketId: number, target: string) {
-  const s = await owner.post("/shares", { bucket: bucketId, target, kind: "user", email: "arnab@example.com", role: "viewer", endsAt: Date.now() + 10 * 86_400_000 });
+async function viewerOf(owner: Client, bucketId: number, target: string, role = "viewer") {
+  const s = await owner.post("/shares", { bucket: bucketId, target, kind: "user", email: "arnab@example.com", role, endsAt: Date.now() + 10 * 86_400_000 });
   expect(s.status).toBe(200);
   const guest = new Client();
   await guest.post(`/invites/${s.data.url.split("/invite/")[1]}/accept`, { name: "Arnab Banerjee", password: "long-enough-pass" });
@@ -70,6 +70,29 @@ describe("a folder's colour and emoji", () => {
     expect((await guest.post("/folders/look", { bucket: bucketId, key: "Shared/Taxes/", color: "files" })).status).toBe(403);
     expect((await card(guest, bucketId, "Shared/Taxes/", "Shared/"))?.look).toEqual({ color: "manage" });
     expect((await new Client().post("/folders/look", { bucket: bucketId, key: "Shared/Taxes/", color: "files" })).status).toBe(401);
+  });
+
+  it("gives the same answer for a folder that is there and one that is not, to someone who cannot open either", async () => {
+    const { owner, bucketId } = await setupOwner(fake);
+    fake.put("family-drive", "Clients/Acme/brief.pdf", "x");
+    fake.put("family-drive", "Clients/Globex/brief.pdf", "x");
+    await scan(owner, bucketId);
+    const guest = await viewerOf(owner, bucketId, "Clients/Acme/", "editor");
+    const ask = (who: Client, key: string) => who.post("/folders/look", { bucket: bucketId, key, color: "files" });
+    const there = await ask(guest, "Clients/Globex/");
+    const notThere = await ask(guest, "Clients/Initech/");
+    expect(there.status).toBe(403);
+    expect(notThere.status).toBe(403);
+    expect(notThere.data).toEqual(there.data);
+    const stranger = new Client();
+    const strangerThere = await ask(stranger, "Clients/Globex/");
+    const strangerNotThere = await ask(stranger, "Clients/Initech/");
+    expect(strangerThere.status).toBe(401);
+    expect(strangerNotThere.status).toBe(401);
+    expect(strangerNotThere.data).toEqual(strangerThere.data);
+    expect((await ask(guest, "Clients/Acme/")).status).toBe(200);
+    expect((await ask(guest, "Clients/Acme/Missing/")).status).toBe(404);
+    expect((getDb().prepare("select prefix from folder_looks").all() as { prefix: string }[]).map((r) => r.prefix)).toEqual(["Clients/Acme/"]);
   });
 
   it("follows the folder when it is renamed or moved, with the folders inside it", async () => {
