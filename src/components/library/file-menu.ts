@@ -42,7 +42,10 @@ export type MenuItem = {
 // Archive, Deep freeze or locks, as on Cloudflare R2.
 export type MenuCan = { star: boolean; modify: boolean; upload: boolean; share: boolean; download: boolean; owner: boolean; member: boolean; keeping: boolean };
 
-export type MenuWiring = { run: (action: FileAction) => void; href?: Partial<Record<FileAction, string>>; busy?: boolean };
+export type MenuWiring = { run: (action: FileAction) => unknown; href?: Partial<Record<FileAction, string>>; busy?: boolean };
+
+// Sent to the server with nothing else on screen to show for it, so the menu item itself says it is working.
+export const WAITS: readonly FileAction[] = ["askBack"];
 
 // The viewer has buttons for these beside its menu, and puts an archived file's request on the page itself.
 export const NOT_IN_VIEWER: readonly FileAction[] = ["open", "details", "star", "share", "download", "askStore", "askBack"];
@@ -202,7 +205,7 @@ export function fileMenu(item: MenuItem, can: MenuCan, surface: Surface, wiring:
       shortcut: shortcutFor(action, surface),
       danger: action === "delete" || undefined,
       disabled: (action === "download" && wiring.busy) || undefined,
-      ...(href ? { href } : { onSelect: () => wiring.run(action) }),
+      ...(href ? { href } : { onSelect: () => wiring.run(action), waits: WAITS.includes(action) || undefined }),
     };
   };
   const out: MenuEntry[] = [];

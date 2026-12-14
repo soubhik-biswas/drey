@@ -98,10 +98,10 @@ export default function PlacePage() {
 
   const menu: MenuEntry[] = place
     ? [
-        ...(place.renamed ? [{ label: resetLabel(place), icon: "undo" as const, onSelect: () => void change({ name: null }, "Name reset", { name: place.name }) }] : []),
+        ...(place.renamed ? [{ label: resetLabel(place), icon: "undo" as const, onSelect: () => change({ name: null }, "Name reset", { name: place.name }), waits: true }] : []),
         place.hidden
-          ? { label: "Show place again", icon: "eye" as const, onSelect: () => void change({ hidden: false }, `${place.name} is back in Places`) }
-          : { label: "Hide place", icon: "eye-off" as const, onSelect: () => void change({ hidden: true }, `${place.name} is hidden from Places`, { hidden: false }) },
+          ? { label: "Show place again", icon: "eye" as const, onSelect: () => change({ hidden: false }, `${place.name} is back in Places`), waits: true }
+          : { label: "Hide place", icon: "eye-off" as const, onSelect: () => change({ hidden: true }, `${place.name} is hidden from Places`, { hidden: false }), waits: true },
         "separator" as const,
         { label: "Remove location from photos", icon: "pin-map" as const, onSelect: () => (setRenaming(false), setStripping(true)) },
       ]

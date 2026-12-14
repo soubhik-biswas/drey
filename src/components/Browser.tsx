@@ -586,7 +586,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
           case "askStore":
             return void (only(key), openPanel("ask-move", key));
           case "askBack":
-            return void handlers.current.askBack(key);
+            return handlers.current.askBack(key);
           case "bringBack":
             return void (only(key), openPanel("bring-back", key));
           case "move":

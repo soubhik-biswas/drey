@@ -215,8 +215,8 @@ export default function MemoriesPage() {
                       align="end"
                       trigger={<IconButton icon="more" label={`More options for ${title}`} variant="ghost" />}
                       items={[
-                        { label: "Hide this memory", icon: "eye-off", onSelect: () => void hide(g, true) },
-                        { label: "Turn off memories", icon: "pause", onSelect: () => void turn(false) },
+                        { label: "Hide this memory", icon: "eye-off", onSelect: () => hide(g, true), waits: true },
+                        { label: "Turn off memories", icon: "pause", onSelect: () => turn(false), waits: true },
                       ]}
                     />
                   </div>

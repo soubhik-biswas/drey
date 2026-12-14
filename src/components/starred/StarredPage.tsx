@@ -150,7 +150,7 @@ export function StarredPage({ role }: { role: "owner" | "guest" }) {
     { label: "Open", icon: i.type === "folder" ? "folder-open" : "eye", href: itemHref(i) },
     ...(i.parentAccessible ? [{ label: "Show in folder", icon: "folder" as const, href: folderHref(i.bucket.name, i.parent) }] : []),
     "separator",
-    { label: "Unstar", icon: "star", shortcut: "S", onSelect: () => void unstar(i) },
+    { label: "Unstar", icon: "star", shortcut: "S", onSelect: () => unstar(i), waits: true },
   ];
 
   const home = role === "owner" ? { href: "/library", label: "Go to Library" } : { href: "/shared", label: "Go to Shared with you" };
