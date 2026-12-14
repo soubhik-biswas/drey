@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { formatEnds, ROLE_LABEL, ROLE_TEXT } from "@/client/format";
 import type { Share } from "@/components/ShareDialog";
+import { FolderChoice } from "@/components/sharing/FolderChoice";
 import {
   AvatarStack,
   Banner,
@@ -104,7 +105,7 @@ function NewGroup({ guests, onDone, onCancel }: { guests: Guest[]; onDone: (g: G
 function ShareWithGroup({ group, mail, onDone, onCancel }: { group: Group; mail: boolean; onDone: () => void; onCancel: () => void }) {
   const [buckets, setBuckets] = useState<{ id: number; name: string }[] | null>(null);
   const [bucket, setBucket] = useState<number | null>(null);
-  const [path, setPath] = useState("");
+  const [choice, setChoice] = useState<string | null>("");
   const [role, setRole] = useState("viewer");
   const [days, setDays] = useState("30");
   const [error, setError] = useState("");
@@ -123,20 +124,15 @@ function ShareWithGroup({ group, mail, onDone, onCancel }: { group: Group; mail:
   }, []);
   useEffect(() => setEndsAt(Date.now() + Number(days) * DAY), [days]);
 
-  const target = () => {
-    const p = path.trim().replace(/^\/+/, "");
-    return p && !p.endsWith("/") && !/\.[a-z0-9]{1,5}$/i.test(p) ? p + "/" : p;
-  };
-
   return (
     <form
       onSubmit={async (e) => {
         e.preventDefault();
-        if (!bucket) return;
+        if (!bucket || choice === null) return;
         setBusy(true);
         setError("");
         try {
-          const r = await api<{ emailed: number }>(`/groups/${group.id}/shares`, { body: { bucket, target: target(), role, endsAt: Date.now() + Number(days) * DAY } });
+          const r = await api<{ emailed: number }>(`/groups/${group.id}/shares`, { body: { bucket, target: choice, role, endsAt: Date.now() + Number(days) * DAY } });
           toast.ok(`Shared with ${group.name}`, { description: r.emailed ? `Emailed ${r.emailed} ${r.emailed === 1 ? "person" : "people"}.` : undefined });
           onDone();
         } catch (err) {
@@ -164,9 +160,9 @@ function ShareWithGroup({ group, mail, onDone, onCancel }: { group: Group; mail:
         <p className="text-small text-muted">Connect storage first, then share a folder from it.</p>
       ) : (
         <>
-          <div className="grid gap-4 sm:grid-cols-[minmax(0,180px)_minmax(0,1fr)]">
-            <Field label="Storage">
-              <Select block value={bucket ?? ""} onChange={(e) => setBucket(Number(e.target.value))} disabled={!buckets}>
+          <div className="grid gap-4">
+            <Field label="Storage" className="sm:max-w-60">
+              <Select block value={bucket ?? ""} onChange={(e) => (setBucket(Number(e.target.value)), setChoice(""), setError(""))} disabled={!buckets}>
                 {(buckets ?? []).map((b) => (
                   <option key={b.id} value={b.id}>
                     {b.name}
@@ -174,9 +170,14 @@ function ShareWithGroup({ group, mail, onDone, onCancel }: { group: Group; mail:
                 ))}
               </Select>
             </Field>
-            <Field label="Folder or file" hint="Leave it empty to share everything in this storage." optional error={error || undefined}>
-              <Input icon="folder" inputClassName="font-mono" value={path} placeholder="Photos/Wedding 2026/" onChange={(e) => (setPath(e.target.value), setError(""))} />
-            </Field>
+            <FolderChoice
+              key={bucket ?? 0}
+              bucketId={bucket}
+              storageName={buckets?.find((b) => b.id === bucket)?.name ?? ""}
+              value={choice}
+              onChange={(c) => (setChoice(c), setError(""))}
+              error={error || undefined}
+            />
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Role" hint={ROLE_TEXT[role]}>
@@ -210,7 +211,7 @@ function ShareWithGroup({ group, mail, onDone, onCancel }: { group: Group; mail:
           Cancel
         </Button>
         {(!buckets || buckets.length > 0) && (
-          <Button type="submit" icon="share" loading={busy} disabled={!bucket}>
+          <Button type="submit" icon="share" loading={busy} disabled={!bucket || choice === null}>
             {busy ? "Sharing" : "Share"}
           </Button>
         )}

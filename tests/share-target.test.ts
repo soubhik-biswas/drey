@@ -145,6 +145,7 @@ describe("words people see when sharing", () => {
       "src/lib/albums.ts",
       "src/app/(app)/(owner)/people/page.tsx",
       "src/components/admin/GroupsSection.tsx",
+      "src/components/sharing/FolderChoice.tsx",
     ];
     for (const f of files) {
       const text = fs.readFileSync(path.join(root, f), "utf8");

@@ -17,7 +17,6 @@ import {
   Field,
   Icon,
   InlinePanel,
-  Input,
   PageHeader,
   Select,
   SkeletonRows,
@@ -32,6 +31,8 @@ import {
 import { PathText } from "@/components/admin/PathText";
 import { exitRows, seenLabel } from "@/components/admin/rows";
 import { GroupsSection } from "@/components/admin/GroupsSection";
+import { FolderChoice } from "@/components/sharing/FolderChoice";
+import { folderName } from "@/components/sharing/folder-choice";
 
 type Person = { id: number; email: string; name: string; createdAt: number; lastSeenAt: number | null; signIn: string; status: string; shares: Share[] };
 type Data = { owner: { name: string; email: string; lastSeenAt: number | null; signIn: string }; people: Person[]; pending: Share[]; links: Share[] };
@@ -46,7 +47,7 @@ function InviteGuest({ onDone }: { onDone: () => void }) {
   const [buckets, setBuckets] = useState<{ id: number; name: string }[] | null>(null);
   const [listError, setListError] = useState("");
   const [bucket, setBucket] = useState<number | null>(null);
-  const [path, setPath] = useState("");
+  const [choice, setChoice] = useState<string | null>("");
   const [target, setTarget] = useState<string | null>(null);
   const loadBuckets = () => {
     setListError("");
@@ -58,16 +59,15 @@ function InviteGuest({ onDone }: { onDone: () => void }) {
   useEffect(() => {
     loadBuckets();
   }, []);
-  if (target !== null && bucket)
-    return <ShareDialog bucketId={bucket} target={target} targetName={target ? target.replace(/\/$/, "").split("/").pop()! : buckets?.find((b) => b.id === bucket)?.name ?? ""} onClose={onDone} />;
+  const storageName = buckets?.find((b) => b.id === bucket)?.name ?? "";
+  if (target !== null && bucket) return <ShareDialog bucketId={bucket} target={target} targetName={folderName(target, storageName)} onClose={onDone} />;
   const none = buckets !== null && buckets.length === 0;
   return (
     <form
       className="mb-6"
       onSubmit={(e) => {
         e.preventDefault();
-        const p = path.trim().replace(/^\/+/, "");
-        setTarget(p && !p.endsWith("/") && !/\.[a-z0-9]{1,5}$/i.test(p) ? p + "/" : p);
+        if (choice !== null) setTarget(choice);
       }}
     >
       <InlinePanel
@@ -80,7 +80,7 @@ function InviteGuest({ onDone }: { onDone: () => void }) {
             <Button type="button" onClick={onDone}>
               Cancel
             </Button>
-            <Button type="submit" variant="primary" iconEnd="chev-r" disabled={!bucket}>
+            <Button type="submit" variant="primary" iconEnd="chev-r" disabled={!bucket || choice === null}>
               Next
             </Button>
           </>
@@ -105,7 +105,7 @@ function InviteGuest({ onDone }: { onDone: () => void }) {
               ) : undefined
             }
           >
-            <Select block value={bucket ?? ""} disabled={!buckets?.length} onChange={(e) => setBucket(Number(e.target.value))}>
+            <Select block value={bucket ?? ""} disabled={!buckets?.length} onChange={(e) => (setBucket(Number(e.target.value)), setChoice(""))}>
               {buckets === null && <option value="">{listError ? "Not loaded" : "Loading storage…"}</option>}
               {none && <option value="">No storage yet</option>}
               {buckets?.map((b) => (
@@ -115,9 +115,7 @@ function InviteGuest({ onDone }: { onDone: () => void }) {
               ))}
             </Select>
           </Field>
-          <Field label="Folder or file to share" hint="A path in your storage. Leave it empty to share everything." optional>
-            <Input icon="folder" inputClassName="font-mono" value={path} onChange={(e) => setPath(e.target.value)} placeholder="Photos/Wedding 2026/" />
-          </Field>
+          <FolderChoice key={bucket ?? 0} bucketId={bucket} storageName={storageName} value={choice} onChange={setChoice} />
         </div>
       </InlinePanel>
     </form>
