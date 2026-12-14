@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Tabs as BaseTabs } from "@base-ui/react/tabs";
 import { cn } from "./cn";
+import { useEdgeFade } from "./edge-fade";
 import { Icon, type IconName } from "./Icon";
 
 export type TabItem<T extends string = string> = {
@@ -36,14 +37,19 @@ function Count({ children }: { children: React.ReactNode }) {
 }
 
 export function Tabs<T extends string = string>({ items, value, defaultValue, onValueChange, className, listClassName, panelClassName, ...aria }: TabsProps<T>) {
+  const [picked, setPicked] = useState(defaultValue ?? items[0]?.value);
+  const strip = useEdgeFade<HTMLDivElement>({ active: '[aria-selected="true"]', key: `${value ?? picked}:${items.length}` });
   return (
     <BaseTabs.Root
       value={value}
       defaultValue={defaultValue ?? items[0]?.value}
-      onValueChange={(v) => onValueChange?.(v as T)}
+      onValueChange={(v) => {
+        setPicked(v as T);
+        onValueChange?.(v as T);
+      }}
       className={cn("min-w-0", className)}
     >
-      <BaseTabs.List aria-label={aria["aria-label"]} className={cn("relative flex gap-1 overflow-x-auto border-b border-line", listClassName)}>
+      <BaseTabs.List ref={strip.ref} style={strip.style} aria-label={aria["aria-label"]} className={cn("relative flex gap-1 overflow-x-auto border-b border-line [scrollbar-width:none]", listClassName)}>
         {items.map((t) => (
           <BaseTabs.Tab
             key={t.value}
@@ -73,40 +79,20 @@ export type TabLinkItem = { href: string; label: React.ReactNode; icon?: IconNam
 
 export function TabLinks({ items, className, ...aria }: { items: TabLinkItem[]; className?: string; "aria-label": string }) {
   const path = usePathname();
-  const ref = useRef<HTMLDivElement>(null);
   const [bar, setBar] = useState<{ x: number; w: number } | null>(null);
-  const [more, setMore] = useState({ before: false, after: false });
   const isActive = (t: TabLinkItem) => t.active ?? (path === t.href || path.startsWith(t.href + "/"));
   const activeIndex = items.findIndex(isActive);
-  useLayoutEffect(() => {
-    const root = ref.current;
-    if (!root) return;
-    const edges = () => {
-      const before = root.scrollLeft > 2;
-      const after = root.scrollLeft + root.clientWidth < root.scrollWidth - 2;
-      setMore((m) => (m.before === before && m.after === after ? m : { before, after }));
-    };
-    const measure = () => {
+  const strip = useEdgeFade<HTMLDivElement>({
+    active: '[aria-current="page"]',
+    key: `${activeIndex}:${items.length}`,
+    onLayout: (root) => {
       const el = root.querySelector<HTMLElement>('[aria-current="page"]');
-      setBar(el ? { x: el.offsetLeft, w: el.offsetWidth } : null);
-      edges();
-    };
-    const el = root.querySelector<HTMLElement>('[aria-current="page"]');
-    if (el) root.scrollLeft = el.offsetLeft - (root.clientWidth - el.offsetWidth) / 2;
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(root);
-    root.addEventListener("scroll", edges, { passive: true });
-    return () => {
-      ro.disconnect();
-      root.removeEventListener("scroll", edges);
-    };
-  }, [activeIndex, items.length]);
-  // Tabs that run off an edge fade out there, so a cut-off label reads as "more this way".
-  const fade = more.before || more.after ? `linear-gradient(to right, ${more.before ? "transparent, #000 40px" : "#000, #000"}, ${more.after ? "#000 calc(100% - 40px), transparent" : "#000"})` : undefined;
+      setBar((old) => (el ? (old && old.x === el.offsetLeft && old.w === el.offsetWidth ? old : { x: el.offsetLeft, w: el.offsetWidth }) : null));
+    },
+  });
   return (
     <nav aria-label={aria["aria-label"]} className={cn("min-w-0", className)}>
-      <div ref={ref} className="relative flex gap-1 overflow-x-auto border-b border-line [scrollbar-width:none]" style={{ maskImage: fade, WebkitMaskImage: fade }}>
+      <div ref={strip.ref} style={strip.style} className="relative flex gap-1 overflow-x-auto border-b border-line [scrollbar-width:none]">
         {items.map((t, i) => (
           <Link
             key={t.href}
