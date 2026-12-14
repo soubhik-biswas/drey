@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FAILED_LINGER_MS, KEEP_FINISHED, LINGER_MS, UNDO_FOR_MS, createTray, entryPercent, entryText, keepUndo, trayHeading } from "@/client/tray";
+import { FAILED_LINGER_MS, KEEP_FINISHED, LINGER_MS, PREVIEWS_JOB, UNDO_FOR_MS, createTray, entryPercent, entryText, keepUndo, runsInTray, saysPreviewsInHeader, trayHeading } from "@/client/tray";
 import { UNDO_WINDOW_MS } from "@/lib/deleted";
 
 function clock(start = 1_000_000) {
@@ -179,5 +179,28 @@ describe("the tray's heading", () => {
     expect(trayHeading({ running: 0, paused: true, failed: 2 })).toBe("Uploads paused");
     expect(trayHeading({ running: 0, failed: 2 })).toBe("2 didn't finish");
     expect(trayHeading({ running: 0 })).toBe("All done");
+  });
+});
+
+describe("saying that previews are being made, once", () => {
+  it("leaves it to the tray while the tray has a running row for it", () => {
+    const t = createTray();
+    t.put({ id: PREVIEWS_JOB, title: "Making previews", state: "running", progress: { done: 2, total: 18 } });
+    expect(runsInTray(t.entries, PREVIEWS_JOB)).toBe(true);
+    expect(saysPreviewsInHeader(16, true, runsInTray(t.entries, PREVIEWS_JOB))).toBe(false);
+  });
+
+  it("says it in the folder header when the tray has no running row for it", () => {
+    const t = createTray();
+    expect(saysPreviewsInHeader(16, true, runsInTray(t.entries, PREVIEWS_JOB))).toBe(true);
+    t.add({ title: "Checking this folder", state: "running" });
+    expect(saysPreviewsInHeader(16, true, runsInTray(t.entries, PREVIEWS_JOB))).toBe(true);
+    t.put({ id: PREVIEWS_JOB, title: "Previews are ready", state: "done" });
+    expect(runsInTray(t.entries, PREVIEWS_JOB)).toBe(false);
+  });
+
+  it("says nothing when no previews are waiting, or while another folder's list is still on screen", () => {
+    expect(saysPreviewsInHeader(0, true, false)).toBe(false);
+    expect(saysPreviewsInHeader(16, false, false)).toBe(false);
   });
 });

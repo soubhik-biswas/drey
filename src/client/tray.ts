@@ -106,6 +106,13 @@ export function entryText(e: TrayEntry): string {
   return e.progress && e.state === "running" ? `${e.title}: ${e.progress.done.toLocaleString("en-GB")} of ${e.progress.total.toLocaleString("en-GB")}` : e.title;
 }
 
+export const PREVIEWS_JOB = "previews";
+
+export const runsInTray = (entries: TrayEntry[], id: string): boolean => entries.some((e) => e.id === id && e.state === "running");
+
+// Running work is reported once: the folder header only speaks when the tray has no row for it.
+export const saysPreviewsInHeader = (waiting: number, fresh: boolean, inTray: boolean): boolean => fresh && waiting > 0 && !inTray;
+
 export function entryPercent(e: TrayEntry): number | null {
   if (!e.progress || e.progress.total <= 0) return null;
   return Math.max(0, Math.min(100, Math.floor((e.progress.done / e.progress.total) * 100)));

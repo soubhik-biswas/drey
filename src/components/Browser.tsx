@@ -139,7 +139,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
 
   const [found, setFound] = useState<Listing | null>(null);
   const waitingPreviews = data?.previews.waiting ?? 0;
-  useTrayWork(data, bucketId, prefix);
+  const previewsNote = useTrayWork(data, bucketId, prefix);
   useFirstRise(itemsRef, data ? `${data.bucket.id}:${data.prefix}` : null);
   const shownSignature = useMemo(() => (data ? listingSignature(data) : ""), [data]);
 
@@ -875,6 +875,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
           loading={loading}
           busy={busy}
           onRefresh={() => void trackCheck(() => load(true))}
+          previewsNote={previewsNote}
           showUpload={!isEmpty}
           showShare={data.can.share && !selectedKeys.length}
           showDownloadAll={data.can.download && !data.can.share && (data.folders.length > 0 || data.files.length > 0)}

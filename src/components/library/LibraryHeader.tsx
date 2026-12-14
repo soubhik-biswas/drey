@@ -29,6 +29,7 @@ export function LibraryHeader({
   folderActions,
   organiseHref,
   headingRef,
+  previewsNote,
 }: {
   data: Listing;
   links: BrowserLinks;
@@ -54,6 +55,7 @@ export function LibraryHeader({
   folderActions?: { onRule: () => void; onBringBack: (() => void) | null; onLock: () => void } | null;
   organiseHref?: string | null;
   headingRef: React.Ref<HTMLHeadingElement>;
+  previewsNote: boolean;
 }) {
   const bucketName = data.bucket.name;
   const crumbs = data.crumbs.map((c, i) => {
@@ -187,7 +189,7 @@ export function LibraryHeader({
           ]}
         />
       </div>
-      {data.previews.waiting > 0 && (
+      {previewsNote && (
         <p className="text-small text-muted">
           Making previews: <span className="tnum">{(data.previews.total - data.previews.waiting).toLocaleString("en-GB")}</span> of{" "}
           <span className="tnum">{data.previews.total.toLocaleString("en-GB")}</span> done. Tiles fill in by themselves.
