@@ -30,6 +30,7 @@ import { TagChips, TagDots, type TagInfo } from "@/components/tags/TagParts";
 import { namesBut } from "./handling";
 import { RenameField, type Renaming } from "./RenameField";
 import { FolderMark } from "./FolderCover";
+import { useItemMenu } from "./item-menu";
 
 export type ItemsViewProps = {
   bucketName: string;
@@ -64,136 +65,139 @@ function SharingCell({ shared }: { shared: number }) {
 export const ListView = memo(function ListView({ bucketName, links, folders, files, selected, onToggle, rowMenu, tagIndex, renaming }: ItemsViewProps) {
   const any = selected.size > 0;
   const rowClass = "group max-md:min-h-16";
+  const itemMenu = useItemMenu();
   return (
-    <Table label="Files and folders">
-      <TableHeader columns={LIBRARY_COLUMNS} phoneColumns={LIBRARY_COLUMNS_PHONE}>
-        <TableHead className="pl-[30px]">Name</TableHead>
-        <TableHead hideOnPhone>Access</TableHead>
-        <TableHead hideOnPhone>Size</TableHead>
-        <TableHead hideOnPhone>Date</TableHead>
-        <TableHead align="end">
-          <span className="sr-only">Actions</span>
-        </TableHead>
-      </TableHeader>
-      {folders.map((f) => {
-        const on = selected.has(f.key);
-        return (
-          <TableRow key={f.key} data-key={f.key} data-flip-id={f.key} columns={LIBRARY_COLUMNS} phoneColumns={LIBRARY_COLUMNS_PHONE} selected={on} interactive className={rowClass}>
-            <TableCell className="flex items-center gap-3">
-              <span className={selectBoxClass(on, any)}>
-                <Checkbox checked={on} onCheckedChange={() => onToggle(f.key)} aria-label={`Select ${f.name}`} />
-              </span>
-              {renaming?.key === f.key ? (
-                <span className="flex min-w-0 flex-1 items-center gap-3">
-                  <FolderMark look={f.look} />
-                  <RenameField name={f.name} folder taken={namesBut(folders, f.key)} renaming={renaming} className="flex-1" />
+    <div className="[-webkit-touch-callout:none]" {...itemMenu}>
+      <Table label="Files and folders">
+        <TableHeader columns={LIBRARY_COLUMNS} phoneColumns={LIBRARY_COLUMNS_PHONE}>
+          <TableHead className="pl-[30px]">Name</TableHead>
+          <TableHead hideOnPhone>Access</TableHead>
+          <TableHead hideOnPhone>Size</TableHead>
+          <TableHead hideOnPhone>Date</TableHead>
+          <TableHead align="end">
+            <span className="sr-only">Actions</span>
+          </TableHead>
+        </TableHeader>
+        {folders.map((f) => {
+          const on = selected.has(f.key);
+          return (
+            <TableRow key={f.key} data-key={f.key} data-flip-id={f.key} columns={LIBRARY_COLUMNS} phoneColumns={LIBRARY_COLUMNS_PHONE} selected={on} interactive className={rowClass}>
+              <TableCell className="flex items-center gap-3">
+                <span className={selectBoxClass(on, any)}>
+                  <Checkbox checked={on} onCheckedChange={() => onToggle(f.key)} aria-label={`Select ${f.name}`} />
                 </span>
-              ) : (
-                <Link href={links.folder(bucketName, f.key)} className="flex min-w-0 flex-1 rounded-sm text-ink no-underline">
-                  <FileName
-                    name={f.name}
-                    icon={<FolderMark look={f.look} />}
-                    sub={
-                      <>
-                        {plural(f.items, "item")}
-                        <span className="md:hidden">
-                          {" · "}
-                          {formatBytes(f.bytes)}
-                          {f.shared ? ` · ${plural(f.shared, "share")}` : ""}
-                        </span>
-                      </>
-                    }
-                  />
-                </Link>
-              )}
-              {f.starred && <StarMark />}
-            </TableCell>
-            <TableCell hideOnPhone className="text-small">
-              <SharingCell shared={f.shared} />
-            </TableCell>
-            <TableCell hideOnPhone muted>
-              {formatBytes(f.bytes)}
-            </TableCell>
-            <TableCell hideOnPhone muted>
-              <span title={modifiedTitle(f.lastModified)}>{modifiedLabel(f.lastModified)}</span>
-            </TableCell>
-            <TableCell align="end">
-              <Menu trigger={<IconButton icon="more" label={`More for ${f.name}`} variant="ghost" dense tooltip={false} />} items={rowMenu(f.key, f.name)} />
-            </TableCell>
-          </TableRow>
-        );
-      })}
-      {files.map((f) => {
-        const on = selected.has(f.key);
-        const mark = storageState(f.storageClass);
-        return (
-          <TableRow key={f.key} data-key={f.key} data-flip-id={f.key} columns={LIBRARY_COLUMNS} phoneColumns={LIBRARY_COLUMNS_PHONE} selected={on} interactive className={rowClass}>
-            <TableCell className="flex items-center gap-3">
-              <span className={selectBoxClass(on, any)}>
-                <Checkbox checked={on} onCheckedChange={() => onToggle(f.key)} aria-label={`Select ${f.name}`} />
-              </span>
-              {renaming?.key === f.key ? (
-                <span className="flex min-w-0 flex-1 items-center gap-3">
-                  <FileIcon kind={fileKind(f.name)} />
-                  <RenameField name={f.name} folder={false} taken={namesBut(files, f.key)} renaming={renaming} className="flex-1" />
+                {renaming?.key === f.key ? (
+                  <span className="flex min-w-0 flex-1 items-center gap-3">
+                    <FolderMark look={f.look} />
+                    <RenameField name={f.name} folder taken={namesBut(folders, f.key)} renaming={renaming} className="flex-1" />
+                  </span>
+                ) : (
+                  <Link href={links.folder(bucketName, f.key)} className="flex min-w-0 flex-1 rounded-sm text-ink no-underline">
+                    <FileName
+                      name={f.name}
+                      icon={<FolderMark look={f.look} />}
+                      sub={
+                        <>
+                          {plural(f.items, "item")}
+                          <span className="md:hidden">
+                            {" · "}
+                            {formatBytes(f.bytes)}
+                            {f.shared ? ` · ${plural(f.shared, "share")}` : ""}
+                          </span>
+                        </>
+                      }
+                    />
+                  </Link>
+                )}
+                {f.starred && <StarMark />}
+              </TableCell>
+              <TableCell hideOnPhone className="text-small">
+                <SharingCell shared={f.shared} />
+              </TableCell>
+              <TableCell hideOnPhone muted>
+                {formatBytes(f.bytes)}
+              </TableCell>
+              <TableCell hideOnPhone muted>
+                <span title={modifiedTitle(f.lastModified)}>{modifiedLabel(f.lastModified)}</span>
+              </TableCell>
+              <TableCell align="end">
+                <Menu trigger={<IconButton icon="more" label={`More for ${f.name}`} variant="ghost" dense tooltip={false} />} items={rowMenu(f.key, f.name)} />
+              </TableCell>
+            </TableRow>
+          );
+        })}
+        {files.map((f) => {
+          const on = selected.has(f.key);
+          const mark = storageState(f.storageClass);
+          return (
+            <TableRow key={f.key} data-key={f.key} data-flip-id={f.key} columns={LIBRARY_COLUMNS} phoneColumns={LIBRARY_COLUMNS_PHONE} selected={on} interactive className={rowClass}>
+              <TableCell className="flex items-center gap-3">
+                <span className={selectBoxClass(on, any)}>
+                  <Checkbox checked={on} onCheckedChange={() => onToggle(f.key)} aria-label={`Select ${f.name}`} />
                 </span>
-              ) : (
-                <Link href={links.file(bucketName, f.key)} className="flex min-w-0 flex-1 rounded-sm text-ink no-underline">
-                  <FileName
-                    name={f.name}
-                    kind={fileKind(f.name)}
-                    sub={
-                      f.comingBack?.state === "restoring" ? (
-                        <>
-                          Coming back · ready by {readyWords(f.comingBack.readyBy)}
-                          <span className="md:hidden"> · {formatBytes(f.size)}</span>
-                        </>
-                      ) : f.comingBack?.state === "restored" ? (
-                        <>
-                          Back{f.comingBack.expiresAt ? ` until ${readyWords(f.comingBack.expiresAt)}` : ""}
-                          <span className="md:hidden"> · {formatBytes(f.size)}</span>
-                        </>
-                      ) : f.lockedUntil ? (
-                        <>
-                          Locked until {formatShortDate(f.lockedUntil)}
-                          <span className="md:hidden"> · {formatBytes(f.size)}</span>
-                        </>
-                      ) : f.archived ? (
-                        <>
-                          Open it to bring it back
-                          <span className="md:hidden"> · {formatBytes(f.size)}</span>
-                        </>
-                      ) : (
-                        <span className="md:hidden">
-                          {formatBytes(f.size)} · {fileDate(f).label}
-                          {f.shared ? ` · ${plural(f.shared, "share")}` : ""}
-                        </span>
-                      )
-                    }
-                  />
-                </Link>
-              )}
-              {f.starred && <StarMark />}
-              {tagIndex && <TagChips ids={tagIndex.files[f.key]} tags={tagIndex.tags} className="max-lg:hidden" />}
-              {tagIndex && <TagDots ids={tagIndex.files[f.key]} tags={tagIndex.tags} className="lg:hidden" />}
-              {mark && <StatusMark state={mark} />}
-              {f.lockedUntil && <StatusMark state="locked" />}
-            </TableCell>
-            <TableCell hideOnPhone className="text-small">
-              <SharingCell shared={f.shared} />
-            </TableCell>
-            <TableCell hideOnPhone muted>
-              {formatBytes(f.size)}
-            </TableCell>
-            <TableCell hideOnPhone muted>
-              <span title={fileDate(f).title}>{fileDate(f).label}</span>
-            </TableCell>
-            <TableCell align="end">
-              <Menu trigger={<IconButton icon="more" label={`More for ${f.name}`} variant="ghost" dense tooltip={false} />} items={rowMenu(f.key, f.name)} />
-            </TableCell>
-          </TableRow>
-        );
-      })}
-    </Table>
+                {renaming?.key === f.key ? (
+                  <span className="flex min-w-0 flex-1 items-center gap-3">
+                    <FileIcon kind={fileKind(f.name)} />
+                    <RenameField name={f.name} folder={false} taken={namesBut(files, f.key)} renaming={renaming} className="flex-1" />
+                  </span>
+                ) : (
+                  <Link href={links.file(bucketName, f.key)} className="flex min-w-0 flex-1 rounded-sm text-ink no-underline">
+                    <FileName
+                      name={f.name}
+                      kind={fileKind(f.name)}
+                      sub={
+                        f.comingBack?.state === "restoring" ? (
+                          <>
+                            Coming back · ready by {readyWords(f.comingBack.readyBy)}
+                            <span className="md:hidden"> · {formatBytes(f.size)}</span>
+                          </>
+                        ) : f.comingBack?.state === "restored" ? (
+                          <>
+                            Back{f.comingBack.expiresAt ? ` until ${readyWords(f.comingBack.expiresAt)}` : ""}
+                            <span className="md:hidden"> · {formatBytes(f.size)}</span>
+                          </>
+                        ) : f.lockedUntil ? (
+                          <>
+                            Locked until {formatShortDate(f.lockedUntil)}
+                            <span className="md:hidden"> · {formatBytes(f.size)}</span>
+                          </>
+                        ) : f.archived ? (
+                          <>
+                            Open it to bring it back
+                            <span className="md:hidden"> · {formatBytes(f.size)}</span>
+                          </>
+                        ) : (
+                          <span className="md:hidden">
+                            {formatBytes(f.size)} · {fileDate(f).label}
+                            {f.shared ? ` · ${plural(f.shared, "share")}` : ""}
+                          </span>
+                        )
+                      }
+                    />
+                  </Link>
+                )}
+                {f.starred && <StarMark />}
+                {tagIndex && <TagChips ids={tagIndex.files[f.key]} tags={tagIndex.tags} className="max-lg:hidden" />}
+                {tagIndex && <TagDots ids={tagIndex.files[f.key]} tags={tagIndex.tags} className="lg:hidden" />}
+                {mark && <StatusMark state={mark} />}
+                {f.lockedUntil && <StatusMark state="locked" />}
+              </TableCell>
+              <TableCell hideOnPhone className="text-small">
+                <SharingCell shared={f.shared} />
+              </TableCell>
+              <TableCell hideOnPhone muted>
+                {formatBytes(f.size)}
+              </TableCell>
+              <TableCell hideOnPhone muted>
+                <span title={fileDate(f).title}>{fileDate(f).label}</span>
+              </TableCell>
+              <TableCell align="end">
+                <Menu trigger={<IconButton icon="more" label={`More for ${f.name}`} variant="ghost" dense tooltip={false} />} items={rowMenu(f.key, f.name)} />
+              </TableCell>
+            </TableRow>
+          );
+        })}
+      </Table>
+    </div>
   );
 });

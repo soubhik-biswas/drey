@@ -15,16 +15,18 @@ import { RenameField } from "./RenameField";
 import { FOLDER_EDGE, FolderCover } from "./FolderCover";
 import { landOnTile, noteTile } from "./tile-flight";
 import { softImage } from "@/client/soft-image";
+import { useItemMenu } from "./item-menu";
 
 export const GridView = memo(function GridView({ bucketName, links, folders, files, selected, onToggle, rowMenu, thumbUrl, tagIndex, renaming }: ItemsViewProps) {
   const any = selected.size > 0;
   const tiles = useRef<HTMLUListElement>(null);
   const some = files.length > 0;
+  const itemMenu = useItemMenu();
   useLayoutEffect(() => {
     if (some) landOnTile(tiles.current);
   }, [some]);
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-6 [-webkit-touch-callout:none]" {...itemMenu}>
       {folders.length > 0 && (
         <section aria-label="Folders">
           <SectionTitle>Folders</SectionTitle>
