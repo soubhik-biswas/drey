@@ -1,10 +1,11 @@
 import { api } from "@/client/api";
-import { formatDay, monthLabel, WALL_CLOCK } from "@/client/format";
+import { formatDay, monthLabel, plural, WALL_CLOCK } from "@/client/format";
 
 export type Place = {
   id: number;
   name: string;
   autoName: string;
+  autoFrom: "folder" | "position";
   renamed: boolean;
   hidden: boolean;
   count: number;
@@ -15,9 +16,19 @@ export type Place = {
 
 export const PLACE_NAME_MAX = 80;
 
-export function photoCount(n: number) {
-  return `${n.toLocaleString("en-GB")} ${n === 1 ? "photo" : "photos"}`;
+export const photoCount = (n: number) => plural(n, "photo");
+
+type Named = Pick<Place, "autoName" | "autoFrom" | "renamed">;
+
+// Drey has no map of town names, so a place it names itself says where the name came from.
+export function nameNote(p: Named): string | null {
+  if (p.renamed) return null;
+  return p.autoFrom === "folder" ? "Named after its folder" : "Named from its spot on the map";
 }
+
+export const autoNameKind = (p: Named) => (p.autoFrom === "folder" ? "folder name" : "map position");
+
+export const resetLabel = (p: Named) => `Use ${autoNameKind(p)}, ${p.autoName}`;
 
 export function monthRange(from: number, to: number) {
   const a = monthLabel(from, WALL_CLOCK);

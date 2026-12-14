@@ -16,6 +16,7 @@ export type PlaceSummary = {
   id: number;
   name: string;
   autoName: string;
+  autoFrom: "folder" | "position";
   renamed: boolean;
   hidden: boolean;
   count: number;
@@ -180,12 +181,14 @@ export function listPlaces(p: Principal, opts: { hidden?: boolean } = {}): { pla
       if (!owner || !opts.hidden) continue;
     }
     located += g.n;
-    const autoName = nameFromFolders(folders.get(g.id) ?? []) ?? coordLabel(row.lat, row.lon);
+    const fromFolder = nameFromFolders(folders.get(g.id) ?? []);
+    const autoName = fromFolder ?? coordLabel(row.lat, row.lon);
     const renamed = owner && !!row.name;
     places.push({
       id: g.id,
       name: renamed ? row.name! : autoName,
       autoName,
+      autoFrom: fromFolder ? "folder" : "position",
       renamed,
       hidden: !!row.hidden,
       count: g.n,

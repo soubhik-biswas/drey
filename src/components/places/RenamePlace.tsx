@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { errorText } from "@/client/api";
 import { Button, Field, Input } from "@/components/ui";
-import { PLACE_NAME_MAX, savePlace, type Place } from "./place";
+import { PLACE_NAME_MAX, autoNameKind, savePlace, type Place } from "./place";
 
 export function RenamePlace({
   place,
@@ -40,7 +40,7 @@ export function RenamePlace({
     <form onSubmit={submit} onKeyDown={(e) => e.key === "Escape" && onCancel()} className="flex flex-col gap-3">
       <Field
         label="Place name"
-        hint={tooLong ? undefined : `Leave it empty to use the folder name, ${place.autoName}.`}
+        hint={tooLong ? undefined : `Leave it empty to use the ${autoNameKind(place)}, ${place.autoName}.`}
         error={tooLong ? `Keep it to ${PLACE_NAME_MAX} characters or fewer.` : error || undefined}
         fix={
           tooLong ? (

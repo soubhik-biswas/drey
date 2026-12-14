@@ -5,12 +5,13 @@ import { useState } from "react";
 import { apiUrl, errorText } from "@/client/api";
 import { Badge, Icon, IconButton, Menu, cardClass, cn, toast, type MenuEntry } from "@/components/ui";
 import { RenamePlace } from "./RenamePlace";
-import { monthRange, photoCount, savePlace, type Place } from "./place";
+import { monthRange, nameNote, photoCount, resetLabel, savePlace, type Place } from "./place";
 import { softImage } from "@/client/soft-image";
 
 export function PlaceCard({ place, canEdit, onChange }: { place: Place; canEdit: boolean; onChange: (p: Place | null, id: number) => void }) {
   const [renaming, setRenaming] = useState(false);
   const href = `/places/${place.id}`;
+  const note = nameNote(place);
 
   async function change(next: { name?: string | null; hidden?: boolean }, done: string, undo?: { hidden?: boolean; name?: string | null }) {
     try {
@@ -25,7 +26,7 @@ export function PlaceCard({ place, canEdit, onChange }: { place: Place; canEdit:
 
   const items: MenuEntry[] = [
     { label: "Rename", icon: "rename", onSelect: () => setRenaming(true) },
-    ...(place.renamed ? [{ label: `Use folder name, ${place.autoName}`, icon: "undo" as const, onSelect: () => void change({ name: null }, "Name reset", { name: place.name }) }] : []),
+    ...(place.renamed ? [{ label: resetLabel(place), icon: "undo" as const, onSelect: () => void change({ name: null }, "Name reset", { name: place.name }) }] : []),
     place.hidden
       ? { label: "Show place again", icon: "eye" as const, onSelect: () => void change({ hidden: false }, `${place.name} is back in Places`) }
       : { label: "Hide place", icon: "eye-off" as const, onSelect: () => void change({ hidden: true }, `${place.name} is hidden`, { hidden: false }) },
@@ -74,6 +75,7 @@ export function PlaceCard({ place, canEdit, onChange }: { place: Place; canEdit:
             </h2>
             <p className="mt-0.5 text-small text-muted">{photoCount(place.count)}</p>
             <p className="text-small text-muted">{monthRange(place.from, place.to)}</p>
+            {note && <p className="text-caption text-muted">{note}</p>}
             {place.hidden && (
               <Badge tone="neutral" icon="eye-off" className="mt-2">
                 Hidden

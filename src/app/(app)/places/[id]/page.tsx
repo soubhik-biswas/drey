@@ -8,7 +8,7 @@ import { Banner, Breadcrumbs, Button, EmptyState, IconButton, InlinePanel, Menu,
 import { PhotoTile, type PhotoItem } from "@/components/photos/PhotoTile";
 import { RenamePlace } from "@/components/places/RenamePlace";
 import { RemoveLocation } from "@/components/places/RemoveLocation";
-import { dayRange, photoCount, savePlace, type Place } from "@/components/places/place";
+import { dayRange, nameNote, photoCount, resetLabel, savePlace, type Place } from "@/components/places/place";
 
 type Cursor = { before: number; bucket: number; key: string };
 type Resp = { place: Place; canEdit: boolean; items: PhotoItem[]; next: Cursor | null };
@@ -96,7 +96,7 @@ export default function PlacePage() {
 
   const menu: MenuEntry[] = place
     ? [
-        ...(place.renamed ? [{ label: `Use folder name, ${place.autoName}`, icon: "undo" as const, onSelect: () => void change({ name: null }, "Name reset", { name: place.name }) }] : []),
+        ...(place.renamed ? [{ label: resetLabel(place), icon: "undo" as const, onSelect: () => void change({ name: null }, "Name reset", { name: place.name }) }] : []),
         place.hidden
           ? { label: "Show place again", icon: "eye" as const, onSelect: () => void change({ hidden: false }, `${place.name} is back in Places`) }
           : { label: "Hide place", icon: "eye-off" as const, onSelect: () => void change({ hidden: true }, `${place.name} is hidden from Places`, { hidden: false }) },
@@ -113,7 +113,7 @@ export default function PlacePage() {
         description={
           place ? (
             <>
-              {photoCount(place.count)} · {dayRange(place.from, place.to)}
+              {[photoCount(place.count), dayRange(place.from, place.to), nameNote(place)].filter(Boolean).join(" · ")}
             </>
           ) : (
             <Skeleton className="mt-1 h-4 w-72" />

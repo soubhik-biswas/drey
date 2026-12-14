@@ -149,7 +149,7 @@ describe("places", () => {
     expect(r.status).toBe(200);
     expect(r.data.places).toHaveLength(2);
     const [kolkata, goa] = r.data.places;
-    expect(kolkata).toMatchObject({ name: "Kolkata", count: 3, renamed: false, hidden: false });
+    expect(kolkata).toMatchObject({ name: "Kolkata", autoFrom: "folder", count: 3, renamed: false, hidden: false });
     expect(kolkata.from).toBe(Date.UTC(2023, 11, 25, 18));
     expect(kolkata.to).toBe(Date.UTC(2024, 2, 2, 10, 15));
     expect(kolkata.cover).toMatchObject({ key: "Phone backup/2024/03/c.jpg" });
