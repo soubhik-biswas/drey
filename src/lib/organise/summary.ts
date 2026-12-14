@@ -16,22 +16,25 @@ export const WORDS: Record<Mode, { verb: string; doing: string; done: string; ta
 export const count = (n: number) => Math.round(n).toLocaleString("en-GB");
 export { plural } from "@/client/format";
 
-export type FolderStats = { files: number; photos: number; videos: number; duplicates: number; spaceToFree: number };
+export type FolderStats = { files: number; photos: number; videos: number; duplicates: number; inDuplicates: number };
 
 export function folderStats(files: FileFacts[]): FolderStats {
-  const s: FolderStats = { files: files.length, photos: 0, videos: 0, duplicates: 0, spaceToFree: 0 };
+  const s: FolderStats = { files: files.length, photos: 0, videos: 0, duplicates: 0, inDuplicates: 0 };
   for (const f of files) {
     if (f.kind === "image" || f.kind === "raw") s.photos++;
     else if (f.kind === "video") s.videos++;
     if (f.duplicateOf) {
       s.duplicates++;
-      s.spaceToFree += f.size;
+      s.inDuplicates += f.size;
     }
   }
   return s;
 }
 
 export const formatSpace = (bytes: number) => (bytes > 0 ? formatBytes(bytes) : "0 MB");
+
+// The copies are only set aside, so their size is never called space that will be freed.
+export const DUPLICATE_SPACE = { label: "In duplicates", note: "Space taken by exact copies. They are kept; removing them is a separate step you choose later." };
 
 export type PlanCounts = { moved: number; folders: number; fresh: number; stay: number };
 
@@ -59,7 +62,7 @@ export const seconds = (ms: number) => `${(Math.max(0, ms) / 1000).toFixed(1)} s
 export function doneNote(renamed: number, duplicatesMoved: number): string {
   const parts: string[] = [];
   if (renamed > 0) parts.push(`${plural(renamed, "name")} ${renamed === 1 ? "was" : "were"} taken, so ${renamed === 1 ? "that file was" : "those files were"} saved as “name (1).jpg”.`);
-  parts.push(duplicatesMoved > 0 ? `The ${plural(duplicatesMoved, "duplicate")} ${duplicatesMoved === 1 ? "is in its" : "are in their"} own folder; nothing was deleted.` : "Nothing was deleted.");
+  parts.push(duplicatesMoved > 0 ? `The ${plural(duplicatesMoved, "duplicate")} ${duplicatesMoved === 1 ? "is in its" : "are in their"} own folder; nothing was deleted. Removing ${duplicatesMoved === 1 ? "it" : "them"} is a separate step you choose later.` : "Nothing was deleted.");
   return parts.join(" ");
 }
 

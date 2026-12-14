@@ -9,7 +9,7 @@ import { makePlan } from "@/lib/organise/planner";
 import { addDescribed, destinationOf, reorder, withFolder } from "@/lib/organise/rows";
 import { applyRun, retryFailed, startRun, undoRun } from "@/lib/organise/runner";
 import { scanFolder } from "@/lib/organise/scan";
-import { CARD_MAX, TILE_MAX, confirmText, doneNote, folderStats, formatSpace, goLabel, pickTiles, planCounts, planSentence, seconds, stageModel, staySentence } from "@/lib/organise/summary";
+import { CARD_MAX, DUPLICATE_SPACE, TILE_MAX, confirmText, doneNote, folderStats, formatSpace, goLabel, pickTiles, planCounts, planSentence, seconds, stageModel, staySentence } from "@/lib/organise/summary";
 import { BY_COLOUR, BY_MONTH, RECIPES, recipeById } from "@/lib/organise/templates";
 import type { FileFacts, Rule, Tone } from "@/lib/organise/types";
 
@@ -156,9 +156,15 @@ describe("plan maths", () => {
   it("counts files, photos, videos, duplicates and the space the copies take", () => {
     const files = mixed();
     files[3].size = 2_400_000;
-    expect(folderStats(files)).toEqual({ files: 9, photos: 5, videos: 1, duplicates: 1, spaceToFree: 2_400_000 });
+    expect(folderStats(files)).toEqual({ files: 9, photos: 5, videos: 1, duplicates: 1, inDuplicates: 2_400_000 });
     expect(formatSpace(2_400_000)).toBe("2.4 MB");
     expect(formatSpace(0)).toBe("0 MB");
+  });
+  it("never calls the size of the copies space that will be freed", () => {
+    expect(DUPLICATE_SPACE.label).toBe("In duplicates");
+    expect(DUPLICATE_SPACE.note).toMatch(/kept/);
+    expect(DUPLICATE_SPACE.note).toMatch(/separate step/);
+    expect(`${DUPLICATE_SPACE.label} ${DUPLICATE_SPACE.note}`).not.toMatch(/free/i);
   });
   it("the sentence says exactly what the plan holds, for every recipe", () => {
     for (const r of RECIPES) {
@@ -190,8 +196,8 @@ describe("plan maths", () => {
     expect(planSentence({ moved: 1065, folders: 1, fresh: 1, stay: 0 }, "move")).toBe("Move 1,065 files into 1 folder, all new");
   });
   it("words the result and the undo question from real counts", () => {
-    expect(doneNote(2, 27)).toBe("2 names were taken, so those files were saved as “name (1).jpg”. The 27 duplicates are in their own folder; nothing was deleted.");
-    expect(doneNote(1, 1)).toBe("1 name was taken, so that file was saved as “name (1).jpg”. The 1 duplicate is in its own folder; nothing was deleted.");
+    expect(doneNote(2, 27)).toBe("2 names were taken, so those files were saved as “name (1).jpg”. The 27 duplicates are in their own folder; nothing was deleted. Removing them is a separate step you choose later.");
+    expect(doneNote(1, 1)).toBe("1 name was taken, so that file was saved as “name (1).jpg”. The 1 duplicate is in its own folder; nothing was deleted. Removing it is a separate step you choose later.");
     expect(doneNote(0, 0)).toBe("Nothing was deleted.");
     expect(confirmText("move", 780, 7)).toBe("Put all 780 files back where they were? The 7 new folders will be removed.");
     expect(confirmText("move", 1, 0)).toBe("Put the file back where it was?");

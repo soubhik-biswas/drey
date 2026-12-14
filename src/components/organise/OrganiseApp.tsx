@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Logo, ThemeControl } from "@/components/ui";
 import { flag } from "@/lib/flags";
-import { WORDS, count, formatSpace, goLabel, planSentence, plural, staySentence } from "@/lib/organise/summary";
+import { DUPLICATE_SPACE, WORDS, count, formatSpace, goLabel, planSentence, plural, staySentence } from "@/lib/organise/summary";
 import { createStage, paletteFor, type GoOptions, type Stage, type View } from "@/client/organise/stage";
 import { useMedia, useTheme } from "./Art";
 import { Panel, panelCopy } from "./Panel";
@@ -252,9 +252,10 @@ export function OrganiseApp({ signedIn, cloud }: { signedIn: boolean; cloud: Clo
                 <b data-so="s-dups">{count(o.stats.duplicates)}</b>
                 <span>Duplicates</span>
               </div>
-              <div className="so-stat">
-                <b data-so="s-space">{formatSpace(o.stats.spaceToFree)}</b>
-                <span>Space to free</span>
+              <div className="so-stat" title={DUPLICATE_SPACE.note}>
+                <b data-so="s-space">{formatSpace(o.stats.inDuplicates)}</b>
+                <span>{DUPLICATE_SPACE.label}</span>
+                <span className="so-sr">{DUPLICATE_SPACE.note}</span>
               </div>
             </div>
             <div ref={box} className="so-stage" data-so="stagebox">

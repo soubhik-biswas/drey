@@ -133,7 +133,7 @@ export function useOrganiser() {
   const counts = useMemo(() => planCounts(plan, files.length), [plan, files.length]);
   const model = useMemo(() => stageModel(plan, tiles.ids, files.length, rules.map((r) => r.id)), [plan, tiles, files.length, rules]);
   const stats: FolderStats = useMemo(
-    () => (phase === "reading" ? { files: reading.files, photos: reading.photos, videos: reading.videos, duplicates: 0, spaceToFree: 0 } : folderStats(files)),
+    () => (phase === "reading" ? { files: reading.files, photos: reading.photos, videos: reading.videos, duplicates: 0, inDuplicates: 0 } : folderStats(files)),
     [phase, reading, files, version],
   );
 
