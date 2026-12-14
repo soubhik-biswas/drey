@@ -1,10 +1,10 @@
 "use client";
 
 import { useRef } from "react";
-import { Avatar, Menu, toast, useMediaQuery } from "@/components/ui";
-import { errorText } from "@/client/api";
+import { Avatar, Menu, useMediaQuery } from "@/components/ui";
 import { KEYS } from "@/client/shortcuts";
-import { ACCOUNT_HREF, roleLabel, signOut, type Me } from "./nav";
+import { ACCOUNT_HREF, roleLabel, type Me } from "./nav";
+import { leave } from "./sign-out";
 import { openShortcuts } from "./shortcut-store";
 
 export function AccountMenu({ me, size = "lg" }: { me: Me; size?: "md" | "lg" }) {
@@ -33,9 +33,7 @@ export function AccountMenu({ me, size = "lg" }: { me: Me; size?: "md" | "lg" })
         {
           label: "Sign out",
           icon: "arrow-l",
-          onSelect: () => {
-            signOut().catch((e) => toast.error("Couldn’t sign out", { description: errorText(e) }));
-          },
+          onSelect: leave,
         },
       ]}
     />

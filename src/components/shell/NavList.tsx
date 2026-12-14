@@ -4,9 +4,9 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { folderHref } from "@/client/format";
-import { errorText } from "@/client/api";
-import { Avatar, Badge, Icon, cn, toast, type IconName } from "@/components/ui";
-import { ACCOUNT_HREF, GROUP_TONE, isActive, navGroups, roleLabel, signOut, storageSummary, type GroupId, type Me, type StorageItem } from "./nav";
+import { Avatar, Badge, Icon, cn, type IconName } from "@/components/ui";
+import { ACCOUNT_HREF, GROUP_TONE, isActive, navGroups, roleLabel, storageSummary, type GroupId, type Me, type StorageItem } from "./nav";
+import { leave } from "./sign-out";
 import { inboxCount, inboxLabel, useAccessSummaryValue } from "@/components/access/summary-store";
 import { useWaitingCounts, waitingLabel } from "@/components/storage/waiting-store";
 
@@ -217,7 +217,7 @@ export function AccountBlock({ me }: { me: Me }) {
       <button
         type="button"
         className={sideItemClass(false)}
-        onClick={() => signOut().catch((e) => toast.error("Couldn’t sign out", { description: errorText(e) }))}
+        onClick={leave}
       >
         <Icon name="arrow-l" size={18} />
         <span>Sign out</span>
