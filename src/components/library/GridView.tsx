@@ -43,12 +43,12 @@ export const GridView = memo(function GridView({ bucketName, links, folders, fil
                   data-key={f.key}
                   data-flip-id={f.key}
                   className={cn(
-                    "group flex min-h-16 items-center gap-3 rounded-lg border px-3.5 py-3 transition-[background-color,border-color,translate,box-shadow] duration-(--duration-quick) ease-drey hover:shadow-xs motion-safe:hover:-translate-y-px motion-safe:active:translate-y-0",
+                    "group relative flex min-h-16 items-center gap-3 rounded-lg border px-3.5 py-3 transition-[background-color,border-color,translate,box-shadow] duration-(--duration-quick) ease-drey hover:shadow-xs motion-safe:hover:-translate-y-px motion-safe:active:translate-y-0",
                     on ? "border-link bg-selected" : cn(f.look?.color ? FOLDER_EDGE[f.look.color] : "border-line", "bg-surface hover:bg-sunken"),
                   )}
                 >
-                  <span className={selectBoxClass(on, any)}>
-                    <Checkbox checked={on} onCheckedChange={() => onToggle(f.key)} aria-label={`Select ${f.name}`} />
+                  <span className={cn("absolute top-[18px] left-5 z-1", selectBoxClass(on, any))}>
+                    <Checkbox onPhoto checked={on} onCheckedChange={() => onToggle(f.key)} aria-label={`Select ${f.name}`} />
                   </span>
                   <Link href={links.folder(bucketName, f.key)} className="flex min-w-0 flex-1 items-center gap-3 rounded-sm text-ink no-underline">
                     <FolderCover folder={f} thumbUrl={thumbUrl} />
