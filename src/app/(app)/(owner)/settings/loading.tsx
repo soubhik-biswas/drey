@@ -32,10 +32,10 @@ export function SettingsBodySkeleton({ section, label }: { section: SettingsShap
 }
 
 // These sit inside the settings layout, so the settings list stays and only the section waits.
-export function SettingsLoading({ label, description, children }: { label: string; description?: boolean; children: React.ReactNode }) {
+export function SettingsLoading({ label, description, actions, children }: { label: string; description?: boolean; actions?: string[]; children: React.ReactNode }) {
   return (
     <LoadingRegion label={label}>
-      <PageHeaderSkeleton title="w-48" description={description} />
+      <PageHeaderSkeleton title="w-48" description={description} actions={actions} />
       {children}
     </LoadingRegion>
   );

@@ -14,7 +14,7 @@ export function StatusSkeleton({ label }: { label: string | null }) {
 
 export default function Loading() {
   return (
-    <SettingsLoading label="Running checks" description>
+    <SettingsLoading label="Running checks" description actions={["h-10 w-32", "size-10"]}>
       <StatusSkeleton label={null} />
     </SettingsLoading>
   );

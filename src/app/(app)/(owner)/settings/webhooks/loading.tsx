@@ -16,7 +16,7 @@ export function WebhooksSkeleton({ label }: { label: string | null }) {
 
 export default function Loading() {
   return (
-    <SettingsLoading label="Loading webhooks" description>
+    <SettingsLoading label="Loading webhooks" description actions={["h-10 w-36 max-md:hidden"]}>
       <WebhooksSkeleton label={null} />
     </SettingsLoading>
   );

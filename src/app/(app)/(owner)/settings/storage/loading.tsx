@@ -9,7 +9,7 @@ export function StorageSkeleton({ label }: { label: string | null }) {
 
 export default function Loading() {
   return (
-    <SettingsLoading label="Loading storage" description>
+    <SettingsLoading label="Loading storage" description actions={["h-10 w-32 max-md:hidden"]}>
       <StorageSkeleton label={null} />
     </SettingsLoading>
   );

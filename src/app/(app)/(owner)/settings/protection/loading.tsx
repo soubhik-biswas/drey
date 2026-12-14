@@ -19,7 +19,7 @@ export function ProtectionSkeleton({ label }: { label: string | null }) {
 
 export default function Loading() {
   return (
-    <SettingsLoading label="Loading protection settings" description>
+    <SettingsLoading label="Loading protection settings" description actions={["size-10"]}>
       <ProtectionSkeleton label={null} />
     </SettingsLoading>
   );
