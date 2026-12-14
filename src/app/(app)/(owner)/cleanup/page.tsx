@@ -686,7 +686,7 @@ function Cleanup() {
           <p className="min-w-0 flex-1 text-body text-ink" aria-live="polite">
             <b className="font-semibold">{plural(chosen.length, "file", "files")}</b> <span className="text-muted">· {formatBytes(bytes)}</span>
           </p>
-          <Button variant="primary" icon="trash" onClick={() => setConfirm(true)} className="max-md:w-full">
+          <Button variant="danger" icon="trash" onClick={() => setConfirm(true)} className="max-md:w-full">
             Delete {plural(chosen.length, "file", "files")}
           </Button>
         </div>

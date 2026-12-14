@@ -61,3 +61,14 @@ describe("small buttons on a touch screen", () => {
     for (const l of onPicture) expect(l).toContain('variant="glass"');
   });
 });
+
+describe("buttons that delete", () => {
+  it("never wear the main action's colour", () => {
+    const bins = walk("").flatMap((file) => lines(file, 'icon="trash"').filter((l) => /<Button\b/.test(l)).map((l) => `${file}: ${l.trim()}`));
+    expect(bins.length).toBeGreaterThan(5);
+    expect(bins.filter((l) => l.includes('variant="primary"'))).toEqual([]);
+    const cleanUp = lines("app/(app)/(owner)/cleanup/page.tsx", 'icon="trash" onClick={() => setConfirm(true)}');
+    expect(cleanUp).toHaveLength(1);
+    expect(cleanUp[0]).toContain('variant="danger"');
+  });
+});
