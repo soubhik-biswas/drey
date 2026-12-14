@@ -38,6 +38,7 @@ export type Crumb = { name: string; prefix: string; accessible: boolean };
 
 export type Listing = {
   checkedAt: number | null;
+  canCheck: boolean;
   archived?: boolean;
   previews: { waiting: number; total: number };
   bucket: {

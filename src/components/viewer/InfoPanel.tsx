@@ -6,7 +6,7 @@ import { apiUrl } from "@/client/api";
 import { ROLE_LABEL, WALL_CLOCK, formatBytes, formatDateTime, formatDay, formatWhen } from "@/client/format";
 import { Badge, Button, StatusMark, Tabs } from "@/components/ui";
 import { storageName, storageState } from "@/components/library/util";
-import { type Detail, kindLabel, lengthWords, whereLabel } from "./detail";
+import { type Detail, kindLabel, lengthWords, shownPath, whereLabel } from "./detail";
 import { PathText } from "@/components/admin/PathText";
 import { AccessList } from "./AccessList";
 import { FileTags } from "@/components/tags/TagParts";
@@ -57,7 +57,7 @@ function Details({ d }: { d: Detail }) {
       )}
       <Row label="Where">{whereLabel(d)}</Row>
       <Row label="Real name in storage">
-        <PathText path={d.key} className="text-caption" />
+        <PathText path={shownPath(d)} className="text-caption" />
       </Row>
       <Row label="Storage">
         {mark ? <StatusMark state={mark} label={storageName(d.storageClass)} /> : storageName(d.storageClass)}

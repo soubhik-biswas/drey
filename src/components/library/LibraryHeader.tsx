@@ -167,12 +167,14 @@ export function LibraryHeader({
             Added by you · {mineCount.toLocaleString()}
           </Chip>
         )}
-        <span className="flex items-center gap-1 text-small text-muted">
-          {data.checkedAt && <span>{formatChecked(data.checkedAt)}</span>}
-          <Button type="button" size="sm" variant="ghost" icon="refresh" loading={loading} onClick={onRefresh}>
-            {loading ? "Checking" : "Check now"}
-          </Button>
-        </span>
+        {data.canCheck && (
+          <span className="flex items-center gap-1 text-small text-muted">
+            {data.checkedAt && <span>{formatChecked(data.checkedAt)}</span>}
+            <Button type="button" size="sm" variant="ghost" icon="refresh" loading={loading} onClick={onRefresh}>
+              {loading ? "Checking" : "Check now"}
+            </Button>
+          </span>
+        )}
         <span className="flex-1" />
         <Select size="sm" aria-label="Sort by" value={sorting.sort} onChange={(e) => onSort(withSort(e.target.value as Sort))}>
           {SORTS.map((s) => (

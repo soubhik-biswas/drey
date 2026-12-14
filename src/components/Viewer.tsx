@@ -31,7 +31,7 @@ import { ShareDialog } from "./ShareDialog";
 import { AddToAlbumDialog } from "./albums/AddToAlbumDialog";
 import { AskAccessCard } from "./access/AskAccess";
 import type { BrowserLinks } from "./Browser";
-import { type Detail, canEditImage, clock, parentOf, previewMode, stripOf, whereLabel } from "./viewer/detail";
+import { type Detail, canEditImage, clock, parentOf, previewMode, shownPath, stripOf, whereLabel } from "./viewer/detail";
 import { storageState } from "./library/util";
 import { noteViewer } from "./library/tile-flight";
 import { AudioPlayer, ImagePreview, NoPreview, PdfPreview, TEXT_LIMIT, TextPreview, VideoPreview, preloadNear } from "./viewer/previews";
@@ -365,8 +365,8 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
   const albumItems: MenuEntry[] = !embedded && (d.kind === "image" || d.kind === "video") ? [{ label: "Add to album", icon: "album", onSelect: () => setAlbumOpen(true) }] : [];
   const copyPath = async () => {
     try {
-      await navigator.clipboard.writeText(d.key);
-      toast.ok("Path copied", { description: d.key });
+      await navigator.clipboard.writeText(shownPath(d));
+      toast.ok("Path copied", { description: shownPath(d) });
     } catch {
       toast.error("Couldn’t copy the path", { description: "Open Details to select it by hand." });
     }

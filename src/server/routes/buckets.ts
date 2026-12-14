@@ -1,5 +1,6 @@
 import { route, str, type Ctx } from "../http";
 import { requireLinkLive, requireOwner, requireRole } from "@/lib/access";
+import { shownStorageName } from "@/lib/link-view";
 import {
   addBucket,
   applyCors,
@@ -54,7 +55,8 @@ route("GET", "/buckets", (ctx) => {
   const ids = new Set<number>();
   if (ctx.principal.type === "guest") ctx.principal.shares.forEach((s) => ids.add(s.bucket_id));
   if (ctx.principal.type === "link") ids.add(ctx.principal.share.bucket_id);
-  return { buckets: listBuckets().filter((b) => ids.has(b.id)).map((b) => ({ id: b.id, name: b.name })) };
+  const p = ctx.principal;
+  return { buckets: listBuckets().filter((b) => ids.has(b.id)).map((b) => ({ id: b.id, name: shownStorageName(p, b.name) })) };
 });
 
 route("GET", "/buckets/:id", (ctx) => {

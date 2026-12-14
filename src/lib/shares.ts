@@ -10,6 +10,7 @@ import { mailEnabled, sendMail } from "./mail";
 import { formatInZone, getSettings } from "./settings";
 import { publicUrl } from "./config";
 import { FILE_GONE, FOLDER_GONE } from "./share-target";
+import { SHARED_ROOT } from "./link-view";
 import { emitActivity } from "./webhooks";
 
 export const SHARE_ROLES = ["viewer", "uploader", "editor"] as const;
@@ -349,9 +350,8 @@ export function linkPublicInfo(token: string) {
     ownerName: owner?.name ?? null,
     shareId: share.id,
     bucketId: bucket.id,
-    bucketName: bucket.name,
     target: state === "ok" ? share.target : null,
-    targetName: targetLabel(bucket.name, share.target),
+    targetName: targetLabel(SHARED_ROOT, share.target),
     targetType: share.target_type,
     role: share.role as Role,
     endsAt: share.ends_at,

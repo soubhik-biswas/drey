@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { api, ApiError, errorText, LINK_PAUSED_EVENT, setLinkToken } from "@/client/api";
+import { linkAddress, linkBase, linkPlace } from "@/client/link-address";
 import { formatDateTime, formatDay, formatEnds, formatShortDate, formatWhen, ROLE_TEXT } from "@/client/format";
 import { Badge, Button, Field, IconButton, Input, Lockup, Mascot, Spinner, type MascotPose } from "@/components/ui";
 import { Browser, type BrowserLinks } from "@/components/Browser";
@@ -82,12 +83,13 @@ export function LinkView({ token }: { token: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
+  const base = linkBase(info?.target ?? "", info?.targetType);
   const links: BrowserLinks = useMemo(
     () => ({
-      folder: (_b, prefix) => (info?.targetType === "file" ? `/l/${safe}` : `/l/${safe}?p=${encodeURIComponent(prefix)}`),
-      file: (_b, key) => `/l/${safe}?f=${encodeURIComponent(key)}`,
+      folder: (_b, prefix) => (info?.targetType === "file" ? `/l/${safe}` : linkAddress(safe, base, "in", prefix)),
+      file: (_b, key) => linkAddress(safe, base, "file", key),
     }),
-    [safe, info?.targetType],
+    [safe, base, info?.targetType],
   );
 
   if (!valid) {
@@ -239,8 +241,8 @@ export function LinkView({ token }: { token: string }) {
     );
   }
 
-  const f = params.get("f");
-  const p = params.get("p");
+  const f = linkPlace(base, params.get("file"), params.get("f"));
+  const p = linkPlace(base, params.get("in"), params.get("p"));
   const target = info.target ?? "";
   return (
     <div className="min-h-dvh">
@@ -269,7 +271,7 @@ export function LinkView({ token }: { token: string }) {
         ) : f ? (
           <Viewer key={f} bucketId={info.bucketId!} fileKey={f} links={links} />
         ) : (
-          <Browser bucketId={info.bucketId!} prefix={p && p.startsWith(target) ? p : target} links={links} rootPrefix={target} />
+          <Browser bucketId={info.bucketId!} prefix={p ?? target} links={links} rootPrefix={target} />
         )}
         <UploadPanel bottomBar={false} />
         <div className="mt-10 flex flex-col gap-1.5 border-t border-line pt-5 text-small text-muted">

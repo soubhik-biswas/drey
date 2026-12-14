@@ -6,6 +6,7 @@ export type Detail = {
   key: string;
   name: string;
   bucket: { id: number; name: string };
+  hidden?: number;
   role: string;
   can: { modify: boolean; share: boolean; star?: boolean };
   starred?: boolean;
@@ -64,8 +65,13 @@ export function parentOf(key: string) {
   return key.includes("/") ? key.slice(0, key.lastIndexOf("/") + 1) : "";
 }
 
+// A link visitor's paths start at what was shared with them.
+export function shownPath(d: Pick<Detail, "key" | "hidden">) {
+  return d.key.slice(d.hidden ?? 0);
+}
+
 export function whereLabel(d: Detail) {
-  const parent = parentOf(d.key);
+  const parent = parentOf(shownPath(d));
   return parent ? parent.replace(/\/$/, "").split("/").join(" / ") : d.bucket.name;
 }
 

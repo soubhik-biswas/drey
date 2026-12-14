@@ -41,6 +41,7 @@ import { thumbnailsEnabled } from "@/lib/config";
 import { installTimeZone } from "@/lib/settings";
 import { foldersInside } from "@/lib/folder-covers";
 import { looksIn, setFolderLook } from "@/lib/folder-looks";
+import { hiddenLength, shownCrumbs, shownStorageName } from "@/lib/link-view";
 
 function bucketFrom(ctx: Ctx, source: "query" | "body" = "query"): BucketRow {
   const raw = source === "query" ? ctx.query.get("bucket") : ctx.body.bucket;
@@ -114,12 +115,15 @@ route("GET", "/list", async (ctx) => {
   if (pending) wantThumbs(bucket.id, prefix);
   const inside = foldersInside(bucket.id, folders.map((f) => f.prefix));
   const looks = looksIn(bucket.id, prefix);
+  const visitor = ctx.principal.type === "link";
+  const shownName = shownStorageName(ctx.principal, fresh.name);
   return {
-    checkedAt: lastChecked(bucket.id, prefix),
+    checkedAt: visitor ? null : lastChecked(bucket.id, prefix),
+    canCheck: !visitor,
     previews: { waiting: pending, total: pending + files.filter((o) => !!o.thumb && !["fail", "none"].includes(o.thumb)).length },
     bucket: {
       id: fresh.id,
-      name: fresh.name,
+      name: shownName,
       only: isOwner && listBuckets().length === 1,
       region: isOwner ? fresh.region : null,
       reachable: !!fresh.reachable,
@@ -139,11 +143,10 @@ route("GET", "/list", async (ctx) => {
       star: !!user,
     },
     you: principalLabel(ctx.principal),
-    crumbs: [{ name: fresh.name, prefix: "" }, ...ancestorsOf(prefix)].map((c) =>
-      typeof c === "string"
-        ? { name: nameOf(c), prefix: c, accessible: !!roleAt(ctx.principal, bucket.id, c) }
-        : { ...c, accessible: !!roleAt(ctx.principal, bucket.id, "") },
-    ),
+    crumbs: shownCrumbs(ctx.principal, [{ name: shownName, prefix: "" }, ...ancestorsOf(prefix).map((c) => ({ name: nameOf(c), prefix: c }))]).map((c) => ({
+      ...c,
+      accessible: !!roleAt(ctx.principal, bucket.id, c.prefix),
+    })),
     folders: folders.map((f) => ({
       key: f.prefix,
       name: f.name,
@@ -180,7 +183,7 @@ route("GET", "/object", async (ctx) => {
       type: "folder",
       key,
       name: nameOf(key),
-      bucket: { id: bucket.id, name: bucket.name },
+      bucket: { id: bucket.id, name: shownStorageName(ctx.principal, bucket.name) },
       role,
       stats: folderStats(bucket.id, key),
       shares: sharesOnIt,
@@ -228,7 +231,8 @@ route("GET", "/object", async (ctx) => {
     type: "file",
     key,
     name: nameOf(key),
-    bucket: { id: bucket.id, name: bucket.name },
+    bucket: { id: bucket.id, name: shownStorageName(ctx.principal, bucket.name) },
+    hidden: hiddenLength(ctx.principal),
     role,
     can: { modify: can(role, "modify"), share: can(role, "share"), star: !!user },
     starred,
