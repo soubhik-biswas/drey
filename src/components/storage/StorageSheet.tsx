@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { api, ApiError, errorText } from "@/client/api";
 import { formatBytes, formatDay } from "@/client/format";
 import { useCurrency } from "@/client/currency";
-import { Banner, Button, FileIcon, Menu, Sheet, Skeleton, StatusMark, fileKind, toast } from "@/components/ui";
+import { Banner, Button, FileIcon, LoadingRegion, Menu, Sheet, Skeleton, StatusMark, fileKind, toast } from "@/components/ui";
 import { ChoiceCards } from "./ChoiceCards";
 import { FrostLines } from "./FrostLines";
 import { RuleView, type Rule } from "./RuleView";
@@ -152,11 +152,11 @@ export function StorageSheet({
           {loadError}
         </Banner>
       ) : !s ? (
-        <div className="flex flex-col gap-2" role="status" aria-label="Working out the cost">
+        <LoadingRegion label="Working out the cost" className="flex flex-col gap-2">
           <Skeleton className="h-[72px] w-full rounded-lg" />
           <Skeleton className="h-[72px] w-full rounded-lg" />
           <Skeleton className="h-[72px] w-full rounded-lg" />
-        </div>
+        </LoadingRegion>
       ) : inRule ? (
         <RuleView
           bucketId={bucketId}

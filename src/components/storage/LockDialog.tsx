@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { formatBytes, formatDate, formatDay, fromDateInput, toDateInput } from "@/client/format";
-import { Banner, Button, Checkbox, Dialog, Field, Input, Mascot, Skeleton } from "@/components/ui";
+import { Banner, Button, Checkbox, Dialog, Field, Input, LoadingRegion, Mascot, Skeleton } from "@/components/ui";
 import { Padlock } from "./Padlock";
 
 type LockStatus = {
@@ -118,10 +118,10 @@ export function LockDialog({ bucketId, fileKey, name, onClose, onDone }: { bucke
           {loadError}
         </Banner>
       ) : !s ? (
-        <div className="flex flex-col gap-2" role="status" aria-label="Checking the lock">
+        <LoadingRegion label="Checking the lock" className="flex flex-col gap-2">
           <Skeleton className="h-10 w-full rounded-md" />
           <Skeleton className="h-16 w-full rounded-lg" />
-        </div>
+        </LoadingRegion>
       ) : !s.available ? (
         <div className="flex flex-col items-center gap-3 text-center">
           <Mascot pose="confused" size={80} />

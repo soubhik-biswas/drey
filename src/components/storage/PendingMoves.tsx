@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { useCurrency } from "@/client/currency";
 import { fileHref, folderHref, formatBytes, formatDay, formatWhen } from "@/client/format";
-import { Badge, Banner, Button, Card, CardHeader, FileIcon, Icon, Skeleton, StatusMark, cn, fileKind, toast } from "@/components/ui";
+import { Badge, Banner, Button, Card, CardHeader, FileIcon, Icon, LoadingRegion, Skeleton, StatusMark, cn, fileKind, toast } from "@/components/ui";
 import { pausedSub, pausedSummary, type PausedDeleteItem } from "@/components/cost/PausedDelete";
 import { RuleProgressText, ruleWords, type Rule, type RuleProgress } from "./RuleView";
 import { PLACE_NAME, placeLabel, type ComingBack, type Place } from "./words";
@@ -248,10 +248,10 @@ export function PendingMovesSummary() {
           Couldn’t load pending moves. {error}
         </Banner>
       ) : !data ? (
-        <div className="flex flex-col gap-2" role="status" aria-label="Loading pending moves">
+        <LoadingRegion label="Loading pending moves" className="flex flex-col gap-2">
           <Skeleton className="h-10 w-full rounded-md" />
           <Skeleton className="h-10 w-full rounded-md" />
-        </div>
+        </LoadingRegion>
       ) : !lines.length ? (
         <p className="rounded-md bg-sunken px-4 py-3 text-small text-muted">Nothing is moving right now.</p>
       ) : (
@@ -307,10 +307,10 @@ export function PendingMoves({ headingLevel = 2, bare = false }: { headingLevel?
           Couldn’t load pending moves. {error}
         </Banner>
       ) : !data ? (
-        <div className={cn("flex flex-col gap-2", !bare && "mt-3")} role="status" aria-label="Loading pending moves">
+        <LoadingRegion label="Loading pending moves" className={cn("flex flex-col gap-2", !bare && "mt-3")}>
           <Skeleton className="h-12 w-full rounded-md" />
           <Skeleton className="h-12 w-full rounded-md" />
-        </div>
+        </LoadingRegion>
       ) : nothing ? (
         <p className={cn("rounded-md bg-sunken px-4 py-3 text-small text-muted", !bare && "mt-3")}>
           Nothing is moving right now. Set a rule on a folder from its More options, or bring files back, and they show here.

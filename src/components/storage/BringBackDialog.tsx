@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { api, ApiError, errorText } from "@/client/api";
 import { formatBytes } from "@/client/format";
 import { useCurrency } from "@/client/currency";
-import { Banner, Button, Checkbox, Dialog, Field, FileIcon, Icon, Select, Skeleton, StatusMark, fileKind, toast } from "@/components/ui";
+import { Banner, Button, Checkbox, Dialog, Field, FileIcon, Icon, LoadingRegion, Select, Skeleton, StatusMark, fileKind, toast } from "@/components/ui";
 import { ChoiceCards } from "./ChoiceCards";
 import { placeLabel, readyWords, waitWords, type RestoreStatus, type Tier } from "./words";
 
@@ -108,11 +108,11 @@ export function BringBackDialog({
           {loadError}
         </Banner>
       ) : !s ? (
-        <div className="flex flex-col gap-2" role="status" aria-label="Checking the file">
+        <LoadingRegion label="Checking the file" className="flex flex-col gap-2">
           <Skeleton className="h-12 w-full rounded-lg" />
           <Skeleton className="h-[72px] w-full rounded-lg" />
           <Skeleton className="h-[72px] w-full rounded-lg" />
-        </div>
+        </LoadingRegion>
       ) : (
         <div className="flex flex-col gap-4">
           <div className="flex items-center gap-3">

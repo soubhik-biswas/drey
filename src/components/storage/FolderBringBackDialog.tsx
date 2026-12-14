@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { formatBytes } from "@/client/format";
 import { useCurrency } from "@/client/currency";
-import { Banner, Button, Dialog, Field, FileIcon, Icon, Select, Skeleton, StatusMark, toast } from "@/components/ui";
+import { Banner, Button, Dialog, Field, FileIcon, Icon, LoadingRegion, Select, Skeleton, StatusMark, toast } from "@/components/ui";
 import { ChoiceCards } from "./ChoiceCards";
 import { costCheckOf, type CostCheck } from "./BringBackDialog";
 import { readyWords, waitWords, type Tier } from "./words";
@@ -105,11 +105,11 @@ export function FolderBringBackDialog({ bucketId, folderKey, onClose, onDone }: 
           {loadError}
         </Banner>
       ) : !plan ? (
-        <div className="flex flex-col gap-2" role="status" aria-label="Checking the folder">
+        <LoadingRegion label="Checking the folder" className="flex flex-col gap-2">
           <Skeleton className="h-12 w-full rounded-lg" />
           <Skeleton className="h-[72px] w-full rounded-lg" />
           <Skeleton className="h-[72px] w-full rounded-lg" />
-        </div>
+        </LoadingRegion>
       ) : (
         <div className="flex flex-col gap-4">
           <div className="flex items-center gap-3">

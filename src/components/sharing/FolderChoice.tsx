@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { plural } from "@/components/library/util";
-import { Banner, Button, FileIcon, Icon, RadioGroup, Skeleton } from "@/components/ui";
+import { Banner, Button, FileIcon, Icon, LoadingRegion, RadioGroup, Skeleton } from "@/components/ui";
 import { choose, folderName, keepOld, nextIndex, readablePath, shareEverything, startChange, stepsOf, type FolderPick } from "./folder-choice";
 
 type Row = { key: string; name: string; items: number };
@@ -111,11 +111,11 @@ function Chooser({
             Couldn’t load the folders here. {error}
           </Banner>
         ) : !here ? (
-          <div role="status" aria-label="Loading folders" className="grid gap-1.5">
+          <LoadingRegion label="Loading folders" className="grid gap-1.5">
             {[0, 1, 2].map((i) => (
               <Skeleton key={i} className="h-10 w-full rounded-md" />
             ))}
-          </div>
+          </LoadingRegion>
         ) : here.folders.length ? (
           <ul
             ref={list}

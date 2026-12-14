@@ -46,3 +46,35 @@ describe("loading placeholders for file requests and notifications", () => {
     expect(read(path.join("app", "(app)", "notifications", "loading.tsx"))).toMatch(/<ListSkeleton [^>]*label=\{null\}/);
   });
 });
+
+describe("loading states a screen reader can hear", () => {
+  it("never labels a waiting area with an attribute alone, which is read as nothing", () => {
+    const stray = walk("").flatMap((file) =>
+      read(file)
+        .split("\n")
+        .filter((l) => /role="status"[^>]*aria-label=|aria-label=[^>]*role="status"|aria-busy="true"[^>]*aria-label=/.test(l))
+        .map((l) => `${file}: ${l.trim()}`),
+    );
+    expect(stray).toEqual([]);
+  });
+
+  it("says what is loading in the folder picker and in each storage panel", () => {
+    const expected: Record<string, string> = {
+      "components/sharing/FolderChoice.tsx": "Loading folders",
+      "components/storage/StorageSheet.tsx": "Working out the cost",
+      "components/storage/RuleView.tsx": "Loading the rule",
+      "components/storage/LockDialog.tsx": "Checking the lock",
+      "components/storage/BringBackDialog.tsx": "Checking the file",
+      "components/storage/FolderBringBackDialog.tsx": "Checking the folder",
+      "components/storage/PendingMoves.tsx": "Loading pending moves",
+    };
+    for (const [file, label] of Object.entries(expected)) expect(read(file), file).toContain(`<LoadingRegion label="${label}"`);
+  });
+
+  it("puts the words in the page, where the shared region speaks them after a short wait", () => {
+    const region = read("components/ui/Loading.tsx");
+    expect(region).toMatch(/<div role="status"[^>]*>\s*<LoadingLabel label=\{label\} \/>/);
+    expect(read("components/ui/Skeleton.tsx")).toMatch(/<span className="sr-only">\{said \? label : ""\}<\/span>/);
+  });
+});
+

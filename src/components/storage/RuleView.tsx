@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { formatBytes, formatDay, formatWhen } from "@/client/format";
 import { useCurrency } from "@/client/currency";
-import { Banner, Button, Chip, Field, Input, Skeleton, StatusMark, toast } from "@/components/ui";
+import { Banner, Button, Chip, Field, Input, LoadingRegion, Skeleton, StatusMark, toast } from "@/components/ui";
 import { ChoiceCards } from "./ChoiceCards";
 import { PLACE_NAME, type Place } from "./words";
 
@@ -147,11 +147,11 @@ export function RuleView({
   }
   if (!data) {
     return (
-      <div className="flex flex-col gap-2" role="status" aria-label="Loading the rule">
+      <LoadingRegion label="Loading the rule" className="flex flex-col gap-2">
         <Skeleton className="h-16 w-full rounded-lg" />
         <Skeleton className="h-[72px] w-full rounded-lg" />
         <Skeleton className="h-10 w-full rounded-md" />
-      </div>
+      </LoadingRegion>
     );
   }
 
