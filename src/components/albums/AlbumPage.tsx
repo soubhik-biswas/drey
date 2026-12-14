@@ -14,7 +14,7 @@ import { ArrangeGrid } from "./ArrangeGrid";
 import { ContributeUploader } from "./ContributeUploader";
 import { LatestAdds, PeopleAdding } from "./AlbumActivity";
 import { MEDIA_GRID, MediaTile, Thumb } from "./MediaTile";
-import { countLabel, rangeLabel, type AlbumDetail, type AlbumItem, type Contributor, type ViewerItem } from "./types";
+import { countLabel, rangeLabel, staysSentence, type AlbumDetail, type AlbumItem, type Contributor, type ViewerItem } from "./types";
 
 type Panel = null | "share" | "rename" | "delete" | "contribute";
 
@@ -442,7 +442,7 @@ export function AlbumPage({ id }: { id: number }) {
           tone="bad"
           icon="trash"
           title={`Delete ${album.name}?`}
-          description={`The album goes away${active.length || people.length ? " and the people and links you shared it with lose it" : ""}. The ${countLabel(album).toLowerCase()} stay in their folders.`}
+          description={`The album goes away${active.length || people.length ? " and the people and links you shared it with lose it" : ""}. ${staysSentence(album)}`.trim()}
           onClose={() => setPanel(null)}
           className="mb-5 max-w-[560px]"
           footer={

@@ -1,4 +1,4 @@
-import { formatDay } from "@/client/format";
+import { formatDay, plural } from "@/client/format";
 
 export type AlbumItem = {
   id: number;
@@ -73,11 +73,18 @@ export type AlbumDetail = {
 
 export type ViewerItem = { id: number; name: string; kind: "image" | "video"; at: number; thumb: boolean; archived: boolean; size: number; addedBy?: string | null; contributorId?: number | null };
 
-const plural = (n: number, one: string, many = one + "s") => `${n.toLocaleString("en-GB")} ${n === 1 ? one : many}`;
-
 export function countLabel(a: { photos: number; videos: number }): string {
   if (!a.photos && !a.videos) return "Empty";
   return [a.photos ? plural(a.photos, "photo") : null, a.videos ? plural(a.videos, "video") : null].filter(Boolean).join(" · ");
+}
+
+// What happens to an album's files when the album goes: one file "stays in its folder", several "stay in their folders".
+export function staysSentence(a: { photos: number; videos: number }): string {
+  const n = a.photos + a.videos;
+  if (!n) return "";
+  if (n === 1) return `The ${a.photos ? "photo" : "video"} stays in its folder.`;
+  const what = [a.photos ? plural(a.photos, "photo") : null, a.videos ? plural(a.videos, "video") : null].filter(Boolean).join(" and ");
+  return `The ${what} stay in their folders.`;
 }
 
 export function rangeLabel(from: number | null, to: number | null): string | null {

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, apiUrl, errorText } from "@/client/api";
+import { plural } from "@/client/format";
 import { Badge, Banner, Button, Dialog, DialogClose, Field, Icon, Input, SkeletonRows, toast } from "@/components/ui";
 import { Thumb } from "./MediaTile";
 import { albumHref, countLabel, type AlbumSummary } from "./types";
@@ -51,7 +52,7 @@ export function AddToAlbumDialog({
   const done = (album: { id: number; name: string }, added: number, skipped: number) => {
     onOpenChange(false);
     onAdded?.();
-    const text = added ? `Added ${added === 1 ? "1 file" : `${added.toLocaleString("en-GB")} files`} to ${album.name}` : `Already in ${album.name}`;
+    const text = added ? `Added ${plural(added, "file")} to ${album.name}` : `Already in ${album.name}`;
     toast.ok(text, {
       description: skipped && added ? `${skipped.toLocaleString("en-GB")} were already there or aren’t photos or videos.` : undefined,
       action: { label: "Open album", onClick: () => router.push(albumHref(album.id)) },
