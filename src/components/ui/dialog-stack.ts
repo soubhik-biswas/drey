@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef } from "react";
+import { backStack } from "./back-history";
 
 let current: { id: string; close: () => void } | null = null;
 
@@ -32,7 +33,8 @@ export function useBackCloses(active: boolean, close: () => void) {
   useEffect(() => {
     if (!active || !window.matchMedia?.("(pointer: coarse)").matches) return;
     const CloseWatcher = (window as { CloseWatcher?: WatcherClass }).CloseWatcher;
-    if (!CloseWatcher) return;
+    // Safari and Firefox have no CloseWatcher, so there a history entry stands in for what is open.
+    if (!CloseWatcher) return backStack().open(() => closeRef.current());
     let watcher: Watcher;
     try {
       watcher = new CloseWatcher();
