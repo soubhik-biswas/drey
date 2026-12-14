@@ -43,4 +43,10 @@ describe("the hint that a strip of tabs goes on", () => {
     expect(hook).toMatch(/removeEventListener\("scroll", read\)/);
     expect(hook).toMatch(/watch\.disconnect\(\)/);
   });
+
+  it("hints at more actions when the selection bar's row scrolls sideways on a phone", () => {
+    const bar = read("components/library/SelectionBar.tsx");
+    expect(bar).toMatch(/useEdgeFade<HTMLDivElement>\(\{ key: inline\.length \+ overflow\.length \}\)/);
+    expect(bar).toMatch(/<div ref=\{fade\.ref\} style=\{fade\.style\} className="[^"]*\boverflow-x-auto\b/);
+  });
 });

@@ -1,7 +1,7 @@
 "use client";
 
 import { formatBytes } from "@/client/format";
-import { Icon, Menu, useMediaQuery, type IconName, type MenuAction } from "@/components/ui";
+import { Icon, Menu, useEdgeFade, useMediaQuery, type IconName, type MenuAction } from "@/components/ui";
 import { fitBar } from "./selection-actions";
 
 const barButtonClass =
@@ -93,6 +93,7 @@ export function SelectionBar({
   ];
   const actions = options.filter((a): a is BarAction => !!a);
   const { inline, overflow } = fitBar(actions, narrow ? NARROW_SLOTS : mid ? MID_SLOTS : actions.length);
+  const fade = useEdgeFade<HTMLDivElement>({ key: inline.length + overflow.length });
   return (
     <div
       role="region"
@@ -102,7 +103,7 @@ export function SelectionBar({
       <p className="mr-2.5 shrink-0 font-semibold max-md:min-w-0 max-md:flex-1 max-md:text-small" aria-live="polite">
         {count.toLocaleString("en-GB")} selected <span className="font-normal text-paper/70">· {formatBytes(bytes)}</span>
       </p>
-      <div className="-m-1 flex min-w-0 items-center gap-1.5 overflow-x-auto p-1 max-md:order-last max-md:w-full max-md:justify-between max-md:gap-1 md:flex-1">
+      <div ref={fade.ref} style={fade.style} className="-m-1 flex min-w-0 items-center gap-1.5 overflow-x-auto p-1 max-md:order-last max-md:w-full max-md:justify-between max-md:gap-1 md:flex-1">
         {inline.map((a) => (
           <BarButton key={a.key} icon={a.icon} onClick={a.onClick} disabled={a.disabled} busy={a.busy} pressed={a.pressed}>
             {a.label}
