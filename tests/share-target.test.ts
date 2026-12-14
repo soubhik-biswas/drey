@@ -5,7 +5,7 @@ import { Client, freshEnv, scan, setupOwner } from "./helpers";
 import type { FakeS3 } from "./fake-s3";
 import { getDb } from "@/lib/db";
 import { setS3Factory } from "@/lib/s3";
-import { FILE_GONE, FOLDER_GONE } from "@/lib/share-target";
+import { FILE_GONE, FOLDER_GONE, NO_FOLDER, NO_TARGET } from "@/lib/share-target";
 
 const DAY = 86400_000;
 let fake: FakeS3;
@@ -97,6 +97,99 @@ describe("inviting someone to a folder", () => {
   });
 });
 
+describe("a path typed with stray spaces", () => {
+  const fileRows = (bucketId: number) => (getDb().prepare("select key from objects where bucket_id = ? order by key").all(bucketId) as { key: string }[]).map((r) => r.key);
+
+  it("is never taken to mean everything", async () => {
+    const { owner, bucketId } = await setupOwner(fake);
+    fake.put("family-drive", "Old/a.jpg", "a");
+    await scan(owner, bucketId);
+    for (const blank of [" ", "   ", " / ", "\t"]) {
+      const r = await owner.post("/shares", invite(bucketId, blank));
+      expect(r.status, JSON.stringify(blank)).toBe(400);
+      expect(r.data.error.message).toBe(NO_TARGET);
+    }
+    expect(shareCount()).toBe(0);
+    const everything = await owner.post("/shares", invite(bucketId, ""));
+    expect(everything.data.share).toMatchObject({ target: "", targetType: "bucket" });
+    const slashes = await owner.post("/shares", { ...invite(bucketId, "//"), email: "dev@example.com" });
+    expect(slashes.data.share).toMatchObject({ target: "", targetType: "bucket" });
+  });
+
+  it("shares the name exactly as it is when a name really ends in a space", async () => {
+    const { owner, bucketId } = await setupOwner(fake);
+    fake.put("family-drive", "Reports/q3.pdf", "plain");
+    fake.put("family-drive", "Reports/q3.pdf ", "spaced");
+    fake.put("family-drive", "Trip /a.jpg", "a");
+    fake.put("family-drive", "Trip/b.jpg", "b");
+    await scan(owner, bucketId);
+    const spaced = await owner.post("/shares", invite(bucketId, "Reports/q3.pdf "));
+    expect(spaced.data.share).toMatchObject({ target: "Reports/q3.pdf ", targetType: "file" });
+    const plain = await owner.post("/shares", { ...invite(bucketId, "Reports/q3.pdf"), email: "dev@example.com" });
+    expect(plain.data.share).toMatchObject({ target: "Reports/q3.pdf", targetType: "file" });
+    const folder = await owner.post("/shares", { ...invite(bucketId, "Trip "), email: "isha@example.com" });
+    expect(folder.data.share).toMatchObject({ target: "Trip /", targetType: "folder" });
+  });
+
+  it("finds a name that ends in a space even when Drey has only recorded its neighbour", async () => {
+    const { owner, bucketId } = await setupOwner(fake);
+    fake.put("family-drive", "Reports/q3.pdf", "plain");
+    await scan(owner, bucketId);
+    fake.put("family-drive", "Reports/q3.pdf ", "spaced");
+    const spaced = await owner.post("/shares", invite(bucketId, "Reports/q3.pdf "));
+    expect(spaced.data.share).toMatchObject({ target: "Reports/q3.pdf ", targetType: "file" });
+  });
+
+  it("falls back to the tidied path when nothing has the spaces", async () => {
+    const { owner, bucketId } = await setupOwner(fake);
+    fake.put("family-drive", "Reports/q3.pdf", "plain");
+    await scan(owner, bucketId);
+    const file = await owner.post("/shares", invite(bucketId, " Reports/q3.pdf "));
+    expect(file.data.share).toMatchObject({ target: "Reports/q3.pdf", targetType: "file" });
+    const folder = await owner.post("/shares", { ...invite(bucketId, "  /Reports/  "), email: "dev@example.com" });
+    expect(folder.data.share).toMatchObject({ target: "Reports/", targetType: "folder" });
+    const gone = await owner.post("/shares", invite(bucketId, " Reports/q4.pdf "));
+    expect(gone.status).toBe(404);
+    expect(gone.data.error.message).toBe(FILE_GONE);
+  });
+
+  it("asks for one file by name instead of reading the whole folder around it", async () => {
+    const { owner, bucketId } = await setupOwner(fake);
+    fake.put("family-drive", "Big/a.jpg", "a");
+    await scan(owner, bucketId);
+    fake.put("family-drive", "Big/unseen.jpg", "u");
+    const before = fake.calls.length;
+    const gone = await owner.post("/shares", invite(bucketId, "Big/nope.pdf"));
+    expect(gone.status).toBe(404);
+    expect(gone.data.error.message).toBe(FILE_GONE);
+    expect(fake.calls.slice(before)).toEqual(["HeadObject", "ListObjectsV2"]);
+    expect(fileRows(bucketId)).toEqual(["Big/a.jpg"]);
+    const fresh = await owner.post("/shares", invite(bucketId, "Big/unseen.jpg"));
+    expect(fresh.data.share).toMatchObject({ target: "Big/unseen.jpg", targetType: "file" });
+    expect(fileRows(bucketId)).toEqual(["Big/a.jpg", "Big/unseen.jpg"]);
+  });
+});
+
+describe("the folder Drey keeps for itself", () => {
+  it("cannot be shared or asked for, and is not looked for in the storage", async () => {
+    const { owner, bucketId } = await setupOwner(fake);
+    fake.put("family-drive", "Old/a.jpg", "a");
+    fake.put("family-drive", ".drey/notes/x.json", "{}");
+    await scan(owner, bucketId);
+    const before = fake.calls.length;
+    for (const target of [".drey", ".drey/", ".drey/notes/", ".drey/notes/x.json", "/.drey/notes"]) {
+      const r = await owner.post("/shares", invite(bucketId, target));
+      expect(r.status, target).toBe(400);
+    }
+    const ask = await owner.post("/file-requests", { bucket: bucketId, target: ".drey/notes", title: "Send photos", endsAt: Date.now() + DAY });
+    expect(ask.status).toBe(400);
+    expect(fake.calls.length).toBe(before);
+    expect((await owner.post("/shares", invite(bucketId, " .drey/notes "))).status).toBe(400);
+    expect(folderRows(bucketId)).toEqual(["Old/"]);
+    expect(shareCount()).toBe(0);
+  });
+});
+
 describe("sharing a folder with a group", () => {
   it("takes a path without its slash, finds an unrecorded folder and refuses one that is not there", async () => {
     const { owner, bucketId } = await setupOwner(fake);
@@ -131,6 +224,19 @@ describe("asking for files in a folder", () => {
     expect(gone.status).toBe(404);
     expect(gone.data.error.message).toBe(FOLDER_GONE);
     expect(folderRows(bucketId)).not.toContain("Nowhere.d/");
+  });
+
+  it("does not take a blank path to mean the whole storage", async () => {
+    const { owner, bucketId } = await setupOwner(fake);
+    fake.put("family-drive", "Inbox/first.txt", "x");
+    await scan(owner, bucketId);
+    const blank = await owner.post("/file-requests", { bucket: bucketId, target: " ", title: "Send photos", endsAt: Date.now() + DAY });
+    expect(blank.status).toBe(400);
+    expect(blank.data.error.message).toBe(NO_FOLDER);
+    expect((getDb().prepare("select count(*) as n from file_requests").get() as { n: number }).n).toBe(0);
+    const spaced = await owner.post("/file-requests", { bucket: bucketId, target: " Inbox ", title: "Send photos", endsAt: Date.now() + DAY });
+    expect(spaced.status).toBe(200);
+    expect(spaced.data.request.target).toBe("Inbox/");
   });
 });
 
