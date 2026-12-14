@@ -102,7 +102,7 @@ export function ContinueTile({ initial }: { initial?: Opened[] }) {
       ) : !data.files.length ? (
         <Quiet>Files you open show up here, so you can pick up where you left off.</Quiet>
       ) : (
-        <ul className="-my-1 grid">
+        <ul className="-my-1 grid grid-cols-1">
           {data.files.map((f) => {
             const where = f.folder.replace(/\/$/, "").split("/").filter(Boolean).pop() ?? f.bucketName;
             return (
