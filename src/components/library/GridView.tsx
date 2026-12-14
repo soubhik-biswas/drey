@@ -1,7 +1,8 @@
 "use client";
 
-import { memo } from "react";
+import { memo, useLayoutEffect, useRef } from "react";
 import Link from "next/link";
+import { flightId } from "@/client/flight";
 import { formatBytes } from "@/client/format";
 import { Checkbox, FileIcon, IconButton, Menu, MiddleEllipsis, SectionTitle, StatusMark, cn, fileKind } from "@/components/ui";
 import { selectBoxClass, type ItemsViewProps } from "./ListView";
@@ -11,9 +12,15 @@ import { StarMark } from "./Star";
 import { namesBut } from "./handling";
 import { RenameField } from "./RenameField";
 import { FOLDER_EDGE, FolderCover } from "./FolderCover";
+import { landOnTile, noteTile } from "./tile-flight";
 
 export const GridView = memo(function GridView({ bucketName, links, folders, files, selected, onToggle, rowMenu, thumbUrl, tagIndex, renaming }: ItemsViewProps) {
   const any = selected.size > 0;
+  const tiles = useRef<HTMLUListElement>(null);
+  const some = files.length > 0;
+  useLayoutEffect(() => {
+    if (some) landOnTile(tiles.current);
+  }, [some]);
   return (
     <div className="grid gap-6">
       {folders.length > 0 && (
@@ -63,7 +70,7 @@ export const GridView = memo(function GridView({ bucketName, links, folders, fil
       {files.length > 0 && (
         <section aria-label="Files">
           <SectionTitle>Files</SectionTitle>
-          <ul className="mt-2.5 grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">
+          <ul ref={tiles} className="mt-2.5 grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">
             {files.map((f) => {
               const on = selected.has(f.key);
               const mark = f.lockedUntil ? "locked" : storageState(f.storageClass);
@@ -72,8 +79,8 @@ export const GridView = memo(function GridView({ bucketName, links, folders, fil
               const editing = renaming?.key === f.key ? renaming : null;
               return (
                 <li key={f.key} data-key={f.key} data-flip-id={f.key} className="group relative min-w-0">
-                  <Link href={links.file(bucketName, f.key)} className="block rounded-md text-ink no-underline">
-                    <span className="relative block aspect-[4/3] overflow-hidden rounded-md bg-sunken">
+                  <Link href={links.file(bucketName, f.key)} onClick={noteTile} className="block rounded-md text-ink no-underline">
+                    <span data-flight-id={f.thumb ? flightId(bucketName, f.key) : undefined} className="relative block aspect-[4/3] overflow-hidden rounded-md bg-sunken">
                       {f.thumb ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={thumbUrl(f.key)} alt="" loading="lazy" className="size-full object-cover" />

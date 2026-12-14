@@ -7,6 +7,7 @@ import { fileHref, folderHref, formatBytes, formatDay } from "@/client/format";
 import { duration, gsap, reducedMotion } from "@/client/motion";
 import { isStarShortcut, setStarred, starPending } from "@/client/stars";
 import { KEYS } from "@/client/shortcuts";
+import { FLIGHT, arriveFromTile, boxOf, flightFrom, flightId } from "@/client/flight";
 import {
   Banner,
   Button,
@@ -32,6 +33,7 @@ import { AskAccessCard } from "./access/AskAccess";
 import type { BrowserLinks } from "./Browser";
 import { type Detail, canEditImage, clock, parentOf, previewMode, stripOf, whereLabel } from "./viewer/detail";
 import { storageState } from "./library/util";
+import { noteViewer } from "./library/tile-flight";
 import { AudioPlayer, ImagePreview, NoPreview, PdfPreview, TEXT_LIMIT, TextPreview, VideoPreview, preloadNear } from "./viewer/previews";
 import { InfoPanel } from "./viewer/InfoPanel";
 import { MassDeleteGuard, useDeleteCheck } from "./cost/MassDeleteGuard";
@@ -193,21 +195,32 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
     return () => window.removeEventListener("keydown", onKey);
   }, [d, router, l, panel, infoOpen, wide, editing]);
 
-  // The tile lives on another route, so the opening grows from centre instead of a true Flip.
+  const flight = useRef<string | null>(null);
+  flight.current = d ? flightId(d.bucket.name, d.key) : null;
+  useLayoutEffect(() => () => noteViewer(stageRef.current, flight.current), []);
+
+  // Opened from a tile, the picture grows out of it; from anywhere else it grows from the centre.
   useLayoutEffect(() => {
     const stage = stageRef.current;
     if (!d || !stage) return;
     const first = !opened.current;
     opened.current = true;
     const tl = gsap.timeline();
+    const tile = first ? arriveFromTile(flightId(d.bucket.name, d.key)) : null;
+    const fly = tile && !reducedMotion() ? flightFrom(tile, boxOf(stage)) : null;
     if (reducedMotion()) {
       tl.fromTo(stage, { autoAlpha: 0 }, { autoAlpha: 1, duration: duration.instant, ease: "none", clearProps: "opacity,visibility" });
     } else {
-      tl.fromTo(
-        stage,
-        { autoAlpha: 0, scale: first ? 0.94 : 1 },
-        { autoAlpha: 1, scale: 1, duration: first ? duration.sheet : duration.quick, ease: first ? "move" : "drey", clearProps: "transform,opacity,visibility" },
-      );
+      if (fly) {
+        tl.fromTo(stage, { x: fly.x, y: fly.y, scale: fly.scale }, { x: 0, y: 0, scale: 1, duration: FLIGHT.open, ease: "drey", clearProps: "transform" });
+        tl.fromTo(stage, { autoAlpha: 0 }, { autoAlpha: 1, duration: duration.instant, ease: "none", clearProps: "opacity,visibility" }, 0);
+      } else {
+        tl.fromTo(
+          stage,
+          { autoAlpha: 0, scale: first ? 0.94 : 1 },
+          { autoAlpha: 1, scale: 1, duration: first ? duration.sheet : duration.quick, ease: first ? "move" : "drey", clearProps: "transform,opacity,visibility" },
+        );
+      }
       const chrome = [chromeRef.current, barRef.current].filter(Boolean);
       if (first && chrome.length) tl.from(chrome, { autoAlpha: 0, duration: duration.quick, clearProps: "opacity,visibility" }, duration.instant);
     }

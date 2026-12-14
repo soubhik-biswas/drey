@@ -127,6 +127,7 @@ export function ImagePreview({ d, onFail, onTap, onZoom }: { d: Detail; onFail: 
     <figure className="m-0 flex h-full min-h-0 w-full flex-col items-center justify-center gap-3">
       <div
         ref={box}
+        data-flight=""
         className={cn("relative min-h-0 max-w-full flex-initial touch-none select-none", view.s > 1 ? "cursor-grab" : "cursor-zoom-in")}
         style={size ? { width: size.w, aspectRatio: `${size.w} / ${size.h}` } : { width: "100%", flex: "1 1 0%" }}
         aria-busy={!ready}

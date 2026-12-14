@@ -2,8 +2,10 @@ import Link from "next/link";
 import { memo } from "react";
 import { Icon, FileIcon, cn, fileKind } from "@/components/ui";
 import { apiUrl } from "@/client/api";
+import { flightId } from "@/client/flight";
 import { fileHref, formatDateTime, WALL_CLOCK } from "@/client/format";
 import { TagDots, type TagInfo } from "@/components/tags/TagParts";
+import { noteTile } from "@/components/library/tile-flight";
 
 export type PhotoItem = { key: string; name: string; kind: string; at: number; thumb: boolean; previewPending?: boolean; bucketId: number; bucketName: string; tags?: number[] };
 
@@ -85,7 +87,13 @@ export const PhotoTile = memo(function PhotoTile({
     );
   }
   return (
-    <Link href={fileHref(item.bucketName, item.key)} title={title} className="group relative block aspect-square overflow-hidden rounded-xs bg-sunken">
+    <Link
+      href={fileHref(item.bucketName, item.key)}
+      title={title}
+      data-flight-id={flightId(item.bucketName, item.key)}
+      onClick={noteTile}
+      className="group relative block aspect-square overflow-hidden rounded-xs bg-sunken"
+    >
       {body}
     </Link>
   );
