@@ -3,10 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { api, errorText } from "@/client/api";
+import { useSaidOnce } from "@/client/said-once";
 import { KEYS } from "@/client/shortcuts";
 import { Banner, Button, EmptyState, Icon, IconButton, Kbd, PageHeader, SkeletonRows, Spinner } from "@/components/ui";
 import { useShortcutLabel } from "@/components/shell/palette-store";
 import { ContentResults, FilterMenu, NameResults, PhotoResults, SectionLabel, hasPhotoTile, type FilterOption, type Hit } from "@/components/search/SearchParts";
+import { INSIDE_FILES, resultCount, searchStatus } from "@/components/search/words";
 import { useTagMap } from "@/components/tags/TagParts";
 
 const TYPE_OPTIONS: FilterOption[] = [
@@ -118,7 +120,7 @@ export default function SearchPage() {
   const clearFilters = () => (setKind(""), setSince(""), setShared(""), setBucket(""));
   const hasQuery = !!q.trim();
   const count = result?.hits.length ?? 0;
-  const status = !hasQuery || error ? "" : loading || !result ? "Searching" : count ? `${count.toLocaleString()} ${count === 1 ? "result" : "results"}` : `Nothing matches “${q.trim()}”`;
+  const status = useSaidOnce(searchStatus({ q, failed: !!error, searching: loading || !result, count }));
 
   return (
     <div className="flex w-full min-w-0 flex-col">
@@ -223,7 +225,7 @@ export default function SearchPage() {
         <div className={loading ? "opacity-60 transition-opacity duration-(--duration-quick) ease-drey" : "transition-opacity duration-(--duration-quick) ease-drey"}>
           <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <b className="flex-1 text-body-lg font-semibold text-ink tnum">
-              {result.hits.length.toLocaleString()} {result.hits.length === 1 ? "result" : "results"}
+              {resultCount(count)}
             </b>
             {typeof result.stats?.names === "number" && typeof result.stats.docs === "number" && (
               <span className="text-small text-muted tnum">
@@ -260,7 +262,7 @@ export default function SearchPage() {
         <p className="mt-2 flex items-start gap-2 text-small text-muted">
           <Icon name="info" size={16} className="mt-px shrink-0" />
           <span>
-            To search inside files, <Link href="/settings/addons">turn on Search in Settings</Link>.
+            To search inside files, <Link href={INSIDE_FILES.href}>{INSIDE_FILES.label}</Link>.
           </span>
         </p>
       )}
