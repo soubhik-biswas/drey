@@ -3,8 +3,9 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { actorLabel, sourceLabel } from "@/client/activity-labels";
+import { activityLine, manyStorages } from "@/client/activity-sentence";
 import { api, errorText } from "@/client/api";
-import { formatDateTime, formatDay, formatTime, ROLE_LABEL } from "@/client/format";
+import { formatDateTime, formatDay, formatTime, plural, ROLE_LABEL } from "@/client/format";
 import { Badge, Banner, Button, EmptyState, PageHeader, Select, SkeletonRows, Table, TableCell, TableRow } from "@/components/ui";
 import { PathText } from "@/components/admin/PathText";
 import { dayHeading } from "@/components/admin/rows";
@@ -71,7 +72,7 @@ const LABELS: Record<string, string> = {
   "share.request": "asked for files in",
   "share.request-update": "changed a file request for",
   "share.request-stop": "closed a file request for",
-  "request.upload": "sent through a file request",
+  "request.upload": "sent a file through a file request",
   "request.received": "finished sending files to",
   "invite.accept": "accepted an invite to",
   "link.open": "opened",
@@ -199,14 +200,14 @@ function describe(r: Row): string {
     d = r.detail ? JSON.parse(r.detail) : {};
   } catch {}
   const bits: string[] = [];
-  if (typeof d.count === "number") bits.push(`${d.count} file${d.count === 1 ? "" : "s"}`);
+  if (typeof d.count === "number") bits.push(plural(d.count, "file"));
   if (typeof d.added === "number") bits.push(`${d.added} added, ${d.removed} removed`);
   if (d.role) bits.push(ROLE_LABEL[String(d.role)] ?? String(d.role));
   if (d.email) bits.push(`with ${d.email}`);
   if (typeof d.album === "string") bits.push(`“${d.album}”`);
   if (d.code) bits.push(String(d.code));
   if (typeof d.device === "string") bits.push(d.device);
-  if (typeof d.devices === "number") bits.push(`${d.devices} device${d.devices === 1 ? "" : "s"}`);
+  if (typeof d.devices === "number") bits.push(plural(d.devices, "device"));
   if (d.dest !== undefined) bits.push(`to ${d.dest || "/"}`);
   if (typeof d.tag === "string") bits.push(typeof d.from === "string" ? `“${d.from}” to “${d.tag}”` : `“${d.tag}”`);
   const names = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").map((x) => `“${x}”`) : []);
@@ -277,6 +278,7 @@ function Activity() {
   const days = new Map<string, Row[]>();
   for (const r of rows) days.set(dayHeading(r.at), [...(days.get(dayHeading(r.at)) ?? []), r]);
   const filtered = !!(action || actor || range !== "all");
+  const several = manyStorages(rows);
 
   return (
     <>
@@ -365,7 +367,7 @@ function Activity() {
             <h2 className="mb-2 text-label tracking-[0.06em] text-muted uppercase">{day}</h2>
             <Table label={`Activity, ${day}`}>
               {list.map((r, i) => {
-                const where = r.bucket_name ? `${r.bucket_name}/${r.key ?? ""}` : (r.key ?? "");
+                const line = activityLine(r, LABELS[r.action] ?? r.action, several);
                 const detail = describe(r);
                 const source = sourceLabel(r.source, !!r.mine);
                 return (
@@ -377,7 +379,8 @@ function Activity() {
                     </TableCell>
                     <TableCell>
                       <p className="text-body text-ink">
-                        <b className="font-semibold">{actorLabel(r.actor, r.source)}</b> {LABELS[r.action] ?? r.action} {where && <PathText path={where} className="text-small" />}
+                        <b className="font-semibold">{actorLabel(r.actor, r.source)}</b> {line.verb} {line.path && <PathText path={line.path} className="text-small" />}
+                        {line.tail && ` ${line.tail}`}
                       </p>
                       <p className={detail ? "mt-0.5 text-small text-muted" : "mt-0.5 text-small text-muted md:hidden"}>
                         {detail}
