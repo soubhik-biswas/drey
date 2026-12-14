@@ -5,7 +5,6 @@ import { api } from "@/client/api";
 import { Button, Dialog, DialogClose, Field, Icon, InlinePanel, Input, cn, iconButtonClass } from "@/components/ui";
 import type { Crumb, Folder } from "./types";
 import { nameOfKey, plural } from "./util";
-import { MassDeleteGuard, useDeleteCheck } from "@/components/cost/MassDeleteGuard";
 
 type FormPanelProps = {
   onSubmit: (value: string) => void;
@@ -76,74 +75,6 @@ export function RenamePanel({ onSubmit, onCancel, busy, error, current }: FormPa
         </Field>
       </InlinePanel>
     </form>
-  );
-}
-
-// Matches the most items the server will undo in one go.
-const UNDO_LIMIT = 1000;
-
-export function DeletePanel({
-  keys,
-  bucketId,
-  versioning,
-  busy,
-  error,
-  onConfirm,
-  onCancel,
-}: {
-  keys: string[];
-  bucketId?: number;
-  versioning: string | null;
-  busy: boolean;
-  error: string;
-  onConfirm: (confirm?: string) => void;
-  onCancel: () => void;
-}) {
-  const guard = useDeleteCheck(bucketId, keys);
-  const { retry } = guard;
-  // The server re-measures on delete; refresh the phrase if the counts moved since the panel opened.
-  useEffect(() => {
-    if (error) retry();
-  }, [error, retry]);
-  const many = keys.length !== 1;
-  const what = many ? plural(keys.length, "item") : nameOfKey(keys[0]);
-  const inside = keys.some((k) => k.endsWith("/")) ? " and everything inside" : "";
-  return (
-    <InlinePanel
-      tone="bad"
-      icon="trash"
-      title={`Delete ${what}${inside}?`}
-      description={
-        versioning !== "Enabled"
-          ? "“Keep deleted files” is off for this storage, so this can't be undone."
-          : keys.length > UNDO_LIMIT
-            ? "The owner can bring them back from Recently deleted."
-            : `You can undo this straight after. Later, the owner can bring ${many ? "them" : "it"} back from Recently deleted.`
-      }
-      onClose={onCancel}
-      footer={
-        <>
-          <Button type="button" onClick={onCancel} data-autofocus="">
-            Cancel
-          </Button>
-          <Button type="button" variant="danger" icon="trash" loading={busy || guard.loading} disabled={!guard.ready} onClick={() => onConfirm(guard.confirm)}>
-            {busy ? "Deleting" : "Delete"}
-          </Button>
-        </>
-      }
-    >
-      {guard.needsConfirm || guard.error || error ? (
-        <div className="flex flex-col gap-3">
-          <MassDeleteGuard guard={guard} />
-          {error && (
-            <p role="alert" className="flex items-center gap-2 text-small text-bad">
-              <Icon name="error" size={16} />
-              {error}
-            </p>
-          )}
-        </div>
-      ) : undefined}
-    </InlinePanel>
   );
 }
 

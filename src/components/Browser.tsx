@@ -30,7 +30,9 @@ import { MemoriesCard } from "./photos/Memories";
 import { SelectionBar } from "./library/SelectionBar";
 import { trackCheck, useTrayWork } from "./library/useTrayWork";
 import { useFirstRise } from "./library/useFirstRise";
-import { DeletePanel, MoveDialog, NewFolderPanel } from "./library/ActionPanels";
+import { MoveDialog, NewFolderPanel } from "./library/ActionPanels";
+import { DeleteDialog } from "./library/DeleteDialog";
+import { deletedNotice } from "./library/delete-words";
 import { FolderLookPanel } from "./library/FolderLookPanel";
 import { DetailsPanel } from "./library/DetailsPanel";
 import type { TagInfo } from "./tags/TagParts";
@@ -237,7 +239,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
 
   // Row menus open these panels from far down the list, so bring them into view.
   useEffect(() => {
-    if (panel !== "folder" && panel !== "delete" && panel !== "look") return;
+    if (panel !== "folder" && panel !== "look") return;
     const el = panelsRef.current;
     if (!el) return;
     el.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
@@ -990,46 +992,6 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
               />
             )}
           </Leave>
-          <Leave show={panel === "delete"} cut={!!panel}>
-            <DeletePanel
-              keys={selectedKeys}
-              bucketId={bucketId}
-              versioning={data.bucket.versioning}
-              busy={busy}
-              error={actionError}
-              onCancel={closePanel}
-              onConfirm={(confirm) =>
-                act(async () => {
-                  const next = neighbourOf(selectedKeys);
-                  const keys = selectedKeys;
-                  const r = await api<{ deleted: number; recoverable: boolean; undo?: boolean; paused?: { files: number; early?: number; owner: string; told?: boolean } }>("/files/delete", {
-                    body: { bucket: bucketId, keys, confirm },
-                  });
-                  if (r.paused) {
-                    const early = r.paused.early ?? 0;
-                    const told = r.paused.told ? ", and you’ll get a notification" : "";
-                    return {
-                      notice: early
-                        ? `That’s more than usual, so Drey paused it for ${r.paused.owner} to OK. The first ${plural(early, "file")} went to Recently deleted; the other ${plural(r.paused.files - early, "file")} stay until ${r.paused.owner} decides${told}. Waiting for ${r.paused.owner}.`
-                        : `That’s more than usual, so Drey paused it for ${r.paused.owner} to OK. Nothing has been deleted yet: the ${plural(r.paused.files, "file")} stay until ${r.paused.owner} decides${told}. Waiting for ${r.paused.owner}.`,
-                      focus: keys[0],
-                    };
-                  }
-                  await animateOut(keys);
-                  const label = keys.length === 1 ? nameOfKey(keys[0]) : plural(keys.length, "item");
-                  if (!r.undo) {
-                    tray().add({ title: `Deleted ${label}`, state: "done", note: r.recoverable ? "Still in Recently deleted" : "Can't be undone here" });
-                    return { notice: `Deleted ${r.deleted} file(s).${r.recoverable ? " You can bring them back from Recently deleted." : ""}`, focus: next };
-                  }
-                  keepUndo(tray(), `Deleted ${label}`, () => void undoDelete(keys, label), {
-                    show: (once) => toast.undo("Moved to Recently deleted", once, { description: label }),
-                    dismiss: toast.dismiss,
-                  });
-                  return { focus: next };
-                })
-              }
-            />
-          </Leave>
           {panel === "share" && (
             <ShareDialog
               bucketId={bucketId}
@@ -1122,6 +1084,48 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
               } finally {
                 free();
               }
+            })
+          }
+        />
+
+        <DeleteDialog
+          open={panel === "delete"}
+          keys={selectedKeys}
+          bucketId={bucketId}
+          versioning={data.bucket.versioning}
+          busy={busy}
+          error={panel === "delete" ? actionError : ""}
+          onCancel={closePanel}
+          onConfirm={(confirm) =>
+            act(async () => {
+              const next = neighbourOf(selectedKeys);
+              const keys = selectedKeys;
+              const r = await api<{ deleted: number; recoverable: boolean; undo?: boolean; paused?: { files: number; early?: number; owner: string; told?: boolean } }>("/files/delete", {
+                body: { bucket: bucketId, keys, confirm },
+              });
+              if (r.paused) {
+                const early = r.paused.early ?? 0;
+                const told = r.paused.told ? ", and you’ll get a notification" : "";
+                return {
+                  notice: early
+                    ? `That’s more than usual, so Drey paused it for ${r.paused.owner} to OK. The first ${plural(early, "file")} went to Recently deleted; the other ${plural(r.paused.files - early, "file")} stay until ${r.paused.owner} decides${told}. Waiting for ${r.paused.owner}.`
+                    : `That’s more than usual, so Drey paused it for ${r.paused.owner} to OK. Nothing has been deleted yet: the ${plural(r.paused.files, "file")} stay until ${r.paused.owner} decides${told}. Waiting for ${r.paused.owner}.`,
+                  focus: keys[0],
+                };
+              }
+              await animateOut(keys);
+              const label = keys.length === 1 ? nameOfKey(keys[0]) : plural(keys.length, "item");
+              if (!r.undo) {
+                tray().add({ title: `Deleted ${label}`, state: "done", note: r.recoverable ? "Still in Recently deleted" : "Can't be undone here" });
+                const said = deletedNotice(r.deleted, r.recoverable);
+                toast.ok(said.title, { description: said.description });
+                return { focus: next };
+              }
+              keepUndo(tray(), `Deleted ${label}`, () => void undoDelete(keys, label), {
+                show: (once) => toast.undo("Moved to Recently deleted", once, { description: label }),
+                dismiss: toast.dismiss,
+              });
+              return { focus: next };
             })
           }
         />
