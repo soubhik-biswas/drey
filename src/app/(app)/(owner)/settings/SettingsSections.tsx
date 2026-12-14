@@ -322,7 +322,7 @@ export function SettingsSections({ section }: { section: SettingsSection }) {
                   <Input type="password" value={mailPassword} onChange={(e) => setMailPassword(e.target.value)} placeholder={form.mail.hasPassword ? "••••••••" : ""} autoComplete="new-password" />
                 </Field>
                 <Field label="Send from" className="sm:col-span-2">
-                  <Input value={form.mail.from} onChange={(e) => mail({ from: e.target.value })} placeholder="Sen Home <drive@sen-home.net>" />
+                  <Input value={form.mail.from} onChange={(e) => mail({ from: e.target.value })} placeholder="Biswas Family <drive@biswas-family.net>" />
                 </Field>
               </div>
               <div className="mt-4 flex flex-col gap-3">
