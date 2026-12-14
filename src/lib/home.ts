@@ -242,7 +242,7 @@ export function gettingStarted(user: User): StartStep[] | null {
     { id: "passkey", done: passkeyCount(user.id) > 0 },
     { id: "email", done: mailEnabled() },
     { id: "deleted", done: has("select 1 from buckets limit 1") && !has("select 1 from buckets where coalesce(versioning, '') != 'Enabled' limit 1") },
-    { id: "invite", done: has("select 1 from users where id != ? limit 1", user.id) || has("select 1 from shares limit 1") },
+    { id: "invite", done: has("select 1 from users where id != ? limit 1", user.id) },
     { id: "album", done: has("select 1 from albums limit 1") },
   ];
   return steps.every((s) => s.done) ? null : steps;
