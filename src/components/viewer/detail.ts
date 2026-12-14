@@ -61,6 +61,13 @@ export function previewUrl(d: Detail) {
   return apiUrl("/preview", { bucket: d.bucket.id, key: d.key, v: d.stamp ?? d.lastModified });
 }
 
+// With no size on record, a copy that reached the limit was shrunk to fit it.
+export function smallerCopy(served: { w: number; h: number }, original: { width: number | null; height: number | null } | null, limit: number) {
+  const shown = Math.max(served.w, served.h);
+  const full = Math.max(original?.width ?? 0, original?.height ?? 0);
+  return full ? shown < full : shown >= limit;
+}
+
 export function parentOf(key: string) {
   return key.includes("/") ? key.slice(0, key.lastIndexOf("/") + 1) : "";
 }

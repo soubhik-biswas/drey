@@ -5,7 +5,7 @@ import { apiUrl, errorText } from "@/client/api";
 import { formatBytes, formatDay, formatShortDate, WALL_CLOCK } from "@/client/format";
 import { Banner, Button, Card, Icon, IconButton, Mascot, Spinner, StatusMark, cn, fileKind } from "@/components/ui";
 import { storageState } from "@/components/library/util";
-import { type Detail, clock, extensionOf, kindLabel, previewUrl, whereLabel } from "./detail";
+import { type Detail, clock, extensionOf, kindLabel, previewUrl, smallerCopy, whereLabel } from "./detail";
 import { REST, TAP_ZOOM, between, middle, settle, zoomAround, zoomLevel, type Point, type View } from "./zoom";
 
 export const TEXT_LIMIT = 2 * 1024 ** 2;
@@ -168,7 +168,7 @@ export function ImagePreview({ d, onFail, onTap, onZoom }: { d: Detail; onFail: 
           </span>
         )}
       </div>
-      {usingPreview && ready && view.s === 1 && (
+      {usingPreview && ready && view.s === 1 && size && smallerCopy(size, d.media, PREVIEW_EDGE) && (
         <figcaption className="px-4 text-center text-caption text-muted">You’re seeing a resized copy. Download gets the full-size original.</figcaption>
       )}
     </figure>
