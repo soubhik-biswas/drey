@@ -4,6 +4,13 @@
 
 ### Added
 
+- Everything that can be pressed shows a hand, things that can be dragged show a grab hand, and busy controls show a waiting cursor.
+- Cards and tiles lift slightly under the pointer and colours ease instead of snapping. Menus, dialogs and sheets leave faster than they arrive.
+- Thumbnails fade in as they load, a folder's first screenful rises into place, and links inside a page glide to their section. All of it switches off with your device's reduced-motion setting.
+- Tick boxes and the "…" button on a photo are dark glass with a white mark, so they read on any picture in light and dark, instead of white boxes.
+- The cover photos and the quick-action cards on Home can be hidden or moved from Customise Home, like the other tiles.
+- A folder's colour and emoji show in the list view too, not only on its card in the grid.
+- Clean up has a "Mark suggestions" button and "Clear marks"; the file Drey suggests keeping carries a "suggested keep" hint.
 - Every kind of file has its own badge: photos amber, videos rose, documents blue, audio violet, archives brown and everything else grey, each with its own icon. Zip and other archive files are now recognised as archives. Videos and documents that show a picture in the Library grid carry a small badge too.
 - Sidebar icons keep their group's colour all the time, with a soft fill, in the sidebar, the narrow rail and the phone bar. The phone bar marks the open page with a coloured pill.
 - The drawing on an empty page takes the colour of its group, so an empty Photos page no longer looks like an empty Vault. "Shared" badges in search are green and ended or stopped shares are red.
@@ -35,6 +42,25 @@
 
 ### Fixed
 
+- Clean up no longer opens with files already marked for deletion: Exact copies and Look-alikes start with nothing marked, and nothing can be deleted until you mark it yourself.
+- Clean up asks you to type the number of files before deleting from storage where "Keep deleted files" is off, and says plainly that they can't be brought back.
+- Photos from a camera set to Adobe RGB show their real colours in thumbnails, in the viewer's resized copy and in saved edits, instead of looking flat. Thumbnails made before this change stay as they are until they are made again.
+- Pages no longer jump sideways as you move between them: list pages use the full width, form pages keep one comfortable width, and every page starts at the same left edge.
+- Setting a folder's colour no longer reveals whether a folder exists to someone who can't open it.
+- A share or file request with a blank path is refused instead of opening the whole storage, and a name that ends in a space shares that item, not its neighbour.
+- Sharing one file checks for that file alone, so a mistyped name in a very large folder answers quickly. Drey's own folder can't be shared or used for a file request.
+- A folder's colour and emoji are forgotten when the folder is removed outside Drey; a new folder with the same name starts plain. The emoji must be one real emoji.
+- Home opens faster for large albums and folders.
+- Renaming: switching to another window or tab no longer saves a half-typed name, and Esc never saves.
+- Pressing Esc while dragging a file no longer opens it when you let go, and Esc while dragging a selection box gives back the selection you had before.
+- A selection box no longer follows the pointer after a Ctrl-click, text no longer highlights during a drag in Safari, and boxes stay smooth in large folders.
+- Items that are still being moved are dimmed and cannot be moved again until they finish. If a move stops part-way, Drey says how many items moved and offers Undo for those.
+- Shift-click after Esc starts a new selection instead of continuing the old one.
+- Screen readers read a folder colour error once, and keyboard focus stays in the tray after Undo.
+- Folder cards no longer leave an empty gap on the left; the tick box sits on the corner of the cover.
+- Pressing Change on a chosen folder no longer lets the form go ahead with the old folder while you browse for another. The list says "Nothing is chosen yet" while it is open, clears a loading error when you move on, and keeps keyboard focus inside it.
+- On the narrow rail and the phone's bottom bar, the page you are on has a heavier label and a small bar, not only a colour. A guest inside a shared folder sees "Shared with you" marked as the current page.
+- The keyboard shortcut list leaves out keys that don't work for you, and closing it returns focus to the account button.
 - Sharing a folder that is in your storage but that Drey had not checked yet now works: Drey looks for it first, and a folder path works with or without the slash at its end. When a folder or file really is gone, Drey says "Drey can't find that folder in your storage. It may have been renamed, moved or deleted." instead of talking about an index.
 - A long folder name no longer runs past the edge of the "Continue where you left off" card on Home.
 - On a phone, a folder with a long name no longer pushes the "More" button off the screen, and the folders above it keep their full names in the path at the top.
