@@ -157,7 +157,7 @@ function Chooser({
         )}
       </div>
       <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line px-3 py-2.5 max-sm:flex-col-reverse max-sm:items-stretch">
-        <p className="min-w-0 flex-1 text-small text-muted">{at ? "Open a folder to go deeper, or choose this one." : "Open a folder, then choose it."}</p>
+        <p className="min-w-0 flex-1 text-small text-muted">{at ? "Nothing is chosen yet. Open a folder to go deeper, or choose this one." : "Nothing is chosen yet. Open a folder, then choose it."}</p>
         {onCancel && (
           <Button type="button" size="sm" variant="ghost" onClick={onCancel}>
             Keep the one I had
