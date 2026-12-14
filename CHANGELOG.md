@@ -4,6 +4,18 @@
 
 ### Added
 
+- Sorting runs either way: a button beside the sort choice turns the order round and says which way it runs. In the list view, the Name, Size and Date headings sort when pressed and show the direction, and the order is kept in the address.
+- The list header has a tick box that selects or clears everything shown, and the selection bar can star or unstar everything selected and tag every selected file at once.
+- A file's menu is the same in the Library and in the viewer: same items, same order, same names. History, Add to album, Copy path and Edit picture are now on tiles; Tags and Copy are now in the viewer.
+- CSV and TSV files open as a table, with a switch to the raw text. Long files show the first 1,000 rows and say how many are left.
+- With history off, the text editor no longer saves by itself while you type, and "Save as a copy" puts your changes in a new file beside the original.
+- Copy invite link on Sharing and People gives one more link without ending the earlier ones. Invite links run out after 7 days, and the date is shown to the owner and the guest.
+- New file requests start with a limit of 5 GB for each file and 50 GB in all, shown on the form; you can raise or remove them.
+- You get a notification when someone sends files through a file request.
+- A new share link appears with a Copy button as soon as it is made. Extend lets you add 1, 7 or 30 days or pick a date, and shows the new end first.
+- Pages are sent with a content security policy: only Drey's own scripts may run, and pictures, video and uploads may reach your storage. It starts in a watching mode that blocks nothing; `DREY_CSP=enforce` applies all of it. On an HTTPS address, Drey tells browsers to keep using HTTPS for 180 days.
+- A folded tray with nothing left to do has a Close button; if closing would give up an Undo that still works, it says so and asks first.
+- On a phone, a row of tabs or filters that runs off the screen fades at that edge, and the tab you are on is brought into view.
 - A right-click on a file or folder, or a long press on a touch screen, opens the same menu as its More button.
 - Under each tile the file's type is written in its badge colour ("JPG", "PDF"), and shared files are marked in green.
 - The tray, the selection bar and inline panels fade out when they close instead of vanishing.
@@ -48,6 +60,24 @@
 
 ### Fixed
 
+- Deleting a folder shows how many files and how much data it holds, in a dialog the page behind cannot be clicked through. A folder that cannot be brought back, or that holds more than 100 files, is deleted only after its name is typed; the server checks this too.
+- A wrong or old invitation address no longer shows the owner's name or email; it says the invitation isn't valid. Wrong addresses for shared links, file requests and album invitations no longer show the owner's name either.
+- A public link shows only what was shared: the folder trail, file details and addresses start at the shared folder, the storage is never named, and "Last checked · Check now" is hidden from visitors.
+- After Resend, the earlier invitation says it was replaced by a newer one. With email not set up, Drey no longer says an invite was or will be sent; it says to copy the link and send it yourself.
+- The invitation form has a show/hide control for the password. Viewers are no longer told about files they add; People counts waiting invites only under Waiting to accept; Getting started ticks "Invite someone" only once a guest has accepted.
+- Deleted and moved files leave the Recent strip straight away.
+- Messages say "1 file" and "9 files" instead of "file(s)". Moving through the dialog shows a notice with Undo that goes away by itself, and renaming shows "Renamed to …" with Undo.
+- Folders open from what Drey already knows instead of waiting for the storage; a new empty folder shows its empty state at once.
+- While a picture is being edited, the uploads tray sits under the editor's buttons instead of on top of Cancel and Save.
+- The Copy dialog shows only "Copy here", and the Move dialog only "Move here".
+- Store for less keeps a file ready and says so when moving it would save nothing, instead of pre-selecting Archive.
+- "End sharing" and "Close request" on a row go straight to the confirmation; the same words are used everywhere.
+- The file request page says "Drop your files here" and its button waits until you have chosen files.
+- Access review reads "Opened once · last opened 7 minutes ago". Activity shows file-request uploads as "sent <file> to <folder>" and no longer puts the storage name in front of every path.
+- Time zones are named the same way ("India time (IST)") everywhere.
+- "You're seeing a resized copy" appears only when the picture on screen is smaller than the file.
+- Opening a link to a folder or file while signed out returns you to that page after signing in, instead of Home.
+- Smart Organise calls the size of exact copies "In duplicates" instead of "Space to free", and says that removing them is a separate step you choose later.
 - The uploads tray dims with the rest of the page when a dialog is open, instead of staying bright on top of it.
 - "Making previews" is shown once, in the tray, not in the folder header as well.
 - Deleting an album says "The photo stays in its folder" or "The 12 photos stay in their folders".
