@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { cn } from "./cn";
 import { Icon, type IconName } from "./Icon";
+import { WaitMark } from "./Spinner";
 import { Tooltip } from "./Tooltip";
 
 export type IconButtonVariant = "ghost" | "outline" | "primary" | "danger" | "glass";
@@ -43,7 +44,7 @@ export function IconButton(props: IconButtonProps) {
   const { icon, label, variant, dense, loading, tooltip = true, shortcut, tooltipSide, className, ...rest } = props;
   const cls = iconButtonClass({ variant, dense, className });
   const glyph = loading ? (
-    <Icon name="loading" size={dense ? 16 : 18} className="motion-safe:animate-spin" />
+    <WaitMark size={dense ? 16 : 18} />
   ) : (
     <Icon name={icon} size={dense ? 16 : 18} />
   );

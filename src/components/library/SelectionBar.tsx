@@ -2,7 +2,7 @@
 
 import { useRef } from "react";
 import { formatBytes } from "@/client/format";
-import { Icon, Menu, useEdgeFade, useFloatFloor, useMediaQuery, type IconName, type MenuAction } from "@/components/ui";
+import { Icon, Menu, WaitMark, useEdgeFade, useFloatFloor, useMediaQuery, type IconName, type MenuAction } from "@/components/ui";
 import { fitBar } from "./selection-actions";
 
 const barButtonClass =
@@ -35,7 +35,7 @@ function BarButton({
       aria-pressed={pressed}
       className={barButtonClass}
     >
-      <Icon name={busy ? "loading" : icon} size={16} className={busy ? "motion-safe:animate-spin" : undefined} />
+      {busy ? <WaitMark size={16} /> : <Icon name={icon} size={16} />}
       {children}
     </button>
   );

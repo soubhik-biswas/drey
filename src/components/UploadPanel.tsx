@@ -7,7 +7,7 @@ import { formatBytes, plural } from "@/client/format";
 import { riseIn } from "@/client/motion";
 import { entryText, tray, trayHeading, type TrayEntry } from "@/client/tray";
 import { closeOffer, startsFolded, trayDock, trayPlace, undoPending, watchTrayDock, type TrayPlace } from "@/client/tray-place";
-import { Button, Icon, IconButton, Progress, ProgressRing, cn, useKept, useLeave, useMediaQuery } from "@/components/ui";
+import { Button, Icon, IconButton, Progress, ProgressRing, WaitMark, cn, useKept, useLeave, useMediaQuery } from "@/components/ui";
 import { TrayRow } from "@/components/upload/TrayRow";
 import { UploadRow } from "@/components/upload/UploadRow";
 
@@ -215,11 +215,11 @@ export function UploadPanel({ bottomBar = true, viewerBar = false }: { bottomBar
         {hasJobs ? (
           <ProgressRing value={percent} done={allSent} label={allSent ? "All files sent" : `Upload progress, ${percent}%`} />
         ) : (
-          <Icon
-            name={running ? "loading" : stuck ? "error" : "ok"}
-            size={20}
-            className={running ? "text-muted motion-safe:animate-spin" : stuck ? "text-bad" : "text-ok"}
-          />
+          running ? (
+            <WaitMark size={20} className="text-muted" />
+          ) : (
+            <Icon name={stuck ? "error" : "ok"} size={20} className={stuck ? "text-bad" : "text-ok"} />
+          )
         )}
         <div className="min-w-0 flex-1">
           <b className="block font-semibold ellipsis">{title}</b>

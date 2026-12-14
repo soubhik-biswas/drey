@@ -45,7 +45,7 @@ export {
   type TableRowProps,
 } from "./Table";
 export { Kbd } from "./Kbd";
-export { Spinner } from "./Spinner";
+export { Spinner, WaitMark } from "./Spinner";
 export { PageHeader, SectionTitle, type PageHeaderProps } from "./PageHeader";
 export { Logo, Wordmark, Lockup, type LogoProps } from "./Logo";
 export { Mascot, mascotPoses, type MascotPose, type MascotProps } from "./Mascot";

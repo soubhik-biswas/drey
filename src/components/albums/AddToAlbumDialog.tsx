@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, apiUrl, errorText } from "@/client/api";
 import { plural } from "@/client/format";
-import { Badge, Banner, Button, Dialog, DialogClose, Field, Icon, Input, SkeletonRows, toast } from "@/components/ui";
+import { Badge, Banner, Button, Dialog, DialogClose, Field, Icon, Input, SkeletonRows, WaitMark, toast } from "@/components/ui";
 import { Thumb } from "./MediaTile";
 import { albumHref, albumNameProblem, countLabel, type AlbumSummary } from "./types";
 
@@ -167,7 +167,7 @@ export function AddToAlbumDialog({
                       Added
                     </Badge>
                   ) : busy === a.id ? (
-                    <Icon name="loading" size={16} className="text-muted motion-safe:animate-spin" />
+                    <WaitMark size={16} className="text-muted" />
                   ) : (
                     <Icon name="plus" size={16} className="text-muted" />
                   )}

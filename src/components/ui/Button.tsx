@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { cn } from "./cn";
 import { Icon, type IconName } from "./Icon";
+import { WaitMark } from "./Spinner";
 
 export type ButtonVariant = "primary" | "default" | "ghost" | "danger";
 export type ButtonSize = "sm" | "default" | "lg";
@@ -46,7 +47,7 @@ function Inner({ loading, icon, iconEnd, children, size }: Common) {
   return (
     <>
       {loading ? (
-        <Icon name="loading" size={iconSize} className="motion-safe:animate-spin" />
+        <WaitMark size={iconSize} />
       ) : (
         icon && <Icon name={icon} size={iconSize} />
       )}

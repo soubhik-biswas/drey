@@ -2,9 +2,9 @@
 
 import { formatTime } from "@/client/format";
 import { entryPercent, entryText, type Tray, type TrayEntry } from "@/client/tray";
-import { Button, Icon, Progress, cn } from "@/components/ui";
+import { Button, Icon, Progress, WaitMark, cn } from "@/components/ui";
 
-const stateIcon = { running: "loading", done: "ok", failed: "error" } as const;
+const stateIcon = { done: "ok", failed: "error" } as const;
 
 function noteOf(e: TrayEntry) {
   if (e.note) return e.note;
@@ -19,11 +19,11 @@ export function TrayRow({ e, t, beforeUndo }: { e: TrayEntry; t: Tray; beforeUnd
   return (
     <li data-job={e.id} className={cn("border-t border-line px-4 py-2.5", e.state === "failed" && "bg-bad-tint")}>
       <div className="flex min-h-9 items-center gap-3">
-        <Icon
-          name={stateIcon[e.state]}
-          size={18}
-          className={cn(e.state === "running" && "text-muted motion-safe:animate-spin", e.state === "done" && "text-ok", e.state === "failed" && "text-bad")}
-        />
+        {e.state === "running" ? (
+          <WaitMark size={18} className="text-muted" />
+        ) : (
+          <Icon name={stateIcon[e.state]} size={18} className={cn(e.state === "done" && "text-ok", e.state === "failed" && "text-bad")} />
+        )}
         <div className="min-w-0 flex-1">
           <span className="block text-small font-medium text-ink ellipsis" title={text}>
             {text}

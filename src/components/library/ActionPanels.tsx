@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/client/api";
-import { Button, Dialog, DialogClose, Field, Icon, InlinePanel, Input, cn, iconButtonClass } from "@/components/ui";
+import { Button, Dialog, DialogClose, Field, Icon, InlinePanel, Input, WaitMark, cn, iconButtonClass } from "@/components/ui";
 import type { Crumb, Folder } from "./types";
 import { nameOfKey, plural } from "./util";
 import { dialogAction, dialogStatus } from "./move-dialog";
@@ -206,7 +206,7 @@ export function MoveDialog({
     if (k === undefined || k === "loading") {
       rows.push(
         <li key={`${node.prefix}:loading`} style={indent} className="flex min-h-10 items-center gap-2 text-small text-muted">
-          <Icon name="loading" size={16} className="motion-safe:animate-spin" />
+          <WaitMark size={16} />
           Loading folders
         </li>,
       );

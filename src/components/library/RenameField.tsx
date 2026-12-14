@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { Icon, cn } from "@/components/ui";
+import { WaitMark, cn } from "@/components/ui";
 import { blurSaves, renameProblem, stemEnd } from "./handling";
 
 export type Renaming = {
@@ -124,7 +124,7 @@ export function RenameField({ name, folder, taken, renaming, className }: { name
           }}
           className="h-full w-full min-w-0 flex-1 rounded-none border-0 bg-transparent p-0 text-small font-medium text-ink outline-none focus-visible:shadow-none"
         />
-        {busy && <Icon name="loading" size={14} className="shrink-0 text-muted motion-safe:animate-spin" />}
+        {busy && <WaitMark size={14} className="text-muted" />}
       </span>
       {error && (
         <span id={errorId} role="alert" className="mt-1 block text-caption text-bad [overflow-wrap:anywhere]">
