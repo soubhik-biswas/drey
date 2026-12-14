@@ -5,6 +5,7 @@ import { api } from "@/client/api";
 import { Button, Dialog, DialogClose, Field, Icon, InlinePanel, Input, cn, iconButtonClass } from "@/components/ui";
 import type { Crumb, Folder } from "./types";
 import { nameOfKey, plural } from "./util";
+import { dialogAction, dialogStatus } from "./move-dialog";
 
 type FormPanelProps = {
   onSubmit: (value: string) => void;
@@ -238,20 +239,9 @@ export function MoveDialog({
   const matches = needle ? [...loaded.values()].filter((n) => n.name.toLowerCase().includes(needle)) : [];
   const inside = blocked(target);
   const same = target === initial || inside;
-  const copying = mode === "copy";
-  const status = inside
-    ? "A folder can't go inside itself. Pick another folder."
-    : copying
-      ? "Copies stay inside your storage, so nothing passes through this device. If a name is taken, Drey adds “(copy)” to it."
-      : same
-        ? `${keys.length === 1 ? "It's" : "They're"} already here. Pick another folder${onCopy ? `, or copy ${keys.length === 1 ? "it" : "them"} here` : ""}.`
-        : "Drey copies each file, then removes the original.";
-
-  const copyButton = onCopy && (
-    <Button type="button" variant={copying || !canMove ? "primary" : "default"} icon="copy" disabled={busy || inside} onClick={() => onCopy(target)}>
-      Copy here
-    </Button>
-  );
+  const action = dialogAction(mode, canMove, !!onCopy);
+  const copying = action === "copy";
+  const status = dialogStatus(action, keys.length, { inside, same });
 
   return (
     <Dialog
@@ -263,13 +253,16 @@ export function MoveDialog({
       footer={
         <>
           <DialogClose>Cancel</DialogClose>
-          {!copying && copyButton}
-          {canMove && (
-            <Button type="button" variant={copying && onCopy ? "default" : "primary"} icon="move" loading={busy} disabled={same} onClick={() => onSubmit(target)}>
+          {action === "move" && (
+            <Button type="button" variant="primary" icon="move" loading={busy} disabled={same} onClick={() => onSubmit(target)}>
               {busy ? "Moving" : "Move here"}
             </Button>
           )}
-          {copying && copyButton}
+          {copying && onCopy && (
+            <Button type="button" variant="primary" icon="copy" disabled={busy || inside} onClick={() => onCopy(target)}>
+              Copy here
+            </Button>
+          )}
         </>
       }
     >
@@ -279,7 +272,7 @@ export function MoveDialog({
           e.preventDefault();
           if (copying && onCopy) {
             if (!inside) onCopy(target);
-          } else if (canMove && !same && !busy) onSubmit(target);
+          } else if (action === "move" && !same && !busy) onSubmit(target);
         }}
         className="grid gap-3"
       >
