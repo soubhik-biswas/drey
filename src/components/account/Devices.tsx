@@ -5,7 +5,7 @@ import { flushSync } from "react-dom";
 import { api, ApiError, errorText } from "@/client/api";
 import { formatRelative, formatShortDate } from "@/client/format";
 import { removeRows } from "@/client/motion";
-import { Badge, Banner, Button, Card, CardHeader, Icon, SkeletonRows, toast, type IconName } from "@/components/ui";
+import { Badge, Banner, Button, Card, CardHeader, Icon, ListSkeleton, toast, type IconName } from "@/components/ui";
 
 type Session = {
   id: string;
@@ -137,7 +137,7 @@ export function Devices() {
         </Banner>
       )}
 
-      {!sessions && !loadError && <SkeletonRows rows={2} label="Loading your devices" />}
+      {!sessions && !loadError && <ListSkeleton rows={2} action mark="size-9 rounded-[9px]" row="py-3" label="Loading your devices" className="border-t border-line" />}
 
       {sessions && (
         <ul ref={listRef} aria-label="Signed-in devices">

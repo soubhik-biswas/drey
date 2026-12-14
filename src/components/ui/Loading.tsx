@@ -164,12 +164,14 @@ export function TableSkeleton({
   );
 }
 
-// A plain list that sits inside a card or panel which draws the frame: a round mark and a few lines per row.
+// A plain list that sits inside a card or panel which draws the frame: a mark and a few lines per row.
 export function ListSkeleton({
   rows = 4,
   lines = 2,
   heading,
   badge,
+  action,
+  mark = "size-8 rounded-full",
   row = "px-4 py-3",
   label = "Loading",
   className,
@@ -178,6 +180,8 @@ export function ListSkeleton({
   lines?: number;
   heading?: boolean;
   badge?: boolean;
+  action?: boolean;
+  mark?: string;
   row?: string;
   label?: string | null;
   className?: string;
@@ -190,10 +194,11 @@ export function ListSkeleton({
         </div>
       )}
       {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className={cn("flex items-start gap-3 border-t border-line first-of-type:border-t-0", badge && "items-center", row)}>
-          <Skeleton className="size-8 shrink-0 rounded-full" />
+        <div key={i} className={cn("flex items-start gap-3 border-t border-line first-of-type:border-t-0", (badge || action) && "items-center", row)}>
+          <Skeleton className={cn("shrink-0", mark)} />
           <SkeletonLines lines={lines} offset={i} first="h-3.5" rest="h-2.5" className={cn("flex-1", lines > 2 ? "py-1" : "py-0.5")} />
           {badge && <Skeleton className="h-5 w-16 shrink-0 rounded-full" />}
+          {action && <Skeleton className="h-8 w-20 shrink-0 rounded-[8px]" />}
         </div>
       ))}
     </LoadingRegion>

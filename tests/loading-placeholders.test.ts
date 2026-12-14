@@ -78,3 +78,20 @@ describe("loading states a screen reader can hear", () => {
   });
 });
 
+
+describe("loading placeholders on the account page", () => {
+  it("stand in for devices and two-step sign-in with rows shaped like the ones that load", () => {
+    for (const [file, label] of [
+      ["components/account/Devices.tsx", "Loading your devices"],
+      ["components/account/TwoStepCard.tsx", "Loading two-step sign-in"],
+    ]) {
+      const src = read(file);
+      expect(src, file).toMatch(new RegExp(`<ListSkeleton rows=\\{\\d\\} action mark="size-9 rounded-\\[9px\\]" row="py-3" label="${label}"`));
+      expect(src, file).not.toMatch(/SkeletonRows|aria-busy="true"/);
+    }
+  });
+
+  it("keeps the two-step heading the same before and after it loads", () => {
+    expect(read("components/account/TwoStepCard.tsx").match(/<CardHeader title=\{title\} description=\{ABOUT\} \/>/g)).toHaveLength(2);
+  });
+});

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { formatDay, formatWhen } from "@/client/format";
 import { qrSvg } from "@/client/qr";
-import { Badge, Banner, Button, Card, CardHeader, Field, Icon, InlinePanel, Input, Skeleton, toast } from "@/components/ui";
+import { Badge, Banner, Button, Card, CardHeader, Field, Icon, InlinePanel, Input, ListSkeleton, toast } from "@/components/ui";
 import { CodeInput } from "@/components/auth/CodeInput";
 import { PrintCodes } from "./PrintCodes";
 import { QrCode } from "./QrCode";
@@ -127,6 +127,8 @@ function CodeProof({
   );
 }
 
+const ABOUT = "After your password, Drey asks for a code from an app on your phone.";
+
 export function TwoStepCard({ email, dreyName }: { email: string; dreyName: string }) {
   const [status, setStatus] = useState<TwoStepStatus | null>(null);
   const [loadError, setLoadError] = useState("");
@@ -246,7 +248,7 @@ export function TwoStepCard({ email, dreyName }: { email: string; dreyName: stri
   if (!status)
     return (
       <Card as="section" id="two-step" aria-labelledby="two-step-title" className="scroll-mt-6">
-        <CardHeader title={title} />
+        <CardHeader title={title} description={ABOUT} />
         {loadError ? (
           <Banner
             tone="bad"
@@ -259,12 +261,7 @@ export function TwoStepCard({ email, dreyName }: { email: string; dreyName: stri
             {loadError}
           </Banner>
         ) : (
-          <div aria-busy="true">
-            <span className="sr-only" role="status">
-              Loading two-step sign-in
-            </span>
-            <Skeleton className="h-12 w-full rounded-md" />
-          </div>
+          <ListSkeleton rows={1} action mark="size-9 rounded-[9px]" row="py-3" label="Loading two-step sign-in" className="border-t border-line" />
         )}
       </Card>
     );
@@ -274,7 +271,7 @@ export function TwoStepCard({ email, dreyName }: { email: string; dreyName: stri
 
   return (
     <Card as="section" id="two-step" aria-labelledby="two-step-title" className="scroll-mt-6">
-      <CardHeader title={title} description="After your password, Drey asks for a code from an app on your phone." />
+      <CardHeader title={title} description={ABOUT} />
 
       {status.required && !status.enabled && status.passkeySession && (
         <Banner tone="info" icon="passkey" className="mb-4" title="Your passkey counts as two-step sign-in">
