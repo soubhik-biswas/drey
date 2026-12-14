@@ -52,7 +52,7 @@ function ToastItem({ t }: { t: ReturnType<typeof BaseToast.useToastManager>["toa
     <BaseToast.Root
       toast={t}
       swipeDirection={["down", "right"]}
-      className="pointer-events-auto relative flex min-h-12 items-center gap-3 overflow-hidden rounded-[12px] bg-ink py-1.5 pr-1.5 pl-4 text-body font-medium text-paper shadow-[0_12px_32px_rgba(20,27,43,.24)] transition-[opacity,translate] duration-(--duration-sheet) ease-drey data-[ending-style]:opacity-0 data-[ending-style]:duration-(--duration-instant) data-[starting-style]:translate-y-3 data-[starting-style]:opacity-0 motion-reduce:data-[starting-style]:translate-y-0"
+      className="pointer-events-auto relative flex min-h-12 items-center gap-3 overflow-hidden rounded-[12px] bg-ink py-1.5 pr-1.5 pl-4 text-body font-medium text-paper shadow-[0_12px_32px_rgba(20,27,43,.24)] transition-[opacity,translate] duration-(--duration-sheet) ease-drey data-[ending-style]:opacity-0 data-[ending-style]:duration-(--duration-instant) data-[ending-style]:ease-exit data-[starting-style]:translate-y-3 data-[starting-style]:opacity-0 motion-reduce:data-[starting-style]:translate-y-0"
     >
       {data.tone === "busy" ? (
         <Icon name="loading" size={18} className="motion-safe:animate-spin" />
