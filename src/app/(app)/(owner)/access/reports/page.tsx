@@ -160,13 +160,14 @@ export default function AccessReportsPage() {
     void loadBlocked();
   }, []);
 
-  const load = () => {
-    setError("");
-    return api<{ reports: Report[] }>("/access/reports").then(
-      (r) => setReports(r.reports),
+  const [retrying, setRetrying] = useState(false);
+  // A failed load keeps its banner up while the next try runs.
+  const load = () =>
+    api<{ reports: Report[] }>("/access/reports").then(
+      (r) => (setError(""), setReports(r.reports)),
       (e) => setError(errorText(e)),
     );
-  };
+  const retry = () => (setRetrying(true), void load().finally(() => setRetrying(false)));
   useEffect(() => {
     void load();
   }, []);
@@ -197,7 +198,7 @@ export default function AccessReportsPage() {
         <Banner
           tone="bad"
           action={
-            <Button size="sm" type="button" icon="refresh" onClick={() => void load()}>
+            <Button size="sm" type="button" icon="refresh" loading={retrying} onClick={retry}>
               Try again
             </Button>
           }

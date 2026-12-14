@@ -32,6 +32,7 @@ export function Sheet({ open, defaultOpen, onOpenChange, trigger, title, descrip
   const scrimRef = useRef<HTMLDivElement>(null);
   const setOpenRef = useRef(setOpen);
   setOpenRef.current = setOpen;
+  const hasFooter = !!footer;
 
   useEffect(() => {
     if (!isOpen || !bottom) return;
@@ -41,7 +42,8 @@ export function Sheet({ open, defaultOpen, onOpenChange, trigger, title, descrip
       if (!el) return;
       gsap.set(el, { y: 0 });
       const h = el.offsetHeight;
-      const half = h > window.innerHeight * 0.6 ? Math.round(h / 2) : 0;
+      // A half-open stop would push the footer's buttons off screen.
+      const half = !hasFooter && h > window.innerHeight * 0.6 ? Math.round(h / 2) : 0;
       drag = sheetDrag(el, {
         handle: handleRef.current,
         scrim: scrimRef.current,
@@ -52,6 +54,29 @@ export function Sheet({ open, defaultOpen, onOpenChange, trigger, title, descrip
     return () => {
       cancelAnimationFrame(frame);
       drag?.kill();
+    };
+  }, [isOpen, bottom, hasFooter]);
+
+  // Phone keyboards shrink only the visual viewport, so a bottom sheet would sit behind one; lift it above.
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!isOpen || !bottom || !vv) return;
+    const fit = () => {
+      const el = popupRef.current;
+      if (!el) return;
+      const covered = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+      el.style.bottom = covered ? `${covered}px` : "";
+      el.style.maxHeight = covered ? `${Math.round(vv.height * 0.92)}px` : "";
+    };
+    const frame = requestAnimationFrame(fit);
+    vv.addEventListener("resize", fit);
+    vv.addEventListener("scroll", fit);
+    return () => {
+      cancelAnimationFrame(frame);
+      vv.removeEventListener("resize", fit);
+      vv.removeEventListener("scroll", fit);
+      popupRef.current?.style.removeProperty("bottom");
+      popupRef.current?.style.removeProperty("max-height");
     };
   }, [isOpen, bottom]);
 

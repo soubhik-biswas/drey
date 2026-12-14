@@ -1,7 +1,8 @@
 "use client";
 
 import { ROLE_LABEL, formatChecked } from "@/client/format";
-import { Breadcrumbs, Button, Chip, IconButton, Menu, Segmented, Select, type MenuEntry } from "@/components/ui";
+import { Breadcrumbs, Button, Chip, IconButton, Menu, Segmented, Select, cn, type MenuEntry } from "@/components/ui";
+import { usePublishTitle } from "@/components/shell/title-store";
 import type { BrowserLinks, Listing, Sort, ViewMode } from "./types";
 import { DIR_WORDS, SORTS, SORT_LABEL, flip, withSort, type Sorting } from "./sorting";
 
@@ -31,6 +32,7 @@ export function LibraryHeader({
   organiseHref,
   headingRef,
   previewsNote,
+  inApp = true,
 }: {
   data: Listing;
   links: BrowserLinks;
@@ -57,6 +59,7 @@ export function LibraryHeader({
   organiseHref?: string | null;
   headingRef: React.Ref<HTMLHeadingElement>;
   previewsNote: boolean;
+  inApp?: boolean;
 }) {
   const bucketName = data.bucket.name;
   const words = DIR_WORDS[sorting.sort];
@@ -67,6 +70,11 @@ export function LibraryHeader({
   });
   const atRoot = data.crumbs.length <= 1;
   const title = atRoot && data.bucket.only ? "Library" : (data.crumbs[data.crumbs.length - 1]?.name ?? bucketName);
+  const owner = data.role === "owner";
+  const above = crumbs.length > 1 ? crumbs[crumbs.length - 2] : null;
+  // The top of a storage is a main section for the owner; a guest's shared folder goes back to their list.
+  const up = above?.href ? { href: above.href, label: above.label } : owner ? null : { href: "/shared", label: "Shared with you" };
+  usePublishTitle(inApp ? title : null, inApp ? up : undefined);
   const mineCount = data.files.filter((f) => f.uploadedBy === data.you).length;
   const shareLabel = data.prefix ? "Share this folder" : "Share everything here";
 
@@ -95,12 +103,26 @@ export function LibraryHeader({
   const folderMenu: MenuEntry[] = folderItems.length ? [{ heading: data.prefix ? "This folder" : "Everything here" }, ...folderItems] : [];
   if (folderMenu.length) phoneMenu.push(...(phoneMenu.length ? ["separator" as const] : []), ...folderMenu);
 
+  const share = showShare && (
+    <Button type="button" icon="share" onClick={onShare} aria-label={shareLabel}>
+      Share
+    </Button>
+  );
+  const phoneMore = phoneMenu.length > 0 && (
+    <Menu align="end" trigger={<IconButton icon="more" label="More options" variant="outline" tooltip={false} />} items={phoneMenu} />
+  );
+
   return (
     <header className="grid grid-cols-1 gap-3">
       <div className="flex flex-wrap items-end gap-3">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          {crumbs.length > 1 && <Breadcrumbs items={crumbs} />}
-          <h1 ref={headingRef} tabIndex={-1} className="text-h2 tracking-[-0.01em] ellipsis text-ink max-md:text-[22px] max-md:leading-7" title={title}>
+          {crumbs.length > 1 && <Breadcrumbs items={crumbs} className={inApp ? "max-md:hidden" : undefined} />}
+          <h1
+            ref={headingRef}
+            tabIndex={-1}
+            className={cn("text-h2 tracking-[-0.01em] ellipsis text-ink", inApp ? "max-md:sr-only" : "max-md:text-[22px] max-md:leading-7")}
+            title={title}
+          >
             {title}
           </h1>
           {atRoot && data.bucket.only && (
@@ -109,12 +131,8 @@ export function LibraryHeader({
             </p>
           )}
         </div>
-        <div className="flex items-center gap-2">
-          {showShare && (
-            <Button type="button" icon="share" onClick={onShare} aria-label={shareLabel}>
-              Share
-            </Button>
-          )}
+        <div className={cn("flex items-center gap-2", inApp && "max-md:hidden")}>
+          {share}
           {showDownloadAll && (
             <Button
               type="button"
@@ -153,29 +171,34 @@ export function LibraryHeader({
               <Menu align="end" trigger={<IconButton icon="more" label={`More for ${title}`} variant="outline" />} items={folderMenu} />
             </span>
           )}
-          {phoneMenu.length > 0 && (
-            <span className="md:hidden">
-              <Menu align="end" trigger={<IconButton icon="more" label="More options" variant="outline" tooltip={false} />} items={phoneMenu} />
-            </span>
-          )}
+          {phoneMore && <span className="md:hidden">{phoneMore}</span>}
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        {showRole && <span className="text-small text-muted max-sm:basis-full">Your role: {ROLE_LABEL[data.role] ?? data.role}</span>}
-        {data.role !== "owner" && mineCount > 0 && (
-          <Chip icon="user" selected={mine} onClick={() => onMine(!mine)}>
-            Added by you · {mineCount.toLocaleString("en-GB")}
-          </Chip>
-        )}
-        {data.canCheck && (
-          <span className="flex items-center gap-1 text-small text-muted">
-            {data.checkedAt && <span>{formatChecked(data.checkedAt)}</span>}
-            <Button type="button" size="sm" variant="ghost" icon="refresh" loading={loading} onClick={onRefresh}>
-              {loading ? "Checking" : "Check now"}
-            </Button>
+        <div className={cn("flex min-w-0 flex-wrap items-center gap-2", inApp && "max-md:flex-1")}>
+          {showRole && <span className={cn("text-small text-muted", !inApp && "max-sm:basis-full")}>Your role: {ROLE_LABEL[data.role] ?? data.role}</span>}
+          {data.role !== "owner" && mineCount > 0 && (
+            <Chip icon="user" selected={mine} onClick={() => onMine(!mine)}>
+              Added by you · {mineCount.toLocaleString("en-GB")}
+            </Chip>
+          )}
+          {data.canCheck && (
+            <span className="flex items-center gap-1 text-small text-muted">
+              {data.checkedAt && <span>{formatChecked(data.checkedAt)}</span>}
+              <Button type="button" size="sm" variant="ghost" icon="refresh" loading={loading} onClick={onRefresh}>
+                {loading ? "Checking" : "Check now"}
+              </Button>
+            </span>
+          )}
+        </div>
+        {inApp && (share || phoneMore) && (
+          <span className="ml-auto flex shrink-0 items-center gap-2 self-start md:hidden">
+            {share}
+            {phoneMore}
           </span>
         )}
-        <span className="flex-1" />
+        {inApp && <span className="h-0 basis-full md:hidden" />}
+        <span className={cn("flex-1", inApp && "max-md:hidden")} />
         <Select size="sm" aria-label="Sort by" value={sorting.sort} onChange={(e) => onSort(withSort(e.target.value as Sort))}>
           {SORTS.map((s) => (
             <option key={s} value={s}>

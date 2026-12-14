@@ -13,7 +13,7 @@ import { isStarShortcut, setStarred, starPending } from "@/client/stars";
 import { KEYS } from "@/client/shortcuts";
 import { fileHref, folderHref } from "@/client/format";
 import { fadeSwap, reducedMotion, reflow, removeRows, riseIn } from "@/client/motion";
-import { Banner, Button, Fab, Icon, Leave, Sheet, cn, toast, useMediaQuery, type MenuEntry } from "@/components/ui";
+import { Banner, Button, Fab, Icon, Leave, Sheet, cn, toast, useBackCloses, useMediaQuery, type MenuEntry } from "@/components/ui";
 import { ShareDialog } from "./ShareDialog";
 import { useShortcutAbilities } from "./shell/shortcut-store";
 import type { BrowserLinks, FileItem, Listing, Panel, ViewMode } from "./library/types";
@@ -27,10 +27,11 @@ import { light, unlight, useHandling } from "./library/useHandling";
 import { beingMoved, canCarry, canLandIn, movedBefore, moving } from "./library/moving";
 import { LibraryHeader } from "./library/LibraryHeader";
 import { EmptyFolder, LoadErrorState, LoadingFolder, UnreachableState } from "./library/FolderStates";
+import { useFolderScroll } from "./library/folder-scroll";
 import { ListView } from "./library/ListView";
 import { GridView } from "./library/GridView";
 import { RecentCard } from "./library/RecentCard";
-import { MemoriesCard } from "./photos/Memories";
+import { MemoriesCard, type MemoriesResp } from "./photos/Memories";
 import { SelectionBar } from "./library/SelectionBar";
 import { trackCheck, useTrayWork } from "./library/useTrayWork";
 import { useFirstRise } from "./library/useFirstRise";
@@ -225,21 +226,25 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
 
   const [recentAsked, setRecentAsked] = useState(0);
   const refreshRecent = useCallback(() => setRecentAsked((n) => n + 1), []);
+  const [memories, setMemories] = useState<MemoriesResp | null>(null);
+  const [extrasIn, setExtrasIn] = useState(false);
+  const wantsMemories = links === appLinks;
   useEffect(() => {
-    if (prefix) return setRecent([]);
+    if (prefix) return void (setRecent([]), setExtrasIn(false));
     let live = true;
-    api<{ files: FileItem[] }>(`/recent?bucket=${bucketId}`).then(
-      (r) => {
-        if (live) setRecent(r.files);
-      },
-      () => {
-        if (live) setRecent([]);
-      },
+    const recentAsk = api<{ files: FileItem[] }>(`/recent?bucket=${bucketId}`).then(
+      (r) => r.files,
+      () => [],
     );
+    const memoriesAsk = wantsMemories ? api<MemoriesResp>("/memories?perYear=12").then((r) => r, () => null) : Promise.resolve(null);
+    recentAsk.then((files) => live && setRecent(files));
+    memoriesAsk.then((m) => live && setMemories(m));
+    // The cards above the files wait a moment so they don't push the files down after they appear, but never hold them up long.
+    Promise.race([Promise.all([recentAsk, memoriesAsk]), new Promise((r) => setTimeout(r, 800))]).then(() => live && setExtrasIn(true));
     return () => {
       live = false;
     };
-  }, [bucketId, prefix, recentAsked]);
+  }, [bucketId, prefix, recentAsked, wantsMemories]);
 
   useEffect(() => {
     let t: ReturnType<typeof setTimeout>;
@@ -418,6 +423,11 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
     setPanel(null);
     restoreFocus();
   }, [restoreFocus]);
+
+  useFolderScroll(`${bucketId}/${prefix}`, !!data && (!!prefix || extrasIn));
+  const inlinePanel = panel === "folder" || panel === "look" || panel === "ask-move";
+  useBackCloses(inlinePanel, closePanel);
+  useBackCloses(selected.size > 0 && !panel, () => setSelected(new Set()));
 
   const startRename = useCallback(
     (key: string) => {
@@ -802,7 +812,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
   const pickFolder = () => folderInput.current?.click();
   const home = links === appLinks ? { href: "/library", label: "Back to your files" } : prefix !== rootPrefix ? { href: links.folder("", rootPrefix), label: "Back to the shared folder" } : undefined;
 
-  if (loading && !data && !loadError) return <LoadingFolder />;
+  if (!loadError && ((loading && !data) || (!prefix && !extrasIn))) return <LoadingFolder view={view} />;
   if (loadError?.status === 403 && !data && links === appLinks) return <AskAccessCard bucketId={bucketId} target={prefix} targetName={nameOfKey(prefix) || "this storage"} />;
   if (loadError && !data) return <LoadErrorState status={loadError.status} message={loadError.message} onRetry={() => load(true)} home={home} />;
   if (!data) return null;
@@ -940,6 +950,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
     >
       <div className={dropInto === prefix ? "rounded-lg bg-selected shadow-[0_0_0_8px_var(--selected),0_0_0_10px_var(--link)]" : undefined}>
         <LibraryHeader
+          inApp={links === appLinks}
           data={data}
           links={links}
           rootPrefix={rootPrefix}
@@ -1217,7 +1228,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
           </div>
         )}
 
-        {!prefix && links === appLinks && !isEmpty && <MemoriesCard className="mt-5" />}
+        {!prefix && links === appLinks && !isEmpty && <MemoriesCard data={memories} className="mt-5" />}
 
         {!prefix && recent.length > 0 && !isEmpty && (
           <div className="mt-5">

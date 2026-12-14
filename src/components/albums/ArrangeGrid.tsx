@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { errorText } from "@/client/api";
 import { reflow } from "@/client/motion";
-import { Banner, Button, Icon, IconButton, cn } from "@/components/ui";
+import { Banner, Button, Icon, IconButton, cn, useFloatFloor } from "@/components/ui";
 import { MEDIA_GRID, Thumb } from "./MediaTile";
 import type { AlbumItem } from "./types";
 
@@ -29,6 +29,8 @@ export function ArrangeGrid({
   const [saveError, setSaveError] = useState("");
   const [say, setSay] = useState("");
   const list = useRef<HTMLUListElement>(null);
+  const barRef = useRef<HTMLDivElement>(null);
+  useFloatFloor(barRef);
   const drag = useRef<Drag | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latest = useRef(order);
@@ -269,8 +271,9 @@ export function ArrangeGrid({
       </ul>
       <div
         role="region"
+        ref={barRef}
         aria-label="Arranging"
-        className="fixed inset-x-3 bottom-[calc(var(--bottombar-height)+12px+var(--safe-bottom))] z-30 flex items-center gap-2 rounded-lg bg-ink p-2 pl-4 text-paper shadow-xl motion-safe:animate-rise-in md:inset-x-auto md:bottom-[calc(28px+var(--safe-bottom))] md:left-1/2 md:-translate-x-1/2"
+        className="fixed inset-x-3 bottom-[calc(var(--bottombar-space,0px)+12px+var(--safe-bottom))] z-30 flex items-center gap-2 rounded-lg bg-ink p-2 pl-4 text-paper shadow-xl motion-safe:animate-rise-in md:inset-x-auto md:bottom-[calc(28px+var(--safe-bottom))] md:left-1/2 md:-translate-x-1/2"
       >
         <p className="mr-2 shrink-0 font-semibold max-sm:text-small" aria-live="polite">
           {saving === "saving" ? "Saving the order…" : saving === "saved" ? "Order saved" : saving === "error" ? "Not saved yet" : "Arranging"}

@@ -91,10 +91,13 @@ export default function VaultsPage() {
   const [creating, setCreating] = useState(false);
   const [kit, setKit] = useState<{ vault: VaultDetail; code: string } | null>(null);
 
+  const [retrying, setRetrying] = useState(false);
+
+  // A failed load keeps its banner up while the next try runs.
   const load = async () => {
-    setError(null);
     try {
       const [v, b] = await Promise.all([api<{ vaults: VaultSummary[] }>("/vaults"), api<{ buckets: Storage[] }>("/buckets")]);
+      setError(null);
       setVaults(v.vaults);
       setStorage(b.buckets.map((x) => ({ id: x.id, name: x.name })));
     } catch (err) {
@@ -138,7 +141,7 @@ export default function VaultsPage() {
           tone="bad"
           className="mb-4"
           action={
-            <Button type="button" size="sm" icon="refresh" onClick={load}>
+            <Button type="button" size="sm" icon="refresh" loading={retrying} onClick={() => (setRetrying(true), void load().finally(() => setRetrying(false)))}>
               Try again
             </Button>
           }

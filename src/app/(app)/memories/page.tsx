@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { Banner, Button, EmptyState, IconButton, Menu, PageHeader, Skeleton, cn, toast } from "@/components/ui";
+import { MemoryCardsSkeleton } from "./loading";
 import { PhotoTile } from "@/components/photos/PhotoTile";
 import { MemoryCover, dayAndMonth, memoryNote, memoryTitle, type MemoriesResp, type MemoryGroup } from "@/components/photos/Memories";
 import { MemorySlideshow, growFrom } from "@/components/photos/MemorySlideshow";
@@ -17,13 +18,14 @@ export default function MemoriesPage() {
   const [open, setOpen] = useState<number | null>(null);
   const [playing, setPlaying] = useState<MemoryGroup | null>(null);
   const [busy, setBusy] = useState(false);
+  const [retrying, setRetrying] = useState(false);
   const photosRef = useRef<HTMLElement>(null);
   const covers = useRef(new Map<number, HTMLElement>());
 
   async function load() {
-    setError("");
     try {
       const r = await api<MemoriesResp>("/memories");
+      setError("");
       setData(r);
       const fromHash = Number(location.hash.replace("#y", ""));
       setOpen((cur) => (r.groups.some((g) => g.year === cur) ? cur : r.groups.some((g) => g.year === fromHash) ? fromHash : (r.groups[0]?.year ?? null)));
@@ -95,7 +97,19 @@ export default function MemoriesPage() {
     <div>
       <PageHeader
         title="Memories"
-        description={data?.off ? "Memories are off for you." : `Photos and videos taken on ${day} in earlier years.`}
+        description={
+          !data ? (
+            !error && (
+              <span className="flex h-[22px] items-center">
+                <Skeleton className="h-3.5 w-80 max-w-full" />
+              </span>
+            )
+          ) : data.off ? (
+            "Memories are off for you."
+          ) : (
+            `Photos and videos taken on ${day} in earlier years.`
+          )
+        }
         actions={
           data && !data.off && data.groups.length > 0 && group ? (
             <Button variant="primary" icon="play" onClick={() => play(group)} aria-label={`Play memory, ${memoryTitle(group)}`}>
@@ -111,7 +125,7 @@ export default function MemoriesPage() {
           title="Couldn't load your memories"
           className="mt-5"
           action={
-            <Button size="sm" icon="refresh" onClick={() => void load()}>
+            <Button size="sm" icon="refresh" loading={retrying} onClick={() => (setRetrying(true), void load().finally(() => setRetrying(false)))}>
               Try again
             </Button>
           }
@@ -120,19 +134,7 @@ export default function MemoriesPage() {
         </Banner>
       )}
 
-      {!data && !error && (
-        <div role="status" aria-label="Loading memories" className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {[0, 1, 2].map((n) => (
-            <div key={n} className="overflow-hidden rounded-lg border border-line bg-surface">
-              <Skeleton className="h-[240px] w-full rounded-none max-sm:h-[200px]" />
-              <div className="p-4">
-                <Skeleton className="h-6 w-48" />
-                <Skeleton className="mt-2 h-3 w-56" />
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+      {!data && !error && <MemoryCardsSkeleton label="Loading memories" />}
 
       {data?.off && (
         <EmptyState

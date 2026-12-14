@@ -232,6 +232,25 @@
     transform: translateX(100%);
   }
 }
+@keyframes wait-in {
+  from {
+    opacity: 0;
+  }
+}
+@utility wait-in {
+  animation: wait-in var(--duration-base) var(--ease-drey) 160ms both;
+  @media (prefers-reduced-motion: reduce) {
+    animation-delay: var(--duration-base);
+    animation-timing-function: step-end;
+  }
+}
+@utility busy-dim {
+  transition: opacity var(--duration-base) var(--ease-drey);
+  &[aria-busy="true"] {
+    opacity: 0.6;
+    transition-delay: var(--duration-base);
+  }
+}
 @utility preview-wait {
   position: relative;
   overflow: hidden;

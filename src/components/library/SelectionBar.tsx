@@ -1,7 +1,8 @@
 "use client";
 
+import { useRef } from "react";
 import { formatBytes } from "@/client/format";
-import { Icon, Menu, useEdgeFade, useMediaQuery, type IconName, type MenuAction } from "@/components/ui";
+import { Icon, Menu, useEdgeFade, useFloatFloor, useMediaQuery, type IconName, type MenuAction } from "@/components/ui";
 import { fitBar } from "./selection-actions";
 
 const barButtonClass =
@@ -94,11 +95,14 @@ export function SelectionBar({
   const actions = options.filter((a): a is BarAction => !!a);
   const { inline, overflow } = fitBar(actions, narrow ? NARROW_SLOTS : mid ? MID_SLOTS : actions.length);
   const fade = useEdgeFade<HTMLDivElement>({ key: inline.length + overflow.length });
+  const floorRef = useRef<HTMLDivElement>(null);
+  useFloatFloor(floorRef);
   return (
     <div
       role="region"
+      ref={floorRef}
       aria-label="Selection"
-      className="fixed inset-x-3 bottom-[calc(var(--bottombar-height)+12px+var(--safe-bottom)+var(--tray-height,0px))] z-30 flex items-center gap-1.5 rounded-lg bg-ink p-2 pl-4 text-paper shadow-xl motion-safe:animate-rise-in motion-safe:group-data-[leaving]/leave:animate-leave max-md:flex-wrap md:inset-x-auto md:bottom-[calc(28px+var(--safe-bottom)+var(--tray-height,0px))] md:left-1/2 md:w-max md:max-w-[calc(100vw-48px)] md:-translate-x-1/2"
+      className="fixed inset-x-3 bottom-[calc(var(--bottombar-space,0px)+12px+var(--safe-bottom)+var(--tray-height,0px))] z-30 flex items-center gap-1.5 rounded-lg bg-ink p-2 pl-4 text-paper shadow-xl motion-safe:animate-rise-in motion-safe:group-data-[leaving]/leave:animate-leave max-md:flex-wrap md:inset-x-auto md:bottom-[calc(28px+var(--safe-bottom)+var(--tray-height,0px))] md:left-1/2 md:w-max md:max-w-[calc(100vw-48px)] md:-translate-x-1/2"
     >
       <p className="mr-2.5 shrink-0 font-semibold max-md:min-w-0 max-md:flex-1 max-md:text-small" aria-live="polite">
         {count.toLocaleString("en-GB")} selected <span className="font-normal text-paper/70">· {formatBytes(bytes)}</span>

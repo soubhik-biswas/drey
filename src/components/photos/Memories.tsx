@@ -1,8 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { api, apiUrl } from "@/client/api";
+import { apiUrl } from "@/client/api";
 import { formatDay } from "@/client/format";
 import { Card, FileIcon, Icon } from "@/components/ui";
 import type { PhotoItem } from "./PhotoTile";
@@ -48,18 +47,7 @@ export function MemoryCover({ group, className }: { group: MemoryGroup; classNam
   );
 }
 
-export function MemoriesCard({ className }: { className?: string }) {
-  const [data, setData] = useState<MemoriesResp | null>(null);
-  useEffect(() => {
-    let live = true;
-    api<MemoriesResp>("/memories?perYear=12").then(
-      (r) => live && setData(r),
-      () => {},
-    );
-    return () => {
-      live = false;
-    };
-  }, []);
+export function MemoriesCard({ data, className }: { data: MemoriesResp | null; className?: string }) {
   if (!data?.groups.length) return null;
   const shown = data.groups.slice(0, 3);
   return (

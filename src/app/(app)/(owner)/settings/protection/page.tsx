@@ -6,12 +6,11 @@ import { api, errorText } from "@/client/api";
 import { formatWhen } from "@/client/format";
 import { useScrollToHash } from "@/client/hash";
 import { setDisplayCurrency, useCurrency, type DisplayCurrency } from "@/client/currency";
-import { Banner, Button, Card, CardHeader, Field, IconButton, Input, Menu, Meter, PageHeader, SkeletonRows, Switch, toast } from "@/components/ui";
+import { Banner, Button, Card, CardHeader, Field, FormSkeleton, IconButton, Input, Menu, Meter, PageHeader, Switch, toast } from "@/components/ui";
 import { SettingRow } from "@/components/settings/parts";
 import { type BudgetStatus } from "@/components/cost/money";
 import { CurrencyPanel, rateWords } from "@/components/cost/CurrencyPanel";
 import { pausedSub, pausedSummary, type PausedDeleteItem } from "@/components/cost/PausedDelete";
-import { SettingsFrame } from "../SettingsNav";
 
 type Protection = {
   budgetUsd: number | null;
@@ -122,10 +121,12 @@ export default function ProtectionPage() {
   const [currencyOpen, setCurrencyOpen] = useState(false);
   useScrollToHash(!!data && !!form);
 
+  const [retrying, setRetrying] = useState(false);
+
   async function load() {
-    setLoadError("");
     try {
       const [d, w] = await Promise.all([api<Data>("/protection"), api<{ items: PausedDeleteItem[] }>("/paused-deletes?open=1")]);
+      setLoadError("");
       setDisplayCurrency(d.currency);
       setData(d);
       setForm(toForm(d.protection, d.currency));
@@ -208,16 +209,16 @@ export default function ProtectionPage() {
 
   if (!data || !form) {
     return (
-      <SettingsFrame>
+      <>
         {header}
         {loadError ? (
-          <Banner tone="bad" title="Couldn't load protection settings" action={<Button size="sm" type="button" icon="refresh" onClick={() => void load()}>Try again</Button>}>
+          <Banner tone="bad" title="Couldn't load protection settings" action={<Button size="sm" type="button" icon="refresh" loading={retrying} onClick={() => (setRetrying(true), void load().finally(() => setRetrying(false)))}>Try again</Button>}>
             {loadError}
           </Banner>
         ) : (
-          <SkeletonRows rows={5} label="Loading protection settings" />
+          <FormSkeleton fields={4} label="Loading protection settings" />
         )}
-      </SettingsFrame>
+      </>
     );
   }
 
@@ -227,7 +228,7 @@ export default function ProtectionPage() {
   const unitEnd = <span className="text-small text-muted">{currency.code}</span>;
 
   return (
-    <SettingsFrame>
+    <>
       {header}
       {currencyOpen && (
         <div className="mb-4">
@@ -396,6 +397,6 @@ export default function ProtectionPage() {
           </Button>
         </div>
       </form>
-    </SettingsFrame>
+    </>
   );
 }

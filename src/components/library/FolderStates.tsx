@@ -2,12 +2,66 @@
 
 import Link from "next/link";
 import { formatWhen } from "@/client/format";
-import { Button, Card, EmptyState, Icon, Mascot, SkeletonRows, type MascotPose } from "@/components/ui";
+import { Button, Card, EmptyState, Icon, LoadingRegion, Mascot, Skeleton, SkeletonLines, TableSkeleton, TileGridSkeleton, type MascotPose } from "@/components/ui";
 import type { Listing } from "./types";
 import { whereStored } from "@/lib/r2";
 
-export function LoadingFolder() {
-  return <SkeletonRows rows={6} label="Loading the folder" />;
+const LIST_GRID = "grid grid-cols-[minmax(0,1fr)_200px_110px_130px_40px] items-center gap-3 px-4 max-md:grid-cols-[minmax(0,1fr)_40px]";
+
+// Drawn in the shape of LibraryHeader and GridView or ListView, so nothing moves when the folder arrives.
+export function LoadingFolder({ view = "grid" }: { view?: "grid" | "list" }) {
+  return (
+    <LoadingRegion label="Loading the folder">
+      <div className="grid grid-cols-1 gap-3">
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="flex min-w-0 flex-1 flex-col gap-1 max-md:hidden">
+            <div className="flex h-[30px] items-center">
+              <Skeleton className="h-6 w-48" />
+            </div>
+          </div>
+          <div className="flex items-center gap-2 max-md:ml-auto">
+            <Skeleton className="h-10 w-24 rounded-md max-md:hidden" />
+            <Skeleton className="h-10 w-28 rounded-md max-md:hidden" />
+            <Skeleton className="size-10 rounded-md md:hidden" />
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="flex-1" />
+          <Skeleton className="h-8 w-28 rounded-[8px]" />
+          <Skeleton className="h-8 w-20 rounded-[8px]" />
+          <Skeleton className="h-8 w-[68px] rounded-[8px]" />
+        </div>
+      </div>
+      <div className="mt-5">
+        {view === "list" ? (
+          <TableSkeleton
+            label={null}
+            grid={LIST_GRID}
+            rows={8}
+            columns={[{ icon: true }, { className: "max-md:hidden" }, { className: "max-md:hidden" }, { className: "max-md:hidden" }, { kind: "icon" }]}
+          />
+        ) : (
+          <div className="grid gap-6">
+            <section>
+              <Skeleton className="my-0.5 h-2.5 w-16" />
+              <div className="mt-2.5 grid grid-cols-1 gap-2 md:grid-cols-3 md:gap-3">
+                {Array.from({ length: 3 }, (_, i) => (
+                  <div key={i} className="flex min-h-16 items-center gap-3 rounded-lg border border-line bg-surface px-3.5 py-3 max-md:[&:nth-child(n+3)]:hidden">
+                    <Skeleton className="size-16 shrink-0 rounded-[10px]" />
+                    <SkeletonLines lines={2} offset={i} first="h-3.5" rest="h-3" className="flex-1" />
+                  </div>
+                ))}
+              </div>
+            </section>
+            <section>
+              <Skeleton className="my-0.5 h-2.5 w-10" />
+              <TileGridSkeleton label={null} count={12} caption={2} className="mt-2.5" />
+            </section>
+          </div>
+        )}
+      </div>
+    </LoadingRegion>
+  );
 }
 
 function StateCard({ pose, title, children, actions }: { pose: MascotPose; title: string; children?: React.ReactNode; actions?: React.ReactNode }) {

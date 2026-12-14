@@ -16,8 +16,10 @@ export function PhoneBottomBar({ me, storage, endingSoon, dreyName }: { me: Me; 
   const [more, setMore] = useState(false);
   const phone = useMediaQuery("(max-width: 767px)");
   const hrefs = BAR_HREFS[me.role];
-  const items = navItems(me.role).filter((i) => hrefs.includes(i.href));
+  const all = navItems(me.role);
+  const items = all.filter((i) => hrefs.includes(i.href));
   const onBar = items.some((i) => isActive(i, path));
+  const inMore = !onBar && all.some((i) => !hrefs.includes(i.href) && isActive(i, path));
   const viewer = isViewerPath(path);
   const access = useAccessSummaryValue();
   const inbox = me.role === "owner" ? inboxCount(access) : 0;
@@ -79,8 +81,8 @@ export function PhoneBottomBar({ me, storage, endingSoon, dreyName }: { me: Me; 
             </Link>
           );
         })}
-        <button type="button" onClick={() => setMore(true)} aria-haspopup="dialog" className={cls(!onBar)}>
-          {bar(!onBar)}
+        <button type="button" onClick={() => setMore(true)} aria-haspopup="dialog" className={cls(inMore)}>
+          {bar(inMore)}
           <span className="relative">
             <Icon name="menu" size={22} />
           </span>

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { api, apiUrl, ApiError, errorText } from "@/client/api";
 import { fileHref, formatDay, formatEnds } from "@/client/format";
 import { usePageTitle } from "@/client/page-title";
-import { AvatarStack, Banner, Button, Checkbox, EmptyState, Fab, Field, Icon, IconButton, InlinePanel, Input, Leave, Menu, Skeleton, cn, toast, type MenuEntry } from "@/components/ui";
+import { AvatarStack, Banner, Button, Checkbox, EmptyState, Fab, Field, Icon, IconButton, InlinePanel, Input, Leave, LoadingRegion, Menu, Skeleton, cn, toast, useFloatFloor, type MenuEntry } from "@/components/ui";
 import { useShortcutAbilities } from "@/components/shell/shortcut-store";
 import { AlbumViewer } from "./AlbumViewer";
 import { AlbumSharePanel } from "./AlbumSharePanel";
@@ -37,6 +37,26 @@ const memberUrls = (albumId: number) => ({
   download: (i: AlbumItem) => `/api/v1/albums/${albumId}/items/${i.id}/file?download=1`,
 });
 
+export function AlbumSkeleton() {
+  return (
+    <LoadingRegion label="Loading album">
+      <div className="mb-6 flex items-end gap-6 max-sm:flex-col max-sm:items-stretch">
+        <Skeleton className="h-[180px] w-[280px] rounded-lg max-sm:h-[160px] max-sm:w-full" />
+        <div className="flex flex-1 flex-col gap-2">
+          <Skeleton className="h-3 w-14" />
+          <Skeleton className="h-8 w-64 max-w-full" />
+          <Skeleton className="h-3.5 w-80 max-w-full" />
+        </div>
+      </div>
+      <div className={MEDIA_GRID}>
+        {Array.from({ length: 18 }, (_, n) => (
+          <Skeleton key={n} className="aspect-square rounded-xs sm:rounded-sm" />
+        ))}
+      </div>
+    </LoadingRegion>
+  );
+}
+
 export function AlbumPage({ id }: { id: number }) {
   const router = useRouter();
   const [data, setData] = useState<AlbumDetail | null>(null);
@@ -50,12 +70,15 @@ export function AlbumPage({ id }: { id: number }) {
   const [view, setView] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
   const [selecting, setSelecting] = useState(false);
+  const selectBarRef = useRef<HTMLDivElement>(null);
+  useFloatFloor(selectBarRef, selecting);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [arranging, setArranging] = useState(false);
   const [removing, setRemoving] = useState<Contributor | null>(null);
   const [stopToo, setStopToo] = useState(false);
   const [fresh, setFresh] = useState<Set<number>>(new Set());
   const [arrived, setArrived] = useState("");
+  const [retrying, setRetrying] = useState(false);
   const known = useRef<Set<number> | null>(null);
 
   const load = useCallback(
@@ -223,7 +246,7 @@ export function AlbumPage({ id }: { id: number }) {
               All albums
             </Button>
           ) : (
-            <Button size="sm" icon="refresh" onClick={() => void load()}>
+            <Button size="sm" icon="refresh" loading={retrying} onClick={() => (setRetrying(true), void load().finally(() => setRetrying(false)))}>
               Try again
             </Button>
           )
@@ -232,25 +255,7 @@ export function AlbumPage({ id }: { id: number }) {
     );
   }
 
-  if (!data) {
-    return (
-      <div role="status" aria-label="Loading album">
-        <div className="mb-6 flex items-end gap-6 max-sm:flex-col max-sm:items-stretch">
-          <Skeleton className="h-[180px] w-[280px] rounded-lg max-sm:h-[160px] max-sm:w-full" />
-          <div className="flex flex-1 flex-col gap-2">
-            <Skeleton className="h-3 w-14" />
-            <Skeleton className="h-8 w-64" />
-            <Skeleton className="h-3.5 w-80" />
-          </div>
-        </div>
-        <div className={MEDIA_GRID}>
-          {Array.from({ length: 18 }, (_, n) => (
-            <span key={n} aria-hidden="true" className="block aspect-square rounded-xs bg-sunken sm:rounded-sm" />
-          ))}
-        </div>
-      </div>
-    );
-  }
+  if (!data) return <AlbumSkeleton />;
 
   const { album, links, canShare, adding, contributors, latest, people } = data;
   const active = links.filter((l) => l.state === "active");
@@ -607,8 +612,9 @@ export function AlbumPage({ id }: { id: number }) {
         {selecting && (
           <div
             role="region"
+            ref={selectBarRef}
             aria-label="Selection"
-            className="fixed inset-x-3 bottom-[calc(var(--bottombar-height)+12px+var(--safe-bottom))] z-30 flex items-center gap-2 rounded-lg bg-ink p-2 pl-4 text-paper shadow-xl motion-safe:animate-rise-in motion-safe:group-data-[leaving]/leave:animate-leave md:inset-x-auto md:bottom-[calc(28px+var(--safe-bottom))] md:left-1/2 md:-translate-x-1/2"
+            className="fixed inset-x-3 bottom-[calc(var(--bottombar-space,0px)+12px+var(--safe-bottom))] z-30 flex items-center gap-2 rounded-lg bg-ink p-2 pl-4 text-paper shadow-xl motion-safe:animate-rise-in motion-safe:group-data-[leaving]/leave:animate-leave md:inset-x-auto md:bottom-[calc(28px+var(--safe-bottom))] md:left-1/2 md:-translate-x-1/2"
           >
             <p className="mr-2 shrink-0 font-semibold max-sm:text-small" aria-live="polite">
               {selected.size ? `${selected.size.toLocaleString("en-GB")} selected` : "Tap photos to select"}

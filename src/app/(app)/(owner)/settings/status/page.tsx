@@ -5,7 +5,6 @@ import { api, errorText } from "@/client/api";
 import { duration, gsap, reducedMotion } from "@/client/motion";
 import { formatRelative, formatTime, formatWhen } from "@/client/format";
 import { Badge, Banner, Button, Card, CardHeader, Menu, IconButton, PageHeader, SkeletonRows, StatusDot, type BadgeTone, type DotTone } from "@/components/ui";
-import { SettingsFrame } from "../SettingsNav";
 
 type Tone = "ok" | "warn" | "bad" | "busy" | "idle";
 type Check = { id: string; group: "app" | "storage"; label: string; tone: Tone; state: string; note: string; at?: number | null; atLabel?: string; fix?: { label: string; href: string } };
@@ -111,7 +110,7 @@ export default function StatusPage() {
   const problems = data ? data.checks.filter((c) => c.tone === "bad" || c.tone === "warn") : [];
 
   return (
-    <SettingsFrame>
+    <>
       <PageHeader
         title="Status"
         description={data ? `Checked every minute · last at ${formatTime(data.checkedAt)}` : "Checked every minute."}
@@ -189,6 +188,6 @@ export default function StatusPage() {
           </Card>
         </div>
       )}
-    </SettingsFrame>
+    </>
   );
 }

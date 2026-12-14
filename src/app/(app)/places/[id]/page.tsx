@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { ApiError, api, errorText } from "@/client/api";
 import { usePageTitle } from "@/client/page-title";
-import { Banner, Breadcrumbs, Button, EmptyState, IconButton, InlinePanel, Menu, PageHeader, Skeleton, Spinner, toast, type MenuEntry } from "@/components/ui";
+import { Banner, Breadcrumbs, Button, EmptyState, IconButton, InlinePanel, Menu, PageHeader, Skeleton, toast, type MenuEntry } from "@/components/ui";
+import { PLACE_GRID as GRID, PlacePhotosSkeleton } from "./loading";
 import { PhotoTile, type PhotoItem } from "@/components/photos/PhotoTile";
 import { RenamePlace } from "@/components/places/RenamePlace";
 import { RemoveLocation } from "@/components/places/RemoveLocation";
@@ -12,8 +13,6 @@ import { dayRange, nameNote, photoCount, resetLabel, savePlace, type Place } fro
 
 type Cursor = { before: number; bucket: number; key: string };
 type Resp = { place: Place; canEdit: boolean; items: PhotoItem[]; next: Cursor | null };
-
-const GRID = "grid grid-cols-3 gap-1 sm:grid-cols-4 sm:gap-3 lg:grid-cols-6 lg:gap-4";
 
 export default function PlacePage() {
   const { id } = useParams<{ id: string }>();
@@ -23,6 +22,7 @@ export default function PlacePage() {
   const [items, setItems] = useState<PhotoItem[]>([]);
   const [next, setNext] = useState<Cursor | null>(null);
   const [loading, setLoading] = useState(true);
+  const [more, setMore] = useState(false);
   const [error, setError] = useState("");
   const [missing, setMissing] = useState(false);
   const [renaming, setRenaming] = useState(false);
@@ -32,10 +32,11 @@ export default function PlacePage() {
   const load = useCallback(
     async (before?: Cursor) => {
       setLoading(true);
-      setError("");
+      setMore(!!before);
       try {
         const query = before ? `?${new URLSearchParams({ before: String(before.before), bucket: String(before.bucket), after: before.key })}` : "";
         const r = await api<Resp>(`/places/${encodeURIComponent(id)}${query}`);
+        setError("");
         setPlace(r.place);
         setCanEdit(r.canEdit);
         setItems((prev) => (before ? [...prev, ...r.items] : r.items));
@@ -109,14 +110,16 @@ export default function PlacePage() {
     <div>
       <PageHeader
         breadcrumbs={<Breadcrumbs items={crumbs} />}
-        title={place ? place.name : <Skeleton className="h-8 w-48" />}
+        title={place ? place.name : <span className="text-muted">Place</span>}
         description={
           place ? (
             <>
               {[photoCount(place.count), dayRange(place.from, place.to), nameNote(place)].filter(Boolean).join(" · ")}
             </>
           ) : (
-            <Skeleton className="mt-1 h-4 w-72" />
+            <span className="flex h-[22px] items-center">
+              <Skeleton className="h-3.5 w-72 max-w-full" />
+            </span>
           )
         }
         actions={
@@ -183,7 +186,7 @@ export default function PlacePage() {
           title="Couldn't load this place"
           className="mt-5"
           action={
-            <Button size="sm" icon="refresh" onClick={() => void load()}>
+            <Button size="sm" icon="refresh" loading={loading} onClick={() => void load()}>
               Try again
             </Button>
           }
@@ -192,13 +195,7 @@ export default function PlacePage() {
         </Banner>
       )}
 
-      {loading && !items.length && !error && (
-        <div role="status" aria-label="Loading photos" className={`mt-6 ${GRID}`}>
-          {Array.from({ length: 18 }, (_, n) => (
-            <span key={n} aria-hidden="true" className="block aspect-square rounded-xs bg-sunken" />
-          ))}
-        </div>
-      )}
+      {loading && !items.length && !error && <PlacePhotosSkeleton label="Loading photos" />}
 
       {items.length > 0 && (
         <section aria-label={place ? `Photos taken at ${place.name}` : "Photos"} className="mt-6">
@@ -210,16 +207,10 @@ export default function PlacePage() {
         </section>
       )}
 
-      {loading && items.length > 0 && (
-        <p role="status" className="mt-6 flex items-center justify-center gap-2 text-small text-muted">
-          <Spinner size={16} />
-          Loading photos…
-        </p>
-      )}
-      {next && !loading && (
+      {next && !(loading && !more) && (
         <div className="mt-6 flex justify-center">
-          <Button icon="chev-d" onClick={() => void load(next)}>
-            Show older
+          <Button icon="chev-d" loading={loading} onClick={() => !loading && void load(next)}>
+            {loading ? "Loading older photos" : "Show older"}
           </Button>
         </div>
       )}

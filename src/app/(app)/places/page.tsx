@@ -2,13 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, errorText } from "@/client/api";
-import { Banner, Button, Chip, EmptyState, PageHeader, Skeleton, StatusDot } from "@/components/ui";
+import { Banner, Button, Chip, EmptyState, PageHeader, Skeleton, StatusDot, cn } from "@/components/ui";
+import { PLACES_GRID as GRID, PlaceGridSkeleton } from "./loading";
 import { PlaceCard } from "@/components/places/PlaceCard";
 import { photoCount, type Place } from "@/components/places/place";
 
 type Resp = { places: Place[]; hidden: number; located: number; reading: number; photos: number; canEdit: boolean };
-
-const GRID = "grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 max-sm:gap-3";
 
 export default function PlacesPage() {
   const [data, setData] = useState<Resp | null>(null);
@@ -20,11 +19,12 @@ export default function PlacesPage() {
     latest.current = data;
   }, [data]);
 
+  // A failed load keeps its banner up while the next try runs.
   const load = useCallback(async (hidden: boolean) => {
     setLoading(true);
-    setError("");
     try {
       setData(await api<Resp>(`/places${hidden ? "?hidden=1" : ""}`));
+      setError("");
     } catch (err) {
       setError(errorText(err));
     } finally {
@@ -56,9 +56,17 @@ export default function PlacesPage() {
       <PageHeader
         title="Places"
         description={
-          owner
-            ? "From the location saved in each photo. Names you give places are only shown to you."
-            : "From the location saved in each photo shared with you."
+          !data ? (
+            !error && (
+              <span className="flex h-[22px] items-center">
+                <Skeleton className="h-3.5 w-96 max-w-full" />
+              </span>
+            )
+          ) : owner ? (
+            "From the location saved in each photo. Names you give places are only shown to you."
+          ) : (
+            "From the location saved in each photo shared with you."
+          )
         }
       />
 
@@ -83,7 +91,7 @@ export default function PlacesPage() {
           title="Couldn't load your places"
           className="mt-5"
           action={
-            <Button size="sm" icon="refresh" onClick={() => void load(showHidden)}>
+            <Button size="sm" icon="refresh" loading={loading} onClick={() => void load(showHidden)}>
               Try again
             </Button>
           }
@@ -92,22 +100,9 @@ export default function PlacesPage() {
         </Banner>
       )}
 
-      {loading && !data && !error && (
-        <ul role="status" aria-label="Loading places" className={`mt-6 ${GRID}`}>
-          {Array.from({ length: 6 }, (_, n) => (
-            <li key={n} aria-hidden="true" className="overflow-hidden rounded-lg border border-line bg-surface">
-              <span className="block aspect-[4/3] bg-sunken" />
-              <div className="flex flex-col gap-2 p-4">
-                <Skeleton className="h-4 w-32" />
-                <Skeleton className="h-3 w-20" />
-                <Skeleton className="h-3 w-40" />
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+      {loading && !places.length && !error && <PlaceGridSkeleton label="Loading places" className="mt-6" />}
 
-      {data && !places.length && !error && (
+      {data && !places.length && !loading && !error && (
         <EmptyState
           pose="searching"
           drawKey="places"
@@ -147,7 +142,7 @@ export default function PlacesPage() {
           <p className="mt-5 mb-3 text-small text-muted">
             {places.length.toLocaleString("en-GB")} {places.length === 1 ? "place" : "places"} · {photoCount(data!.located)} with a location
           </p>
-          <ul aria-label="Places" className={GRID} aria-busy={loading || undefined}>
+          <ul aria-label="Places" className={cn(GRID, "busy-dim")} aria-busy={loading || undefined}>
             {places.map((p) => (
               <PlaceCard key={p.id} place={p} canEdit={owner} onChange={changed} />
             ))}

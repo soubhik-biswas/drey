@@ -5,7 +5,6 @@ import { api, errorText } from "@/client/api";
 import { Badge, Banner, Button, Card, CardHeader, Checkbox, PageHeader, Progress, SkeletonRows, Switch } from "@/components/ui";
 import { PathText } from "@/components/admin/PathText";
 import { Stat, TileIcon } from "@/components/settings/parts";
-import { SettingsFrame } from "../SettingsNav";
 
 const TYPES: [string, string][] = [
   ["pdf", "PDF"],
@@ -84,10 +83,10 @@ export default function AddonsPage() {
 
   if (!data)
     return (
-      <SettingsFrame>
+      <>
         {header}
         {errorBanner ?? <SkeletonRows rows={4} label="Loading add-ons" />}
-      </SettingsFrame>
+      </>
     );
 
   const a = data.settings.addons;
@@ -97,7 +96,7 @@ export default function AddonsPage() {
   const total = c.indexed + c.pending + c.failed;
 
   return (
-    <SettingsFrame>
+    <>
       {header}
       {errorBanner}
 
@@ -234,6 +233,6 @@ export default function AddonsPage() {
           </div>
         </Card>
       )}
-    </SettingsFrame>
+    </>
   );
 }

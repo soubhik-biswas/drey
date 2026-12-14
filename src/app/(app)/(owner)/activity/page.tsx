@@ -6,7 +6,8 @@ import { actorLabel, sourceLabel } from "@/client/activity-labels";
 import { activityLine, manyStorages } from "@/client/activity-sentence";
 import { api, errorText } from "@/client/api";
 import { formatDateTime, formatDay, formatTime, plural, ROLE_LABEL } from "@/client/format";
-import { Badge, Banner, Button, EmptyState, PageHeader, Select, SkeletonRows, Table, TableCell, TableRow } from "@/components/ui";
+import { Badge, Banner, Button, EmptyState, PageHeader, Select, Table, TableCell, TableRow } from "@/components/ui";
+import { ActivityBodySkeleton, ActivityRowsSkeleton } from "./loading";
 import { PathText } from "@/components/admin/PathText";
 import { dayHeading } from "@/components/admin/rows";
 
@@ -205,6 +206,8 @@ function describe(r: Row): string {
   if (typeof d.added === "number") bits.push(`${d.added} added, ${d.removed} removed`);
   if (d.role) bits.push(ROLE_LABEL[String(d.role)] ?? String(d.role));
   if (d.email) bits.push(`with ${d.email}`);
+  if (typeof d.group === "string") bits.push(`with ${d.group}`);
+  if (r.action === "share.stop" && typeof d.reason === "string") bits.push(d.reason);
   if (typeof d.album === "string") bits.push(`“${d.album}”`);
   if (d.code) bits.push(String(d.code));
   if (typeof d.device === "string") bits.push(d.device);
@@ -225,7 +228,7 @@ export default function ActivityPage() {
         title="Activity"
         description="Every change made through Drey, by people, links, API tokens and the worker, kept for 365 days. Changes made straight in your storage show up as found by a scan, without a name."
       />
-      <Suspense fallback={<SkeletonRows rows={6} label="Loading activity" />}>
+      <Suspense fallback={<ActivityBodySkeleton label="Loading activity" />}>
         <Activity />
       </Suspense>
     </div>
@@ -341,7 +344,7 @@ function Activity() {
           tone="bad"
           className="mb-4"
           action={
-            <Button size="sm" icon="refresh" onClick={() => load(error.before)}>
+            <Button size="sm" icon="refresh" loading={loading !== null} onClick={() => load(error.before)}>
               Try again
             </Button>
           }
@@ -350,7 +353,7 @@ function Activity() {
         </Banner>
       )}
 
-      {loading === "first" && !rows.length && <SkeletonRows rows={6} label="Loading activity" />}
+      {loading === "first" && !rows.length && !error && <ActivityRowsSkeleton label="Loading activity" />}
 
       {!loading && !error && !rows.length && (
         <EmptyState
@@ -362,7 +365,7 @@ function Activity() {
         />
       )}
 
-      <div className="flex flex-col gap-6">
+      <div aria-busy={(loading === "first" && rows.length > 0) || undefined} className="busy-dim flex flex-col gap-6">
         {[...days].map(([day, list]) => (
           <section key={day} aria-label={day} className="motion-safe:animate-rise-in">
             <h2 className="mb-2 text-label tracking-[0.06em] text-muted uppercase">{day}</h2>

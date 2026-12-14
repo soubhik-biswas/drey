@@ -6,7 +6,7 @@ import { api, errorText } from "@/client/api";
 import { plural } from "@/components/library/util";
 import { ShareDialog } from "@/components/ShareDialog";
 import { useUploadFlow } from "@/components/shell/UploadButton";
-import { Banner, Button, FileIcon, Icon, InlinePanel, SectionTitle, Skeleton, cn, type IconName } from "@/components/ui";
+import { Banner, Button, FileIcon, Icon, InlinePanel, LoadingRegion, SectionTitle, Skeleton, cn, type IconName } from "@/components/ui";
 
 const SHARE_PANEL = "home-share-folder";
 const PLACES_SHOWN = 6;
@@ -77,11 +77,11 @@ function ShareFolderPanel({ onPick, onClose }: { onPick: (f: Picked) => void; on
             Couldn’t load your folders. {error}
           </Banner>
         ) : !places ? (
-          <div role="status" aria-label="Loading your folders" className="grid gap-2 sm:grid-cols-2">
+          <LoadingRegion label="Loading your folders" className="grid gap-2 sm:grid-cols-2">
             {[0, 1, 2, 3].map((i) => (
               <Skeleton key={i} className="h-11 w-full rounded-md" />
             ))}
-          </div>
+          </LoadingRegion>
         ) : !filled.length ? (
           <p className="text-body text-muted">
             There are no folders yet. Make one in the <Link href="/library">Library</Link>, then share it from here.

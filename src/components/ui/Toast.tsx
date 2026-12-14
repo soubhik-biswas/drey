@@ -100,7 +100,7 @@ export function ToastHost({ className }: { className?: string }) {
       <BaseToast.Portal>
         <BaseToast.Viewport
           className={cn(
-            "group pointer-events-none fixed inset-x-0 bottom-[calc(var(--toast-offset)+var(--safe-bottom))] z-[60] mx-auto flex w-[min(480px,calc(100vw-32px))] flex-col gap-2 outline-none",
+            "group pointer-events-none fixed inset-x-0 bottom-[max(calc(var(--toast-offset)+var(--safe-bottom)),var(--float-floor,0px))] z-[60] mx-auto flex w-[min(480px,calc(100vw-32px))] flex-col gap-2 outline-none",
             className,
           )}
         >

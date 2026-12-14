@@ -3,11 +3,25 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, apiUrl, errorText } from "@/client/api";
-import { Banner, Button, EmptyState, Fab, Field, Icon, IconButton, InlinePanel, Input, Leave, Menu, PageHeader, SectionTitle, Skeleton, cn, toast, useWideScreen, type MenuEntry } from "@/components/ui";
+import { Banner, Button, EmptyState, Fab, Field, Icon, IconButton, InlinePanel, Input, Leave, LoadingRegion, Menu, PageHeader, PageHeaderSkeleton, SectionTitle, TileGridSkeleton, cn, toast, useWideScreen, type MenuEntry } from "@/components/ui";
 import { Thumb } from "./MediaTile";
 import { albumHref, albumNameProblem, countLabel, type AlbumItem, type AlbumSummary } from "./types";
 
-const GRID = "grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 md:gap-x-4 lg:grid-cols-4 xl:grid-cols-5 xl:gap-x-5";
+const COLUMNS = "grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 md:gap-x-4 lg:grid-cols-4 xl:grid-cols-5 xl:gap-x-5";
+const GRID = `grid ${COLUMNS}`;
+
+function AlbumGridSkeleton({ label }: { label: string | null }) {
+  return <TileGridSkeleton label={label} count={8} grid={COLUMNS} caption={2} />;
+}
+
+export function AlbumsListSkeleton() {
+  return (
+    <LoadingRegion label="Loading albums">
+      <PageHeaderSkeleton description actions={["h-10 w-32 max-md:hidden", "size-10"]} />
+      <AlbumGridSkeleton label={null} />
+    </LoadingRegion>
+  );
+}
 const SORT_KEY = "drey-albums-sort";
 
 type Sort = "updated" | "name" | "newest" | "oldest" | "count";
@@ -104,6 +118,7 @@ export function AlbumsList() {
   const [albums, setAlbums] = useState<AlbumSummary[] | null>(null);
   const [shared, setShared] = useState<AlbumSummary[]>([]);
   const [error, setError] = useState("");
+  const [retrying, setRetrying] = useState(false);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -113,15 +128,19 @@ export function AlbumsList() {
   const [showHidden, setShowHidden] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
 
+  // A failed load keeps its banner up while the next try runs.
   const load = () => {
-    setError("");
-    api<{ albums: AlbumSummary[]; shared?: AlbumSummary[] }>("/albums").then(
-      (r) => {
-        setAlbums(r.albums);
-        setShared(r.shared ?? []);
-      },
-      (e) => setError(errorText(e)),
-    );
+    setRetrying(true);
+    api<{ albums: AlbumSummary[]; shared?: AlbumSummary[] }>("/albums")
+      .then(
+        (r) => {
+          setError("");
+          setAlbums(r.albums);
+          setShared(r.shared ?? []);
+        },
+        (e) => setError(errorText(e)),
+      )
+      .finally(() => setRetrying(false));
   };
 
   useEffect(() => {
@@ -246,7 +265,7 @@ export function AlbumsList() {
           title="Couldn’t load your albums"
           className="mb-4"
           action={
-            <Button size="sm" icon="refresh" onClick={load}>
+            <Button size="sm" icon="refresh" loading={retrying} onClick={load}>
               Try again
             </Button>
           }
@@ -255,17 +274,7 @@ export function AlbumsList() {
         </Banner>
       )}
 
-      {!albums && !error && (
-        <ul role="status" aria-label="Loading albums" className={GRID}>
-          {Array.from({ length: 8 }, (_, n) => (
-            <li key={n} aria-hidden="true" className="flex flex-col gap-2">
-              <Skeleton className="aspect-[4/3] w-full rounded-md" />
-              <Skeleton className="h-3.5 w-32" />
-              <Skeleton className="h-3 w-20" />
-            </li>
-          ))}
-        </ul>
-      )}
+      {!albums && !error && <AlbumGridSkeleton label="Loading albums" />}
 
       {nothing && (
         <EmptyState

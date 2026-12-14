@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { Icon } from "@/components/ui";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Icon, useFloatFloor } from "@/components/ui";
 import { AddToAlbumDialog } from "@/components/albums/AddToAlbumDialog";
 import { photoId, type PhotoItem } from "./PhotoTile";
 
@@ -48,12 +48,15 @@ export function PhotoSelectBar({ picked, onStop }: { picked: Map<string, PhotoIt
   const [adding, setAdding] = useState(false);
   const items = [...picked.values()];
   const n = items.length;
+  const floorRef = useRef<HTMLDivElement>(null);
+  useFloatFloor(floorRef);
   return (
     <>
       <div
         role="region"
+        ref={floorRef}
         aria-label="Selection"
-        className="fixed right-[84px] left-3 bottom-[calc(var(--bottombar-height)+12px+var(--safe-bottom))] z-30 flex items-center gap-2 rounded-lg bg-ink p-2 pl-4 text-paper shadow-xl motion-safe:animate-rise-in motion-safe:group-data-[leaving]/leave:animate-leave md:inset-x-auto md:bottom-[calc(28px+var(--safe-bottom))] md:left-1/2 md:-translate-x-1/2"
+        className="fixed right-[84px] left-3 bottom-[calc(var(--bottombar-space,0px)+12px+var(--safe-bottom))] z-30 flex items-center gap-2 rounded-lg bg-ink p-2 pl-4 text-paper shadow-xl motion-safe:animate-rise-in motion-safe:group-data-[leaving]/leave:animate-leave md:inset-x-auto md:bottom-[calc(28px+var(--safe-bottom))] md:left-1/2 md:-translate-x-1/2"
       >
         <p className="mr-2 min-w-0 ellipsis font-semibold max-sm:text-small" aria-live="polite">
           {n ? `${n.toLocaleString("en-GB")} selected` : "Tap photos to select"}

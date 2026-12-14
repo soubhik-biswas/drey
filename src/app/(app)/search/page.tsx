@@ -47,12 +47,15 @@ export default function SearchPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [ready, setReady] = useState(false);
+  const [answered, setAnswered] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const tagMap = useTagMap();
 
   useEffect(() => {
     const initial = new URLSearchParams(location.search).get("q");
     if (initial) setQ(initial);
+    setReady(true);
     input.current?.focus();
     api("/state").then(
       (s) => setIsOwner(s.me?.role === "owner"),
@@ -85,17 +88,19 @@ export default function SearchPage() {
     };
   }, [isOwner]);
 
+  const wanted = new URLSearchParams({ q, ...(kind ? { kind } : {}), ...(since ? { since } : {}), ...(shared ? { shared } : {}), ...(bucket ? { bucket } : {}) }).toString();
+
   useEffect(() => {
     if (!q.trim()) return (setResult(null), setLoading(false), setError(""));
     let live = true;
     const t = setTimeout(() => {
-      const params = new URLSearchParams({ q, ...(kind ? { kind } : {}), ...(since ? { since } : {}), ...(shared ? { shared } : {}), ...(bucket ? { bucket } : {}) });
       setLoading(true);
-      api(`/search?${params}`)
+      api(`/search?${wanted}`)
         .then(
           (r) => {
             if (!live) return;
             setResult(r);
+            setAnswered(wanted);
             setError("");
           },
           (e) => {
@@ -111,7 +116,7 @@ export default function SearchPage() {
       live = false;
       clearTimeout(t);
     };
-  }, [q, kind, since, shared, bucket, attempt]);
+  }, [q, wanted, attempt]);
 
   const nameHits = result?.hits.filter((h) => h.match === "name") ?? [];
   const photos = nameHits.filter(hasPhotoTile);
@@ -121,6 +126,8 @@ export default function SearchPage() {
   const clearFilters = () => (setKind(""), setSince(""), setShared(""), setBucket(""));
   const hasQuery = !!q.trim();
   const count = result?.hits.length ?? 0;
+  // An answer to an earlier query or filter never stands in as "nothing matches" for the new one.
+  const current = answered === wanted;
   const status = useSaidOnce(searchStatus({ q, failed: !!error, searching: loading || !result, count }));
 
   return (
@@ -186,7 +193,7 @@ export default function SearchPage() {
           title="Search didn’t finish"
           className="mb-5"
           action={
-            <Button size="sm" type="button" icon="refresh" onClick={() => setAttempt((a) => a + 1)}>
+            <Button size="sm" type="button" icon="refresh" loading={loading} onClick={() => setAttempt((a) => a + 1)}>
               Try again
             </Button>
           }
@@ -195,7 +202,7 @@ export default function SearchPage() {
         </Banner>
       )}
 
-      {!hasQuery && (
+      {ready && !hasQuery && (
         <EmptyState
           pose="searching"
           drawKey="search"
@@ -204,9 +211,9 @@ export default function SearchPage() {
         />
       )}
 
-      {hasQuery && !result && !error && <SkeletonRows rows={6} label="Searching" />}
+      {hasQuery && !error && (!result || (!result.hits.length && !current)) && <SkeletonRows rows={6} label="Searching" />}
 
-      {hasQuery && result && !result.hits.length && (
+      {hasQuery && result && !result.hits.length && current && (
         <EmptyState
           pose="confused"
           drawKey="search-none"
@@ -223,7 +230,7 @@ export default function SearchPage() {
       )}
 
       {hasQuery && result && result.hits.length > 0 && (
-        <div className={loading ? "opacity-60 transition-opacity duration-(--duration-quick) ease-drey" : "transition-opacity duration-(--duration-quick) ease-drey"}>
+        <div aria-busy={loading || !current || undefined} className="busy-dim">
           <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <b className="flex-1 text-body-lg font-semibold text-ink tnum">
               {resultCount(count)}

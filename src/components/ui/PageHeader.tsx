@@ -12,7 +12,7 @@ export type PageHeaderProps = {
 export function PageHeader({ title, description, actions, breadcrumbs, className }: PageHeaderProps) {
   return (
     <header className={cn("mb-6 flex flex-wrap items-end gap-x-4 gap-y-3 max-sm:mb-4", className)}>
-      {breadcrumbs && <div className="w-full min-w-0">{breadcrumbs}</div>}
+      {breadcrumbs && <div className="w-full min-w-0 max-md:hidden">{breadcrumbs}</div>}
       <div className="min-w-0 flex-1 basis-64">
         <PublishTitle title={title} />
         <h1 className="text-h1 tracking-[-0.02em] text-ink max-md:sr-only">{title}</h1>

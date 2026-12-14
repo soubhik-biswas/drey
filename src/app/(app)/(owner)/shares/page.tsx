@@ -5,7 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { api, errorText } from "@/client/api";
 import { fileHref, folderHref, formatDateTime } from "@/client/format";
-import { Avatar, Badge, Banner, Button, EmptyState, FileIcon, fileKind, Icon, IconButton, Menu, PageHeader, SkeletonRows, Tabs, toast } from "@/components/ui";
+import { Avatar, Badge, Banner, Button, EmptyState, FileIcon, fileKind, Icon, IconButton, Menu, PageHeader, Tabs, toast } from "@/components/ui";
+import { SHARES_GRID as GRID, SharesTableSkeleton } from "./loading";
 import type { Share } from "@/components/ShareDialog";
 import { EndSharingConfirm, ShareManage, ShareError, useShareActions, type ShareActions } from "@/components/sharing/ShareManage";
 import { PausedMark } from "@/components/sharing/PausedMark";
@@ -16,9 +17,6 @@ import type { FileRequest } from "@/components/requests/RequestManage";
 
 type Tab = "active" | "ending" | "ended" | "requests";
 type ShareTab = Exclude<Tab, "requests">;
-
-const GRID =
-  "grid items-center gap-3 px-4 grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_110px_120px_272px] xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_84px_112px_136px_272px]";
 
 function hrefOf(s: Share) {
   return s.targetType === "file" ? fileHref(s.bucketName!, s.target) : folderHref(s.bucketName!, s.target);
@@ -191,12 +189,19 @@ export default function SharesPage() {
   const [shares, setShares] = useState<Share[] | null>(null);
   const [tab, setTab] = useState<Tab>("active");
   const [error, setError] = useState("");
+  const [retrying, setRetrying] = useState(false);
   const params = useSearchParams();
   const [requests, setRequests] = useState<FileRequest[] | null>(null);
   const [requestsError, setRequestsError] = useState("");
-  const load = () => {
-    setError("");
-    return api<{ shares: Share[] }>("/shares?all=1").then((r) => setShares(r.shares), (e) => setError(errorText(e)));
+  // A failed load keeps its banner up while the next try runs.
+  const load = () =>
+    api<{ shares: Share[] }>("/shares?all=1").then(
+      (r) => (setError(""), setShares(r.shares)),
+      (e) => setError(errorText(e)),
+    );
+  const retry = () => {
+    setRetrying(true);
+    void load().finally(() => setRetrying(false));
   };
   const loadRequests = () => {
     setRequestsError("");
@@ -224,6 +229,7 @@ export default function SharesPage() {
     ended: all.filter((s) => s.status === "ended" || s.status === "stopped"),
   };
   const labels: Record<Tab, string> = { active: "Active", ending: "Ending this week", ended: "Ended", requests: "File requests" };
+  const waiting = <span aria-hidden="true">…</span>;
   const openRequests = requests?.filter((r) => r.status !== "ended" && r.status !== "stopped").length;
   const empty: Record<ShareTab, { title: string; description: string }> = {
     active: { title: "Nothing is shared right now", description: "Open a folder or file and choose Share." },
@@ -244,7 +250,8 @@ export default function SharesPage() {
         items={(Object.keys(labels) as Tab[]).map((t) => ({
           value: t,
           label: labels[t],
-          count: t === "requests" ? openRequests : shares ? groups[t].length : undefined,
+          // Room for the count is kept while it loads, so the tabs don't widen when it lands.
+          count: t === "requests" ? (requests ? openRequests : requestsError ? undefined : waiting) : shares ? groups[t].length : error ? undefined : waiting,
         }))}
       />
       {tab === "requests" && <RequestsTable requests={requests} error={requestsError} onRetry={() => void loadRequests()} onChange={() => void loadRequests()} />}
@@ -252,7 +259,7 @@ export default function SharesPage() {
         <Banner
           tone="bad"
           action={
-            <Button size="sm" type="button" icon="refresh" onClick={() => void load()}>
+            <Button size="sm" type="button" icon="refresh" loading={retrying} onClick={retry}>
               Try again
             </Button>
           }
@@ -261,7 +268,7 @@ export default function SharesPage() {
         </Banner>
       )}
       {tab === "requests" ? null : shares === null && !error ? (
-        <SkeletonRows rows={5} label="Loading shares" />
+        <SharesTableSkeleton label="Loading shares" />
       ) : shares && !list.length ? (
         <EmptyState pose={tab === "active" ? "hello" : "sleeping"} size="compact" title={empty[shareTab].title} description={empty[shareTab].description} drawKey={`shares-${tab}`} />
       ) : list.length ? (

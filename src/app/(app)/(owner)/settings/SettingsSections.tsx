@@ -19,6 +19,7 @@ import {
   Input,
   PageHeader,
   Select,
+  FormSkeleton,
   SkeletonRows,
   StatusDot,
   Switch,
@@ -34,7 +35,6 @@ import { PathText } from "@/components/admin/PathText";
 import { CheckRow, SwitchRows, TileIcon } from "@/components/settings/parts";
 import { TwoStepPolicy } from "@/components/settings/TwoStepPolicy";
 import { EmailLinksSwitch } from "@/components/settings/EmailLinksSwitch";
-import { SettingsFrame } from "./SettingsNav";
 
 type Token = { id: number; name: string; role: string; bucket_name: string | null; prefix: string; created_at: number; last_used_at: number | null };
 type Area = "load" | "general" | "email" | "sign-in" | "tokens";
@@ -54,13 +54,19 @@ const SECTION_TITLE: Record<SettingsSection, string> = { general: "Settings", "s
 // Each of these was a part of the one long Settings page; old links to them still land in the right place.
 const MOVED: Record<string, string> = { "#sign-in": "/settings/sign-in", "#two-step": "/settings/two-step", "#email": "/settings/email", "#tokens": "/settings/tokens" };
 
+type Loaded = { data: any; tokens: Token[]; buckets: { id: number; name: string }[] };
+
+// The last answer, so moving between settings sections shows the form at once while it refreshes.
+let last: Loaded | null = null;
+
 export function SettingsSections({ section }: { section: SettingsSection }) {
   const router = useRouter();
-  const [data, setData] = useState<any>(null);
-  const [form, setForm] = useState<any>(null);
+  const [data, setData] = useState<any>(() => last?.data ?? null);
+  const [form, setForm] = useState<any>(() => (last ? formFrom(last.data.settings) : null));
   const [mailPassword, setMailPassword] = useState("");
-  const [tokens, setTokens] = useState<Token[]>([]);
-  const [buckets, setBuckets] = useState<{ id: number; name: string }[]>([]);
+  const [tokens, setTokens] = useState<Token[]>(() => last?.tokens ?? []);
+  const [buckets, setBuckets] = useState<{ id: number; name: string }[]>(() => last?.buckets ?? []);
+  const [retrying, setRetrying] = useState(false);
   const [tokenForm, setTokenForm] = useState({ name: "", role: "uploader", bucket: "", prefix: "" });
   const [newToken, setNewToken] = useState("");
   const [revoking, setRevoking] = useState<Token | null>(null);
@@ -69,17 +75,19 @@ export function SettingsSections({ section }: { section: SettingsSection }) {
 
   const loadData = async () => {
     const [r, t, b] = await Promise.all([api("/settings"), api<{ tokens: Token[] }>("/tokens"), api<{ buckets: { id: number; name: string }[] }>("/buckets")]);
+    last = { data: r, tokens: t.tokens, buckets: b.buckets };
     setData(r);
     setTokens(t.tokens);
     setBuckets(b.buckets);
     return r.settings as Saved;
   };
   const firstLoad = () => {
-    setFailure(null);
-    loadData().then(
-      (saved) => setForm(formFrom(saved)),
-      (e) => setFailure({ area: "load", text: errorText(e), retry: firstLoad }),
-    );
+    loadData()
+      .then(
+        (saved) => (setFailure(null), setForm(formFrom(saved))),
+        (e) => setFailure({ area: "load", text: errorText(e), retry: () => (setRetrying(true), firstLoad()) }),
+      )
+      .finally(() => setRetrying(false));
   };
   const reload = (keep?: (saved: Saved) => Saved) => {
     loadData().then(
@@ -118,7 +126,7 @@ export function SettingsSections({ section }: { section: SettingsSection }) {
         tone="bad"
         className="mb-4"
         action={
-          <Button size="sm" type="button" onClick={failure.retry}>
+          <Button size="sm" type="button" loading={failure.area === "load" && retrying} onClick={failure.retry}>
             Try again
           </Button>
         }
@@ -129,10 +137,10 @@ export function SettingsSections({ section }: { section: SettingsSection }) {
 
   if (!data || !form)
     return (
-      <SettingsFrame>
+      <>
         <PageHeader title={SECTION_TITLE[section]} description={section === "general" ? "Only you, the owner, see these." : undefined} />
-        {failure ? failureFor("load") : <SkeletonRows rows={6} label="Loading settings" />}
-      </SettingsFrame>
+        {failure ? failureFor("load") : section === "tokens" ? <SkeletonRows rows={4} label="Loading settings" /> : <FormSkeleton fields={3} label="Loading settings" />}
+      </>
     );
 
   const env = data.environment;
@@ -142,7 +150,7 @@ export function SettingsSections({ section }: { section: SettingsSection }) {
   const mailUnsaved = !!mailPassword || JSON.stringify(form.mail) !== JSON.stringify(data.settings.mail);
 
   return (
-    <SettingsFrame>
+    <>
       <PageHeader title={SECTION_TITLE[section]} description={section === "general" ? "Only you, the owner, see these." : undefined} />
       {failureFor("load")}
 
@@ -528,6 +536,6 @@ export function SettingsSections({ section }: { section: SettingsSection }) {
           </Card>
         )}
       </div>
-    </SettingsFrame>
+    </>
   );
 }

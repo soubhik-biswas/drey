@@ -27,7 +27,6 @@ import {
   toast,
   type BadgeTone,
 } from "@/components/ui";
-import { SettingsFrame } from "../SettingsNav";
 
 type Delivery = {
   id: number;
@@ -465,170 +464,168 @@ export default function WebhooksPage() {
   const startNew = () => (setCreating(true), setCreated(null), setOpen(null));
 
   return (
-    <SettingsFrame>
-      <div className="pb-24 md:pb-0">
-        <PageHeader
-          title="Webhooks"
-          description="Tell another service when files arrive, shares change or someone signs in."
-          actions={
-            !creating && (
-              <Button variant="primary" icon="plus" className="max-md:hidden" onClick={startNew}>
-                New webhook
-              </Button>
-            )
+    <div className="pb-24 md:pb-0">
+      <PageHeader
+        title="Webhooks"
+        description="Tell another service when files arrive, shares change or someone signs in."
+        actions={
+          !creating && (
+            <Button variant="primary" icon="plus" className="max-md:hidden" onClick={startNew}>
+              New webhook
+            </Button>
+          )
+        }
+      />
+      {!creating && data && <Fab icon="plus" label="New webhook" onClick={startNew} />}
+
+      {error && (
+        <Banner
+          tone="bad"
+          className="mb-4"
+          action={
+            <Button size="sm" icon="refresh" onClick={() => void load()}>
+              Try again
+            </Button>
           }
+        >
+          {error}
+        </Banner>
+      )}
+
+      {created && <SecretPanel secret={created.secret} host={created.host} onDone={() => setCreated(null)} />}
+
+      {creating && data && (
+        <NewWebhook
+          data={data}
+          onCancel={() => setCreating(false)}
+          onCreated={(hook, secret) => {
+            setCreating(false);
+            setCreated({ secret, host: hook.host });
+            toast.ok(`Added ${hook.host}`);
+            void load();
+          }}
         />
-        {!creating && data && <Fab icon="plus" label="New webhook" onClick={startNew} />}
+      )}
 
-        {error && (
-          <Banner
-            tone="bad"
-            className="mb-4"
-            action={
-              <Button size="sm" icon="refresh" onClick={() => void load()}>
-                Try again
-              </Button>
-            }
-          >
-            {error}
-          </Banner>
-        )}
+      {failing.map((h) => (
+        <Banner
+          key={"f" + h.id}
+          tone="bad"
+          className="mb-4"
+          action={
+            <Button size="sm" onClick={() => setOpen({ id: h.id, log: true })}>
+              See deliveries
+            </Button>
+          }
+        >
+          {h.host} didn&rsquo;t answer {h.failing} {h.failing === 1 ? "time" : "times"}. We&rsquo;ll keep retrying for 24 hours, then pause it.
+        </Banner>
+      ))}
+      {paused.map((h) => (
+        <Banner
+          key={"p" + h.id}
+          tone="warn"
+          className="mb-4"
+          action={
+            <Button size="sm" icon="play" onClick={() => void toggle(h)}>
+              Resume
+            </Button>
+          }
+        >
+          {h.host} is paused after a day of failed deliveries.{h.waiting ? ` ${h.waiting} waiting to go out when you resume it.` : ""}
+        </Banner>
+      ))}
 
-        {created && <SecretPanel secret={created.secret} host={created.host} onDone={() => setCreated(null)} />}
+      {!data && !error && <SkeletonRows rows={3} label="Loading webhooks" />}
 
-        {creating && data && (
-          <NewWebhook
-            data={data}
-            onCancel={() => setCreating(false)}
-            onCreated={(hook, secret) => {
-              setCreating(false);
-              setCreated({ secret, host: hook.host });
-              toast.ok(`Added ${hook.host}`);
-              void load();
-            }}
-          />
-        )}
-
-        {failing.map((h) => (
-          <Banner
-            key={"f" + h.id}
-            tone="bad"
-            className="mb-4"
-            action={
-              <Button size="sm" onClick={() => setOpen({ id: h.id, log: true })}>
-                See deliveries
-              </Button>
-            }
-          >
-            {h.host} didn&rsquo;t answer {h.failing} {h.failing === 1 ? "time" : "times"}. We&rsquo;ll keep retrying for 24 hours, then pause it.
-          </Banner>
-        ))}
-        {paused.map((h) => (
-          <Banner
-            key={"p" + h.id}
-            tone="warn"
-            className="mb-4"
-            action={
-              <Button size="sm" icon="play" onClick={() => void toggle(h)}>
-                Resume
-              </Button>
-            }
-          >
-            {h.host} is paused after a day of failed deliveries.{h.waiting ? ` ${h.waiting} waiting to go out when you resume it.` : ""}
-          </Banner>
-        ))}
-
-        {!data && !error && <SkeletonRows rows={3} label="Loading webhooks" />}
-
-        {data && data.webhooks.length > 0 && (
-          <Table label="Webhooks">
-            <TableHeader columns={COLUMNS} phoneColumns={PHONE_COLUMNS} className="tracking-[0.06em] uppercase">
-              <TableHead>Sends to</TableHead>
-              <TableHead hideOnPhone>When</TableHead>
-              <TableHead hideOnPhone>Last delivery</TableHead>
-              <TableHead align="end">
-                <span className="sr-only">Actions</span>
-              </TableHead>
-            </TableHeader>
-            {data.webhooks.map((h) => {
-              const badge = deliveryBadge(h.lastDelivery, h.enabled);
-              const expanded = open?.id === h.id;
-              return (
-                <div key={h.id}>
-                  <TableRow columns={COLUMNS} phoneColumns={PHONE_COLUMNS} selected={expanded} className="py-2.5">
-                    <TableCell>
-                      <span className="flex min-w-0 flex-col">
-                        <span className="font-mono text-small font-medium text-ink ellipsis" title={h.url}>
-                          {h.url}
-                        </span>
-                        <span className="mt-1 flex flex-wrap gap-1.5 md:hidden">
-                          <Badge tone={badge.tone}>{badge.text}</Badge>
-                          {!h.enabled && <Badge tone="warn">Paused</Badge>}
-                        </span>
-                        <span className="mt-0.5 text-caption font-normal text-muted md:hidden">{eventsText(h.events)}</span>
+      {data && data.webhooks.length > 0 && (
+        <Table label="Webhooks">
+          <TableHeader columns={COLUMNS} phoneColumns={PHONE_COLUMNS} className="tracking-[0.06em] uppercase">
+            <TableHead>Sends to</TableHead>
+            <TableHead hideOnPhone>When</TableHead>
+            <TableHead hideOnPhone>Last delivery</TableHead>
+            <TableHead align="end">
+              <span className="sr-only">Actions</span>
+            </TableHead>
+          </TableHeader>
+          {data.webhooks.map((h) => {
+            const badge = deliveryBadge(h.lastDelivery, h.enabled);
+            const expanded = open?.id === h.id;
+            return (
+              <div key={h.id}>
+                <TableRow columns={COLUMNS} phoneColumns={PHONE_COLUMNS} selected={expanded} className="py-2.5">
+                  <TableCell>
+                    <span className="flex min-w-0 flex-col">
+                      <span className="font-mono text-small font-medium text-ink ellipsis" title={h.url}>
+                        {h.url}
                       </span>
-                    </TableCell>
-                    <TableCell hideOnPhone muted className="ellipsis">
-                      {eventsText(h.events)}
-                    </TableCell>
-                    <TableCell hideOnPhone>
-                      <span className="flex flex-wrap gap-1.5">
+                      <span className="mt-1 flex flex-wrap gap-1.5 md:hidden">
                         <Badge tone={badge.tone}>{badge.text}</Badge>
                         {!h.enabled && <Badge tone="warn">Paused</Badge>}
                       </span>
-                    </TableCell>
-                    <TableCell align="end">
-                      <span className="flex items-center gap-1">
-                        <Button size="sm" aria-expanded={expanded} aria-controls={`hook-${h.id}`} onClick={() => setOpen(expanded ? null : { id: h.id, log: false })}>
-                          {expanded ? "Close" : "Edit"}
-                        </Button>
-                        <Menu
-                          trigger={<IconButton icon="more" label={`More options for ${h.host}`} dense />}
-                          align="end"
-                          items={[
-                            { label: h.enabled ? "Pause" : "Resume", icon: h.enabled ? "pause" : "play", onSelect: () => void toggle(h) },
-                            { label: "See deliveries", icon: "list", onSelect: () => setOpen({ id: h.id, log: true }) },
-                          ]}
-                        />
-                      </span>
-                    </TableCell>
-                  </TableRow>
-                  {expanded && (
-                    <div role="row" id={`hook-${h.id}`} className="border-t border-line bg-paper px-4 py-4 motion-safe:animate-rise-in">
-                      <div role="cell">
-                        <EditWebhook
-                          key={h.id}
-                          hook={h}
-                          data={data}
-                          showLog={open.log}
-                          onChanged={(next) => (next ? setData({ ...data, webhooks: data.webhooks.map((x) => (x.id === next.id ? next : x)) }) : void load())}
-                          onDeleted={() => (setOpen(null), void load())}
-                        />
-                      </div>
+                      <span className="mt-0.5 text-caption font-normal text-muted md:hidden">{eventsText(h.events)}</span>
+                    </span>
+                  </TableCell>
+                  <TableCell hideOnPhone muted className="ellipsis">
+                    {eventsText(h.events)}
+                  </TableCell>
+                  <TableCell hideOnPhone>
+                    <span className="flex flex-wrap gap-1.5">
+                      <Badge tone={badge.tone}>{badge.text}</Badge>
+                      {!h.enabled && <Badge tone="warn">Paused</Badge>}
+                    </span>
+                  </TableCell>
+                  <TableCell align="end">
+                    <span className="flex items-center gap-1">
+                      <Button size="sm" aria-expanded={expanded} aria-controls={`hook-${h.id}`} onClick={() => setOpen(expanded ? null : { id: h.id, log: false })}>
+                        {expanded ? "Close" : "Edit"}
+                      </Button>
+                      <Menu
+                        trigger={<IconButton icon="more" label={`More options for ${h.host}`} dense />}
+                        align="end"
+                        items={[
+                          { label: h.enabled ? "Pause" : "Resume", icon: h.enabled ? "pause" : "play", onSelect: () => void toggle(h) },
+                          { label: "See deliveries", icon: "list", onSelect: () => setOpen({ id: h.id, log: true }) },
+                        ]}
+                      />
+                    </span>
+                  </TableCell>
+                </TableRow>
+                {expanded && (
+                  <div role="row" id={`hook-${h.id}`} className="border-t border-line bg-paper px-4 py-4 motion-safe:animate-rise-in">
+                    <div role="cell">
+                      <EditWebhook
+                        key={h.id}
+                        hook={h}
+                        data={data}
+                        showLog={open.log}
+                        onChanged={(next) => (next ? setData({ ...data, webhooks: data.webhooks.map((x) => (x.id === next.id ? next : x)) }) : void load())}
+                        onDeleted={() => (setOpen(null), void load())}
+                      />
                     </div>
-                  )}
-                </div>
-              );
-            })}
-          </Table>
-        )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </Table>
+      )}
 
-        {data && !data.webhooks.length && !creating && (
-          <EmptyState
-            size="compact"
-            pose="thinking"
-            drawKey="webhooks"
-            title="No webhooks yet"
-            description="Add an address and Drey will post to it when files arrive, shares change or someone signs in."
-          />
-        )}
+      {data && !data.webhooks.length && !creating && (
+        <EmptyState
+          size="compact"
+          pose="thinking"
+          drawKey="webhooks"
+          title="No webhooks yet"
+          description="Add an address and Drey will post to it when files arrive, shares change or someone signs in."
+        />
+      )}
 
-        {data && data.webhooks.length > 0 && (
-          <div className="mt-4">
-            <SignatureHelp />
-          </div>
-        )}
-      </div>
-    </SettingsFrame>
+      {data && data.webhooks.length > 0 && (
+        <div className="mt-4">
+          <SignatureHelp />
+        </div>
+      )}
+    </div>
   );
 }

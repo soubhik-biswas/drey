@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { formatStorageRead, monthLabel, timeLeft, WALL_CLOCK } from "@/client/format";
-import { Banner, Button, Chip, EmptyState, Icon, Leave, PageHeader, Select, Skeleton, useEdgeFade } from "@/components/ui";
+import { Banner, Button, Chip, EmptyState, Leave, PageHeader, Select, Spinner, useEdgeFade } from "@/components/ui";
+import { PHOTO_GRID as GRID, PhotoGridSkeleton } from "./loading";
 import { PhotoTile, type PhotoItem } from "@/components/photos/PhotoTile";
 import { TagDot, useTagMap } from "@/components/tags/TagParts";
 import { PhotoSelectBar, usePhotoSelection } from "@/components/photos/PhotoSelection";
@@ -25,8 +26,6 @@ type Resp = {
 type Progress = { sorting: number; previews: Previews; checkedAt: number | null; checking: boolean };
 
 const POLL_MS = 8000;
-
-const GRID = "grid grid-cols-4 gap-0.5 sm:grid-cols-6 sm:gap-1 md:grid-cols-8 xl:grid-cols-10";
 
 export default function PhotosPage() {
   const [items, setItems] = useState<Item[]>([]);
@@ -63,9 +62,9 @@ export default function PhotosPage() {
 
   async function load(before?: number, replace = !before, quiet = false) {
     const id = ++req.current;
+    // An error stays up while a new try runs, so Try again doesn't flash a placeholder.
     if (!quiet) {
       setLoading(true);
-      setError("");
       setMore(!replace);
     }
     if (!replace) setStatus("Loading older photos");
@@ -73,6 +72,7 @@ export default function PhotosPage() {
       const q = new URLSearchParams({ sorted: "1", ...(before ? { before: String(before) } : {}), ...filters });
       const r = await api<Resp>(`/photos?${q}`);
       if (id !== req.current) return;
+      setError("");
       if (!before) {
         setSorting(r.sorting);
         setStale("");
@@ -308,8 +308,8 @@ export default function PhotosPage() {
             <Button
               size="sm"
               icon="refresh"
+              loading={loading}
               onClick={() => {
-                setError("");
                 setYear(null);
                 void load();
               }}
@@ -323,17 +323,7 @@ export default function PhotosPage() {
       )}
 
       <div className={years.length ? "lg:pr-16" : undefined}>
-        {loading && !items.length && !sorting.count && !error && (
-          <div role="status">
-            <span className="sr-only">Loading photos</span>
-            <Skeleton className="mt-1.5 mb-2 h-5 w-40" />
-            <div className={GRID}>
-              {Array.from({ length: 30 }, (_, n) => (
-                <span key={n} aria-hidden="true" className="block aspect-square rounded-xs bg-sunken" />
-              ))}
-            </div>
-          </div>
-        )}
+        {loading && !items.length && !sorting.count && !error && <PhotoGridSkeleton label="Loading photos" />}
 
         {!loading && !items.length && !sorting.count && !error && (
           <EmptyState
@@ -386,7 +376,7 @@ export default function PhotosPage() {
           </section>
         )}
 
-        <div ref={gridRef}>
+        <div ref={gridRef} aria-busy={(loading && !more && items.length > 0) || undefined} className="busy-dim">
           {groups.map((g, n) => {
             const partial = n === groups.length - 1 && next !== null;
             return (
@@ -426,7 +416,7 @@ export default function PhotosPage() {
               aria-busy={(loading && more) || undefined}
               onClick={() => !loading && load(next)}
             >
-              {loading && more && <Icon name="loading" size={16} className="motion-safe:animate-spin" />}
+              {loading && more && <Spinner size={16} />}
               {loading && more ? "Loading older photos" : "Show older"}
             </Button>
           </div>

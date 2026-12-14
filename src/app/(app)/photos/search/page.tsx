@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, errorText } from "@/client/api";
 import { formatDay, formatShortDate } from "@/client/format";
-import { Banner, Button, Chip, EmptyState, Field, InlinePanel, Input, Leave, PageHeader, Select, Skeleton, Spinner, toast } from "@/components/ui";
+import { Banner, Button, Chip, EmptyState, Field, InlinePanel, Input, Leave, PageHeader, Select, toast } from "@/components/ui";
+import { PhotoResultsSkeleton, SEARCH_GRID as GRID } from "./loading";
 import { PhotoTile, type PhotoItem } from "@/components/photos/PhotoTile";
 import { PhotoSelectBar, usePhotoSelection } from "@/components/photos/PhotoSelection";
 
@@ -12,7 +13,6 @@ type Resp = { items: PhotoItem[]; total: number; next: number | null; cameras: s
 type Filters = { q: string; kind: string; from: string; to: string; camera: string; bucket: string; folder: string };
 
 const EMPTY: Filters = { q: "", kind: "", from: "", to: "", camera: "", bucket: "", folder: "" };
-const GRID = "grid grid-cols-3 gap-0.5 sm:grid-cols-5 sm:gap-1 md:grid-cols-6 xl:grid-cols-8";
 const KINDS = [
   { value: "", label: "Photos and videos" },
   { value: "image", label: "Photos" },
@@ -48,6 +48,7 @@ export default function PhotoSearchPage() {
   const [result, setResult] = useState<Resp | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [more, setMore] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const req = useRef(0);
   const router = useRouter();
@@ -106,10 +107,11 @@ export default function PhotoSearchPage() {
     if (!f || rangeBad) return;
     const id = ++req.current;
     setLoading(true);
-    setError("");
+    setMore(offset > 0);
     try {
       const r = await api<Resp>(`/photos/search?${params(offset)}`);
       if (id !== req.current) return;
+      setError("");
       setResult((prev) => (offset && prev ? { ...r, items: [...prev.items, ...r.items] } : r));
     } catch (err) {
       if (id === req.current) setError(errorText(err));
@@ -286,7 +288,7 @@ export default function PhotoSearchPage() {
           title="Couldn't search your photos"
           className="mb-4"
           action={
-            <Button size="sm" icon="refresh" onClick={() => setAttempt((n) => n + 1)}>
+            <Button size="sm" icon="refresh" loading={loading} onClick={() => setAttempt((n) => n + 1)}>
               Try again
             </Button>
           }
@@ -295,15 +297,9 @@ export default function PhotoSearchPage() {
         </Banner>
       )}
 
-      {loading && !result && (
-        <div role="status" aria-label="Searching photos" className={GRID}>
-          {Array.from({ length: 24 }, (_, n) => (
-            <Skeleton key={n} className="aspect-square rounded-xs" />
-          ))}
-        </div>
-      )}
+      {(!result || (loading && !result.items.length)) && !error && !rangeBad && <PhotoResultsSkeleton label="Searching photos" />}
 
-      {result && !result.items.length && !error && (
+      {result && !result.items.length && !loading && !error && (
         <EmptyState
           pose="searching"
           drawKey="photo-search"
@@ -324,23 +320,17 @@ export default function PhotoSearchPage() {
       )}
 
       {result && result.items.length > 0 && (
-        <div className={GRID + (loading ? " opacity-60" : "")}>
+        <div aria-busy={(loading && !more) || undefined} className={`${GRID} busy-dim`}>
           {result.items.map((i) => (
             <PhotoTile key={i.bucketId + i.key} item={i} selecting={sel.selecting} selected={sel.selecting && sel.isPicked(i)} onToggle={sel.toggle} />
           ))}
         </div>
       )}
 
-      {loading && result && result.items.length > 0 && (
-        <p role="status" className="mt-6 flex items-center justify-center gap-2 text-small text-muted">
-          <Spinner size={16} />
-          Loading photos…
-        </p>
-      )}
-      {result?.next != null && !loading && (
+      {result?.next != null && !(loading && !more) && (
         <div className="mt-6 flex justify-center">
-          <Button icon="chev-d" onClick={() => load(result.next!)}>
-            Show more
+          <Button icon="chev-d" loading={loading} onClick={() => !loading && load(result.next!)}>
+            {loading ? "Loading more photos" : "Show more"}
           </Button>
         </div>
       )}

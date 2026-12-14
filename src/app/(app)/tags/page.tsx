@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { usePageTitle, withSection } from "@/client/page-title";
 import { reducedMotion } from "@/client/motion";
-import { Banner, Button, Card, EmptyState, Icon, PageHeader, Skeleton, cn, toast } from "@/components/ui";
+import { Banner, Button, Card, EmptyState, Icon, PageHeader, cn, toast } from "@/components/ui";
+import { TagsBodySkeleton } from "./loading";
 import { NewTagForm, type Storage } from "@/components/tags/NewTagForm";
 import { SmartFolderEditor, type SmartFolder } from "@/components/tags/SmartFolderEditor";
 import { TagView } from "@/components/tags/TagView";
@@ -49,14 +50,15 @@ export default function TagsPage() {
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const [retrying, setRetrying] = useState(false);
   const [pick, setPickState] = useState<Pick>(null);
   const detail = useRef<HTMLDivElement>(null);
   usePageTitle(pickTitle(pick, folders, tags));
 
   const load = useCallback(async () => {
-    setError("");
     try {
       const [f, t] = await Promise.all([api<{ folders: SmartFolder[] }>("/smart-folders"), api<{ tags: TagInfo[]; canManage: boolean; creatable?: Storage[] }>("/tags")]);
+      setError("");
       setFolders(f.folders);
       setTags(t.tags);
       setCanManage(t.canManage);
@@ -70,6 +72,7 @@ export default function TagsPage() {
 
   useEffect(() => {
     void load().then((r) => {
+      setRetrying(false);
       if (!r) return;
       const wanted = readPick();
       const valid =
@@ -97,7 +100,7 @@ export default function TagsPage() {
           tone="bad"
           title="Couldn’t load your tags"
           action={
-            <Button type="button" size="sm" icon="refresh" onClick={() => setAttempt((a) => a + 1)}>
+            <Button type="button" size="sm" icon="refresh" loading={retrying} onClick={() => (setRetrying(true), setAttempt((a) => a + 1))}>
               Try again
             </Button>
           }
@@ -110,15 +113,9 @@ export default function TagsPage() {
 
   if (!folders || !tags) {
     return (
-      <div className="page-wide" role="status" aria-label="Loading tags and smart folders">
+      <div className="page-wide">
         <PageHeader title="Tags and smart folders" description={ABOUT} />
-        <div className="grid gap-5 lg:grid-cols-[280px_minmax(0,1fr)]">
-          <div className="grid gap-4">
-            <Skeleton className="h-44 w-full rounded-lg" />
-            <Skeleton className="h-44 w-full rounded-lg" />
-          </div>
-          <Skeleton className="h-96 w-full rounded-lg" />
-        </div>
+        <TagsBodySkeleton label="Loading tags and smart folders" />
       </div>
     );
   }

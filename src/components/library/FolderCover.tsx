@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { FileIcon, Icon, cn } from "@/components/ui";
+import { softImage } from "@/client/soft-image";
 import { FOLDER_TINT, badgeFor, coverKind, folderMark } from "./folder-cover";
 import type { Folder, FolderColor, FolderLook } from "./types";
 
@@ -112,7 +113,7 @@ export function FolderCover({ folder, thumbUrl }: { folder: Pick<Folder, "covers
     <span ref={ref} aria-hidden="true" className={cn(frame, "grid gap-0.5 bg-sunken", MOSAIC[shown.length])}>
       {shown.map((key, i) => (
         // eslint-disable-next-line @next/next/no-img-element
-        <img key={key} src={thumbUrl(key)} alt="" loading="lazy" onError={() => fail(key)} className={cn("size-full min-h-0 object-cover", shown.length === 3 && i === 0 && "row-span-2")} />
+        <img ref={softImage} key={key} src={thumbUrl(key)} alt="" loading="lazy" onError={() => fail(key)} className={cn("size-full min-h-0 bg-sunken object-cover", shown.length === 3 && i === 0 && "row-span-2")} />
       ))}
       {armed &&
         covers.map((key, i) => (

@@ -21,6 +21,7 @@ import {
   PageHeader,
   Progress,
   Select,
+  Skeleton,
   SkeletonRows,
   cn,
   toast,
@@ -143,10 +144,14 @@ export default function AccessReviewPage() {
   const [version, setVersion] = useState(0);
   const flow = useRef<HTMLDivElement>(null);
 
-  const load = () => {
-    setError("");
-    return api<Review>("/access/review").then(setData, (e) => setError(errorText(e)));
-  };
+  const [retrying, setRetrying] = useState(false);
+  // A failed load keeps its banner up while the next try runs.
+  const load = () =>
+    api<Review>("/access/review").then(
+      (r) => (setError(""), setData(r)),
+      (e) => setError(errorText(e)),
+    );
+  const retry = () => (setRetrying(true), void load().finally(() => setRetrying(false)));
   useEffect(() => {
     void load();
   }, []);
@@ -227,7 +232,15 @@ export default function AccessReviewPage() {
     <div className="page-form flex flex-col gap-5">
       <PageHeader
         title="Review who has access"
-        description={`A quick check ${s ? everyText(s.everyDays || 90) : "every three months"}. Ending a share never deletes files.`}
+        description={
+          s || error ? (
+            `A quick check ${s ? everyText(s.everyDays || 90) : "every three months"}. Ending a share never deletes files.`
+          ) : (
+            <span className="flex h-[22px] items-center">
+              <Skeleton className="h-3.5 w-96 max-w-full" />
+            </span>
+          )
+        }
         actions={
           data?.items.length ? (
             <>
@@ -244,7 +257,7 @@ export default function AccessReviewPage() {
         <Banner
           tone="bad"
           action={
-            <Button size="sm" type="button" icon="refresh" onClick={() => void load()}>
+            <Button size="sm" type="button" icon="refresh" loading={retrying} onClick={retry}>
               Try again
             </Button>
           }

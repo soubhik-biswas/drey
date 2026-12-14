@@ -17,7 +17,6 @@ import {
   Menu,
   PageHeader,
   Select,
-  SkeletonRows,
   Table,
   TableCell,
   TableHead,
@@ -26,6 +25,7 @@ import {
   toast,
 } from "@/components/ui";
 import { exitRows } from "@/components/admin/rows";
+import { DeletedTableSkeleton } from "./loading";
 
 type Item = { type: "deleted" | "version"; key: string; name: string; deletedAt: number; versionId: string; size: number | null; deletedBy: string | null; goneAt: number | null; group: string | null };
 type Bucket = { id: number; name: string; versioning: string | null; provider?: "aws" | "r2" };
@@ -60,6 +60,8 @@ export default function DeletedPage() {
   const [purge, setPurge] = useState<Row[] | null>(null);
   const [error, setError] = useState<{ message: string; retry: () => void } | null>(null);
   const [loading, setLoading] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [loaded, setLoaded] = useState<number | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const tableRef = useRef<HTMLDivElement>(null);
   const purgeRef = useRef<HTMLDivElement>(null);
@@ -68,6 +70,7 @@ export default function DeletedPage() {
     api<{ buckets: Bucket[] }>("/buckets").then((r) => {
       setBuckets(r.buckets);
       setBucket((b) => b ?? r.buckets[0]?.id ?? null);
+      setReady(true);
     });
 
   const firstLoad = () => loadBuckets().catch((err) => setError({ message: errorText(err), retry: () => void firstLoad() }));
@@ -80,9 +83,10 @@ export default function DeletedPage() {
   async function load(more?: { keyMarker: string; versionIdMarker: string }) {
     if (!bucket) return;
     setLoading(true);
-    setError(null);
     try {
       const r = await api(`/deleted?${new URLSearchParams({ bucket: String(bucket), ...(more ?? {}) })}`);
+      setError(null);
+      setLoaded(bucket);
       setVersioning(r.versioning);
       setItems((prev) => (more ? [...prev, ...r.items] : r.items));
       setNext(r.next);
@@ -167,6 +171,8 @@ export default function DeletedPage() {
   };
 
   const current = buckets.find((b) => b.id === bucket);
+  // What's on screen belongs to another storage until the chosen one has answered.
+  const fresh = loaded === bucket;
   const allChosen = rows.length > 0 && chosenRows.length === rows.length;
   const showSelection = chosen.length > 0 && !purge;
   const selectionActions = (compact?: boolean) => (
@@ -215,7 +221,7 @@ export default function DeletedPage() {
           <Banner
             tone="bad"
             action={
-              <Button type="button" size="sm" icon="refresh" onClick={error.retry}>
+              <Button type="button" size="sm" icon="refresh" loading={loading} onClick={error.retry}>
                 Try again
               </Button>
             }
@@ -271,14 +277,19 @@ export default function DeletedPage() {
         </div>
       )}
 
-      {versioning && current?.versioning === "Enabled" && !loading && !items.length && (
+      {versioning && current?.versioning === "Enabled" && fresh && !loading && !items.length && (
         <EmptyState size="compact" pose="sleeping" drawKey="deleted" title="Nothing deleted recently" description="Files you delete wait here until they're gone for good." />
       )}
 
-      {loading && !items.length && <SkeletonRows rows={5} label="Reading versions" />}
+      {!items.length && !error && (!ready || (bucket !== null && (loading || !fresh))) && <DeletedTableSkeleton label="Reading versions" />}
 
       {rows.length > 0 && (
-        <div ref={tableRef} style={{ "--cols-md": TABLET_COLUMNS } as React.CSSProperties}>
+        <div
+          ref={tableRef}
+          style={{ "--cols-md": TABLET_COLUMNS } as React.CSSProperties}
+          aria-busy={(loading && !fresh) || undefined}
+          className="busy-dim"
+        >
           <Table label="Recently deleted">
             <TableHeader columns={COLUMNS} phoneColumns={PHONE_COLUMNS} className={`tracking-[0.06em] uppercase ${TABLET_GRID}`}>
               <TableHead>
@@ -370,11 +381,6 @@ export default function DeletedPage() {
             {loading ? "Loading more" : "Load more"}
           </Button>
         </div>
-      )}
-      {loading && items.length > 0 && (
-        <p role="status" className="mt-4 flex justify-center text-small text-muted">
-          Reading versions…
-        </p>
       )}
 
       {showSelection && (

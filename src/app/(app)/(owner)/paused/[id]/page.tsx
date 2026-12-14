@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { api, ApiError, errorText } from "@/client/api";
 import { Banner, Button, EmptyState, SkeletonRows } from "@/components/ui";
 import { PausedDeleteCard, type PausedDeleteItem } from "@/components/cost/PausedDelete";
+import { usePublishTitle } from "@/components/shell/title-store";
 
 export default function PausedDeletePage() {
   const params = useParams<{ id: string }>();
@@ -20,6 +21,7 @@ export default function PausedDeletePage() {
     );
   };
   useEffect(load, [id]);
+  usePublishTitle("Paused deletion");
 
   if (error?.missing) {
     return (

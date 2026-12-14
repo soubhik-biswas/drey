@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { api, errorText } from "@/client/api";
 import { greeting, momentOf, type GreetingMoment } from "@/client/greeting";
 import { riseIn } from "@/client/motion";
-import { Banner, Button, EmptyState, IconButton, InlinePanel, Mascot, Menu, Skeleton, Switch, cn, toast } from "@/components/ui";
+import { Banner, Button, EmptyState, IconButton, InlinePanel, LoadingRegion, Mascot, Menu, Skeleton, SkeletonLines, Switch, cn, toast } from "@/components/ui";
 import { CoverStrip } from "./CoverStrip";
 import { QuickActions } from "./QuickActions";
 import { ContinueTile, MemoryTile, PinnedTile, StartTile, StorageTile, SuggestionTile, TileIcon } from "./HomeTiles";
@@ -12,6 +12,41 @@ import { homeRows, shownPieces } from "./layout";
 import { TILE_INFO, type GridTileId, type HomeData, type Layout, type Opened, type Suggestion, type TileId } from "./types";
 
 const GRID = "grid grid-flow-row-dense grid-cols-1 items-start gap-4 md:grid-cols-2 lg:grid-cols-[1.2fr_1fr_1fr]";
+
+const TILE_SHAPES = ["h-56", "h-56", "h-56 lg:row-span-2 lg:h-[29rem]", "h-52", "h-52"];
+
+function HomeTilesSkeleton({ label }: { label: string | null }) {
+  return (
+    <LoadingRegion label={label} className={GRID}>
+      {TILE_SHAPES.map((shape, i) => (
+        <div key={i} className={cn("rounded-lg border border-line bg-surface p-5 max-sm:p-4", shape)}>
+          <Skeleton className="mb-4 h-4 w-32" />
+          <SkeletonLines lines={i === 2 ? 2 : 3} offset={i} />
+        </div>
+      ))}
+    </LoadingRegion>
+  );
+}
+
+// The route's loading screen, drawn in the shape of the greeting, quick actions and tiles.
+export function HomeSkeleton() {
+  return (
+    <LoadingRegion label="Loading Home" className="page-wide">
+      <div className="mb-5 flex h-10 items-center md:mb-6 lg:h-[50px]">
+        <Skeleton className="h-8 w-80 max-w-full lg:h-10" />
+      </div>
+      <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-[repeat(auto-fit,minmax(220px,1fr))] md:mb-6">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="flex min-h-16 items-center gap-3 rounded-lg border border-line bg-surface px-4 py-3">
+            <Skeleton className="size-9 shrink-0 rounded-[9px]" />
+            <SkeletonLines lines={2} offset={i} className="flex-1" />
+          </div>
+        ))}
+      </div>
+      <HomeTilesSkeleton label={null} />
+    </LoadingRegion>
+  );
+}
 
 function Customise({
   tiles,
@@ -268,15 +303,7 @@ export function HomePage({ firstName, moment, initial, opens }: { firstName: str
         </Banner>
       )}
 
-      {!data && !error && (
-        <div role="status" aria-label="Loading Home" className={GRID}>
-          <Skeleton className="h-56 w-full rounded-lg" />
-          <Skeleton className="h-56 w-full rounded-lg" />
-          <Skeleton className="h-56 w-full rounded-lg lg:row-span-2 lg:h-[29rem]" />
-          <Skeleton className="h-52 w-full rounded-lg" />
-          <Skeleton className="h-52 w-full rounded-lg" />
-        </div>
-      )}
+      {!data && !error && <HomeTilesSkeleton label="Loading Home" />}
 
       {data && !rows.length && (
         <EmptyState

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, apiUrl, errorText } from "@/client/api";
 import { useCurrency } from "@/client/currency";
 import { fileHref, folderHref, formatBytes, formatDateTime, formatRelative, formatWhen } from "@/client/format";
-import { Banner, Button, Card, FileIcon, Icon, Meter, Progress, Skeleton, cn, fileKind, toast, type MeterSegment } from "@/components/ui";
+import { Banner, Button, Card, FileIcon, Icon, LoadingRegion, Meter, Progress, Skeleton, SkeletonLines, cn, fileKind, toast, type MeterSegment } from "@/components/ui";
 import { plural } from "@/components/library/util";
 import { MemoryCover, dayAndMonth, memoryNote, memoryTitle, type MemoriesResp, type MemoryGroup } from "@/components/photos/Memories";
 import { itemHref, placeLabel, type StarredItem } from "@/components/starred/StarredItems";
@@ -56,17 +56,14 @@ function TileError({ text, message, retry }: { text: string; message: string; re
 
 function RowsSkeleton({ label }: { label: string }) {
   return (
-    <div role="status" aria-label={label} className="grid gap-3">
+    <LoadingRegion label={label} className="grid gap-3">
       {[0, 1, 2].map((i) => (
         <div key={i} className="flex items-center gap-3">
           <Skeleton className="size-11 rounded-sm" />
-          <div className="grid flex-1 gap-1.5">
-            <Skeleton className="h-3.5 w-36 max-w-full" />
-            <Skeleton className="h-3 w-24" />
-          </div>
+          <SkeletonLines lines={2} offset={i} className="flex-1 gap-1.5" />
         </div>
       ))}
-    </div>
+    </LoadingRegion>
   );
 }
 
@@ -227,11 +224,11 @@ export function MemoryTile({ quiet }: { quiet?: boolean }) {
       {error ? (
         <TileError text="Couldn’t load your memories." message={error} retry={retry} />
       ) : !data ? (
-        <div role="status" aria-label="Loading memories" className="grid gap-2">
+        <LoadingRegion label="Loading memories" className="grid gap-2">
           <Skeleton className="h-40 w-full rounded-md lg:h-44" />
           <Skeleton className="h-4 w-44" />
           <Skeleton className="h-3 w-32" />
-        </div>
+        </LoadingRegion>
       ) : data.off ? (
         <div className="grid gap-3">
           <Quiet>Memories are off for you. Turn them back on from the Memories page, or hide this tile.</Quiet>

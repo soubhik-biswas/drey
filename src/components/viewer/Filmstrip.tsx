@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useLayoutEffect, useRef, useState } from "react";
 import { apiUrl } from "@/client/api";
+import { softImage } from "@/client/soft-image";
 import { FileIcon, cn, fileKind } from "@/components/ui";
 
 export type StripItem = { key: string; thumb: boolean };
@@ -15,7 +16,7 @@ function Thumb({ bucketId, item, label }: { bucketId: number; item: StripItem; l
         <FileIcon kind={fileKind(item.key)} size="sm" />
       </span>
     );
-  return <img src={apiUrl("/thumb", { bucket: bucketId, key: item.key })} alt={label} loading="lazy" draggable={false} className="size-full rounded-[8px] object-cover" onError={() => setFailed(true)} />;
+  return <img ref={softImage} src={apiUrl("/thumb", { bucket: bucketId, key: item.key })} alt={label} loading="lazy" draggable={false} className="size-full rounded-[8px] object-cover" onError={() => setFailed(true)} />;
 }
 
 const tile = "block size-14 overflow-hidden rounded-[8px] bg-sunken max-md:size-9";

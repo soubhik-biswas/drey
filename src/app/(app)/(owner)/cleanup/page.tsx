@@ -5,8 +5,9 @@ import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { api, apiUrl, errorText } from "@/client/api";
 import { fileHref, formatBytes, formatShortDate, formatWhen, plural } from "@/client/format";
-import { Badge, Banner, Button, Card, Checkbox, Chip, EmptyState, FileIcon, Leave, PageHeader, Segmented, Select, SkeletonRows, StatusDot, StatusMark, cn, fileKind, toast, type IconName } from "@/components/ui";
+import { Badge, Banner, Button, Card, Checkbox, Chip, EmptyState, FileIcon, Leave, PageHeader, Segmented, Select, SkeletonRows, StatusDot, StatusMark, cn, fileKind, toast, useFloatFloor, type IconName } from "@/components/ui";
 import { CleanupDeleteDialog } from "@/components/cleanup/CleanupDeleteDialog";
+import CleanupSkeleton from "./loading";
 import { markedFiles, marksStillListed, permanentCount, suggestedMarks } from "@/components/cleanup/delete-plan";
 import { LookAlikeCard, PhotoPickGrid, fileWhen, idOf, type CleanFile, type LookAlikeGroup, type PhotoFile } from "@/components/cleanup/PhotoPicks";
 
@@ -126,7 +127,7 @@ const TAB_INFO: Record<Tab, { label: string; icon: IconName; failed: string; loa
 
 export default function CleanupPage() {
   return (
-    <Suspense fallback={<SkeletonRows rows={5} label="Loading clean up" />}>
+    <Suspense fallback={<CleanupSkeleton />}>
       <Cleanup />
     </Suspense>
   );
@@ -171,6 +172,7 @@ function Cleanup() {
   const [videoPicked, setVideoPicked] = useState<Set<string>>(new Set());
   const videoAsk = useRef(0);
   const [confirm, setConfirm] = useState(false);
+  const [retrying, setRetrying] = useState(false);
 
   const failed = (t: Tab, err: unknown) => setErrors((e) => ({ ...e, [t]: errorText(err) }));
   const cleared = (t: Tab) => setErrors((e) => ({ ...e, [t]: undefined }));
@@ -277,6 +279,8 @@ function Cleanup() {
     return (large?.files ?? []).filter((f) => picked.has(idOf(f)));
   }, [tab, dupes, large, alike, blurry, shots, videos, drop, alikeDrop, picked, blurPicked, shotPicked, videoPicked]);
   const bytes = chosen.reduce((s, f) => s + f.size, 0);
+  const barRef = useRef<HTMLDivElement>(null);
+  useFloatFloor(barRef, chosen.length > 0);
   const recoverable = { dupes: dupes?.recoverable, alike: alike?.recoverable, blurry: blurry?.recoverable, screens: shots?.recoverable, videos: videos?.recoverable, large: large?.recoverable }[tab];
   const permanent = permanentCount(chosen, recoverable);
 
@@ -388,7 +392,7 @@ function Cleanup() {
           title={TAB_INFO[tab].failed}
           className="mt-5"
           action={
-            <Button size="sm" icon="refresh" onClick={() => void loaders[tab]()}>
+            <Button size="sm" icon="refresh" loading={retrying} onClick={() => (setRetrying(true), void loaders[tab]().finally(() => setRetrying(false)))}>
               Try again
             </Button>
           }
@@ -681,6 +685,7 @@ function Cleanup() {
         {chosen.length > 0 && (
           <div
             role="region"
+            ref={barRef}
             aria-label="Delete picked files"
             className="fixed inset-x-3 bottom-[calc(var(--bottombar-height)+12px+var(--safe-bottom))] z-30 flex flex-wrap items-center gap-3 rounded-lg border border-line bg-surface p-3 pl-4 shadow-xl motion-safe:animate-rise-in motion-safe:group-data-[leaving]/leave:animate-leave md:inset-x-auto md:bottom-[calc(28px+var(--safe-bottom))] md:left-1/2 md:max-w-[calc(100vw-48px)] md:-translate-x-1/2"
           >

@@ -238,10 +238,14 @@ export type StartStep = { id: "passkey" | "email" | "deleted" | "invite" | "albu
 export function gettingStarted(user: User): StartStep[] | null {
   if (user.role !== "owner" || parseDismissed(row(user.id)?.dismissed)[START_HIDDEN] > now()) return null;
   const has = (sql: string, ...args: number[]) => !!getDb().prepare(sql).get(...args);
+  // Cloudflare R2 can't keep deleted files, so only Amazon buckets are asked to.
+  const r2Only = has("select 1 from buckets limit 1") && !has("select 1 from buckets where endpoint is null limit 1");
   const steps: StartStep[] = [
     { id: "passkey", done: passkeyCount(user.id) > 0 },
     { id: "email", done: mailEnabled() },
-    { id: "deleted", done: has("select 1 from buckets limit 1") && !has("select 1 from buckets where coalesce(versioning, '') != 'Enabled' limit 1") },
+    ...(r2Only
+      ? []
+      : [{ id: "deleted" as const, done: has("select 1 from buckets limit 1") && !has("select 1 from buckets where endpoint is null and coalesce(versioning, '') != 'Enabled' limit 1") }]),
     { id: "invite", done: has("select 1 from users where id != ? limit 1", user.id) },
     { id: "album", done: has("select 1 from albums limit 1") },
   ];

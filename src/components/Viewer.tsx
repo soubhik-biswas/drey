@@ -63,6 +63,29 @@ function canGoBackInApp() {
   }
 }
 
+const plainClick = (e: React.MouseEvent) => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
+
+// Back returns to wherever the file was opened from (Photos, Search, an album); a fresh tab falls back to the link's folder.
+function backToOpener(router: ReturnType<typeof useRouter>) {
+  return (e: React.MouseEvent) => {
+    if (!plainClick(e) || !canGoBackInApp()) return;
+    e.preventDefault();
+    router.back();
+  };
+}
+
+// Stepping between files replaces the entry, so Back leaves the viewer in one press however many files were seen.
+function stepInPlace(router: ReturnType<typeof useRouter>) {
+  return (e: React.MouseEvent) => {
+    const a = (e.target as Element).closest?.("a[href]") as HTMLAnchorElement | null;
+    if (!a || !plainClick(e) || a.origin !== window.location.origin || !a.pathname.startsWith("/v/")) return;
+    e.preventDefault();
+    router.replace(a.pathname + a.search);
+  };
+}
+
+const folderOfViewer = (pathname: string) => (pathname.startsWith("/v/") ? pathname.replace(/^\/v\//, "/b/").replace(/\/[^/]*$/, "") : "/");
+
 function BarButton({
   icon,
   glyph,
@@ -205,8 +228,8 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || panel !== null || (infoOpen && !wide)) return;
       if (e.target instanceof Element && e.target.closest(KEY_OWNERS)) return;
-      if (e.key === KEYS.prev && d.prev) router.push(l.file(d.bucket.name, d.prev));
-      if (e.key === KEYS.next && d.next) router.push(l.file(d.bucket.name, d.next));
+      if (e.key === KEYS.prev && d.prev) router.replace(l.file(d.bucket.name, d.prev));
+      if (e.key === KEYS.next && d.next) router.replace(l.file(d.bucket.name, d.next));
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -270,7 +293,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
     : "fixed inset-0 z-(--layer-viewer) flex flex-col bg-paper pt-safe px-safe";
 
   if (error) {
-    const folderUrl = pathname.startsWith("/v/") ? pathname.replace(/^\/v\//, "/b/").replace(/\/[^/]*$/, "") : "/";
+    const folderUrl = folderOfViewer(pathname);
     return (
       <div className={frame}>
         {!embedded && (
@@ -279,11 +302,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
               icon="arrow-l"
               label="Go back"
               href={folderUrl}
-              onClick={(e) => {
-                if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !canGoBackInApp()) return;
-                e.preventDefault();
-                router.back();
-              }}
+              onClick={backToOpener(router)}
             />
           </header>
         )}
@@ -311,13 +330,16 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
   }
 
   if (!d) {
+    const name = fileKey.split("/").pop() || fileKey;
     return (
       <div className={frame}>
-        <header className="flex h-(--topbar-height) shrink-0 items-center gap-3 border-b border-line px-4 max-md:px-2">
-          <Skeleton className="size-10 rounded-md" />
-          <div className="flex flex-col gap-1.5">
-            <Skeleton className="h-3.5 w-48" />
-            <Skeleton className="h-3 w-28" />
+        <header className="flex h-(--topbar-height) shrink-0 items-center gap-2 border-b border-line px-4 max-md:h-auto max-md:min-h-16 max-md:px-2 max-md:py-2">
+          {!embedded && <IconButton icon="arrow-l" label="Back" href={folderOfViewer(pathname)} onClick={backToOpener(router)} />}
+          <div className="min-w-0 flex-1 px-1">
+            <h1 className="m-0 ellipsis text-body font-semibold text-ink" title={name}>
+              {name}
+            </h1>
+            <Skeleton className="mt-1 h-3 w-28" />
           </div>
         </header>
         <div className="relative flex min-h-0 flex-1 items-center justify-center p-6 max-md:p-0">
@@ -329,7 +351,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
             className="size-full object-contain"
             onError={(e) => (e.currentTarget.hidden = true)}
           />
-          <span className="absolute inset-x-0 top-1/2 mx-auto flex w-fit -translate-y-1/2 items-center gap-2 rounded-full bg-paper/85 px-3 py-1.5 text-body text-ink" role="status">
+          <span className="absolute inset-x-0 top-1/2 mx-auto flex w-fit -translate-y-1/2 items-center gap-2 rounded-full bg-paper/85 px-3 py-1.5 text-body text-ink wait-in" role="status">
             <Spinner size={16} />
             Opening the file
           </span>
@@ -356,7 +378,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
     editingImage;
   const folderName = parent ? parent.replace(/\/$/, "").split("/").pop() : d.bucket.name;
   const backHref = d.parentAccessible ? l.folder(d.bucket.name, parent) : !links ? "/shared" : null;
-  const backLabel = d.parentAccessible ? `Back to ${folderName}` : "Back to Shared with you";
+  const backLabel = !embedded && canGoBackInApp() ? "Back" : d.parentAccessible ? `Back to ${folderName}` : "Back to Shared with you";
   const fileLink = (key: string) => l.file(d.bucket.name, key);
   const facts = [
     d.position ? `${d.position.index} of ${d.position.total}` : null,
@@ -487,7 +509,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
   const hideBars = bare && phone && mode === "image" && !editingImage && !showPanels;
 
   return (
-    <div className={frame}>
+    <div className={frame} onClickCapture={embedded ? undefined : stepInPlace(router)}>
       {hideBars && (
         <button type="button" className="sr-only" onClick={() => setBare(false)}>
           Show controls
@@ -500,7 +522,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
           hideBars && "hidden",
         )}
       >
-        {backHref && <IconButton icon="arrow-l" label={backLabel} href={backHref} />}
+        {backHref && <IconButton icon="arrow-l" label={backLabel} href={backHref} onClick={embedded ? undefined : backToOpener(router)} />}
         <div className="min-w-0 flex-1 px-1">
           <h1 className="m-0 ellipsis text-body font-semibold text-ink" title={d.name}>
             {d.name}
@@ -673,7 +695,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
               const dy = e.changedTouches[0].clientY - start.y;
               if (Math.abs(dx) < 60 || Math.abs(dy) > Math.abs(dx)) return;
               const to = dx > 0 ? d.prev : d.next;
-              if (to) router.push(fileLink(to));
+              if (to) router.replace(fileLink(to));
             }}
           >
             {media && sideArrow("prev")}

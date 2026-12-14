@@ -4,7 +4,6 @@ import { useState } from "react";
 import { BucketChecks, BucketConnectForm, IndexProgress } from "@/components/BucketSetup";
 import { folderHref } from "@/client/format";
 import { Breadcrumbs, Button, Card, PageHeader } from "@/components/ui";
-import { SettingsFrame } from "../../SettingsNav";
 
 const STEP_LABEL = { connect: "Step 1 of 3 · Details", checks: "Step 2 of 3 · Checks", index: "Step 3 of 3 · Your files" } as const;
 
@@ -12,7 +11,6 @@ export default function ConnectBucketPage() {
   const [bucket, setBucket] = useState<{ id: number; name: string } | null>(null);
   const [step, setStep] = useState<"connect" | "checks" | "index">("connect");
   return (
-    <SettingsFrame>
     <div className="page-form">
       <PageHeader
         breadcrumbs={<Breadcrumbs items={[{ label: "Storage", href: "/settings/storage" }, { label: "Connect storage" }]} />}
@@ -46,6 +44,5 @@ export default function ConnectBucketPage() {
         )}
       </Card>
     </div>
-    </SettingsFrame>
   );
 }

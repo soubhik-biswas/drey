@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, errorText } from "@/client/api";
 import { formatDay, formatEnds } from "@/client/format";
 import { usePageTitle } from "@/client/page-title";
-import { Banner, Button, EmptyState, Fab, Field, IconButton, Input, Lockup, Mascot, Skeleton, cn, type MascotPose } from "@/components/ui";
+import { Banner, Button, EmptyState, Fab, Field, IconButton, Input, LoadingRegion, Lockup, Mascot, Skeleton, cn, type MascotPose } from "@/components/ui";
 import { AlbumViewer } from "./AlbumViewer";
 import { MEDIA_GRID, MediaTile } from "./MediaTile";
 import { ContributeUploader } from "./ContributeUploader";
@@ -135,18 +135,20 @@ export function SharedAlbumView({ token }: { token: string }) {
 
   if (!info) {
     return (
-      <div className="min-h-dvh" role="status" aria-label="Opening the album">
+      <div className="min-h-dvh">
         <header className="flex h-16 items-center border-b border-line bg-surface px-8 max-sm:px-4">
           <Lockup height={26} />
         </header>
         <main className="mx-auto max-w-[1312px] px-16 py-8 max-lg:px-8 max-sm:px-4">
-          <Skeleton className="h-8 w-72" />
-          <Skeleton className="mt-3 mb-6 h-3.5 w-96 max-sm:w-full" />
-          <div className={MEDIA_GRID}>
-            {Array.from({ length: 18 }, (_, n) => (
-              <span key={n} aria-hidden="true" className="block aspect-square rounded-xs bg-sunken sm:rounded-sm" />
-            ))}
-          </div>
+          <LoadingRegion label="Opening the album">
+            <Skeleton className="h-8 w-72 max-w-full" />
+            <Skeleton className="mt-3 mb-6 h-3.5 w-96 max-sm:w-full" />
+            <div className={MEDIA_GRID}>
+              {Array.from({ length: 18 }, (_, n) => (
+                <Skeleton key={n} className="aspect-square rounded-xs sm:rounded-sm" />
+              ))}
+            </div>
+          </LoadingRegion>
         </main>
       </div>
     );

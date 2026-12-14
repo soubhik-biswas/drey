@@ -24,7 +24,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const who = { name: me.name, email: me.email, role: me.role };
   const name = dreyName();
   return (
-    <div className="flex min-h-dvh bg-paper text-ink">
+    // Floating buttons and selection bars clear the phone's bottom bar only here; shared-link pages have no bar.
+    <div className="flex min-h-dvh bg-paper text-ink max-md:[--bottombar-space:var(--bottombar-height)]">
       <a
         href="#main"
         className="sr-only z-50 rounded-md bg-surface px-4 py-2 text-ink shadow-md focus:not-sr-only focus:fixed focus:top-3 focus:left-3"

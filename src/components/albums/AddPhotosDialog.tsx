@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { api, apiUrl, errorText } from "@/client/api";
 import { formatDateTime, WALL_CLOCK } from "@/client/format";
-import { Banner, Button, Dialog, DialogClose, EmptyState, Icon, Spinner, cn } from "@/components/ui";
+import { Banner, Button, Dialog, DialogClose, EmptyState, Icon, LoadingRegion, Spinner, cn } from "@/components/ui";
 import { Thumb } from "./MediaTile";
 
 type Photo = { key: string; name: string; kind: "image" | "video"; at: number; thumb: boolean; bucketId: number; bucketName: string; size: number; archived: boolean };
@@ -115,10 +115,10 @@ export function AddPhotosDialog({
         </Banner>
       )}
       {!photos && !loadError && (
-        <p role="status" className="flex items-center justify-center gap-2 py-10 text-small text-muted">
+        <LoadingRegion label="Loading photos" className="flex items-center justify-center gap-2 py-10 text-small text-muted">
           <Spinner size={16} />
-          Loading photos
-        </p>
+          <span aria-hidden="true">Loading photos</span>
+        </LoadingRegion>
       )}
       {photos && !photos.length && (
         <EmptyState pose="searching" size="compact" drawKey="album-picker" title="No photos or videos yet" description="Photos and videos you add to any folder show up here." />

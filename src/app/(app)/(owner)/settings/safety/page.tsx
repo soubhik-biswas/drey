@@ -6,7 +6,6 @@ import { api, errorText } from "@/client/api";
 import { formatBytes, formatTime, formatWhen } from "@/client/format";
 import { zoneLabel } from "@/client/time-zones";
 import { Badge, Banner, Button, Card, CardHeader, Field, Input, PageHeader, Select, SkeletonRows, Spinner, StatusDot, Switch, toast } from "@/components/ui";
-import { SettingsFrame } from "../SettingsNav";
 import { PendingMovesSummary } from "@/components/storage/PendingMoves";
 import { useScrollToHash } from "@/client/hash";
 
@@ -96,9 +95,12 @@ export default function SafetyPage() {
     if (d.drill?.state === "running") poll.current = setTimeout(() => void refresh(), 2000);
   }
 
+  const [retrying, setRetrying] = useState(false);
+
   async function refresh() {
     try {
       apply(await api<Data>("/safety"));
+      setLoadError("");
     } catch (e) {
       setLoadError(errorText(e));
     }
@@ -134,16 +136,16 @@ export default function SafetyPage() {
 
   if (!data || !form) {
     return (
-      <SettingsFrame>
+      <>
         {header}
         {loadError ? (
-          <Banner tone="bad" title="Couldn't load backups" action={<Button size="sm" type="button" icon="refresh" onClick={() => (setLoadError(""), void refresh())}>Try again</Button>}>
+          <Banner tone="bad" title="Couldn't load backups" action={<Button size="sm" type="button" icon="refresh" loading={retrying} onClick={() => (setRetrying(true), void refresh().finally(() => setRetrying(false)))}>Try again</Button>}>
             {loadError}
           </Banner>
         ) : (
           <SkeletonRows rows={5} label="Loading backups" />
         )}
-      </SettingsFrame>
+      </>
     );
   }
 
@@ -154,7 +156,7 @@ export default function SafetyPage() {
   const storeName = (id: number | null) => data.storage.find((s) => s.id === id)?.name;
 
   return (
-    <SettingsFrame>
+    <>
       {header}
       <div className="flex flex-col gap-4">
         {error && (
@@ -301,6 +303,6 @@ export default function SafetyPage() {
 
         <PendingMovesSummary />
       </div>
-    </SettingsFrame>
+    </>
   );
 }

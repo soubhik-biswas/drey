@@ -88,7 +88,7 @@ describe("leave motion rules", () => {
     const bars = [...walk("components", /\.tsx$/), ...walk("app", /\.tsx$/)].flatMap((file) =>
       read(file)
         .split("\n")
-        .filter((line) => /className="fixed [^"]*bottom-\[calc\(var\(--bottombar-height\)/.test(line))
+        .filter((line) => /className="fixed [^"]*bottom-\[calc\(var\(--bottombar-(height|space,0px)\)/.test(line))
         .map((line) => ({ file, leaves: line.includes("motion-safe:group-data-[leaving]/leave:animate-leave") })),
     );
     // The arranging bar belongs to a whole mode, which swaps the grid under it.

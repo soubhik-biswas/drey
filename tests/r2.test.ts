@@ -41,6 +41,14 @@ async function r2Owner() {
   return { owner, bucketId: b.data.bucket.id as number };
 }
 
+describe("getting started with only R2 storage", () => {
+  it("doesn't ask to keep deleted files, which R2 can't do", async () => {
+    const { owner } = await r2Owner();
+    const started = (await owner.get("/home")).data.started as { id: string }[];
+    expect(started.map((s) => s.id)).toEqual(["passkey", "email", "invite", "album"]);
+  });
+});
+
 describe("reading a Cloudflare R2 bucket address", () => {
   it("takes the S3 API address from the bucket's settings page", () => {
     expect(parseR2Address(`${ENDPOINT}/family-drive`)).toEqual({ endpoint: ENDPOINT, name: "family-drive" });

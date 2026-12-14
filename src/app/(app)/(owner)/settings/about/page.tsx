@@ -5,9 +5,8 @@ import { api, errorText } from "@/client/api";
 import { updateSteps } from "@/client/hosting-help";
 import type { Hosting } from "@/lib/hosting";
 import { formatDay, formatWhen } from "@/client/format";
-import { Banner, Button, Card, CardHeader, Icon, PageHeader, Skeleton, SkeletonRows } from "@/components/ui";
+import { Banner, Button, Card, CardHeader, CardSkeleton, Icon, LoadingRegion, PageHeader } from "@/components/ui";
 import { SettingRow } from "@/components/settings/parts";
-import { SettingsFrame } from "../SettingsNav";
 import { UpdateRunner } from "@/components/settings/UpdateRunner";
 
 type About = {
@@ -97,11 +96,7 @@ function UpdateCard({ about, onUpdated }: { about: About; onUpdated: () => void 
 
   if (!update)
     return (
-      <Card aria-busy="true">
-        <Skeleton className="h-5 w-48" />
-        <Skeleton className="mt-3 h-3 w-72 max-w-full" />
-        <span className="sr-only">Checking for a newer version</span>
-      </Card>
+      <CardSkeleton lines={2} label="Checking for a newer version" />
     );
 
   if (update.state === "off")
@@ -204,7 +199,7 @@ export default function AboutPage() {
   })();
 
   return (
-    <SettingsFrame>
+    <>
       <PageHeader title="About and update" />
       {error && (
         <Banner
@@ -219,7 +214,12 @@ export default function AboutPage() {
           {error}
         </Banner>
       )}
-      {!about && !error && <SkeletonRows rows={5} label="Loading version details" />}
+      {!about && !error && (
+        <LoadingRegion label="Loading version details" className="flex flex-col gap-4">
+          <CardSkeleton lines={2} label={null} />
+          <CardSkeleton lines={4} label={null} />
+        </LoadingRegion>
+      )}
       {about && (
         <div className="flex flex-col gap-4">
           <UpdateCard about={about} onUpdated={() => void load()} />
@@ -271,6 +271,6 @@ export default function AboutPage() {
           </Card>
         </div>
       )}
-    </SettingsFrame>
+    </>
   );
 }

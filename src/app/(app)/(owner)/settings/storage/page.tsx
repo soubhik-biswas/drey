@@ -8,7 +8,6 @@ import { formatBytes, formatWhen, folderHref } from "@/client/format";
 import { BucketChecks, IndexProgress } from "@/components/BucketSetup";
 import { Badge, Banner, Button, Card, CardHeader, EmptyState, Fab, Field, InlinePanel, Input, PageHeader, RadioGroup, Select, SkeletonRows, Spinner, toast, type DotTone } from "@/components/ui";
 import { CheckRow, Stat, TileIcon } from "@/components/settings/parts";
-import { SettingsFrame } from "../SettingsNav";
 import { parseR2Address, r2Address, whereStored, type Provider } from "@/lib/r2";
 
 type Bucket = {
@@ -424,7 +423,7 @@ export default function StoragePage() {
   const total = buckets?.reduce((n, b) => n + b.bytes, 0) ?? 0;
 
   return (
-    <SettingsFrame>
+    <>
       <PageHeader
         title="Storage"
         description={
@@ -506,6 +505,6 @@ export default function StoragePage() {
       )}
 
       <p className="mt-4 text-small text-muted">Disconnecting storage removes it from Drey only. Nothing in your storage is touched.</p>
-    </SettingsFrame>
+    </>
   );
 }

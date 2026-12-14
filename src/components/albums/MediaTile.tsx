@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { formatDateTime, WALL_CLOCK } from "@/client/format";
+import { softImage } from "@/client/soft-image";
 import { Avatar, FileIcon, Icon, StatusMark, cn } from "@/components/ui";
 import type { ViewerItem } from "./types";
 
@@ -13,12 +14,13 @@ export function Thumb({ item, src, className }: { item: ViewerItem; src: string 
     return (
       // eslint-disable-next-line @next/next/no-img-element
       <img
+        ref={softImage}
         src={src}
         alt=""
         loading="lazy"
         decoding="async"
         onError={() => setBroken(true)}
-        className={cn("size-full object-cover motion-safe:animate-fade-in", className)}
+        className={cn("size-full bg-sunken object-cover", className)}
       />
     );
   }

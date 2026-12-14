@@ -6,7 +6,7 @@ import { api, errorText } from "@/client/api";
 import { folderHref } from "@/client/format";
 import { fadeSwap, reflow, removeRows } from "@/client/motion";
 import { isStarShortcut, setStarred, starPending } from "@/client/stars";
-import { Banner, Button, EmptyState, PageHeader, Segmented, Select, SkeletonRows, toast, type MenuEntry } from "@/components/ui";
+import { Banner, Button, EmptyState, LoadingRegion, PageHeader, PageHeaderSkeleton, Segmented, Select, TableSkeleton, TileGridSkeleton, toast, type MenuEntry } from "@/components/ui";
 import { itemHref, itemId, StarredGrid, StarredList, type StarredItem } from "./StarredItems";
 
 type View = "grid" | "list";
@@ -33,6 +33,29 @@ function useView(): [View, (v: View) => void] {
   ];
 }
 
+const LIST_GRID = "grid grid-cols-[minmax(0,1fr)_200px_110px_130px_40px] items-center gap-3 px-4 max-md:grid-cols-[minmax(0,1fr)_40px]";
+
+function StarredItemsSkeleton({ view, label }: { view: View; label: string | null }) {
+  if (view === "list")
+    return (
+      <TableSkeleton
+        label={label}
+        grid={LIST_GRID}
+        columns={[{ icon: true, lines: 2 }, { className: "max-md:hidden" }, { className: "max-md:hidden" }, { className: "max-md:hidden" }, { kind: "icon" }]}
+      />
+    );
+  return <TileGridSkeleton label={label} grid="grid-cols-3 gap-1 md:grid-cols-4 md:gap-3 lg:grid-cols-6 lg:gap-4" tile="rounded-xs md:rounded-md" caption={2} />;
+}
+
+export function StarredSkeleton() {
+  return (
+    <LoadingRegion label="Loading starred files">
+      <PageHeaderSkeleton description />
+      <StarredItemsSkeleton view="grid" label={null} />
+    </LoadingRegion>
+  );
+}
+
 export function StarredPage({ role }: { role: "owner" | "guest" }) {
   const [items, setItems] = useState<StarredItem[] | null>(null);
   const [error, setError] = useState("");
@@ -44,9 +67,8 @@ export function StarredPage({ role }: { role: "owner" | "guest" }) {
 
   const load = () => {
     setLoading(true);
-    setError("");
     api<{ items: StarredItem[] }>("/stars").then(
-      (r) => (setItems(r.items), setLoading(false)),
+      (r) => (setError(""), setItems(r.items), setLoading(false)),
       (e) => (setError(errorText(e)), setLoading(false)),
     );
   };
@@ -177,7 +199,7 @@ export function StarredPage({ role }: { role: "owner" | "guest" }) {
         </Banner>
       )}
 
-      {loading && !items && !error && <SkeletonRows rows={5} label="Loading starred files" />}
+      {loading && !items && !error && <StarredItemsSkeleton view={view} label="Loading starred files" />}
 
       {items && !items.length && (
         <EmptyState
