@@ -3,6 +3,7 @@
 import { ROLE_LABEL, formatChecked } from "@/client/format";
 import { Breadcrumbs, Button, Chip, IconButton, Menu, Segmented, Select, type MenuEntry } from "@/components/ui";
 import type { BrowserLinks, Listing, Sort, ViewMode } from "./types";
+import { DIR_WORDS, SORTS, SORT_LABEL, flip, withSort, type Sorting } from "./sorting";
 
 export function LibraryHeader({
   data,
@@ -10,7 +11,7 @@ export function LibraryHeader({
   rootPrefix,
   view,
   onView,
-  sort,
+  sorting,
   onSort,
   mine,
   onMine,
@@ -36,8 +37,8 @@ export function LibraryHeader({
   rootPrefix: string;
   view: ViewMode;
   onView: (v: ViewMode) => void;
-  sort: Sort;
-  onSort: (s: Sort) => void;
+  sorting: Sorting;
+  onSort: (s: Sorting) => void;
   mine: boolean;
   onMine: (v: boolean) => void;
   loading: boolean;
@@ -58,6 +59,7 @@ export function LibraryHeader({
   previewsNote: boolean;
 }) {
   const bucketName = data.bucket.name;
+  const words = DIR_WORDS[sorting.sort];
   const crumbs = data.crumbs.map((c, i) => {
     const last = i === data.crumbs.length - 1;
     const reachable = c.accessible && c.prefix.length >= rootPrefix.length;
@@ -172,12 +174,23 @@ export function LibraryHeader({
           </Button>
         </span>
         <span className="flex-1" />
-        <Select size="sm" aria-label="Sort by" value={sort} onChange={(e) => onSort(e.target.value as Sort)}>
-          <option value="name">Name</option>
-          <option value="modified">Last change</option>
-          <option value="taken">Date taken</option>
-          <option value="size">Size</option>
+        <Select size="sm" aria-label="Sort by" value={sorting.sort} onChange={(e) => onSort(withSort(e.target.value as Sort))}>
+          {SORTS.map((s) => (
+            <option key={s} value={s}>
+              {SORT_LABEL[s]}
+            </option>
+          ))}
         </Select>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          icon="sort"
+          aria-label={`Order: ${words[sorting.dir]}. Switch to ${words[flip(sorting.dir)].toLowerCase()}`}
+          onClick={() => onSort({ sort: sorting.sort, dir: flip(sorting.dir) })}
+        >
+          {words[sorting.dir]}
+        </Button>
         <Segmented<ViewMode>
           aria-label="View"
           iconOnly

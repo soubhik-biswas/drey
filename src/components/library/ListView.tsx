@@ -31,6 +31,7 @@ import { namesBut } from "./handling";
 import { RenameField, type Renaming } from "./RenameField";
 import { FolderMark } from "./FolderCover";
 import { useItemMenu } from "./item-menu";
+import { ariaSort, type Column, type Sorting } from "./sorting";
 
 export type ItemsViewProps = {
   bucketName: string;
@@ -44,6 +45,36 @@ export type ItemsViewProps = {
   tagIndex?: { tags: Map<number, TagInfo>; files: Record<string, number[]> } | null;
   renaming?: Renaming | null;
 };
+
+export type ListViewProps = ItemsViewProps & {
+  sorting: Sorting;
+  onSortColumn: (column: Column) => void;
+};
+
+function SortHead({ column, sorting, onSortColumn, children }: { column: Column; sorting: Sorting; onSortColumn: (column: Column) => void; children: React.ReactNode }) {
+  const state = ariaSort(sorting, column);
+  return (
+    <button
+      type="button"
+      onClick={() => onSortColumn(column)}
+      className={cn(
+        "group/sort hit-area -ml-1.5 inline-flex h-7 items-center gap-1 rounded-sm border-0 bg-transparent px-1.5 text-caption font-semibold transition-colors duration-(--duration-instant) ease-drey hover:bg-sunken hover:text-ink focus-visible:focus-ring",
+        state === "none" ? "text-muted" : "text-ink",
+      )}
+    >
+      {children}
+      <Icon
+        name="chev-d"
+        size={14}
+        className={cn(
+          "transition-[rotate,opacity] duration-(--duration-quick) ease-drey",
+          state === "ascending" && "rotate-180",
+          state === "none" && "opacity-0 group-hover/sort:opacity-60 group-focus-visible/sort:opacity-60",
+        )}
+      />
+    </button>
+  );
+}
 
 export function selectBoxClass(on: boolean, any: boolean) {
   return cn(
@@ -62,7 +93,7 @@ function SharingCell({ shared }: { shared: number }) {
   );
 }
 
-export const ListView = memo(function ListView({ bucketName, links, folders, files, selected, onToggle, rowMenu, tagIndex, renaming }: ItemsViewProps) {
+export const ListView = memo(function ListView({ bucketName, links, folders, files, selected, onToggle, rowMenu, tagIndex, renaming, sorting, onSortColumn }: ListViewProps) {
   const any = selected.size > 0;
   const rowClass = "group max-md:min-h-16";
   const itemMenu = useItemMenu();
@@ -70,10 +101,22 @@ export const ListView = memo(function ListView({ bucketName, links, folders, fil
     <div className="[-webkit-touch-callout:none]" {...itemMenu}>
       <Table label="Files and folders">
         <TableHeader columns={LIBRARY_COLUMNS} phoneColumns={LIBRARY_COLUMNS_PHONE}>
-          <TableHead className="pl-[30px]">Name</TableHead>
+          <TableHead sort={ariaSort(sorting, "name")} className="pl-[30px]">
+            <SortHead column="name" sorting={sorting} onSortColumn={onSortColumn}>
+              Name
+            </SortHead>
+          </TableHead>
           <TableHead hideOnPhone>Access</TableHead>
-          <TableHead hideOnPhone>Size</TableHead>
-          <TableHead hideOnPhone>Date</TableHead>
+          <TableHead hideOnPhone sort={ariaSort(sorting, "size")}>
+            <SortHead column="size" sorting={sorting} onSortColumn={onSortColumn}>
+              Size
+            </SortHead>
+          </TableHead>
+          <TableHead hideOnPhone sort={ariaSort(sorting, "date")}>
+            <SortHead column="date" sorting={sorting} onSortColumn={onSortColumn}>
+              Date
+            </SortHead>
+          </TableHead>
           <TableHead align="end">
             <span className="sr-only">Actions</span>
           </TableHead>

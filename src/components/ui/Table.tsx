@@ -34,9 +34,22 @@ export function TableHeader({ columns, phoneColumns, className, children }: Cols
   );
 }
 
-export function TableHead({ hideOnPhone, align, className, children }: { hideOnPhone?: boolean; align?: "start" | "end"; className?: string; children?: React.ReactNode }) {
+export function TableHead({
+  hideOnPhone,
+  align,
+  sort,
+  className,
+  children,
+}: {
+  hideOnPhone?: boolean;
+  align?: "start" | "end";
+  sort?: "ascending" | "descending" | "none";
+  className?: string;
+  children?: React.ReactNode;
+}) {
+  // A heading that holds a control must not clip its focus ring or touch target.
   return (
-    <div role="columnheader" className={cn("min-w-0 ellipsis", align === "end" && "text-right", hideOnPhone && "max-md:hidden", className)}>
+    <div role="columnheader" aria-sort={sort} className={cn("min-w-0", sort === undefined && "ellipsis", align === "end" && "text-right", hideOnPhone && "max-md:hidden", className)}>
       {children}
     </div>
   );

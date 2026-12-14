@@ -1,6 +1,6 @@
 import { formatDateTime, formatRelative, formatShortDate, WALL_CLOCK } from "@/client/format";
 import type { FileKind, StorageState } from "@/components/ui";
-import type { FileItem, Sort } from "./types";
+import type { FileItem } from "./types";
 
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 
@@ -29,20 +29,12 @@ export const modifiedTitle = (ms: number | null | undefined) => (ms ? formatDate
 
 type Dated = Pick<FileItem, "kind" | "lastModified" | "takenAt">;
 
-const takenOf = (f: Dated) => ((f.kind === "image" || f.kind === "video") && f.takenAt ? f.takenAt : null);
+export const takenOf = (f: Dated) => ((f.kind === "image" || f.kind === "video") && f.takenAt ? f.takenAt : null);
 
 export function fileDate(f: Dated): { label: string; title: string | undefined } {
   const taken = takenOf(f);
   if (!taken) return { label: modifiedLabel(f.lastModified), title: modifiedTitle(f.lastModified) };
   return { label: formatShortDate(taken, WALL_CLOCK), title: `${f.kind === "video" ? "Recorded" : "Taken"} ${formatDateTime(taken, WALL_CLOCK)}` };
-}
-
-export function sortFiles<T extends Dated & { size: number }>(list: T[], sort: Sort): T[] {
-  const out = [...list];
-  if (sort === "size") out.sort((a, b) => b.size - a.size);
-  if (sort === "modified") out.sort((a, b) => b.lastModified - a.lastModified);
-  if (sort === "taken") out.sort((a, b) => (takenOf(b) ?? b.lastModified) - (takenOf(a) ?? a.lastModified));
-  return out;
 }
 
 export function storageState(storageClass: string | null | undefined): Extract<StorageState, "archive" | "freeze"> | null {

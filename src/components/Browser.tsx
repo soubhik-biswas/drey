@@ -16,8 +16,10 @@ import { fadeSwap, reducedMotion, reflow, removeRows, riseIn } from "@/client/mo
 import { Banner, Button, Fab, Icon, Leave, Sheet, cn, toast, useMediaQuery, type MenuEntry } from "@/components/ui";
 import { ShareDialog } from "./ShareDialog";
 import { useShortcutAbilities } from "./shell/shortcut-store";
-import type { BrowserLinks, FileItem, Listing, Panel, Sort, ViewMode } from "./library/types";
-import { listingSignature, nameOfKey, plural, sortFiles } from "./library/util";
+import type { BrowserLinks, FileItem, Listing, Panel, ViewMode } from "./library/types";
+import { listingSignature, nameOfKey, plural } from "./library/util";
+import { pickColumn, sortFiles, sortFolders, type Column, type Sorting } from "./library/sorting";
+import { useSorting } from "./library/useSorting";
 import { carriesFiles, rangeBetween } from "./library/handling";
 import { light, unlight, useHandling } from "./library/useHandling";
 import { beingMoved, canCarry, canLandIn, movedBefore, moving } from "./library/moving";
@@ -79,7 +81,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [view, setView] = useViewMode();
-  const [sort, setSort] = useState<Sort>("name");
+  const [sorting, setSorting] = useSorting(`${bucketId}/${prefix}`);
   const [dropInto, setDropInto] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<{ key: string; busy: boolean; error: string } | null>(null);
   const [said, setSaid] = useState("");
@@ -307,8 +309,9 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
     const list = (data?.files ?? [])
       .filter((f) => !mine || f.uploadedBy === data?.you)
       .map((f) => ({ ...f, lockedUntil: locks.get(f.key) ?? null, comingBack: back.get(f.key) ?? null }));
-    return sortFiles(list, sort);
-  }, [data, sort, mine, cold]);
+    return sortFiles(list, sorting);
+  }, [data, sorting, mine, cold]);
+  const folders = useMemo(() => sortFolders(data?.folders ?? [], sorting), [data, sorting]);
 
   const sizes = useMemo(() => {
     const m = new Map<string, number>();
@@ -320,10 +323,15 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
   const fileOf = useMemo(() => new Map(files.map((f) => [f.key, f])), [files]);
   const folderOf = useMemo(() => new Map((data?.folders ?? []).map((f) => [f.key, f])), [data]);
   const media = useMemo(() => new Set((data?.files ?? []).filter((f) => f.kind === "image" || f.kind === "video").map((f) => f.key)), [data]);
-  const order = useMemo(() => [...(data?.folders ?? []).map((f) => f.key), ...files.map((f) => f.key)], [data, files]);
+  const order = useMemo(() => [...folders.map((f) => f.key), ...files.map((f) => f.key)], [folders, files]);
   const selectedKeys = useMemo(() => [...selected], [selected]);
   const selectedBytes = useMemo(() => selectedKeys.reduce((a, k) => a + (sizes.get(k) ?? 0), 0), [selectedKeys, sizes]);
   const single = selectedKeys.length === 1 ? selectedKeys[0] : null;
+  const shown = useRef({ sorting, changeSort });
+  useLayoutEffect(() => {
+    shown.current = { sorting, changeSort };
+  });
+  const sortColumn = useCallback((column: Column) => shown.current.changeSort(pickColumn(shown.current.sorting, column)), []);
   // Actions from the folder header work on the folder you're in, not on what's selected.
   const target = panelFolder ?? single;
   const showDetails = !!detailsKey && single === detailsKey;
@@ -579,10 +587,10 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
     return () => unlight(el);
   }, [dropInto, prefix]);
 
-  function changeSort(v: Sort) {
+  function changeSort(v: Sorting) {
     const els = flipTargets();
-    if (!els.length || els.length > FLIP_LIMIT) return setSort(v);
-    reflow(els, () => flushSync(() => setSort(v)));
+    if (!els.length || els.length > FLIP_LIMIT) return setSorting(v);
+    reflow(els, () => flushSync(() => setSorting(v)));
   }
 
   function changeView(v: ViewMode) {
@@ -900,7 +908,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
           rootPrefix={rootPrefix}
           view={view}
           onView={changeView}
-          sort={sort}
+          sorting={sorting}
           onSort={changeSort}
           mine={mine}
           onMine={setMine}
@@ -1187,7 +1195,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
                 <GridView
                   bucketName={bucketName}
                   links={links}
-                  folders={data.folders}
+                  folders={folders}
                   files={files}
                   selected={selected}
                   onToggle={toggle}
@@ -1200,7 +1208,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
                 <ListView
                   bucketName={bucketName}
                   links={links}
-                  folders={data.folders}
+                  folders={folders}
                   files={files}
                   selected={selected}
                   onToggle={toggle}
@@ -1208,6 +1216,8 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
                   thumbUrl={thumbUrl}
                   tagIndex={tagIndex}
                   renaming={renamingItem}
+                  sorting={sorting}
+                  onSortColumn={sortColumn}
                 />
               ))}
             {data.files.some((f) => f.archived) && (

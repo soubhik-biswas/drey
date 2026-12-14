@@ -3,7 +3,8 @@ import { freshEnv, scan, setupOwner } from "./helpers";
 import type { FakeS3 } from "./fake-s3";
 import { WALL_CLOCK, formatDateTime } from "@/client/format";
 import { getDb } from "@/lib/db";
-import { fileDate, sortFiles } from "@/components/library/util";
+import { fileDate } from "@/components/library/util";
+import { sortFiles, withSort } from "@/components/library/sorting";
 
 let fake: FakeS3;
 beforeEach(() => {
@@ -33,13 +34,13 @@ describe("dates on photo and video cards", () => {
 
   it("can sort by the date taken, newest first", () => {
     const list = [
-      { name: "a", kind: "image", size: 1, takenAt: Date.UTC(2024, 0, 1), lastModified: Date.UTC(2026, 5, 1) },
-      { name: "b", kind: "image", size: 1, takenAt: Date.UTC(2025, 0, 1), lastModified: Date.UTC(2026, 4, 1) },
-      { name: "c", kind: "doc", size: 1, takenAt: null, lastModified: Date.UTC(2024, 6, 1) },
+      { key: "a", name: "a", kind: "image", size: 1, takenAt: Date.UTC(2024, 0, 1), lastModified: Date.UTC(2026, 5, 1) },
+      { key: "b", name: "b", kind: "image", size: 1, takenAt: Date.UTC(2025, 0, 1), lastModified: Date.UTC(2026, 4, 1) },
+      { key: "c", name: "c", kind: "doc", size: 1, takenAt: null, lastModified: Date.UTC(2024, 6, 1) },
     ];
-    expect(sortFiles(list, "taken").map((f) => f.name)).toEqual(["b", "c", "a"]);
-    expect(sortFiles(list, "modified").map((f) => f.name)).toEqual(["a", "b", "c"]);
-    expect(sortFiles(list, "name").map((f) => f.name)).toEqual(["a", "b", "c"]);
+    expect(sortFiles(list, withSort("taken")).map((f) => f.name)).toEqual(["b", "c", "a"]);
+    expect(sortFiles(list, withSort("modified")).map((f) => f.name)).toEqual(["a", "b", "c"]);
+    expect(sortFiles(list, withSort("name")).map((f) => f.name)).toEqual(["a", "b", "c"]);
   });
 });
 
