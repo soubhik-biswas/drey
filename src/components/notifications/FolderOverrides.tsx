@@ -5,6 +5,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { folderHref } from "@/client/format";
 import { Banner, Button, Field, Icon, IconButton, Input, Segmented, Select, Skeleton, toast } from "@/components/ui";
+import { jumpTo } from "@/client/hash";
 
 type Mode = "mute" | "always";
 type Rule = { id: number; bucketId: number; bucketName: string; prefix: string; mode: Mode; createdAt: number; found: boolean };
@@ -51,7 +52,7 @@ export function FolderOverrides({ onClose }: { onClose: () => void }) {
   useEffect(load, [load]);
 
   useEffect(() => {
-    if (location.hash === "#notification-folders") heading.current?.scrollIntoView({ block: "start" });
+    if (location.hash === "#notification-folders") jumpTo(heading.current);
   }, []);
 
   async function add(e: React.FormEvent) {

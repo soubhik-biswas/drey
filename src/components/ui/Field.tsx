@@ -65,7 +65,7 @@ function useControlProps(id: string | undefined, invalid: boolean | undefined, d
 }
 
 const control =
-  "text-ink transition-[border-color,box-shadow] duration-(--duration-quick) ease-drey disabled:cursor-default disabled:bg-sunken disabled:opacity-50";
+  "text-ink transition-[border-color] duration-(--duration-quick) ease-drey disabled:cursor-default disabled:bg-sunken disabled:opacity-50";
 
 // Utilities of one property don't override by class order, so swap the colour instead of stacking it.
 function edge(bad: boolean) {

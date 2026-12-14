@@ -7,6 +7,7 @@ import { Banner, Button, EmptyState, IconButton, Menu, PageHeader, Skeleton, cn,
 import { PhotoTile } from "@/components/photos/PhotoTile";
 import { MemoryCover, dayAndMonth, memoryNote, memoryTitle, type MemoriesResp, type MemoryGroup } from "@/components/photos/Memories";
 import { MemorySlideshow, growFrom } from "@/components/photos/MemorySlideshow";
+import { jumpTo } from "@/client/hash";
 
 const GRID = "grid grid-cols-3 gap-0.5 sm:grid-cols-5 sm:gap-1 md:grid-cols-6 xl:grid-cols-8";
 
@@ -39,7 +40,7 @@ export default function MemoriesPage() {
     setOpen(year);
     history.replaceState(null, "", `#y${year}`);
     requestAnimationFrame(() => photosRef.current?.focus({ preventScroll: true }));
-    photosRef.current?.scrollIntoView({ block: "start" });
+    jumpTo(photosRef.current);
   }
 
   function play(g: MemoryGroup) {

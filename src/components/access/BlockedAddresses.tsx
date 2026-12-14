@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { formatDateTime, formatWhen } from "@/client/format";
 import { Banner, Button, CardHeader, Field, Icon, Input, SkeletonRows, cardClass, toast } from "@/components/ui";
+import { jumpTo } from "@/client/hash";
 
 export type BlockedAddress = {
   id: number;
@@ -43,7 +44,7 @@ export function BlockedAddresses({
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (blocked && location.hash === "#blocked") section.current?.scrollIntoView({ block: "start" });
+    if (blocked && location.hash === "#blocked") jumpTo(section.current);
   }, [blocked]);
 
   const add = async (e: React.FormEvent) => {

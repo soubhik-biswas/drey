@@ -5,6 +5,7 @@ import { formatBytes } from "@/client/format";
 import { NotVaultFileError, normalizeRecoveryCode, recoverFile, WrongSecretError } from "@/client/vault-crypto";
 import { Banner, Button, Card, CardHeader, Field, FileName, InlinePanel, Progress, Textarea, buttonClass, toast } from "@/components/ui";
 import { saveBlob } from "./vault-client";
+import { jumpTo } from "@/client/hash";
 
 const ANCHOR = "recovery-kit";
 
@@ -22,7 +23,7 @@ export function KitOpener() {
   useEffect(() => {
     if (window.location.hash !== `#${ANCHOR}`) return;
     setOpen(true);
-    root.current?.scrollIntoView({ block: "start" });
+    jumpTo(root.current);
   }, []);
 
   const run = async (e: React.FormEvent) => {

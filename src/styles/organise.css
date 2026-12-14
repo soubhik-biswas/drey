@@ -127,7 +127,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
-  transition: opacity 0.25s var(--ease-drey);
+  transition: opacity var(--duration-sheet) var(--ease-drey);
 }
 .so-nav {
   margin-left: auto;
@@ -216,9 +216,9 @@
   font-weight: 600;
   box-shadow: var(--shadow-xs);
   transition:
-    transform 0.16s var(--ease-drey),
-    background-color 0.16s,
-    border-color 0.16s;
+    transform var(--duration-quick) var(--ease-drey),
+    background-color var(--duration-quick),
+    border-color var(--duration-quick);
 }
 .so-choice canvas {
   width: 100%;
@@ -293,7 +293,7 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  transition: opacity 0.25s var(--ease-drey);
+  transition: opacity var(--duration-sheet) var(--ease-drey);
 }
 .so-plan {
   display: flex;
@@ -333,8 +333,8 @@
   font-weight: 500;
   text-align: left;
   transition:
-    border-color 0.16s,
-    background-color 0.16s;
+    border-color var(--duration-quick),
+    background-color var(--duration-quick);
 }
 .so-recipe canvas {
   width: 46px;
@@ -394,7 +394,7 @@
   border-radius: 10px;
   border: 1px solid var(--line);
   background: var(--surface);
-  transition: transform 0.16s var(--ease-drey);
+  transition: transform var(--duration-quick) var(--ease-drey);
 }
 .so-rule[data-drag="true"] {
   transition: none;
@@ -483,7 +483,7 @@
   border-radius: 999px;
   background: var(--muted);
   display: block;
-  transition: background-color 0.16s;
+  transition: background-color var(--duration-quick);
 }
 .so-switch span::after {
   content: "";
@@ -494,7 +494,7 @@
   height: 16px;
   border-radius: 50%;
   background: var(--surface);
-  transition: transform 0.16s var(--ease-drey);
+  transition: transform var(--duration-quick) var(--ease-drey);
 }
 .so-switch[aria-checked="true"] span {
   background: var(--link);
@@ -611,9 +611,9 @@
   cursor: pointer;
   text-decoration: none;
   transition:
-    background-color 0.16s,
-    border-color 0.16s,
-    transform 0.16s var(--ease-drey);
+    background-color var(--duration-quick),
+    border-color var(--duration-quick),
+    transform var(--duration-quick) var(--ease-drey);
 }
 .so-btn:hover {
   border-color: var(--muted);
@@ -709,7 +709,7 @@
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 8px;
-  transition: opacity 0.25s var(--ease-drey);
+  transition: opacity var(--duration-sheet) var(--ease-drey);
 }
 .so-stat {
   padding: 8px 14px 10px;
@@ -775,8 +775,8 @@
   cursor: pointer;
   box-shadow: var(--shadow-xs);
   transition:
-    border-color 0.16s,
-    transform 0.16s var(--ease-drey);
+    border-color var(--duration-quick),
+    transform var(--duration-quick) var(--ease-drey);
 }
 .so-chip:hover {
   border-color: var(--muted);
@@ -811,7 +811,7 @@
   padding: 12px 24px;
   background: var(--surface);
   border-top: 1px solid var(--line);
-  transition: opacity 0.25s var(--ease-drey);
+  transition: opacity var(--duration-sheet) var(--ease-drey);
 }
 .so-sumwrap {
   flex: 1;

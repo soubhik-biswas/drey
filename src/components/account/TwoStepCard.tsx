@@ -8,6 +8,7 @@ import { Badge, Banner, Button, Card, CardHeader, Field, Icon, InlinePanel, Inpu
 import { CodeInput } from "@/components/auth/CodeInput";
 import { PrintCodes } from "./PrintCodes";
 import { QrCode } from "./QrCode";
+import { jumpTo } from "@/client/hash";
 
 export type TwoStepStatus = {
   enabled: boolean;
@@ -150,7 +151,7 @@ export function TwoStepCard({ email, dreyName }: { email: string; dreyName: stri
 
   const loaded = !!status;
   useEffect(() => {
-    if (loaded && location.hash === "#two-step") document.getElementById("two-step")?.scrollIntoView({ block: "start" });
+    if (loaded && location.hash === "#two-step") jumpTo(document.getElementById("two-step"));
   }, [loaded]);
 
   const resetProof = () => {
