@@ -15,6 +15,7 @@ import { ContributeUploader } from "./ContributeUploader";
 import { LatestAdds, PeopleAdding } from "./AlbumActivity";
 import { MEDIA_GRID, MediaTile, Thumb } from "./MediaTile";
 import { albumNameProblem, countLabel, rangeLabel, staysSentence, type AlbumDetail, type AlbumItem, type Contributor, type ViewerItem } from "./types";
+import { OPEN_FILE } from "@/components/library/file-menu";
 
 type Panel = null | "share" | "rename" | "delete" | "contribute";
 
@@ -197,7 +198,7 @@ export function AlbumPage({ id }: { id: number }) {
     const by = item.contributorId ? data?.contributors.find((c) => c.id === item.contributorId) : undefined;
     return [
       { label: "Set as cover", icon: "image", onSelect: () => setCover(item), disabled: data?.album.cover?.id === item.id },
-      { label: "Open in its folder", icon: "folder-open", href: fileHref(item.bucketName, item.key) },
+      { label: OPEN_FILE, icon: "external", href: fileHref(item.bucketName, item.key) },
       "separator",
       { label: "Move to start", icon: "arrow-l", onSelect: () => move(item, "start"), disabled: at === 0 },
       { label: "Move earlier", icon: "chev-l", onSelect: () => move(item, "earlier"), disabled: at === 0 },

@@ -34,6 +34,8 @@ import type { BrowserLinks } from "./Browser";
 import { type Detail, canEditImage, clock, parentOf, previewMode, shownPath, stripOf, whereLabel } from "./viewer/detail";
 import { storageState } from "./library/util";
 import { noteViewer } from "./library/tile-flight";
+import { copyPath } from "./library/copy-path";
+import { fileMenu, folderPath, startFrom, type FileAction } from "./library/file-menu";
 import { AudioPlayer, ImagePreview, NoPreview, PdfPreview, TEXT_LIMIT, TextPreview, VideoPreview, preloadNear } from "./viewer/previews";
 import { InfoPanel } from "./viewer/InfoPanel";
 import { MassDeleteGuard, useDeleteCheck } from "./cost/MassDeleteGuard";
@@ -108,13 +110,14 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
   const [d, setD] = useState<Detail | null>(null);
   const [error, setError] = useState("");
   const [denied, setDenied] = useState(false);
-  const [panel, setPanel] = useState<null | "share" | "rename" | "delete" | "move" | "storage" | "bring-back" | "lock">(null);
+  const [panel, setPanel] = useState<null | "share" | "rename" | "delete" | "move" | "copy" | "storage" | "bring-back" | "lock">(null);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState("");
   const [failed, setFailed] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
   const [historyAt, setHistoryAt] = useState(0);
+  const [tagsAt, setTagsAt] = useState(0);
   const [albumOpen, setAlbumOpen] = useState(false);
   const deleteGuard = useDeleteCheck(panel === "delete" ? bucketId : undefined, [fileKey]);
   const [editing, setEditing] = useState(false);
@@ -149,6 +152,17 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
   const openKey = d?.key;
   useEffect(() => {
     if (d && d.kind !== "image") preloadNear(d);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openKey]);
+
+  // The Library's menu opens a file straight at its history or in the picture editor.
+  useEffect(() => {
+    if (!d) return;
+    const ask = startFrom(window.location.hash, { history: d.role === "owner", edit: previewMode(d, false) === "image" && canEditImage(d) && !(d.lockedUntil && d.lockedUntil > Date.now()) });
+    if (!ask) return;
+    window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+    if (ask === "edit") setEditing(true);
+    else (setHistoryAt(Date.now()), setInfoOpen(true));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openKey]);
 
@@ -334,6 +348,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
     (mode === "archived" && d.restore === "archived" && d.role === "owner") ||
     panel === "rename" ||
     panel === "move" ||
+    panel === "copy" ||
     mode === "zip" ||
     editingImage;
   const folderName = parent ? parent.replace(/\/$/, "").split("/").pop() : d.bucket.name;
@@ -348,47 +363,60 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
 
   const lockedUntil = d.lockedUntil && d.lockedUntil > Date.now() ? d.lockedUntil : null;
   const coldMark = storageState(d.storageClass);
-  const storageItems: MenuEntry[] = [
-    ...(d.role === "owner" && !lockedUntil ? [{ label: coldMark ? "Change where it’s kept" : "Store for less", icon: "archive" as const, onSelect: () => setPanel("storage") }] : []),
-    ...(d.role === "owner" && d.restore === "archived" ? [{ label: "Bring back", icon: "restore" as const, onSelect: () => setPanel("bring-back") }] : []),
-    ...(d.role === "owner" ? [{ label: lockedUntil ? "Lock for longer" : "Lock until a date", icon: "locked" as const, onSelect: () => setPanel("lock") }] : []),
-  ];
-  const imageItems: MenuEntry[] = editingImage
+  const editorItems: MenuEntry[] = editingImage
     ? [
         { label: "Replace original", icon: "refresh", onSelect: () => imageEditor.current?.replace() },
         { label: "Reset changes", icon: "undo", onSelect: () => imageEditor.current?.reset() },
         "separator",
       ]
-    : imageEditable
-      ? [{ label: "Edit picture", icon: "crop", onSelect: () => (setPanel(null), setEditing(true)) }]
-      : [];
-  const albumItems: MenuEntry[] = !embedded && (d.kind === "image" || d.kind === "video") ? [{ label: "Add to album", icon: "album", onSelect: () => setAlbumOpen(true) }] : [];
-  const copyPath = async () => {
-    try {
-      await navigator.clipboard.writeText(shownPath(d));
-      toast.ok("Path copied", { description: shownPath(d) });
-    } catch {
-      toast.error("Couldn’t copy the path", { description: "Open Details to select it by hand." });
+    : [];
+  const inAlbums = !embedded && (d.kind === "image" || d.kind === "video");
+  const run = (action: FileAction) => {
+    switch (action) {
+      case "history":
+        return void (setHistoryAt(Date.now()), setInfoOpen(true));
+      case "tags":
+        return void (setTagsAt(Date.now()), setInfoOpen(true));
+      case "album":
+        return setAlbumOpen(true);
+      case "copyPath":
+        return void copyPath(shownPath(d));
+      case "edit":
+        return void (setPanel(null), setEditing(true));
+      case "rename":
+        return void (setPanel("rename"), setInput(d.name));
+      case "move":
+      case "copy":
+        return void (setPanel(action), setInput(parent));
+      case "store":
+        return setPanel("storage");
+      case "bringBack":
+        return setPanel("bring-back");
+      case "lock":
+      case "delete":
+        return setPanel(action);
+      default:
+        return;
     }
   };
-  const pathItems: MenuEntry[] = [
-    { label: "Copy path", icon: "copy", onSelect: () => void copyPath() },
-    ...(d.role === "owner" ? [{ label: "History", icon: "versions" as const, onSelect: () => (setHistoryAt(Date.now()), setInfoOpen(true)) }] : []),
+  const moreItems: MenuEntry[] = [
+    ...editorItems,
+    ...fileMenu(
+      {
+        folder: false,
+        starred: !!d.starred,
+        locked: !!lockedUntil,
+        archived: !!coldMark || d.restore !== "none",
+        comingBack: d.restore === "restoring" || d.restore === "restored",
+        media: d.kind === "image" || d.kind === "video",
+        picture: imageEditable && !editingImage,
+        asked: false,
+      },
+      { star: !!d.can.star, modify: d.can.modify, upload: d.can.modify, share: d.can.share, download: !!d.downloadUrl, owner: d.role === "owner", member: !embedded },
+      "viewer",
+      { run },
+    ),
   ];
-  const fileItems: MenuEntry[] = [
-    ...albumItems,
-    ...(d.can.modify && !lockedUntil
-      ? ([
-          ...imageItems,
-          { label: "Rename", icon: "rename", onSelect: () => (setPanel("rename"), setInput(d.name)) },
-          { label: "Move", icon: "move", onSelect: () => (setPanel("move"), setInput(parent)) },
-        ] as MenuEntry[])
-      : []),
-    ...storageItems,
-  ];
-  const editItems: MenuEntry[] = fileItems.length ? [...pathItems, "separator", ...fileItems] : pathItems;
-  const desktopItems: MenuEntry[] =
-    d.can.modify && !lockedUntil ? [...editItems, "separator", { label: "Delete", icon: "trash", danger: true, onSelect: () => setPanel("delete") }] : editItems;
 
   const imageSaved = (r: ImageSaved) => {
     setEditing(false);
@@ -438,7 +466,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
     ) : mode === "zip" ? (
       <ZipPreview d={d} folderLink={l.folder} />
     ) : (
-      <NoPreview d={d} reason={d.viewPaused ?? undefined} primary={panel !== "rename" && panel !== "move"} />
+      <NoPreview d={d} reason={d.viewPaused ?? undefined} primary={panel !== "rename" && panel !== "move" && panel !== "copy"} />
     );
 
   const sideArrow = (dir: "prev" | "next") => {
@@ -452,7 +480,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
     );
   };
 
-  const showPanels = panel === "rename" || panel === "move" || panel === "delete" || !!actionError;
+  const showPanels = panel === "rename" || panel === "move" || panel === "copy" || panel === "delete" || !!actionError;
   const hideBars = bare && phone && mode === "image" && !editingImage && !showPanels;
 
   return (
@@ -507,16 +535,16 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
           {d.can.star && <StarToggle starred={!!d.starred} onToggle={() => void toggleStar(false)} />}
           {d.downloadUrl && <IconButton icon="download" label="Download" href={d.downloadUrl} />}
           <IconButton icon="info" label="Details" aria-pressed={infoOpen} onClick={() => setInfoOpen((o) => !o)} />
-          {desktopItems.length > 0 && <Menu trigger={<IconButton ref={moreDesk} icon="more" label="More options" />} items={desktopItems} />}
+          {moreItems.length > 0 && <Menu trigger={<IconButton ref={moreDesk} icon="more" label="More options" />} items={moreItems} />}
         </div>
         {d.can.share && (
           <Button variant={bodyPrimary ? "default" : "primary"} size="sm" icon="share" onClick={() => setPanel("share")} className="ml-1 max-md:hidden">
             Share
           </Button>
         )}
-        {editItems.length > 0 && (
+        {moreItems.length > 0 && (
           <div className="md:hidden">
-            <Menu trigger={<IconButton ref={morePhone} icon="more" label="More options" />} items={editItems} />
+            <Menu trigger={<IconButton ref={morePhone} icon="more" label="More options" />} items={moreItems} />
           </div>
         )}
       </header>
@@ -551,13 +579,19 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
                   </form>
                 </InlinePanel>
               )}
-              {panel === "move" && (
-                <InlinePanel title="Move to another folder" onClose={closePanel}>
+              {(panel === "move" || panel === "copy") && (
+                <InlinePanel title={panel === "copy" ? "Copy to another folder" : "Move to another folder"} onClose={closePanel}>
                   <form
                     className="mt-4 flex flex-col gap-4"
                     onSubmit={(e) => {
                       e.preventDefault();
                       act(async () => {
+                        if (panel === "copy") {
+                          const dest = folderPath(input);
+                          await api("/files/copy", { body: { bucket: bucketId, keys: [d.key], dest } });
+                          toast.ok(`Copied ${d.name}`, { description: dest ? `To ${dest}` : `To the top level of ${d.bucket.name}` });
+                          return closePanel();
+                        }
                         const r = await api("/files/move", { body: { bucket: bucketId, keys: [d.key], dest: input } });
                         router.replace(l.file(d.bucket.name, r.to[0]));
                       });
@@ -571,7 +605,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
                         Cancel
                       </Button>
                       <Button type="submit" variant="primary" loading={busy}>
-                        Move
+                        {panel === "copy" ? "Copy" : "Move"}
                       </Button>
                     </div>
                   </form>
@@ -653,7 +687,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
               <p className="min-w-0 flex-1 pt-1.5 font-semibold break-words text-ink">{d.name}</p>
               <IconButton icon="close" label="Close details" dense onClick={() => setInfoOpen(false)} />
             </div>
-            <InfoPanel d={d} showHistory={historyAt} onShare={d.can.share ? () => setPanel("share") : undefined} />
+            <InfoPanel d={d} showHistory={historyAt} showDetails={tagsAt} onShare={d.can.share ? () => setPanel("share") : undefined} />
           </aside>
         )}
       </div>
@@ -663,7 +697,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
           ref={barRef}
           aria-label="File actions"
           className={cn(
-            "flex shrink-0 justify-around border-t border-line bg-surface px-6 pt-2 pb-[calc(12px+var(--safe-bottom))] md:hidden",
+            "flex shrink-0 justify-around border-t border-line bg-surface px-2 pt-2 pb-[calc(12px+var(--safe-bottom))] md:hidden",
             embedded && "sticky bottom-0",
             hideBars && "hidden",
           )}
@@ -679,15 +713,15 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
               onClick={() => void toggleStar(false)}
             />
           )}
-          {d.downloadUrl && <BarButton icon="download" label="Save" href={d.downloadUrl} />}
-          <BarButton icon="info" label="Info" pressed={infoOpen} onClick={() => setInfoOpen((o) => !o)} />
+          {d.downloadUrl && <BarButton icon="download" label="Download" href={d.downloadUrl} />}
+          <BarButton icon="info" label="Details" pressed={infoOpen} onClick={() => setInfoOpen((o) => !o)} />
           {d.can.modify && !lockedUntil && <BarButton icon="trash" label="Delete" onClick={() => setPanel("delete")} />}
         </nav>
       )}
 
       {!wide && (
         <Sheet open={infoOpen} onOpenChange={setInfoOpen} title={d.name} description="Details">
-          <InfoPanel d={d} showHistory={historyAt} onShare={d.can.share ? () => (setInfoOpen(false), setPanel("share")) : undefined} />
+          <InfoPanel d={d} showHistory={historyAt} showDetails={tagsAt} onShare={d.can.share ? () => (setInfoOpen(false), setPanel("share")) : undefined} />
         </Sheet>
       )}
       {panel === "storage" && (
@@ -696,7 +730,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
       {panel === "bring-back" && <BringBackDialog bucketId={bucketId} fileKey={d.key} where={whereLabel(d)} onClose={() => setPanel(null)} onDone={() => void load()} />}
       {panel === "lock" && <LockDialog bucketId={bucketId} fileKey={d.key} name={d.name} onClose={() => setPanel(null)} onDone={() => void load()} />}
       {panel === "share" && <ShareDialog bucketId={bucketId} target={d.key} targetName={d.name} onClose={() => setPanel(null)} />}
-      {albumItems.length > 0 && <AddToAlbumDialog open={albumOpen} onOpenChange={setAlbumOpen} items={[{ bucket: d.bucket.id, key: d.key }]} what={d.name} />}
+      {inAlbums && <AddToAlbumDialog open={albumOpen} onOpenChange={setAlbumOpen} items={[{ bucket: d.bucket.id, key: d.key }]} what={d.name} />}
     </div>
   );
 }

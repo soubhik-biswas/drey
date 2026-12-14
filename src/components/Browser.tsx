@@ -38,6 +38,9 @@ import { MoveDialog, NewFolderPanel } from "./library/ActionPanels";
 import { DeleteDialog } from "./library/DeleteDialog";
 import { deletedNotice, withoutDeleted } from "./library/delete-words";
 import { showsAtOnce } from "./library/known-listing";
+import { copyPath } from "./library/copy-path";
+import { fileMenu, type FileAction } from "./library/file-menu";
+import { editablePicture } from "./viewer/detail";
 import { FolderLookPanel } from "./library/FolderLookPanel";
 import { DetailsPanel } from "./library/DetailsPanel";
 import type { TagInfo } from "./tags/TagParts";
@@ -540,55 +543,67 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
     (key: string): MenuEntry[] => {
       if (!data) return [];
       const folder = key.endsWith("/");
-      const bucketName = data.bucket.name;
-      const entries: MenuEntry[] = [
-        { label: "Open", icon: folder ? "folder-open" : "eye", href: folder ? links.folder(bucketName, key) : links.file(bucketName, key) },
-        { label: "Details", icon: "info", onSelect: () => (only(key), setDetailsKey(key)) },
-      ];
       const item = folder ? folderOf.get(key) : undefined;
       const file = folder ? undefined : fileOf.get(key);
-      if (data.can.star) {
-        const starred = (item ?? file)?.starred;
-        entries.push({ label: starred ? "Unstar" : "Star", icon: "star", shortcut: "S", onSelect: () => void handlers.current.star(key) });
-      }
-      if (data.can.modify && !folder) entries.push({ label: "Tags", icon: "tag", onSelect: () => (only(key), setDetailsKey(key), setTagsFor(key)) });
-      if (data.can.share) entries.push({ label: "Share", icon: "share", onSelect: () => (only(key), setShareKind("user"), openPanel("share", key)) });
-      if (data.can.download) entries.push({ label: "Download", icon: "download", disabled: busy, onSelect: () => void handlers.current.download([key]) });
-      const locked = !!file?.lockedUntil;
-      const owner = data.role === "owner";
-      const keeping: MenuEntry[] = [];
-      if (data.can.upload && (!data.can.modify || locked)) entries.push({ label: "Copy", icon: "copy", onSelect: () => (only(key), openPanel("copy", key)) });
-      if (data.can.modify && !locked) {
-        entries.push(
-          { label: "Move", icon: "move", onSelect: () => (only(key), openPanel("move", key)) },
-          { label: "Copy", icon: "copy", onSelect: () => (only(key), openPanel("copy", key)) },
-          { label: "Rename", icon: "rename", shortcut: KEYS.rename, onSelect: () => startRename(key) },
-        );
-        if (folder) entries.push({ label: "Colour and emoji", icon: "palette", onSelect: () => (setSelected(new Set()), openPanel("look", key, key)) });
-        if (owner) keeping.push({ label: file?.archived ? "Change where it’s kept" : "Store for less", icon: "archive", onSelect: () => (only(key), openPanel("storage", key)) });
-        else if (links === appLinks && !file?.archived)
-          keeping.push(
-            askedMoves.has(key)
-              ? { label: "Waiting for the owner", icon: "hourglass", onSelect: () => (only(key), openPanel("ask-move", key)) }
-              : { label: "Ask to store for less", icon: "archive", onSelect: () => (only(key), openPanel("ask-move", key)) },
-          );
-      }
-      if (!owner && links === appLinks && file?.archived && !file.comingBack) {
-        keeping.push({ label: "Ask the owner to bring it back", icon: "hand", onSelect: () => void handlers.current.askBack(key) });
-      }
-      if (owner && file?.archived && !file.comingBack) keeping.push({ label: "Bring back", icon: "restore", onSelect: () => (only(key), openPanel("bring-back", key)) });
-      if (owner && file) keeping.push({ label: locked ? "Lock for longer" : "Lock until a date", icon: "locked", onSelect: () => (only(key), openPanel("lock", key)) });
-      if (owner && folder) {
-        keeping.push({ label: "Set a rule for this folder", icon: "clock", onSelect: () => (only(key), openPanel("rule", key)) });
-        if (item?.archived) keeping.push({ label: "Bring back the whole folder", icon: "restore", onSelect: () => (only(key), openPanel("bring-back", key)) });
-        keeping.push({ label: "Lock the whole folder", icon: "locked", onSelect: () => (only(key), openPanel("lock", key)) });
-      }
-      if (keeping.length === 1) entries.push(keeping[0]);
-      else if (keeping.length) entries.push({ submenu: "Storage and protection", icon: "shield-check", items: keeping });
-      if (data.can.modify && !locked) entries.push("separator", { label: "Delete", icon: "trash", danger: true, onSelect: () => (only(key), openPanel("delete", key)) });
-      return entries;
+      const member = links === appLinks;
+      const open = folder ? links.folder(data.bucket.name, key) : links.file(data.bucket.name, key);
+      const run = (action: FileAction) => {
+        switch (action) {
+          case "open":
+          case "history":
+          case "edit":
+            return;
+          case "details":
+            return void (only(key), setDetailsKey(key));
+          case "star":
+            return void handlers.current.star(key);
+          case "tags":
+            return void (only(key), setDetailsKey(key), setTagsFor(key));
+          case "album":
+            return void (only(key), setAlbumPicker(true));
+          case "share":
+            return void (only(key), setShareKind("user"), openPanel("share", key));
+          case "download":
+            return void handlers.current.download([key]);
+          case "copyPath":
+            return void copyPath(key);
+          case "rename":
+            return startRename(key);
+          case "look":
+            return void (setSelected(new Set()), openPanel("look", key, key));
+          case "store":
+            return void (only(key), openPanel("storage", key));
+          case "askStore":
+            return void (only(key), openPanel("ask-move", key));
+          case "askBack":
+            return void handlers.current.askBack(key);
+          case "bringBack":
+            return void (only(key), openPanel("bring-back", key));
+          case "move":
+          case "copy":
+          case "rule":
+          case "lock":
+          case "delete":
+            return void (only(key), openPanel(action, key));
+        }
+      };
+      return fileMenu(
+        {
+          folder,
+          starred: !!(item ?? file)?.starred,
+          locked: !!file?.lockedUntil,
+          archived: !!(item ?? file)?.archived,
+          comingBack: !!file?.comingBack,
+          media: media.has(key),
+          picture: !!file && editablePicture(file) && (!file.archived || file.comingBack?.state === "restored"),
+          asked: askedMoves.has(key),
+        },
+        { star: !!data.can.star, modify: data.can.modify, upload: data.can.upload, share: data.can.share, download: data.can.download, owner: data.role === "owner", member },
+        "library",
+        { run, busy, href: { open, history: `${open}#history`, edit: `${open}#edit` } },
+      );
     },
-    [data, busy, links, only, openPanel, startRename, fileOf, folderOf, askedMoves],
+    [data, busy, links, only, openPanel, startRename, fileOf, folderOf, askedMoves, media],
   );
 
   const thumbUrl = useCallback((key: string) => apiUrl("/thumb", { bucket: bucketId, key }), [bucketId]);

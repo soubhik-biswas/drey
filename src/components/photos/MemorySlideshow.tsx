@@ -7,6 +7,7 @@ import { duration, gsap, reducedMotion } from "@/client/motion";
 import { AlbumViewer } from "@/components/albums/AlbumViewer";
 import type { ViewerItem } from "@/components/albums/types";
 import type { MemoryItem } from "./Memories";
+import { OPEN_FILE } from "@/components/library/file-menu";
 
 // The cover grows to where the slideshow shows it, keeping its shape, before the slideshow takes over.
 export function growFrom(cover: HTMLElement | null, open: () => void) {
@@ -56,7 +57,7 @@ export function MemorySlideshow({ title, items, onClose }: { title: string; item
       fileUrl={(v) => apiUrl("/download", { bucket: of(v).bucketId, key: of(v).key, inline: 1 })}
       previewUrl={(v) => apiUrl("/preview", { bucket: of(v).bucketId, key: of(v).key })}
       downloadUrl={(v) => apiUrl("/download", { bucket: of(v).bucketId, key: of(v).key })}
-      menu={(v) => [{ label: "Open file", icon: "external", href: fileHref(of(v).bucketName, of(v).key) }]}
+      menu={(v) => [{ label: OPEN_FILE, icon: "external", href: fileHref(of(v).bucketName, of(v).key) }]}
       archivedHint="Open it in its folder to bring it back from Archive. That takes minutes to hours."
     />
   );

@@ -128,12 +128,17 @@ function Versions({ d }: { d: Detail }) {
   );
 }
 
-export function InfoPanel({ d, onShare, showHistory = 0 }: { d: Detail; onShare?: () => void; showHistory?: number }) {
-  const [tab, setTab] = useState<InfoTab>(() => (showHistory ? "versions" : readTab()));
+export function InfoPanel({ d, onShare, showHistory = 0, showDetails = 0 }: { d: Detail; onShare?: () => void; showHistory?: number; showDetails?: number }) {
+  const [tab, setTab] = useState<InfoTab>(() => (showHistory > showDetails ? "versions" : showDetails ? "details" : readTab()));
   const [asked, setAsked] = useState(showHistory);
+  const [askedDetails, setAskedDetails] = useState(showDetails);
   if (showHistory !== asked) {
     setAsked(showHistory);
     if (showHistory) setTab("versions");
+  }
+  if (showDetails !== askedDetails) {
+    setAskedDetails(showDetails);
+    if (showDetails) setTab("details");
   }
   const hasVersions = d.versions.length > 1 || (!!showHistory && d.role === "owner");
   const shares = d.can.share ? d.shares : undefined;
@@ -154,7 +159,7 @@ export function InfoPanel({ d, onShare, showHistory = 0 }: { d: Detail; onShare?
       panelClassName="pt-3"
       items={[
         { value: "details", label: "Details", icon: "info", content: <DetailsWithTags d={d} /> },
-        ...(hasVersions ? [{ value: "versions" as const, label: "Versions", icon: "versions" as const, count: d.versions.length || undefined, content: <Versions d={d} /> }] : []),
+        ...(hasVersions ? [{ value: "versions" as const, label: "History", icon: "versions" as const, count: d.versions.length || undefined, content: <Versions d={d} /> }] : []),
         ...(shares
           ? [{ value: "access" as const, label: "Access", icon: "group" as const, count: shares.length || undefined, content: <AccessList shares={shares} onShare={onShare} /> }]
           : []),

@@ -53,8 +53,12 @@ export function previewMode(d: Detail, failed: boolean): PreviewMode {
 
 const EDITABLE_IMAGES = /\.(jpe?g|png|webp|avif|tiff?)$/i;
 
+export function editablePicture(f: { name: string; kind: string; size: number }) {
+  return f.kind === "image" && EDITABLE_IMAGES.test(f.name) && f.size <= 60 * 1024 ** 2;
+}
+
 export function canEditImage(d: Detail) {
-  return d.can.modify && !!d.viewUrl && d.kind === "image" && (d.restore === "none" || d.restore === "restored") && EDITABLE_IMAGES.test(d.name) && d.size <= 60 * 1024 ** 2;
+  return d.can.modify && !!d.viewUrl && (d.restore === "none" || d.restore === "restored") && editablePicture(d);
 }
 
 export function previewUrl(d: Detail) {

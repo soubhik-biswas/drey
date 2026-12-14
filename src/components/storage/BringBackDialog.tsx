@@ -80,7 +80,7 @@ export function BringBackDialog({
     <Dialog
       open
       onOpenChange={(o) => !o && onClose()}
-      title="Bring it back"
+      title="Bring back"
       description={s ? `A copy comes out of ${place} for as long as you pick, then it goes back.` : undefined}
       footer={
         <>

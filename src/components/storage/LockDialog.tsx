@@ -79,7 +79,7 @@ export function LockDialog({ bucketId, fileKey, name, onClose, onDone }: { bucke
     <Dialog
       open
       onOpenChange={(o) => !o && onClose()}
-      title={done ? "Locked" : folder ? "Lock a whole folder" : "Lock until a date"}
+      title={done ? "Locked" : folder ? "Lock the whole folder" : "Lock until a date"}
       description={done ? undefined : folder ? `${name}${s?.bytes !== undefined ? ` · ${formatBytes(s.bytes)}` : ""}` : name}
       footer={
         <>
