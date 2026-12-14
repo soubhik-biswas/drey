@@ -10,6 +10,7 @@ import { keepUndo, tray } from "@/client/tray";
 import { filesFromDrop } from "@/client/uploader";
 import { downloadItems, saveToFolder } from "@/client/download";
 import { isStarShortcut, setStarred, starPending } from "@/client/stars";
+import { KEYS } from "@/client/shortcuts";
 import { fileHref, folderHref } from "@/client/format";
 import { fadeSwap, reducedMotion, reflow, removeRows, riseIn } from "@/client/motion";
 import { Banner, Button, Fab, Icon, Sheet, cn, toast, useMediaQuery, type MenuEntry } from "@/components/ui";
@@ -498,7 +499,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
         entries.push(
           { label: "Move", icon: "move", onSelect: () => (only(key), openPanel("move", key)) },
           { label: "Copy", icon: "copy", onSelect: () => (only(key), openPanel("copy", key)) },
-          { label: "Rename", icon: "rename", shortcut: "F2", onSelect: () => startRename(key) },
+          { label: "Rename", icon: "rename", shortcut: KEYS.rename, onSelect: () => startRename(key) },
         );
         if (folder) entries.push({ label: "Colour and emoji", icon: "palette", onSelect: () => (only(key), openPanel("look", key)) });
         if (owner) keeping.push({ label: file?.archived ? "Change where it’s kept" : "Store for less", icon: "archive", onSelect: () => (only(key), openPanel("storage", key)) });
@@ -650,14 +651,14 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
   keysRef.current = (e) => {
     const a = document.activeElement;
     if (e.defaultPrevented || !data || a?.matches("input:not([type='checkbox']), textarea, select, [contenteditable='true']")) return;
-    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "a") {
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === KEYS.selectAll) {
       if (!order.length || !(a === document.body || itemsRef.current?.contains(a))) return;
       e.preventDefault();
       setSelected(new Set(order));
     } else if (e.key === "Escape" && selected.size && !panel && !document.querySelector("[role='menu'], [role='dialog'], [role='alertdialog']")) {
       e.preventDefault();
       setSelected(new Set());
-    } else if (e.key === "F2" && data.can.modify && !renaming) {
+    } else if (e.key === KEYS.rename && data.can.modify && !renaming) {
       const key = (a instanceof HTMLElement ? a.closest<HTMLElement>("[data-key]")?.dataset.key : undefined) ?? single;
       if (!key || files.find((f) => f.key === key)?.lockedUntil) return;
       e.preventDefault();

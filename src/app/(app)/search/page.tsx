@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { api, errorText } from "@/client/api";
+import { KEYS } from "@/client/shortcuts";
 import { Banner, Button, EmptyState, Icon, IconButton, Kbd, PageHeader, SkeletonRows, Spinner } from "@/components/ui";
 import { useShortcutLabel } from "@/components/shell/palette-store";
 import { ContentResults, FilterMenu, NameResults, PhotoResults, SectionLabel, hasPhotoTile, type FilterOption, type Hit } from "@/components/search/SearchParts";
@@ -56,7 +57,7 @@ export default function SearchPage() {
     );
     api<{ buckets: { id: number; name: string }[] }>("/buckets").then((r) => setBuckets(r.buckets), () => {});
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === KEYS.palette) {
         e.preventDefault();
         input.current?.focus();
       }

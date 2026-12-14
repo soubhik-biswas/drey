@@ -6,6 +6,7 @@ import { api, ApiError, apiUrl, errorText, getLinkToken } from "@/client/api";
 import { fileHref, folderHref, formatBytes, formatDay } from "@/client/format";
 import { duration, gsap, reducedMotion } from "@/client/motion";
 import { isStarShortcut, setStarred, starPending } from "@/client/stars";
+import { KEYS } from "@/client/shortcuts";
 import {
   Banner,
   Button,
@@ -185,8 +186,8 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || panel !== null || (infoOpen && !wide)) return;
       if (e.target instanceof Element && e.target.closest(KEY_OWNERS)) return;
-      if (e.key === "ArrowLeft" && d.prev) router.push(l.file(d.bucket.name, d.prev));
-      if (e.key === "ArrowRight" && d.next) router.push(l.file(d.bucket.name, d.next));
+      if (e.key === KEYS.prev && d.prev) router.push(l.file(d.bucket.name, d.prev));
+      if (e.key === KEYS.next && d.next) router.push(l.file(d.bucket.name, d.next));
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

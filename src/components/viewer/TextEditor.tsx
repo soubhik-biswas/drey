@@ -4,6 +4,7 @@ import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useSta
 import { useRouter } from "next/navigation";
 import { ApiError, api, errorText, getLinkToken } from "@/client/api";
 import { formatRelative, formatWhen } from "@/client/format";
+import { KEYS } from "@/client/shortcuts";
 import { Banner, Button, Icon, Kbd, Menu, Segmented, Spinner, cn, fileKind, useMediaQuery } from "@/components/ui";
 import type { Detail } from "./detail";
 import { Markdown } from "./markdown";
@@ -121,7 +122,7 @@ export function TextEditor({ d, readOnly }: { d: Detail; readOnly: boolean }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === KEYS.save) {
         e.preventDefault();
         if (latest.current.value !== latest.current.saved && latest.current.status !== "conflict") void save();
       }

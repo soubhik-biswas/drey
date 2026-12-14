@@ -6,6 +6,7 @@ import { Dialog as BaseDialog } from "@base-ui/react/dialog";
 import { api, apiUrl, errorText } from "@/client/api";
 import { fileHref, folderHref } from "@/client/format";
 import { paletteIn } from "@/client/motion";
+import { KEYS } from "@/client/shortcuts";
 import { PathTail } from "@/components/admin/PathText";
 import { Button, FileIcon, Icon, Kbd, Spinner, cn, fileKind, iconButtonClass, type IconName } from "@/components/ui";
 import { useSingleDialog } from "@/components/ui/dialog-stack";
@@ -60,7 +61,7 @@ export function CommandPalette({ role, storage }: { role: Role; storage: { id: n
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k" && !location.pathname.startsWith("/search")) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === KEYS.palette && !location.pathname.startsWith("/search")) {
         e.preventDefault();
         togglePalette();
       }
