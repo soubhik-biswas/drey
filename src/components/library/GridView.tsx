@@ -10,6 +10,7 @@ import { fileDate, plural, storageState } from "./util";
 import { StarMark } from "./Star";
 import { namesBut } from "./handling";
 import { RenameField } from "./RenameField";
+import { FOLDER_EDGE, FolderCover } from "./FolderCover";
 
 export const GridView = memo(function GridView({ bucketName, links, folders, files, selected, onToggle, rowMenu, thumbUrl, tagIndex, renaming }: ItemsViewProps) {
   const any = selected.size > 0;
@@ -24,7 +25,7 @@ export const GridView = memo(function GridView({ bucketName, links, folders, fil
               if (renaming?.key === f.key)
                 return (
                   <li key={f.key} data-key={f.key} data-flip-id={f.key} className="flex min-h-16 items-center gap-3 rounded-lg border border-link bg-surface px-3.5 py-3">
-                    <FileIcon kind="folder" />
+                    <FolderCover folder={f} thumbUrl={thumbUrl} />
                     <RenameField name={f.name} folder taken={namesBut(folders, f.key)} renaming={renaming} className="flex-1" />
                   </li>
                 );
@@ -35,14 +36,14 @@ export const GridView = memo(function GridView({ bucketName, links, folders, fil
                   data-flip-id={f.key}
                   className={cn(
                     "group flex min-h-16 items-center gap-3 rounded-lg border px-3.5 py-3 transition-colors duration-(--duration-instant) ease-drey",
-                    on ? "border-link bg-selected" : "border-line bg-surface hover:bg-sunken",
+                    on ? "border-link bg-selected" : cn(f.look?.color ? FOLDER_EDGE[f.look.color] : "border-line", "bg-surface hover:bg-sunken"),
                   )}
                 >
                   <span className={selectBoxClass(on, any)}>
                     <Checkbox checked={on} onCheckedChange={() => onToggle(f.key)} aria-label={`Select ${f.name}`} />
                   </span>
                   <Link href={links.folder(bucketName, f.key)} className="flex min-w-0 flex-1 items-center gap-3 rounded-sm text-ink no-underline">
-                    <FileIcon kind="folder" />
+                    <FolderCover folder={f} thumbUrl={thumbUrl} />
                     <span className="flex min-w-0 flex-col">
                       <MiddleEllipsis text={f.name} className="text-body font-semibold text-ink" />
                       <span className="text-caption font-normal text-muted ellipsis">

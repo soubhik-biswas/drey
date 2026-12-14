@@ -1,4 +1,20 @@
-export type Folder = { key: string; name: string; items: number; bytes: number; lastModified: number | null; shared: number; starred?: boolean; archived?: boolean };
+export type FolderColor = "files" | "photos" | "sharing" | "protect" | "manage";
+
+export type FolderLook = { color?: FolderColor; emoji?: string };
+
+export type Folder = {
+  key: string;
+  name: string;
+  items: number;
+  bytes: number;
+  lastModified: number | null;
+  shared: number;
+  starred?: boolean;
+  archived?: boolean;
+  covers?: string[];
+  kinds?: string[];
+  look?: FolderLook;
+};
 
 export type FileItem = {
   key: string;
