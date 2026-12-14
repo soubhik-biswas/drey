@@ -9,6 +9,7 @@ export { RadioGroup, Segmented, type RadioGroupProps, type RadioOption, type Seg
 export { Dialog, DialogClose, ConfirmDialog, type DialogProps, type DialogSize, type ConfirmDialogProps } from "./Dialog";
 export { closeOpenDialog } from "./dialog-stack";
 export { Sheet, type SheetProps } from "./Sheet";
+export { Leave, useKept, useLeave, type LeaveProps } from "./Leave";
 export { Menu, type MenuProps, type MenuEntry, type MenuAction } from "./Menu";
 export { Popover, type PopoverProps } from "./Popover";
 export { Tooltip, type TooltipProps } from "./Tooltip";

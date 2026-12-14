@@ -88,7 +88,7 @@ export function SelectionBar({
     <div
       role="region"
       aria-label="Selection"
-      className="fixed inset-x-3 bottom-[calc(var(--bottombar-height)+12px+var(--safe-bottom)+var(--tray-height,0px))] z-30 flex items-center gap-1.5 rounded-lg bg-ink p-2 pl-4 text-paper shadow-xl motion-safe:animate-rise-in max-md:flex-wrap md:inset-x-auto md:bottom-[calc(28px+var(--safe-bottom)+var(--tray-height,0px))] md:left-1/2 md:w-max md:max-w-[calc(100vw-48px)] md:-translate-x-1/2"
+      className="fixed inset-x-3 bottom-[calc(var(--bottombar-height)+12px+var(--safe-bottom)+var(--tray-height,0px))] z-30 flex items-center gap-1.5 rounded-lg bg-ink p-2 pl-4 text-paper shadow-xl motion-safe:animate-rise-in motion-safe:group-data-[leaving]/leave:animate-leave max-md:flex-wrap md:inset-x-auto md:bottom-[calc(28px+var(--safe-bottom)+var(--tray-height,0px))] md:left-1/2 md:w-max md:max-w-[calc(100vw-48px)] md:-translate-x-1/2"
     >
       <p className="mr-2.5 shrink-0 font-semibold max-md:min-w-0 max-md:flex-1 max-md:text-small" aria-live="polite">
         {count.toLocaleString()} selected <span className="font-normal text-paper/70">· {formatBytes(bytes)}</span>

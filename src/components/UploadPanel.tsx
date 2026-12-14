@@ -5,7 +5,7 @@ import { uploads, type UploadJob } from "@/client/uploader";
 import { formatBytes } from "@/client/format";
 import { riseIn } from "@/client/motion";
 import { entryText, tray, trayHeading, type TrayEntry } from "@/client/tray";
-import { Button, Icon, IconButton, Progress, ProgressRing, cn, useMediaQuery } from "@/components/ui";
+import { Button, Icon, IconButton, Progress, ProgressRing, cn, useKept, useLeave, useMediaQuery } from "@/components/ui";
 import { TrayRow } from "@/components/upload/TrayRow";
 import { UploadRow } from "@/components/upload/UploadRow";
 
@@ -45,11 +45,16 @@ function folderName(jobs: UploadJob[]) {
 }
 
 export function UploadPanel({ bottomBar = true, viewerBar = false }: { bottomBar?: boolean; viewerBar?: boolean } = {}) {
-  const jobs = useUploads();
+  const liveJobs = useUploads();
+  const liveEntries = useTray();
+  const live = liveJobs.length > 0 || liveEntries.length > 0;
+  const leaving = useLeave(live);
+  // The last list stays on screen while the emptied tray leaves.
+  const jobs = useKept(liveJobs, live);
+  const entries = useKept(liveEntries, live);
   const m = uploads();
   const active = jobs.filter((j) => ["queued", "starting", "uploading"].includes(j.status));
   const t = tray();
-  const entries = useTray();
   const narrow = useMediaQuery("(max-width: 767px)");
   const [fold, setFold] = useState<boolean | null>(null);
   // With nothing uploading, a phone shows the one-line header until it is opened.
@@ -59,7 +64,7 @@ export function UploadPanel({ bottomBar = true, viewerBar = false }: { bottomBar
   const seen = useRef(new Set<string>());
   const tweens = useRef<{ kill: () => void }[]>([]);
   const trayRef = useRef<HTMLElement>(null);
-  const shown = jobs.length > 0 || entries.length > 0;
+  const shown = live || leaving;
   // Undo takes its own button away, and the whole tray with it when that was the last row.
   const parkFocus = () => {
     if (jobs.length + entries.length < 2) return document.getElementById("main")?.focus({ preventScroll: true });
@@ -156,8 +161,10 @@ export function UploadPanel({ bottomBar = true, viewerBar = false }: { bottomBar
     <aside
       ref={trayRef}
       aria-label="Uploads and background work"
+      data-leaving={leaving ? "" : undefined}
+      inert={leaving}
       className={cn(
-        "fixed z-(--layer-tray) flex flex-col overflow-hidden border border-line bg-surface text-body text-ink motion-safe:animate-rise-in",
+        "fixed z-(--layer-tray) flex flex-col overflow-hidden border border-line bg-surface text-body text-ink motion-safe:animate-rise-in motion-safe:data-[leaving]:animate-leave",
         "max-md:inset-x-0 max-md:rounded-t-[24px] max-md:border-x-0 max-md:border-b-0 max-md:shadow-[0_-12px_40px_rgba(20,27,43,.18)]",
         bottomBar
           ? "max-md:bottom-[calc(var(--bottombar-height)+var(--safe-bottom))]"

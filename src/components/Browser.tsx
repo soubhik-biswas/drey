@@ -13,7 +13,7 @@ import { isStarShortcut, setStarred, starPending } from "@/client/stars";
 import { KEYS } from "@/client/shortcuts";
 import { fileHref, folderHref } from "@/client/format";
 import { fadeSwap, reducedMotion, reflow, removeRows, riseIn } from "@/client/motion";
-import { Banner, Button, Fab, Icon, Sheet, cn, toast, useMediaQuery, type MenuEntry } from "@/components/ui";
+import { Banner, Button, Fab, Icon, Leave, Sheet, cn, toast, useMediaQuery, type MenuEntry } from "@/components/ui";
 import { ShareDialog } from "./ShareDialog";
 import { useShortcutAbilities } from "./shell/shortcut-store";
 import type { BrowserLinks, FileItem, Listing, Panel, Sort, ViewMode } from "./library/types";
@@ -963,7 +963,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
             </Banner>
           )}
 
-          {panel === "folder" && (
+          <Leave show={panel === "folder"} cut={!!panel}>
             <NewFolderPanel
               where={where}
               busy={busy}
@@ -976,19 +976,21 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
                 })
               }
             />
-          )}
-          {panel === "look" && target?.endsWith("/") && (
-            <FolderLookPanel
-              key={target}
-              bucketId={bucketId}
-              folderKey={target}
-              name={nameOfKey(target)}
-              look={data.folders.find((f) => f.key === target)?.look ?? {}}
-              onChange={(look) => setData((d) => d && { ...d, folders: d.folders.map((f) => (f.key === target ? { ...f, look } : f)) })}
-              onClose={closePanel}
-            />
-          )}
-          {panel === "delete" && (
+          </Leave>
+          <Leave cut={!!panel}>
+            {panel === "look" && target?.endsWith("/") && (
+              <FolderLookPanel
+                key={target}
+                bucketId={bucketId}
+                folderKey={target}
+                name={nameOfKey(target)}
+                look={data.folders.find((f) => f.key === target)?.look ?? {}}
+                onChange={(look) => setData((d) => d && { ...d, folders: d.folders.map((f) => (f.key === target ? { ...f, look } : f)) })}
+                onClose={closePanel}
+              />
+            )}
+          </Leave>
+          <Leave show={panel === "delete"} cut={!!panel}>
             <DeletePanel
               keys={selectedKeys}
               bucketId={bucketId}
@@ -1027,7 +1029,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
                 })
               }
             />
-          )}
+          </Leave>
           {panel === "share" && (
             <ShareDialog
               bucketId={bucketId}
@@ -1042,23 +1044,25 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
               }}
             />
           )}
-          {panel === "ask-move" && target && (
-            <AskMovePanel
-              key={target}
-              bucketId={bucketId}
-              itemKey={target}
-              name={nameOfKey(target)}
-              onClose={closePanel}
-              onCancelled={loadAsked}
-              onDone={(text) => {
-                setPanel(null);
-                setSelected(new Set());
-                setNotice(text);
-                restoreFocus();
-                loadAsked();
-              }}
-            />
-          )}
+          <Leave cut={!!panel}>
+            {panel === "ask-move" && target && (
+              <AskMovePanel
+                key={target}
+                bucketId={bucketId}
+                itemKey={target}
+                name={nameOfKey(target)}
+                onClose={closePanel}
+                onCancelled={loadAsked}
+                onDone={(text) => {
+                  setPanel(null);
+                  setSelected(new Set());
+                  setNotice(text);
+                  restoreFocus();
+                  loadAsked();
+                }}
+              />
+            )}
+          </Leave>
           {(panel === "storage" || panel === "rule") && target && (
             <StorageSheet
               initialView={panel === "rule" ? "rule" : "move"}
@@ -1190,7 +1194,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
         </div>
       )}
 
-      {selectedKeys.length > 0 && (
+      <Leave show={selectedKeys.length > 0}>
         <SelectionBar
           count={selectedKeys.length}
           bytes={selectedBytes}
@@ -1210,7 +1214,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
             restoreFocus(firstSelected);
           }}
         />
-      )}
+      </Leave>
 
       <p role="status" className="sr-only">
         {said}

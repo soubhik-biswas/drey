@@ -27,6 +27,7 @@
 @theme {
   --animate-tick: tick-draw var(--duration-instant) var(--ease-drey) both;
   --animate-rise-in: rise-in var(--duration-base) var(--ease-drey) both;
+  --animate-leave: leave-out var(--duration-instant) var(--ease-exit) both;
   --animate-drain: drain var(--toast-time, 6s) linear both;
 
   @keyframes tick-draw {
@@ -39,6 +40,12 @@
   }
   @keyframes rise-in {
     from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+  @keyframes leave-out {
+    to {
       opacity: 0;
       transform: translateY(6px);
     }

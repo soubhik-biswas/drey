@@ -78,7 +78,7 @@ export function InlinePanel({ title, description, tone = "neutral", icon, footer
   return (
     <section
       className={cn(
-        "rounded-lg border border-line bg-surface p-5 shadow-sm motion-safe:animate-rise-in max-sm:p-4",
+        "rounded-lg border border-line bg-surface p-5 shadow-sm motion-safe:animate-rise-in motion-safe:group-data-[leaving]/leave:animate-leave max-sm:p-4",
         className,
       )}
     >
