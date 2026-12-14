@@ -4,6 +4,7 @@
 
 ### Added
 
+- Cloudflare R2 buckets can be connected alongside Amazon S3: pick Cloudflare R2, paste the bucket's S3 API address and an API token's keys. Recently deleted, Archive, Deep freeze, folder rules and locks are off on R2, since R2 has none of them, and the Cost page uses R2's prices. A connected S3 storage can move to an R2 copy of itself from Settings › Storage › Edit access, keeping its tags, albums, stars and shares; Drey refuses while files are missing from the copy. See docs/cloudflare-r2.md.
 - Places are named after the nearest town ("Kolkata, India", or "Near Contai, India" when it is further off), from a list kept inside Drey, so a photo's location is never sent anywhere. A place far from any town keeps its folder's name and says so.
 - Selection bars and inline panels on Photos, photo search, albums and Clean up fade out instead of vanishing, and the Library selection bar fades at the edge when its actions scroll sideways on a phone.
 - A move that stops part way is recorded in Activity with how many files made it.

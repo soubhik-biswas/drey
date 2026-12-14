@@ -108,7 +108,7 @@ cp .env.example .env.local
 npm run dev
 ```
 
-Open http://localhost:3000 and follow setup. You need a real S3 bucket and a key with the [IAM policy in docs/iam-policy.md](docs/iam-policy.md). Setup adds the CORS rule for `DREY_PUBLIC_URL` (for local work, `http://localhost:3000`).
+Open http://localhost:3000 and follow setup. You need a real Amazon S3 bucket and a key with the [IAM policy in docs/iam-policy.md](docs/iam-policy.md), or a Cloudflare R2 bucket and an API token ([docs/cloudflare-r2.md](docs/cloudflare-r2.md)). Setup adds the CORS rule for `DREY_PUBLIC_URL` (for local work, `http://localhost:3000`).
 
 Optional tools on the server: `ffmpeg` for video posters, `pdftoppm` and `pdftotext` (poppler-utils) for PDF thumbnails and PDF search, and `tesseract` (the package `tesseract-ocr`) for text in photos. The Docker image includes all of them. Settings › General shows which ones Drey found and how to add a missing one.
 
@@ -120,7 +120,7 @@ cp .env.example .env    # set DREY_DOMAIN and DREY_PUBLIC_URL
 docker compose up -d
 ```
 
-Caddy gets an HTTPS certificate for your domain. Open the address, create the owner account and connect your bucket. The database, thumbnails and generated secret live in the `drey-data` volume; back it up to keep shares and guest accounts. Files themselves are only ever in S3.
+Caddy gets an HTTPS certificate for your domain. Open the address, create the owner account and connect your bucket. The database, thumbnails and generated secret live in the `drey-data` volume; back it up to keep shares and guest accounts. Files themselves are only ever in your bucket.
 
 ## Settings
 
@@ -184,13 +184,13 @@ The tests run every flow against an in-memory fake of S3 (`tests/fake-s3.ts`) th
 
 ## Questions
 
-**What does it cost?** Drey is free. You pay Amazon for storage and transfer in your own AWS account, and for wherever you run it.
+**What does it cost?** Drey is free. You pay Amazon or Cloudflare for storage and transfer in your own account, and for wherever you run it.
 
 **What if I lose the database?** Your files are safe in the bucket. Connect it again and Drey re-indexes it. Shares and guest accounts live in the database, so back it up if you want to keep them.
 
 **Can I keep using the bucket with other tools?** Yes. Files keep their real paths. Changes made outside Drey show up when you open the folder, and everywhere after the next scan.
 
-**Other S3-compatible storage?** Not yet. Amazon S3 only.
+**Other S3-compatible storage?** Amazon S3 and Cloudflare R2. R2 has no versioning, Archive or locks, so those parts of Drey are off there; [docs/cloudflare-r2.md](docs/cloudflare-r2.md) has the details and how to move a bucket from S3 to R2 without losing tags, albums or shares.
 
 **Can I get deleted files back?** If versioning is on, deleted files stay in Recently deleted until your lifecycle rules remove them. Setup checks this for you.
 
