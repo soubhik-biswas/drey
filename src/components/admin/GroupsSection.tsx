@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { formatEnds, ROLE_LABEL, ROLE_TEXT } from "@/client/format";
+import { jumpTo } from "@/client/hash";
 import type { Share } from "@/components/ShareDialog";
 import { FolderChoice } from "@/components/sharing/FolderChoice";
 import {
@@ -409,7 +410,7 @@ export function GroupsSection({ version }: { version: number }) {
     void load();
   }, [version]);
   useEffect(() => {
-    if (data && location.hash === "#groups") document.getElementById("groups")?.scrollIntoView({ block: "start" });
+    if (data && location.hash === "#groups") jumpTo(document.getElementById("groups"));
   }, [!!data]);
 
   return (

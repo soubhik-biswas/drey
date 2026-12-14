@@ -43,9 +43,10 @@ export function BlockedAddresses({
   const section = useRef<HTMLElement>(null);
   const input = useRef<HTMLInputElement>(null);
 
+  const loaded = !!blocked;
   useEffect(() => {
-    if (blocked && location.hash === "#blocked") jumpTo(section.current);
-  }, [blocked]);
+    if (loaded && location.hash === "#blocked") jumpTo(section.current);
+  }, [loaded]);
 
   const add = async (e: React.FormEvent) => {
     e.preventDefault();
