@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { formatWhen } from "@/client/format";
 import { usePageClock } from "@/client/page-clock";
 import { Banner, Button } from "@/components/ui";
 import { useAccessSummary } from "./AccessTabs";
+import { putAway, stillShown, unseenAnswers, type Answer, type AskedRequest, type RequestUpdates as RequestUpdatesSent } from "./request-updates";
 
 export function AccessInbox() {
   const s = useAccessSummary();
@@ -65,19 +66,27 @@ export function AccessInbox() {
   );
 }
 
-type Mine = { id: number; status: "open" | "approved" | "declined"; targetName: string; decidedAt: number | null; seen: boolean };
+const Sent = createContext<RequestUpdatesSent | null>(null);
+
+// The answers read while the page was drawn, so they are in place before the list under them.
+export function RequestUpdatesSeed({ value, children }: { value: RequestUpdatesSent | null; children: React.ReactNode }) {
+  return <Sent.Provider value={value}>{children}</Sent.Provider>;
+}
 
 export function RequestUpdates() {
-  const [items, setItems] = useState<Mine[]>([]);
-  const [owner, setOwner] = useState("The owner");
+  const sent = useContext(Sent);
+  const clock = usePageClock();
+  const [items, setItems] = useState<Answer[]>(() => stillShown(sent?.requests ?? []));
+  const [first] = useState(items);
+  const [owner, setOwner] = useState(sent?.ownerName ?? "The owner");
   const [error, setError] = useState("");
   useEffect(() => {
     let live = true;
-    api<{ ownerName: string | null; requests: Mine[] }>("/access/requests/mine").then(
+    api<{ ownerName: string | null; requests: AskedRequest[] }>("/access/requests/mine").then(
       (r) => {
         if (!live) return;
         if (r.ownerName) setOwner(r.ownerName);
-        setItems(r.requests.filter((q) => q.status !== "open" && !q.seen));
+        setItems(unseenAnswers(r.requests));
       },
       () => {},
     );
@@ -89,7 +98,9 @@ export function RequestUpdates() {
   const dismiss = async () => {
     setError("");
     try {
-      await api("/access/requests/seen", { body: { ids: items.map((i) => i.id) } });
+      const ids = items.map((i) => i.id);
+      await api("/access/requests/seen", { body: { ids } });
+      putAway(ids);
       setItems([]);
     } catch (err) {
       setError(errorText(err));
@@ -101,10 +112,11 @@ export function RequestUpdates() {
         <Banner
           key={i.id}
           tone={i.status === "approved" ? "ok" : "neutral"}
+          still={first.some((f) => f.id === i.id)}
           title={i.status === "approved" ? `${owner} said yes to ${i.targetName}` : `${owner} said no to ${i.targetName}`}
         >
           {i.status === "approved" ? "It’s in your list below." : "You can ask again from the folder if something changed."}
-          {i.decidedAt ? ` Answered ${formatWhen(i.decidedAt, { style: "sentence" })}.` : ""}
+          {i.decidedAt ? ` Answered ${formatWhen(i.decidedAt, { style: "sentence", ...clock })}.` : ""}
         </Banner>
       ))}
       <div className="flex items-center gap-3">

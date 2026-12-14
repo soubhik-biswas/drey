@@ -171,6 +171,13 @@ export function myRequests(userId: number) {
     .all(userId) as (RequestRow & { bucket_name: string })[];
 }
 
+// The owner's answers this person has not yet been shown, for a page that draws them straight away.
+export function unseenAnswers(userId: number) {
+  return myRequests(userId)
+    .filter((r) => r.status !== "open" && !r.seen_at)
+    .map((r) => ({ id: r.id, status: r.status as "approved" | "declined", targetName: targetLabel(r.bucket_name, r.target), decidedAt: r.decided_at }));
+}
+
 export function markRequestsSeen(userId: number, ids: number[]) {
   const stmt = getDb().prepare("update access_requests set seen_at = ? where id = ? and user_id = ? and status != 'open'");
   for (const id of ids.slice(0, 100)) stmt.run(now(), id, userId);
