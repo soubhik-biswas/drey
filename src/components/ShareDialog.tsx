@@ -30,7 +30,7 @@ import { PausedMark } from "@/components/sharing/PausedMark";
 import { RoleSelect, ShareManage, useShareActions } from "@/components/sharing/ShareManage";
 import { DAY, endsPhrase, isOver, lastUsed, lastUsedTitle, linkCounts, roleOf, whoOf } from "@/components/sharing/text";
 import { EndsPresets } from "@/components/sharing/AccessFields";
-import { coveredBy, coverNote } from "@/components/sharing/access-tree";
+import { coverNote, coverOf } from "@/components/sharing/access-tree";
 import { RequestForm } from "@/components/requests/RequestForm";
 
 export type Share = {
@@ -215,7 +215,7 @@ export function ShareDialog({
       .then(([r, a]) => (setShares(r.shares), setAbove(a.shares), setOwner(r.owner), setMail(r.mail !== false)))
       .catch((err) => setLoadError(errorText(err)));
   };
-  const noteFor = (s: Share) => coverNote(s, coveredBy(above.filter((a) => sameWho(a, s)), s.bucketId, s.target))?.text;
+  const noteFor = (s: Share) => coverNote(s, coverOf(above.filter((a) => sameWho(a, s)), s))?.text;
 
   useEffect(() => {
     void load();

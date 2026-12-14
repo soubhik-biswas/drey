@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { Badge, Button, Icon } from "@/components/ui";
-import { buildAccessTree, coveredBy, coverNote, type AccessItem, type AccessNode } from "./access-tree";
+import { buildAccessTree, coverNote, coverOf, type AccessItem, type AccessNode } from "./access-tree";
 import { EndDateChoice } from "./EndDateChoice";
 import { PausedMark } from "./PausedMark";
 import { EndSharingConfirm, RoleSelect, useShareActions } from "./ShareManage";
@@ -29,7 +29,7 @@ export function AccessRow({
   const [panel, setPanel] = useState<"ends" | "stop" | null>(null);
   const over = isOver(item);
   const readOnly = !!item.via;
-  const note = coverNote(item, coveredBy(all, item.bucketId, item.target, { except: item.id }));
+  const note = coverNote(item, coverOf(all, item));
   const toggle = (p: "ends" | "stop") => setPanel(panel === p ? null : p);
 
   return (

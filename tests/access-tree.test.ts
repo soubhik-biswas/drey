@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildAccessTree, coveredBy, coverNote, coverPhrase, itemsOf, type AccessItem, type AccessNode } from "@/components/sharing/access-tree";
+import { buildAccessTree, coveredBy, coverNote, coverOf, coverPhrase, itemsOf, liftedBy, type AccessItem, type AccessNode } from "@/components/sharing/access-tree";
 
 const DAY = 86400_000;
 const SOON = Date.now() + 30 * DAY;
@@ -134,5 +134,70 @@ describe("what already covers a place", () => {
     expect(coverNote(child, sooner)?.text).toMatch(/^Already covered: Viewer through Photos until /);
     const lower = coveredBy([item("Photos/", "viewer"), item("Photos/2026/", "editor")], 1, "Photos/2026/", { above: true });
     expect(coverNote(item("Photos/2026/", "editor"), lower)).toBeNull();
+  });
+});
+
+describe("the role shown on a share", () => {
+  const WEEK = Date.now() + 7 * DAY;
+
+  it("takes a higher role from a folder above that lasts at least as long", () => {
+    const own = item("Photos/2026/", "viewer");
+    expect(liftedBy([item("Photos/", "editor"), own], own)).toMatchObject({ role: "editor", path: "Photos/" });
+    expect(liftedBy([item("", "uploader", { endsAt: SOON + DAY }), own], own)).toMatchObject({ role: "uploader", path: "" });
+  });
+
+  it("keeps the share's own role when the folder above ends first", () => {
+    const own = item("Photos/2026/", "viewer");
+    expect(liftedBy([item("Photos/", "editor", { endsAt: WEEK, status: "ending" }), own], own)).toBeNull();
+  });
+
+  it("passes over a higher role that ends first for a lower one that lasts", () => {
+    const own = item("Photos/2026/", "viewer");
+    const shares = [item("Photos/", "editor", { endsAt: WEEK }), item("", "uploader"), own];
+    expect(liftedBy(shares, own)).toMatchObject({ role: "uploader", path: "" });
+  });
+
+  it("is never lifted by a share that is paused, ended, no higher, or on the same place", () => {
+    const own = item("Photos/2026/", "viewer");
+    expect(liftedBy([item("Photos/", "editor", { status: "paused" }), own], own)).toBeNull();
+    expect(liftedBy([item("Photos/", "editor", { status: "ended", endsAt: Date.now() - DAY }), own], own)).toBeNull();
+    expect(liftedBy([item("Photos/", "viewer"), own], own)).toBeNull();
+    expect(liftedBy([item("Photos/2026/", "editor", { via: family }), own], own)).toBeNull();
+  });
+
+  it("leaves a share that has ended as it was", () => {
+    const own = item("Photos/2026/", "viewer", { status: "ended", endsAt: Date.now() - DAY });
+    expect(liftedBy([item("Photos/", "editor"), own], own)).toBeNull();
+  });
+});
+
+describe("what stands in for a share", () => {
+  const WEEK = Date.now() + 7 * DAY;
+
+  it("counts only shares that last long enough when asked", () => {
+    const items = [item("Photos/", "editor", { endsAt: WEEK }), item("", "viewer")];
+    expect(coveredBy(items, 1, "Photos/2026/")).toMatchObject({ role: "editor" });
+    expect(coveredBy(items, 1, "Photos/2026/", { lasting: SOON })).toMatchObject({ role: "viewer", path: "" });
+    expect(coveredBy(items, 1, "Photos/2026/", { lasting: SOON + DAY })).toBeNull();
+  });
+
+  it("never counts a paused share", () => {
+    expect(coveredBy([item("Photos/", "editor", { status: "paused" })], 1, "Photos/2026/")).toBeNull();
+  });
+
+  it("prefers one that lasts as long, so the share can be ended with nothing lost", () => {
+    const child = item("Photos/2026/", "viewer");
+    const shares = [item("Photos/", "editor", { endsAt: WEEK }), item("", "uploader"), child];
+    expect(coverOf(shares, child)).toMatchObject({ role: "uploader", path: "" });
+    expect(coverNote(child, coverOf(shares, child))).toEqual({ text: "Uploader on all of family-drive, so Viewer here has no effect.", endable: true });
+  });
+
+  it("falls back to one that ends first, and says until when", () => {
+    const child = item("Photos/2026/", "uploader");
+    const shares = [item("Photos/", "editor", { endsAt: WEEK }), item("", "viewer"), child];
+    const cover = coverOf(shares, child);
+    expect(cover).toMatchObject({ role: "editor", path: "Photos/" });
+    expect(coverNote(child, cover)?.endable).toBe(false);
+    expect(coverNote(child, cover)?.text).toMatch(/^Editor through Photos until .+, so Uploader here has no effect until then\.$/);
   });
 });

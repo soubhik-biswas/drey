@@ -24,6 +24,7 @@ const RANK: Record<string, number> = { viewer: 1, uploader: 2, editor: 3 };
 export const roleRank = (role: string) => RANK[role] ?? 0;
 
 const live = (s: Pick<Share, "status">) => s.status !== "ended" && s.status !== "stopped";
+const lifts = (s: Pick<Share, "status">) => live(s) && s.status !== "paused";
 const isFolder = (path: string) => path === "" || path.endsWith("/");
 const holds = (ancestor: string, path: string) => isFolder(ancestor) && path !== ancestor && path.startsWith(ancestor);
 
@@ -31,12 +32,16 @@ export function itemsOf(nodes: AccessNode[]): AccessItem[] {
   return nodes.flatMap((n) => [...n.items, ...itemsOf(n.children)]);
 }
 
+type CoverOptions = { except?: number; above?: boolean; lasting?: number };
+
 // The highest live role that reaches `target` from a folder above it, or from another share on the same place unless `above` is set.
-export function coveredBy(source: Coverable[] | AccessNode[], bucketId: number, target: string, opts: { except?: number; above?: boolean } = {}): Cover | null {
+// With `lasting`, only shares that run at least until then count.
+export function coveredBy(source: Coverable[] | AccessNode[], bucketId: number, target: string, opts: CoverOptions = {}): Cover | null {
   const items: Coverable[] = source.length && "children" in source[0] ? itemsOf(source as AccessNode[]) : (source as Coverable[]);
   let best: Coverable | null = null;
   for (const s of items) {
-    if (s.bucketId !== bucketId || s.id === opts.except || !live(s)) continue;
+    if (s.bucketId !== bucketId || s.id === opts.except || !lifts(s)) continue;
+    if (opts.lasting !== undefined && s.endsAt < opts.lasting) continue;
     if (!holds(s.target, target) && (opts.above || s.target !== target)) continue;
     if (!best || better(s, best)) best = s;
   }
@@ -49,6 +54,20 @@ export function coveredBy(source: Coverable[] | AccessNode[], bucketId: number, 
     via: best.via?.group.name,
     endsAt: best.endsAt,
   };
+}
+
+// What stands in for a share: one that reaches as far and lasts as long if there is one, else the highest role that reaches it for a while.
+export function coverOf(source: Coverable[] | AccessNode[], item: Coverable): Cover | null {
+  const lasting = coveredBy(source, item.bucketId, item.target, { except: item.id, lasting: item.endsAt });
+  if (lasting && roleRank(lasting.role) >= roleRank(item.role)) return lasting;
+  return coveredBy(source, item.bucketId, item.target, { except: item.id });
+}
+
+// A folder above lifts the role shown on a share only when it lasts at least as long, so the role and the end date shown together are both true.
+export function liftedBy(source: Coverable[] | AccessNode[], item: Coverable): Cover | null {
+  if (!live(item)) return null;
+  const cover = coveredBy(source, item.bucketId, item.target, { except: item.id, above: true, lasting: item.endsAt });
+  return cover && roleRank(cover.role) > roleRank(item.role) ? cover : null;
 }
 
 // Ties go to the nearest folder, then to the person's own share over a group's, then to the one that lasts longer.

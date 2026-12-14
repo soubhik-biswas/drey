@@ -21,10 +21,10 @@ export function GiveAccess({ email, who, access, onDone }: { email: string; who:
   const [open, setOpen] = useState(false);
   const bucket = picked ?? storage.buckets?.[0]?.id ?? null;
   const storageName = storage.buckets?.find((b) => b.id === bucket)?.name ?? "";
-  const cover = bucket && choice !== null && ends ? coveredBy(access, bucket, choice) : null;
+  const cover = bucket && choice !== null && ends ? coveredBy(access, bucket, choice, { lasting: fromDateInput(ends) }) : null;
   // Sharing the same place again would rewrite their own share there, which could lower its role or end it sooner.
   const own = choice !== null && access.find((a) => !a.via && a.bucketId === bucket && a.target === choice && a.status !== "ended" && a.status !== "stopped");
-  const adds = !cover || roleRank(cover.role) < roleRank(role) || cover.endsAt < fromDateInput(ends);
+  const adds = !cover || roleRank(cover.role) < roleRank(role);
 
   if (!open)
     return (
