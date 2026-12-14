@@ -84,6 +84,7 @@ export async function createFolder(bucket: BucketRow, parent: string, name: stri
     throw new HttpError(502, s3ErrorMessage(err), "s3_error");
   }
   indexFolder(bucket.id, key);
+  dropFolderLooks(bucket.id, key);
   return key;
 }
 

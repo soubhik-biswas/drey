@@ -167,6 +167,7 @@ async function fullScan(bucketId: number, opts: { rebuild?: boolean }) {
       d.prepare("delete from objects where bucket_id = ? and generation < ?").run(bucketId, generation);
       d.prepare("delete from folders where bucket_id = ? and generation < ?").run(bucketId, generation);
       d.prepare("delete from file_tags where bucket_id = ? and not exists (select 1 from objects o where o.bucket_id = file_tags.bucket_id and o.key = file_tags.key)").run(bucketId);
+      d.prepare("delete from folder_looks where bucket_id = ? and not exists (select 1 from folders f where f.bucket_id = folder_looks.bucket_id and f.prefix = folder_looks.prefix)").run(bucketId);
     });
     const after = (d.prepare("select count(*) as n from objects where bucket_id = ?").get(bucketId) as { n: number }).n;
     const added = Math.max(0, after - (previousTotal.n - removed));
@@ -250,6 +251,7 @@ export async function refreshPrefix(bucket: BucketRow, prefix: string, opts: { f
         d.prepare("delete from objects where bucket_id = ? and key >= ? and key < ?").run(bucket.id, r.prefix, rangeEnd(r.prefix));
         d.prepare("delete from folders where bucket_id = ? and prefix >= ? and prefix < ?").run(bucket.id, r.prefix, rangeEnd(r.prefix));
         d.prepare("delete from file_tags where bucket_id = ? and key >= ? and key < ?").run(bucket.id, r.prefix, rangeEnd(r.prefix));
+        d.prepare("delete from folder_looks where bucket_id = ? and prefix >= ? and prefix < ?").run(bucket.id, r.prefix, rangeEnd(r.prefix));
       }
     }
   });

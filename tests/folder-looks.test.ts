@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { Client, freshEnv, scan, setupOwner } from "./helpers";
 import type { FakeS3 } from "./fake-s3";
 import { MIGRATIONS, getDb } from "@/lib/db";
+import { setS3Factory } from "@/lib/s3";
 
 let fake: FakeS3;
 beforeEach(() => {
@@ -122,6 +123,101 @@ describe("a folder's colour and emoji", () => {
     expect((await owner.post("/files/delete", { bucket: bucketId, keys: ["Taxes/"] })).status).toBe(200);
     const left = getDb().prepare("select prefix from folder_looks order by prefix").all() as { prefix: string }[];
     expect(left.map((r) => r.prefix)).toEqual(["Other/"]);
+  });
+});
+
+const lookRows = () => (getDb().prepare("select prefix from folder_looks order by prefix").all() as { prefix: string }[]).map((r) => r.prefix);
+
+function removeOutsideDrey(prefix: string) {
+  const keys = fake.buckets.get("family-drive")!.keys;
+  for (const k of [...keys.keys()]) if (k.startsWith(prefix)) keys.delete(k);
+}
+
+async function threeColouredFolders() {
+  const { owner, bucketId } = await setupOwner(fake);
+  fake.put("family-drive", "Photos/a.jpg", "x");
+  fake.put("family-drive", "Photos/Goa/b.jpg", "x");
+  fake.put("family-drive", "Photos2/c.jpg", "x");
+  await scan(owner, bucketId);
+  await owner.post("/folders/look", { bucket: bucketId, key: "Photos/", color: "photos", emoji: "📷" });
+  await owner.post("/folders/look", { bucket: bucketId, key: "Photos/Goa/", emoji: "🏖️" });
+  await owner.post("/folders/look", { bucket: bucketId, key: "Photos2/", color: "files" });
+  expect(lookRows()).toEqual(["Photos/", "Photos/Goa/", "Photos2/"]);
+  return { owner, bucketId };
+}
+
+describe("a folder whose name starts like another's", () => {
+  it("keeps its own colour when the other one is deleted", async () => {
+    const { owner, bucketId } = await threeColouredFolders();
+    expect((await owner.post("/files/delete", { bucket: bucketId, keys: ["Photos/"] })).status).toBe(200);
+    expect(lookRows()).toEqual(["Photos2/"]);
+    expect((await card(owner, bucketId, "Photos2/"))?.look).toEqual({ color: "files" });
+  });
+
+  it("keeps its own colour when the other one is renamed, either way round", async () => {
+    const { owner, bucketId } = await threeColouredFolders();
+    expect((await owner.post("/files/rename", { bucket: bucketId, key: "Photos/", name: "Pictures" })).status).toBe(200);
+    expect(lookRows()).toEqual(["Photos2/", "Pictures/", "Pictures/Goa/"]);
+    expect((await owner.post("/files/rename", { bucket: bucketId, key: "Photos2/", name: "Picture" })).status).toBe(200);
+    expect(lookRows()).toEqual(["Picture/", "Pictures/", "Pictures/Goa/"]);
+    expect((await card(owner, bucketId, "Picture/"))?.look).toEqual({ color: "files" });
+    expect((await card(owner, bucketId, "Pictures/"))?.look).toEqual({ color: "photos", emoji: "📷" });
+  });
+});
+
+describe("a folder removed outside Drey", () => {
+  it("loses its colour when the folder above it is read again, and starts plain if it comes back", async () => {
+    const { owner, bucketId } = await threeColouredFolders();
+    removeOutsideDrey("Photos/");
+    expect((await owner.get(`/list?bucket=${bucketId}&prefix=&refresh=1`)).status).toBe(200);
+    expect(lookRows()).toEqual(["Photos2/"]);
+    fake.put("family-drive", "Photos/new.jpg", "x");
+    expect((await owner.get(`/list?bucket=${bucketId}&prefix=&refresh=1`)).status).toBe(200);
+    expect((await card(owner, bucketId, "Photos/"))?.look).toEqual({});
+    expect((await card(owner, bucketId, "Photos2/"))?.look).toEqual({ color: "files" });
+  });
+
+  it("loses its colour at the next full check of the storage, and the folders still there keep theirs", async () => {
+    const { owner, bucketId } = await threeColouredFolders();
+    removeOutsideDrey("Photos/Goa/");
+    await scan(owner, bucketId);
+    expect(lookRows()).toEqual(["Photos/", "Photos2/"]);
+    removeOutsideDrey("Photos/");
+    await scan(owner, bucketId);
+    expect(lookRows()).toEqual(["Photos2/"]);
+  });
+
+  it("keeps every colour when the records are rebuilt from scratch", async () => {
+    const { owner, bucketId } = await threeColouredFolders();
+    const { startScan } = await import("@/lib/indexer");
+    await startScan(bucketId, { rebuild: true });
+    expect(lookRows()).toEqual(["Photos/", "Photos/Goa/", "Photos2/"]);
+  });
+
+  it("keeps every colour when the storage cannot be reached", async () => {
+    const { owner, bucketId } = await threeColouredFolders();
+    setS3Factory(() => ({
+      send: async () => {
+        throw Object.assign(new Error("connect ETIMEDOUT"), { name: "TimeoutError" });
+      },
+      presign: async () => "",
+    }));
+    await scan(owner, bucketId);
+    await owner.get(`/list?bucket=${bucketId}&prefix=&refresh=1`);
+    expect(lookRows()).toEqual(["Photos/", "Photos/Goa/", "Photos2/"]);
+  });
+});
+
+describe("a new folder", () => {
+  it("starts plain even if a colour was left behind under its name", async () => {
+    const { owner, bucketId } = await setupOwner(fake);
+    fake.put("family-drive", "Other/b.pdf", "x");
+    await scan(owner, bucketId);
+    getDb().prepare("insert into folder_looks (bucket_id, prefix, parent, color, emoji, updated_at) values (?, 'Taxes/', '', 'manage', null, 1)").run(bucketId);
+    getDb().prepare("insert into folder_looks (bucket_id, prefix, parent, color, emoji, updated_at) values (?, 'Taxes/2026/', 'Taxes/', 'files', null, 1)").run(bucketId);
+    expect((await owner.post("/folders", { bucket: bucketId, prefix: "", name: "Taxes" })).status).toBe(200);
+    expect((await card(owner, bucketId, "Taxes/"))?.look).toEqual({});
+    expect(lookRows()).toEqual([]);
   });
 });
 
