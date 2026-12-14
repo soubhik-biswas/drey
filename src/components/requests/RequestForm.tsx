@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { formatEnds, fromDateInput, toDateInput } from "@/client/format";
 import { DEFAULT_FILE_LIMIT, DEFAULT_TOTAL_LIMIT } from "@/client/request-limits";
+import { deviceTimeZone, zoneLabel } from "@/client/time-zones";
 import { Banner, Button, Chip, Field, Icon, IconButton, Input, SectionTitle, SkeletonRows, Switch, Textarea } from "@/components/ui";
 import { CopyLink } from "@/components/sharing/CopyLink";
 import { DAY } from "@/components/sharing/text";
@@ -79,7 +80,7 @@ export function RequestForm({
 
   const presetOn = (days: number) => ends === toDateInput(Date.now() + days * DAY);
   const custom = picking || !PRESETS.some(presetOn);
-  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const tz = zoneLabel(deviceTimeZone());
 
   return (
     <>

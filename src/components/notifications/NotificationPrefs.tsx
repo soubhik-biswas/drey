@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { formatTime } from "@/client/format";
+import { zoneLabel } from "@/client/time-zones";
 import { Banner, Button, Card, CardHeader, IconButton, Menu, Select, Skeleton, Switch, cn, toast } from "@/components/ui";
 import { FolderOverrides } from "./FolderOverrides";
 
@@ -76,7 +77,7 @@ function QuietHours({ quiet, quietNow, timeZone, saving, onChange }: { quiet: Qu
             </label>
           </div>
           <p className="text-small text-muted">
-            {quiet.end < quiet.start ? `Runs overnight, ending ${timeLabel(quiet.end)} the next morning.` : `Runs from ${range}.`} Times are in {timeZone.replace(/_/g, " ")}.{" "}
+            {quiet.end < quiet.start ? `Runs overnight, ending ${timeLabel(quiet.end)} the next morning.` : `Runs from ${range}.`} Times are in {zoneLabel(timeZone)}.{" "}
             Urgent ones, Storage needs attention and Big deletion paused, still come through straight away.
           </p>
           {quietNow && (
