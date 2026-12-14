@@ -64,7 +64,8 @@ describe("share rules", () => {
     const again = await owner.post(`/shares/${s.data.share.id}/resend`);
     const second = again.data.url.split("/invite/")[1];
     expect(second).not.toBe(first);
-    expect((await new Client().get(`/invites/${first}`)).data.state).toBe("unknown");
+    const old = (await new Client().get(`/invites/${first}`)).data;
+    expect(old).toEqual({ state: "replaced" });
     expect((await new Client().get(`/invites/${second}`)).data.state).toBe("ok");
   });
 });
