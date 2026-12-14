@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { freshEnv, scan, setupOwner, type Client } from "./helpers";
+import { Client, freshEnv, scan, setupOwner } from "./helpers";
 import type { FakeS3 } from "./fake-s3";
 import { MIGRATIONS, getDb } from "@/lib/db";
 import { COVER_FOLDERS_MAX } from "@/lib/folder-covers";
@@ -63,6 +63,53 @@ describe("what a folder card shows", () => {
       .all(1, "a/", "a0") as { detail: string }[];
     expect(plan.map((p) => p.detail).join(" ")).toMatch(/USING (COVERING )?INDEX objects_ready_thumb \(bucket_id=\? AND key>\? AND key<\?\)/);
     expect(plan.map((p) => p.detail).join(" ")).not.toMatch(/TEMP B-TREE/);
+  });
+});
+
+describe("what a guest's folder cards show", () => {
+  async function guestOn(owner: Client, bucketId: number, target: string, email = "ananya@example.com") {
+    const s = await owner.post("/shares", { bucket: bucketId, target, kind: "user", email, role: "viewer", endsAt: Date.now() + 10 * 86_400_000 });
+    expect(s.status).toBe(200);
+    const guest = new Client();
+    expect((await guest.post(`/invites/${s.data.url.split("/invite/")[1]}/accept`, { name: "Ananya Kar", password: "long-enough-pass" })).status).toBe(200);
+    return guest;
+  }
+
+  async function seeded() {
+    const ctx = await setupOwner(fake);
+    for (const key of ["Shared/Goa/p1.jpg", "Shared/Goa/Day 2/p2.jpg", "Shared/Papers/a.pdf", "Shared/Papers/b.mp3", "Private/passport.jpg", "Private/Scans/id.jpg", "Private/Bank/statement.pdf"]) fake.put("family-drive", key, "x");
+    await scan(ctx.owner, ctx.bucketId);
+    ["Shared/Goa/p1.jpg", "Shared/Goa/Day 2/p2.jpg", "Private/passport.jpg", "Private/Scans/id.jpg"].forEach((key, i) => ready(key, Date.UTC(2026, 9, i + 1)));
+    return ctx;
+  }
+
+  it("has the same covers and kinds as the owner sees, for the folders shared with them", async () => {
+    const { owner, bucketId } = await seeded();
+    const guest = await guestOn(owner, bucketId, "Shared/");
+    const mine = await cards(guest, bucketId, "Shared/");
+    expect(mine.map((f) => f.key)).toEqual(["Shared/Goa/", "Shared/Papers/"]);
+    expect(mine[0]).toMatchObject({ covers: ["Shared/Goa/Day 2/p2.jpg", "Shared/Goa/p1.jpg"], kinds: [] });
+    expect(mine[1]).toMatchObject({ covers: [], kinds: ["audio", "pdf"] });
+    expect(mine).toEqual(await cards(owner, bucketId, "Shared/"));
+  });
+
+  it("never carries a picture or a kind from a folder that is not shared with them", async () => {
+    const { owner, bucketId } = await seeded();
+    const guest = await guestOn(owner, bucketId, "Shared/");
+    for (const prefix of ["", "Private/", "Private/Scans/"]) {
+      const r = await guest.get(`/list?bucket=${bucketId}&prefix=${encodeURIComponent(prefix)}`);
+      expect(r.status, prefix).toBe(403);
+      expect(JSON.stringify(r.data)).not.toMatch(/passport|Scans|Bank|covers|kinds/);
+    }
+    const seen = JSON.stringify(await cards(guest, bucketId, "Shared/"));
+    expect(seen).not.toMatch(/Private|passport|statement/);
+  });
+
+  it("shows no folder cards to someone invited to a single file", async () => {
+    const { owner, bucketId } = await seeded();
+    const guest = await guestOn(owner, bucketId, "Shared/Goa/p1.jpg");
+    for (const prefix of ["", "Shared/", "Shared/Goa/"]) expect((await guest.get(`/list?bucket=${bucketId}&prefix=${encodeURIComponent(prefix)}`)).status, prefix).toBe(403);
+    expect((await new Client().get(`/list?bucket=${bucketId}&prefix=Shared%2F`)).status).toBe(401);
   });
 });
 
