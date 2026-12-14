@@ -27,7 +27,8 @@ describe("what sits on top of what", () => {
   });
 
   it("keeps the tray above the full-screen viewers, which sit above the bottom bars", () => {
-    expect(read("components/Viewer.tsx")).toContain('"fixed inset-0 z-(--layer-viewer) ');
+    expect(read("components/viewer/opening.ts")).toContain('VIEWER_PAGE = "fixed inset-0 z-(--layer-viewer) ');
+    expect(read("components/Viewer.tsx")).toContain(": VIEWER_PAGE;");
     expect(read("components/albums/AlbumViewer.tsx")).toContain('"fixed inset-0 z-(--layer-viewer) ');
     expect(layer("tray")).toBeGreaterThan(layer("viewer"));
     expect(layer("viewer")).toBeGreaterThan(levelOf("components/library/SelectionBar.tsx", "fixed inset-x-3"));

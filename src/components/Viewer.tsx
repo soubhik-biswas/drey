@@ -20,8 +20,6 @@ import {
   Input,
   Menu,
   Sheet,
-  Skeleton,
-  Spinner,
   cn,
   toast,
   useMediaQuery,
@@ -50,6 +48,8 @@ import { LockDialog } from "./storage/LockDialog";
 import { TextEditor } from "./viewer/TextEditor";
 import { ImageEditor, type ImageEditorHandle, type ImageSaved } from "./viewer/ImageEditor";
 import { ZipPreview } from "./viewer/ZipPreview";
+import { OpeningViewer } from "./viewer/OpeningViewer";
+import { VIEWER_PAGE, folderOfViewer } from "./viewer/opening";
 
 const KEY_OWNERS = "input, textarea, select, video, audio, [contenteditable], [role=dialog], [role=menu], [role=radiogroup], [role=tablist], [role=listbox], [role=slider]";
 
@@ -84,8 +84,6 @@ function stepInPlace(router: ReturnType<typeof useRouter>) {
     router.replace(a.pathname + a.search);
   };
 }
-
-const folderOfViewer = (pathname: string) => (pathname.startsWith("/v/") ? pathname.replace(/^\/v\//, "/b/").replace(/\/[^/]*$/, "") : "/");
 
 function BarButton({
   icon,
@@ -311,7 +309,7 @@ export function Viewer({ bucketId, fileKey, links, from }: { bucketId: number; f
 
   const frame = embedded
     ? "relative flex h-[min(88dvh,900px)] min-h-[520px] flex-col overflow-hidden rounded-lg border border-line bg-paper"
-    : "fixed inset-0 z-(--layer-viewer) flex flex-col bg-paper pt-safe px-safe";
+    : VIEWER_PAGE;
 
   if (error) {
     const folderUrl = folderOfViewer(pathname);
@@ -351,33 +349,13 @@ export function Viewer({ bucketId, fileKey, links, from }: { bucketId: number; f
   }
 
   if (!d) {
-    const name = fileKey.split("/").pop() || fileKey;
     return (
-      <div className={frame}>
-        <header className="flex h-(--topbar-height) shrink-0 items-center gap-2 border-b border-line px-4 max-md:h-auto max-md:min-h-16 max-md:px-2 max-md:py-2">
-          {!embedded && <IconButton icon="arrow-l" label="Back" href={folderOfViewer(pathname)} onClick={backToOpener(router)} />}
-          <div className="min-w-0 flex-1 px-1">
-            <h1 className="m-0 ellipsis text-body font-semibold text-ink" title={name}>
-              {name}
-            </h1>
-            <Skeleton className="mt-1 h-3 w-28" />
-          </div>
-        </header>
-        <div className="relative flex min-h-0 flex-1 items-center justify-center p-6 max-md:p-0">
-          <img
-            key={fileKey}
-            src={apiUrl("/thumb", { bucket: bucketId, key: fileKey })}
-            alt=""
-            aria-hidden
-            className="size-full object-contain"
-            onError={(e) => (e.currentTarget.hidden = true)}
-          />
-          <span className="absolute inset-x-0 top-1/2 mx-auto flex w-fit -translate-y-1/2 items-center gap-2 rounded-full bg-paper/85 px-3 py-1.5 text-body text-ink wait-in" role="status">
-            <Spinner size={16} />
-            Opening the file
-          </span>
-        </div>
-      </div>
+      <OpeningViewer
+        frame={frame}
+        name={fileKey.split("/").pop() || fileKey}
+        back={!embedded && <IconButton icon="arrow-l" label="Back" href={folderOfViewer(pathname)} onClick={backToOpener(router)} />}
+        thumb={apiUrl("/thumb", { bucket: bucketId, key: fileKey })}
+      />
     );
   }
 
