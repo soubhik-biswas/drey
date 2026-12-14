@@ -22,6 +22,7 @@ import { dropFileTags, dropFolderTags, moveFileTags, moveFolderTags } from "./ta
 import { albumsDropKeys, albumsFollowMove } from "./albums";
 import { folderRulesFollowMove } from "./notification-folders";
 import { dropFolderLooks, moveFolderLooks } from "./folder-looks";
+import { plural } from "@/client/format";
 
 export const ARCHIVED = new Set(["GLACIER", "DEEP_ARCHIVE"]);
 // Restored Archive files come back ready to use when copied or moved; every other class stays as it was.
@@ -159,7 +160,7 @@ async function deleteBatch(bucket: BucketRow, keys: string[], target?: (key: str
       if (markers && target && d.Key && d.DeleteMarker && d.DeleteMarkerVersionId) markers.push({ target: target(d.Key), key: d.Key, marker: d.DeleteMarkerVersionId });
     }
     if (r.Errors?.length) {
-      throw new HttpError(502, `Your storage couldn't delete ${r.Errors.length} file(s): ${r.Errors[0].Message ?? r.Errors[0].Code}`, "s3_error");
+      throw new HttpError(502, `Your storage couldn't delete ${plural(r.Errors.length, "file")}: ${r.Errors[0].Message ?? r.Errors[0].Code}`, "s3_error");
     }
   }
 }
@@ -230,7 +231,7 @@ export async function moveItems(bucket: BucketRow, items: Item[], destPrefix: st
   } catch (err) {
     // What already moved goes back with the error, so it can still be undone.
     const part = done.length ? { moved, to: done } : undefined;
-    if (!(err instanceof HttpError)) throw new HttpError(502, `The move stopped part way: ${s3ErrorMessage(err)} Moved ${moved} file(s) so far.`, "s3_error", part);
+    if (!(err instanceof HttpError)) throw new HttpError(502, `The move stopped part way: ${s3ErrorMessage(err)} Moved ${plural(moved, "file")} so far.`, "s3_error", part);
     if (part) err.extra = { ...err.extra, ...part };
     throw err;
   }

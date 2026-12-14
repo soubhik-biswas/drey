@@ -244,9 +244,7 @@ export function MoveDialog({
     : copying
       ? "Copies stay inside your storage, so nothing passes through this device. If a name is taken, Drey adds “(copy)” to it."
       : same
-        ? onCopy
-          ? "They're already here. Pick another folder, or copy them here."
-          : "They're already here. Pick another folder."
+        ? `${keys.length === 1 ? "It's" : "They're"} already here. Pick another folder${onCopy ? `, or copy ${keys.length === 1 ? "it" : "them"} here` : ""}.`
         : "Drey copies each file, then removes the original.";
 
   const copyButton = onCopy && (

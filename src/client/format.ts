@@ -194,7 +194,7 @@ export function monthLabel(ms: number, opts: DateOptions = {}): string {
   return `${p.monthName} ${p.year}`;
 }
 
-// "1 file", "9 files", "1,204 files": never "file(s)".
+// "1 file", "9 files", "1,204 files".
 export const plural = (n: number, one: string, many = `${one}s`) => `${Math.round(n).toLocaleString("en-GB")} ${n === 1 ? one : many}`;
 
 export const ROLE_LABEL: Record<string, string> = { viewer: "Viewer", uploader: "Uploader", editor: "Editor", owner: "Owner" };

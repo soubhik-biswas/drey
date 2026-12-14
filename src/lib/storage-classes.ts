@@ -1,5 +1,5 @@
 import { GetObjectLockConfigurationCommand, GetObjectRetentionCommand, ListObjectsV2Command, PutObjectRetentionCommand, RestoreObjectCommand, type StorageClass, type _Object } from "@aws-sdk/client-s3";
-import { formatDay, formatWhen } from "@/client/format";
+import { formatDay, formatWhen, plural } from "@/client/format";
 import { getDb, now } from "./db";
 import { s3, s3ErrorMessage, type BucketRow } from "./s3";
 import { badRequest, conflict, HttpError, notFound } from "./errors";
@@ -188,7 +188,7 @@ export async function changePlace(bucket: BucketRow, key: string, place: Place) 
     });
   } catch (err) {
     if (err instanceof HttpError) throw err;
-    throw new HttpError(502, `${s3ErrorMessage(err)}${changed ? ` ${changed} file(s) moved before it stopped.` : ""}`, "s3_error");
+    throw new HttpError(502, `${s3ErrorMessage(err)}${changed ? ` ${plural(changed, "file")} moved before it stopped.` : ""}`, "s3_error");
   }
   if (!folder && skipped.needsBringBack) {
     throw conflict(`Bring “${nameOf(key)}” back first. Files in ${placeOf(targets[0].storageClass) === "freeze" ? "Deep freeze" : "Archive"} can only move once a copy is out.`, "needs_bring_back");
@@ -500,7 +500,7 @@ export async function lockFolder(bucket: BucketRow, prefix: string, until: numbe
     });
   } catch (err) {
     if (lockUnavailable(err)) throw conflict(LOCK_UNAVAILABLE, "lock_unavailable");
-    throw new HttpError(502, `${s3ErrorMessage(err)}${locked ? ` ${locked.toLocaleString("en-GB")} file(s) were locked before it stopped.` : ""}`, "s3_error", { locked });
+    throw new HttpError(502, `${s3ErrorMessage(err)}${locked ? ` ${plural(locked, "file")} ${locked === 1 ? "was" : "were"} locked before it stopped.` : ""}`, "s3_error", { locked });
   }
   return { until, locked, longer, files: targets.length, bytes };
 }

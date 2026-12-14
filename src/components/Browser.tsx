@@ -1072,12 +1072,14 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
               const free = moving().hold(bucketId, keys, dest);
               try {
                 const r = await api<{ moved: number; to: string[] }>("/files/move", { body: { bucket: bucketId, keys, dest } });
-                if (r.to.length) keepUndo(tray(), `Moved ${what} to ${destName}`, () => void moveTo(r.to, prefix, null));
-                return { notice: `Moved ${r.moved} file(s).`, focus: next };
+                const title = `Moved ${what} to ${destName}`;
+                if (r.to.length) keepUndo(tray(), title, () => void moveTo(r.to, prefix, null), { show: (once) => toast.undo(title, once), dismiss: toast.dismiss });
+                else toast.ok(title);
+                return { focus: next };
               } catch (err) {
                 const to = movedBefore(err);
                 if (!to.length) throw err;
-                const part = `${to.length.toLocaleString()} of ${plural(keys.length, "item")}`;
+                const part = `${to.length.toLocaleString("en-GB")} of ${plural(keys.length, "item")}`;
                 keepUndo(tray(), `Moved ${part} to ${destName}, then stopped`, () => void moveTo(to, prefix, null));
                 void latestLoad.current();
                 throw new Error(`Moved ${part}, then stopped. ${errorText(err)} Undo for the ones that moved is at the bottom of the screen.`);

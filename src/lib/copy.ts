@@ -6,6 +6,7 @@ import { folderExists, getObjectRow, indexFolder } from "./indexer";
 import { ARCHIVED, classFor, copyObject, headObject, listAll, restoreStateOf, syncObject } from "./files";
 import { getDb } from "./db";
 import { pool } from "./pool";
+import { plural } from "@/client/format";
 
 export const COPY_ITEM_LIMIT = 1000;
 export const COPY_FILE_LIMIT = 10_000;
@@ -146,7 +147,7 @@ async function run(bucket: BucketRow, unique: string[], destPrefix: string, rese
       throw err;
     }
     const message = s3ErrorMessage(err);
-    throw new HttpError(502, copied ? `The copy stopped part way: ${message} Copied ${copied.toLocaleString("en-GB")} file(s) so far.` : message, "s3_error", { copied });
+    throw new HttpError(502, copied ? `The copy stopped part way: ${message} Copied ${plural(copied, "file")} so far.` : message, "s3_error", { copied });
   }
   return { copied, to: plans.map((p) => p.dest), skipped };
 }

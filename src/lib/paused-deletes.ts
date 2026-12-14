@@ -15,6 +15,7 @@ import { isFolderKey, nameOf, parentOf } from "./paths";
 import { rangeEnd } from "./indexer";
 import { pool } from "./pool";
 import { s3, s3ErrorMessage, type BucketRow } from "./s3";
+import { plural } from "@/client/format";
 
 // Even with a very high limit, at most this many files go to Recently deleted before the owner decides.
 export const EARLY_MAX = 1000;
@@ -139,7 +140,7 @@ async function restoreEarly(bucket: BucketRow, id: number): Promise<number> {
       const r = await s3(bucket).send(
         new DeleteObjectsCommand({ Bucket: bucket.name, Delete: { Objects: chunk.map((m) => ({ Key: m.key, VersionId: m.marker })), Quiet: true } }),
       );
-      if (r.Errors?.length) throw new HttpError(502, `Your storage couldn't bring back ${r.Errors.length} file(s): ${r.Errors[0].Message ?? r.Errors[0].Code}`, "s3_error");
+      if (r.Errors?.length) throw new HttpError(502, `Your storage couldn't bring back ${plural(r.Errors.length, "file")}: ${r.Errors[0].Message ?? r.Errors[0].Code}`, "s3_error");
     }
   } catch (err) {
     if (err instanceof HttpError) throw err;
