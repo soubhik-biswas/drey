@@ -24,3 +24,22 @@ export function nextIndex(key: string, at: number, count: number): number | null
   if (key === "End") return count - 1;
   return null;
 }
+
+export type FolderPick = { value: string | null; kept: string; picking: boolean };
+
+// While another folder is being looked for, nothing is chosen, so the form cannot send the old one.
+export function startChange(p: FolderPick): FolderPick {
+  return { value: null, kept: p.value || p.kept, picking: true };
+}
+
+export function keepOld(p: FolderPick): FolderPick {
+  return { value: p.kept || null, kept: p.kept, picking: false };
+}
+
+export function choose(prefix: string): FolderPick {
+  return { value: prefix, kept: prefix, picking: false };
+}
+
+export function shareEverything(p: FolderPick): FolderPick {
+  return { value: "", kept: p.value || p.kept, picking: false };
+}

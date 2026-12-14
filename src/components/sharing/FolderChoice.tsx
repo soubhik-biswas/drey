@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { plural } from "@/components/library/util";
 import { Banner, Button, FileIcon, Icon, RadioGroup, Skeleton } from "@/components/ui";
-import { folderName, nextIndex, readablePath, stepsOf } from "./folder-choice";
+import { choose, folderName, keepOld, nextIndex, readablePath, shareEverything, startChange, stepsOf, type FolderPick } from "./folder-choice";
 
 type Row = { key: string; name: string; items: number };
 type Loaded = { folders: Row[]; stale: boolean };
@@ -14,30 +14,38 @@ function Chooser({
   bucketId,
   storageName,
   start,
+  takeFocus,
   onChoose,
   onCancel,
 }: {
   bucketId: number;
   storageName: string;
   start: string;
+  takeFocus: boolean;
   onChoose: (prefix: string) => void;
   onCancel?: () => void;
 }) {
   const [at, setAt] = useState(start);
   const [seen, setSeen] = useState<Record<string, Loaded>>({});
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLUListElement>(null);
-  const choose = useRef<HTMLButtonElement>(null);
-  const moved = useRef(false);
+  const pick = useRef<HTMLButtonElement>(null);
+  const retry = useRef<HTMLButtonElement>(null);
+  const settle = useRef<"" | "moved" | "retried">(takeFocus ? "moved" : "");
   const here = seen[at];
 
   const load = useCallback(
     (prefix: string, refresh = false) => {
       setError("");
-      api<{ folders: Row[]; error: string | null }>(`/list?bucket=${bucketId}&prefix=${encodeURIComponent(prefix)}${refresh ? "&refresh=1" : ""}`).then(
-        (r) => setSeen((s) => ({ ...s, [prefix]: { folders: r.folders, stale: !!r.error } })),
-        (e) => setError(errorText(e)),
-      );
+      setBusy(true);
+      api<{ folders: Row[]; error: string | null }>(`/list?bucket=${bucketId}&prefix=${encodeURIComponent(prefix)}${refresh ? "&refresh=1" : ""}`)
+        .then(
+          (r) => setSeen((s) => ({ ...s, [prefix]: { folders: r.folders, stale: !!r.error } })),
+          (e) => setError(errorText(e)),
+        )
+        .finally(() => setBusy(false));
     },
     [bucketId],
   );
@@ -45,21 +53,33 @@ function Chooser({
     if (!here) load(at);
   }, [at, here, load]);
 
-  // After going into a folder, focus lands on its first folder, or on the button that chooses it.
+  // Focus follows what replaced the thing that was pressed: the new list, the button that chooses, or Try again.
   useEffect(() => {
-    if (!here || !moved.current) return;
-    moved.current = false;
-    (list.current?.querySelector<HTMLElement>("button") ?? choose.current)?.focus();
-  }, [here, at]);
+    if (!settle.current || busy) return;
+    if (error) {
+      settle.current = "";
+      retry.current?.focus();
+      return;
+    }
+    if (!here) return;
+    const lost = !box.current?.contains(document.activeElement);
+    if (settle.current === "moved" || lost) (list.current?.querySelector<HTMLElement>("button") ?? pick.current)?.focus();
+    settle.current = "";
+  }, [here, at, error, busy]);
 
   const go = (prefix: string) => {
-    moved.current = true;
+    settle.current = "moved";
+    setError("");
     setAt(prefix);
+  };
+  const again = () => {
+    settle.current = "retried";
+    load(at, true);
   };
 
   const steps = stepsOf(at);
   return (
-    <div className="rounded-lg border border-line bg-surface">
+    <div ref={box} className="rounded-lg border border-line bg-surface">
       <nav aria-label="Where you are" className="flex flex-wrap items-center gap-x-1 gap-y-0.5 border-b border-line px-2 py-1.5 text-small">
         <button type="button" onClick={() => go("")} aria-current={at === "" ? "location" : undefined} className="hit-area rounded-sm px-1.5 py-1 font-medium text-ink hover:bg-sunken aria-[current]:font-semibold">
           {storageName}
@@ -71,9 +91,9 @@ function Chooser({
               type="button"
               onClick={() => go(s.prefix)}
               aria-current={s.prefix === at ? "location" : undefined}
-              className="hit-area max-w-[24ch] rounded-sm px-1.5 py-1 font-medium text-ink ellipsis hover:bg-sunken aria-[current]:font-semibold"
+              className="hit-area flex min-w-0 max-w-[24ch] rounded-sm px-1.5 py-1 font-medium text-ink hover:bg-sunken aria-[current]:font-semibold"
             >
-              {s.name}
+              <span className="min-w-0 ellipsis">{s.name}</span>
             </button>
           </span>
         ))}
@@ -83,7 +103,7 @@ function Chooser({
           <Banner
             tone="bad"
             action={
-              <Button type="button" size="sm" icon="refresh" onClick={() => load(at, true)}>
+              <Button ref={retry} type="button" size="sm" icon="refresh" onClick={again}>
                 Try again
               </Button>
             }
@@ -130,7 +150,7 @@ function Chooser({
         {here?.stale && !error && (
           <p className="mt-2 flex flex-wrap items-center gap-2 px-2 text-small text-muted">
             <span className="min-w-0 flex-1">Your storage couldn’t be checked just now, so this list may be out of date.</span>
-            <Button type="button" size="sm" variant="ghost" icon="refresh" onClick={() => load(at, true)}>
+            <Button type="button" size="sm" variant="ghost" icon="refresh" onClick={again}>
               Try again
             </Button>
           </p>
@@ -143,7 +163,7 @@ function Chooser({
             Keep the one I had
           </Button>
         )}
-        <Button ref={choose} type="button" size="sm" icon="check" disabled={!at} onClick={() => onChoose(at)}>
+        <Button ref={pick} type="button" size="sm" icon="check" disabled={!at} onClick={() => onChoose(at)}>
           {at ? `Choose “${folderName(at, storageName)}”` : "Choose this folder"}
         </Button>
       </div>
@@ -165,11 +185,17 @@ export function FolderChoice({
   error?: string;
 }) {
   const [picking, setPicking] = useState(false);
-  const [kept, setKept] = useState("");
+  const [kept, setKept] = useState(value ?? "");
   const change = useRef<HTMLButtonElement>(null);
   const settled = useRef(false);
   const mode = value === "" ? "all" : "folder";
   const choosing = mode === "folder" && (picking || !value);
+  const set = (next: FolderPick) => {
+    setPicking(next.picking);
+    setKept(next.kept);
+    onChange(next.value);
+  };
+  const now: FolderPick = { value, kept, picking };
 
   // Choosing or backing out closes the list, so focus goes to the button that reopens it.
   useEffect(() => {
@@ -184,10 +210,7 @@ export function FolderChoice({
         label="What to share"
         value={mode}
         disabled={!bucketId}
-        onValueChange={(v) => {
-          setPicking(false);
-          onChange(v === "all" ? "" : kept || null);
-        }}
+        onValueChange={(v) => set(v === "all" ? shareEverything(now) : keepOld(now))}
         options={[
           { value: "all", label: storageName ? `Everything in ${storageName}` : "Everything" },
           { value: "folder", label: "One folder", description: "Choose it from your folders." },
@@ -197,7 +220,7 @@ export function FolderChoice({
         <div className="flex flex-wrap items-center gap-3 rounded-lg border border-line bg-surface px-3 py-2.5">
           <FileIcon kind="folder" size="sm" />
           <span className="min-w-0 flex-1 font-medium text-ink [overflow-wrap:anywhere]">{readablePath(value)}</span>
-          <Button ref={change} type="button" size="sm" onClick={() => setPicking(true)}>
+          <Button ref={change} type="button" size="sm" onClick={() => set(startChange(now))}>
             Change
           </Button>
         </div>
@@ -207,14 +230,20 @@ export function FolderChoice({
           key={bucketId}
           bucketId={bucketId}
           storageName={storageName}
-          start={value ?? ""}
+          start={value ?? kept}
+          takeFocus={picking}
           onChoose={(prefix) => {
             settled.current = true;
-            setPicking(false);
-            setKept(prefix);
-            onChange(prefix);
+            set(choose(prefix));
           }}
-          onCancel={value ? () => ((settled.current = true), setPicking(false)) : undefined}
+          onCancel={
+            picking && kept
+              ? () => {
+                  settled.current = true;
+                  set(keepOld(now));
+                }
+              : undefined
+          }
         />
       )}
       <div aria-live="polite">
