@@ -278,6 +278,7 @@ const MEDIA = "kind in ('image', 'video')";
 const HAS_PREVIEW = "thumb is not null and thumb not in ('fail', 'none')";
 
 type CoverPicture = { bucketId: number; key: string };
+type CoverRow = { bucket_id: number; key: string };
 type CoverCount = { photos: number; videos: number; at: number; pictures: CoverPicture[] };
 export type HomeCover =
   | ({ kind: "album"; albumId: number; name: string } & CoverCount)
@@ -285,32 +286,47 @@ export type HomeCover =
 
 type AlbumPick = { id: number; name: string; cover_bucket_id: number | null; cover_key: string | null; created_at: number };
 type MediaRow = { bucket_id: number; key: string; kind: string; preview: number };
+type AlbumFacts = { photos: number; videos: number; pictures: CoverPicture[] };
+
+const ALBUM_MEDIA = `from album_items ai join objects o on o.bucket_id = ai.bucket_id and o.key = ai.key where ai.album_id = ? and ${MEDIA}`;
+const sameFile = (a: { bucket_id: number; key: string }, b: { bucket_id: number; key: string }) => a.bucket_id === b.bucket_id && a.key === b.key;
+
+// The owner can open every file, so the counting and the picking stay in the database.
+function ownerAlbumFacts(a: AlbumPick): AlbumFacts | null {
+  const d = getDb();
+  const first = d.prepare(`select ai.bucket_id, ai.key ${ALBUM_MEDIA} and ${HAS_PREVIEW} order by ai.position, ai.id limit ?`).all(a.id, COVER_PICTURES) as CoverRow[];
+  if (!first.length) return null;
+  const chosen =
+    a.cover_bucket_id !== null && a.cover_key !== null
+      ? (d.prepare(`select ai.bucket_id, ai.key ${ALBUM_MEDIA} and ${HAS_PREVIEW} and ai.bucket_id = ? and ai.key = ?`).get(a.id, a.cover_bucket_id, a.cover_key) as CoverRow | undefined)
+      : undefined;
+  const count = d.prepare(`select coalesce(sum(kind = 'image'), 0) as photos, coalesce(sum(kind = 'video'), 0) as videos ${ALBUM_MEDIA}`).get(a.id) as { photos: number; videos: number };
+  const rows = chosen ? [chosen, ...first.filter((r) => !sameFile(r, chosen))] : first;
+  return { ...count, pictures: rows.slice(0, COVER_PICTURES).map((r) => ({ bucketId: r.bucket_id, key: r.key })) };
+}
+
+// Anyone else is asked about file by file, because a share can end while the album keeps the file.
+function guestAlbumFacts(p: Principal, a: AlbumPick): AlbumFacts | null {
+  const media = getDb().prepare(`select ai.bucket_id, ai.key, kind, (${HAS_PREVIEW}) as preview ${ALBUM_MEDIA} order by ai.position, ai.id limit ?`);
+  const rows = (media.all(a.id, ALBUM_ROWS) as MediaRow[]).filter((r) => roleAt(p, r.bucket_id, r.key) !== null);
+  const shown = rows.filter((r) => r.preview);
+  if (!shown.length) return null;
+  const chosen = shown.find((r) => r.bucket_id === a.cover_bucket_id && r.key === a.cover_key);
+  const pictures = (chosen ? [chosen, ...shown.filter((r) => r !== chosen)] : shown).slice(0, COVER_PICTURES);
+  return {
+    photos: rows.filter((r) => r.kind === "image").length,
+    videos: rows.filter((r) => r.kind === "video").length,
+    pictures: pictures.map((r) => ({ bucketId: r.bucket_id, key: r.key })),
+  };
+}
 
 function albumCover(p: Principal, user: User): HomeCover | null {
-  const d = getDb();
-  const albums = d
+  const albums = getDb()
     .prepare("select id, name, cover_bucket_id, cover_key, created_at from albums where user_id = ? and hidden_at is null order by created_at desc, id desc limit ?")
     .all(user.id, ALBUMS_TRIED) as AlbumPick[];
-  const media = d.prepare(
-    `select ai.bucket_id, ai.key, kind, (${HAS_PREVIEW}) as preview
-     from album_items ai join objects o on o.bucket_id = ai.bucket_id and o.key = ai.key
-     where ai.album_id = ? and ${MEDIA} order by ai.position, ai.id limit ?`,
-  );
   for (const a of albums) {
-    const rows = (media.all(a.id, ALBUM_ROWS) as MediaRow[]).filter((r) => roleAt(p, r.bucket_id, r.key) !== null);
-    const shown = rows.filter((r) => r.preview);
-    if (!shown.length) continue;
-    const chosen = shown.find((r) => r.bucket_id === a.cover_bucket_id && r.key === a.cover_key);
-    const pictures = (chosen ? [chosen, ...shown.filter((r) => r !== chosen)] : shown).slice(0, COVER_PICTURES);
-    return {
-      kind: "album",
-      albumId: a.id,
-      name: a.name,
-      photos: rows.filter((r) => r.kind === "image").length,
-      videos: rows.filter((r) => r.kind === "video").length,
-      at: a.created_at,
-      pictures: pictures.map((r) => ({ bucketId: r.bucket_id, key: r.key })),
-    };
+    const facts = p.type === "owner" ? ownerAlbumFacts(a) : guestAlbumFacts(p, a);
+    if (facts) return { kind: "album", albumId: a.id, name: a.name, at: a.created_at, ...facts };
   }
   return null;
 }
@@ -327,12 +343,19 @@ function folderCover(p: Principal): HomeCover | null {
   if (!found) return null;
   const bucket = d.prepare("select name from buckets where id = ?").get(found.bucket_id) as { name: string } | undefined;
   if (!bucket) return null;
-  const pictures = d
-    .prepare(`select key from objects where bucket_id = ? and parent = ? and ${MEDIA} and ${HAS_PREVIEW} order by last_modified desc, key limit ?`)
-    .all(found.bucket_id, found.parent, COVER_PICTURES) as { key: string }[];
-  const count = d
-    .prepare(`select coalesce(sum(kind = 'image'), 0) as photos, coalesce(sum(kind = 'video'), 0) as videos from objects where bucket_id = ? and parent = ? and ${MEDIA}`)
-    .get(found.bucket_id, found.parent) as { photos: number; videos: number };
+  // The folder's files are read once; the count and the newest few both come from that one reading.
+  const rows = d
+    .prepare(
+      `with media as materialized (
+         select key, kind, last_modified, (${HAS_PREVIEW}) as preview from objects where bucket_id = ? and parent = ? and ${MEDIA}
+       )
+       select null as key, 0 as at, coalesce(sum(kind = 'image'), 0) as photos, coalesce(sum(kind = 'video'), 0) as videos from media
+       union all
+       select * from (select key, last_modified, 0, 0 from media where preview order by last_modified desc, key limit ?)`,
+    )
+    .all(found.bucket_id, found.parent, COVER_PICTURES) as { key: string | null; at: number; photos: number; videos: number }[];
+  const count = rows.find((r) => r.key === null) ?? { photos: 0, videos: 0 };
+  const newestFirst = rows.flatMap((r) => (r.key === null ? [] : [{ key: r.key, at: r.at }])).sort((a, b) => b.at - a.at || (a.key < b.key ? -1 : 1));
   return {
     kind: "folder",
     bucketId: found.bucket_id,
@@ -342,7 +365,7 @@ function folderCover(p: Principal): HomeCover | null {
     photos: count.photos,
     videos: count.videos,
     at: found.last_modified,
-    pictures: pictures.map((r) => ({ bucketId: found.bucket_id, key: r.key })),
+    pictures: newestFirst.map((r) => ({ bucketId: found.bucket_id, key: r.key })),
   };
 }
 
