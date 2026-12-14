@@ -23,7 +23,6 @@ import {
   PageHeader,
   Progress,
   Sheet,
-  SkeletonRows,
   Spinner,
   Table,
   TableCell,
@@ -35,6 +34,7 @@ import {
 import { RecoveryKit } from "./RecoveryKit";
 import { useVaultUpgrade, VaultUpgradePanel } from "./VaultUpgrade";
 import { NewPassphrase } from "./UnlockCard";
+import { VaultFilesSkeleton } from "./VaultWaiting";
 import {
   addToVault,
   MAX_VAULT_FILE,
@@ -472,7 +472,7 @@ export function VaultFiles({ vault, vaultKey, onChange }: { vault: VaultDetail; 
         </ul>
       )}
 
-      {!files && !error && <SkeletonRows rows={4} label="Decrypting file names" />}
+      {!files && !error && <VaultFilesSkeleton label="Decrypting file names" />}
 
       {files && files.length === 0 && jobs.length === 0 && (
         <EmptyState
@@ -504,19 +504,23 @@ export function VaultFiles({ vault, vaultKey, onChange }: { vault: VaultDetail; 
               columns={COLUMNS}
               phoneColumns={PHONE_COLUMNS}
               interactive={!f.unreadable}
-              className={f.unreadable ? undefined : "cursor-pointer"}
-              tabIndex={f.unreadable ? undefined : 0}
-              aria-label={f.unreadable ? undefined : `Open ${f.name}`}
-              onClick={(e) => {
-                if (!f.unreadable && !(e.target as HTMLElement).closest("button,a")) void openPreview(f);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && e.target === e.currentTarget && !f.unreadable) void openPreview(f);
-              }}
+              className="relative"
             >
               <TableCell>
                 <span className="flex min-w-0 items-center gap-2">
-                  <FileName name={f.name} sub={<span className="md:hidden">{`${formatBytes(f.size)} · ${formatShortDate(f.createdAt)}`}</span>} className="min-w-0" />
+                  {f.unreadable ? (
+                    <FileName name={f.name} sub={<span className="md:hidden">{`${formatBytes(f.size)} · ${formatShortDate(f.createdAt)}`}</span>} className="min-w-0" />
+                  ) : (
+                    // Its ::before covers the row, so a click anywhere on the row opens the file.
+                    <button
+                      type="button"
+                      aria-label={`Open ${f.name}`}
+                      onClick={() => void openPreview(f)}
+                      className="flex min-w-0 rounded-sm border-0 bg-transparent p-0 text-left text-ink before:absolute before:inset-0"
+                    >
+                      <FileName name={f.name} sub={<span className="md:hidden">{`${formatBytes(f.size)} · ${formatShortDate(f.createdAt)}`}</span>} className="min-w-0" />
+                    </button>
+                  )}
                   {f.unreadable && <Badge tone="bad">Can’t decrypt</Badge>}
                 </span>
               </TableCell>
@@ -526,7 +530,7 @@ export function VaultFiles({ vault, vaultKey, onChange }: { vault: VaultDetail; 
               <TableCell hideOnPhone muted>
                 <span title={formatWhen(f.createdAt, { relative: false })}>{formatShortDate(f.createdAt)}</span>
               </TableCell>
-              <TableCell align="end" className="items-center gap-1">
+              <TableCell align="end" className="relative items-center gap-1">
                 {!f.unreadable && <IconButton icon="download" label={`Download ${f.name}`} dense variant="ghost" className="max-md:hidden" onClick={() => void download(f)} />}
                 <Menu
                   align="end"

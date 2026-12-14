@@ -1,4 +1,5 @@
-import { LoadingRegion, Skeleton, SkeletonRows } from "@/components/ui";
+import { LoadingRegion, Skeleton } from "@/components/ui";
+import { VaultDoorSkeleton } from "@/components/vault/VaultWaiting";
 
 export default function Loading() {
   return (
@@ -6,7 +7,7 @@ export default function Loading() {
       <div className="mb-3 flex h-[18px] items-center max-md:hidden">
         <Skeleton className="h-3 w-20" />
       </div>
-      <SkeletonRows rows={4} label={null} />
+      <VaultDoorSkeleton label={null} />
     </LoadingRegion>
   );
 }

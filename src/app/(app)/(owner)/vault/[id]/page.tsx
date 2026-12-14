@@ -5,9 +5,10 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { api, errorText } from "@/client/api";
 import { isKeptOpen, lockVault, useVaultKey } from "@/client/vault-store";
-import { Banner, Button, Icon, SkeletonRows } from "@/components/ui";
+import { Banner, Button, Icon } from "@/components/ui";
 import { UnlockCard } from "@/components/vault/UnlockCard";
 import { VaultFiles } from "@/components/vault/VaultFiles";
+import { VaultDoorSkeleton, VaultOpenSkeleton } from "@/components/vault/VaultWaiting";
 import type { VaultDetail } from "@/components/vault/vault-client";
 
 export default function VaultPage() {
@@ -64,7 +65,7 @@ export default function VaultPage() {
           {error.message}
         </Banner>
       )}
-      {!vault && !error && <SkeletonRows rows={4} label="Loading the vault" />}
+      {!vault && !error && (key ? <VaultOpenSkeleton label="Loading the vault" /> : <VaultDoorSkeleton label="Loading the vault" />)}
       {vault && !key && <UnlockCard vault={vault} onUnlocked={() => undefined} onUpdated={setVault} />}
       {vault && key && <VaultFiles vault={vault} vaultKey={key} onChange={setVault} />}
     </div>
