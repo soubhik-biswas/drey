@@ -36,6 +36,9 @@ export function dropPlan(dragged: string[], target: string | null, from: string)
 }
 
 // Only files from the computer light the page; a dragged link or piece of text does not.
+// Over a folder or a breadcrumb that will not take what is being carried, the cursor says so.
+export const dragState = (over: string | null, plan: unknown): "move" | "blocked" => (over !== null && !plan ? "blocked" : "move");
+
 export const carriesFiles = (types: ArrayLike<string> | undefined): boolean => !!types && Array.from(types).includes("Files");
 
 export const namesBut = (items: { key: string; name: string }[], key: string): Set<string> => new Set(items.filter((i) => i.key !== key).map((i) => i.name));

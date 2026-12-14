@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { canCarry, canLandIn, type Move } from "./moving";
-import { boxHits, boxOf, boxSelection, dragWords, draggedKeys, dropPlan, endOf, type GestureEnd } from "./handling";
+import { boxHits, boxOf, boxSelection, dragState, dragWords, draggedKeys, dropPlan, endOf, type GestureEnd } from "./handling";
 
 const SLOP = 6;
 const BAND = "pointer-events-none fixed top-0 left-0 z-40 rounded-xs border border-link bg-link/15";
@@ -114,6 +114,8 @@ export function useHandling(opts: Options) {
         const inRoot = !!crumb && !!live.current.root.current?.contains(crumb);
         const dest = folder ? (folder.dataset.key ?? null) : inRoot ? live.current.crumbDest(crumb?.getAttribute("href") ?? "") : null;
         plan = dest !== null && !canLandIn(dest, live.current.running) ? null : dropPlan(keys, dest, live.current.from);
+        const state = dragState(dest, plan);
+        if (document.documentElement.dataset.dragging !== state) document.documentElement.dataset.dragging = state;
         const next = plan ? (folder ?? crumb) : null;
         if (next === lit) return;
         if (lit) unlight(lit);

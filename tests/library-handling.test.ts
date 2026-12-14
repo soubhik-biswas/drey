@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blurSaves, boxHits, boxOf, boxSelection, carriesFiles, dragWords, draggedKeys, dropPlan, endOf, namesBut, rangeBetween, renameProblem, stemEnd } from "@/components/library/handling";
+import { blurSaves, boxHits, boxOf, boxSelection, carriesFiles, dragState, dragWords, draggedKeys, dropPlan, endOf, namesBut, rangeBetween, renameProblem, stemEnd } from "@/components/library/handling";
 
 const order = ["a/", "b/", "1.jpg", "2.jpg", "3.jpg", "4.jpg"];
 
@@ -105,6 +105,16 @@ describe("dragging files onto a folder", () => {
     expect(dropPlan(["Photos/1.jpg"], null, "Photos/")).toBeNull();
     expect(dropPlan(["Photos/1.jpg"], "Photos/", "Photos/")).toBeNull();
     expect(dropPlan(["Photos/Goa/", "Photos/1.jpg"], "Photos/Goa/", "Photos/")).toBeNull();
+  });
+
+  it("marks the drag as blocked only over a folder or breadcrumb that will not take it", () => {
+    const over = (dest: string | null) => dragState(dest, dropPlan(["Photos/Goa/", "Photos/1.jpg"], dest, "Photos/"));
+    expect(over(null)).toBe("move");
+    expect(over("Photos/Holi/")).toBe("move");
+    expect(over("")).toBe("move");
+    expect(over("Photos/")).toBe("blocked");
+    expect(over("Photos/Goa/")).toBe("blocked");
+    expect(dragState("Photos/Holi/", null)).toBe("blocked");
   });
 
   it("never moves a folder into itself", () => {

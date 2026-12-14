@@ -149,12 +149,18 @@
       [role="radio"]
     ),
   label[data-busy],
-  label:has([aria-busy="true"]) {
+  label:has([aria-busy="true"]),
+  [data-key][aria-busy="true"],
+  [data-key][aria-busy="true"] * {
     cursor: progress;
   }
   html[data-dragging],
   html[data-dragging] * {
     cursor: grabbing !important;
+  }
+  html[data-dragging="blocked"],
+  html[data-dragging="blocked"] * {
+    cursor: no-drop !important;
   }
   h1 {
     font-size: var(--text-h1);

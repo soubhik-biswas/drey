@@ -86,6 +86,19 @@ describe("the mouse cursor", () => {
     expect(css).toMatch(/html\[data-dragging\],\s+html\[data-dragging\] \* \{\s+cursor: grabbing !important;/);
   });
 
+  it("shows work in progress on a file or folder that is being moved, over everything inside it", () => {
+    const busy = rule("progress");
+    expect(busy).toContain('[data-key][aria-busy="true"]');
+    expect(busy).toContain('[data-key][aria-busy="true"] *');
+    expect(read("components/Browser.tsx")).toContain('el.setAttribute("aria-busy", "true")');
+  });
+
+  it("says so while what is carried is over a place that will not take it", () => {
+    expect(css).toMatch(/html\[data-dragging="blocked"\],\s+html\[data-dragging="blocked"\] \* \{\s+cursor: no-drop !important;/);
+    expect(css.indexOf("cursor: no-drop !important;")).toBeGreaterThan(css.indexOf("cursor: grabbing !important;"));
+    expect(read("components/library/useHandling.ts")).toContain("document.documentElement.dataset.dragging = state;");
+  });
+
   it("comes from the shared rule alone, so no class repeats or overrules it", () => {
     expect(stray(/cursor-pointer|disabled:cursor-default/)).toEqual([]);
     const sheets = ["styles/organise.css", "styles/welcome.css"].flatMap((file) =>
