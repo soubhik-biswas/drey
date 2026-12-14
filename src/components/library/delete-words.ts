@@ -31,3 +31,12 @@ export function deletedNotice(files: number, recoverable: boolean): { title: str
     description: recoverable ? `You can bring ${files === 1 ? "it" : "them"} back from Recently deleted.` : "This storage doesn’t keep deleted files.",
   };
 }
+
+// A deleted folder takes everything under it, wherever else those files were listed.
+export function withoutDeleted<T extends { key: string }>(list: T[], deleted: string[]): T[] {
+  const files = new Set(deleted.filter((k) => !isFolder(k)));
+  const folders = deleted.filter(isFolder);
+  if (!files.size && !folders.length) return list;
+  const next = list.filter((f) => !files.has(f.key) && !folders.some((p) => f.key.startsWith(p)));
+  return next.length === list.length ? list : next;
+}

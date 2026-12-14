@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deleteAftermath, deleteSummary, deleteTitle, deletedNotice } from "@/components/library/delete-words";
+import { deleteAftermath, deleteSummary, deleteTitle, deletedNotice, withoutDeleted } from "@/components/library/delete-words";
 
 const GB = 1024 ** 3;
 
@@ -34,5 +34,22 @@ describe("what the delete dialog says", () => {
     expect(deletedNotice(1, true)).toEqual({ title: "Deleted 1 file", description: "You can bring it back from Recently deleted." });
     expect(deletedNotice(9, true)).toEqual({ title: "Deleted 9 files", description: "You can bring them back from Recently deleted." });
     expect(deletedNotice(9, false).description).toBe("This storage doesn’t keep deleted files.");
+  });
+});
+
+describe("recent files after a delete", () => {
+  const recent = [{ key: "zz-test/a.txt" }, { key: "zz-test/deep/b.txt" }, { key: "zz-test-2/c.txt" }, { key: "notes.txt" }];
+
+  it("drops everything under a deleted folder, and nothing beside it", () => {
+    expect(withoutDeleted(recent, ["zz-test/"]).map((f) => f.key)).toEqual(["zz-test-2/c.txt", "notes.txt"]);
+  });
+
+  it("drops deleted files by exact name", () => {
+    expect(withoutDeleted(recent, ["notes.txt"]).map((f) => f.key)).toEqual(["zz-test/a.txt", "zz-test/deep/b.txt", "zz-test-2/c.txt"]);
+  });
+
+  it("hands back the same list when nothing in it was deleted", () => {
+    expect(withoutDeleted(recent, ["other/"])).toBe(recent);
+    expect(withoutDeleted(recent, [])).toBe(recent);
   });
 });

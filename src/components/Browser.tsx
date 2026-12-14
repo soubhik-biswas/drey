@@ -32,7 +32,7 @@ import { trackCheck, useTrayWork } from "./library/useTrayWork";
 import { useFirstRise } from "./library/useFirstRise";
 import { MoveDialog, NewFolderPanel } from "./library/ActionPanels";
 import { DeleteDialog } from "./library/DeleteDialog";
-import { deletedNotice } from "./library/delete-words";
+import { deletedNotice, withoutDeleted } from "./library/delete-words";
 import { FolderLookPanel } from "./library/FolderLookPanel";
 import { DetailsPanel } from "./library/DetailsPanel";
 import type { TagInfo } from "./tags/TagParts";
@@ -207,6 +207,8 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
     if (data) loadTags();
   }, [data, loadTags]);
 
+  const [recentAsked, setRecentAsked] = useState(0);
+  const refreshRecent = useCallback(() => setRecentAsked((n) => n + 1), []);
   useEffect(() => {
     if (prefix) return setRecent([]);
     let live = true;
@@ -221,7 +223,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
     return () => {
       live = false;
     };
-  }, [bucketId, prefix]);
+  }, [bucketId, prefix, recentAsked]);
 
   useEffect(() => {
     let t: ReturnType<typeof setTimeout>;
@@ -602,6 +604,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
       if (seq !== loadSeq.current || viewRef.current?.bucketId !== bucketId || viewRef.current.prefix !== view.prefix) return;
       if (next) animateBack(r.restored, next);
       else if (view.prefix === prefix) void load(true);
+      refreshRecent();
     } catch (err) {
       const retry = !(err instanceof ApiError) || err.status >= 500;
       toast.update(id, "Couldn't undo the delete", {
@@ -655,6 +658,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
         await animateOut(keys);
         setSelected(new Set());
       }
+      setRecent((list) => withoutDeleted(list, keys));
       const title = back ? `Put ${what} back` : `Moved ${what} to ${destName}`;
       if (back || !r.to.length) toast.update(id, title, { tone: "ok" });
       else
@@ -680,6 +684,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
     }
     // The person may have opened another folder while this ran.
     void latestLoad.current();
+    refreshRecent();
   }
 
   const handling = useHandling({
@@ -1072,6 +1077,8 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
               const free = moving().hold(bucketId, keys, dest);
               try {
                 const r = await api<{ moved: number; to: string[] }>("/files/move", { body: { bucket: bucketId, keys, dest } });
+                setRecent((list) => withoutDeleted(list, keys));
+                refreshRecent();
                 const title = `Moved ${what} to ${destName}`;
                 if (r.to.length) keepUndo(tray(), title, () => void moveTo(r.to, prefix, null), { show: (once) => toast.undo(title, once), dismiss: toast.dismiss });
                 else toast.ok(title);
@@ -1116,6 +1123,8 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
                 };
               }
               await animateOut(keys);
+              setRecent((list) => withoutDeleted(list, keys));
+              refreshRecent();
               const label = keys.length === 1 ? nameOfKey(keys[0]) : plural(keys.length, "item");
               if (!r.undo) {
                 tray().add({ title: `Deleted ${label}`, state: "done", note: r.recoverable ? "Still in Recently deleted" : "Can't be undone here" });
