@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api, apiUrl, errorText } from "@/client/api";
 import { Banner, Button, EmptyState, Fab, Field, Icon, IconButton, InlinePanel, Input, Menu, PageHeader, SectionTitle, Skeleton, cn, toast, useWideScreen, type MenuEntry } from "@/components/ui";
 import { Thumb } from "./MediaTile";
-import { albumHref, countLabel, type AlbumItem, type AlbumSummary } from "./types";
+import { albumHref, albumNameProblem, countLabel, type AlbumItem, type AlbumSummary } from "./types";
 
 const GRID = "grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 md:gap-x-4 lg:grid-cols-4 xl:grid-cols-5 xl:gap-x-5";
 const SORT_KEY = "drey-albums-sort";
@@ -155,6 +155,12 @@ export function AlbumsList() {
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
+    const problem = albumNameProblem(name);
+    if (problem) {
+      setFormError(problem);
+      nameRef.current?.focus();
+      return;
+    }
     setBusy(true);
     setFormError("");
     try {
@@ -216,9 +222,9 @@ export function AlbumsList() {
 
       {creating && (
         <InlinePanel title="New album" onClose={() => setCreating(false)} className="mb-5 max-w-[560px]">
-          <form onSubmit={create} className="mt-4 flex flex-col gap-4">
+          <form onSubmit={create} noValidate className="mt-4 flex flex-col gap-4">
             <Field label="Name" error={formError || undefined}>
-              <Input ref={nameRef} value={name} onChange={(e) => setName(e.target.value)} maxLength={120} required placeholder="Goa 2025" />
+              <Input ref={nameRef} value={name} onChange={(e) => (setName(e.target.value), setFormError(""))} maxLength={120} required placeholder="Goa 2025" />
             </Field>
             <div className="flex justify-end gap-2 max-sm:flex-col-reverse max-sm:items-stretch">
               <Button type="button" onClick={() => setCreating(false)}>

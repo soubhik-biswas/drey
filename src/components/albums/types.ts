@@ -87,6 +87,8 @@ export function staysSentence(a: { photos: number; videos: number }): string {
   return `The ${what} stay in their folders.`;
 }
 
+export const albumNameProblem = (name: string) => (name.trim() ? null : "Give the album a name.");
+
 export function rangeLabel(from: number | null, to: number | null): string | null {
   if (from === null || to === null) return null;
   const a = formatDay(from);

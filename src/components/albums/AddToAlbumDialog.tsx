@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, apiUrl, errorText } from "@/client/api";
 import { plural } from "@/client/format";
 import { Badge, Banner, Button, Dialog, DialogClose, Field, Icon, Input, SkeletonRows, toast } from "@/components/ui";
 import { Thumb } from "./MediaTile";
-import { albumHref, countLabel, type AlbumSummary } from "./types";
+import { albumHref, albumNameProblem, countLabel, type AlbumSummary } from "./types";
 
 export type AlbumRef = { bucket: number; key: string };
 
@@ -27,6 +27,8 @@ export function AddToAlbumDialog({
   const [albums, setAlbums] = useState<AlbumSummary[] | null>(null);
   const [loadError, setLoadError] = useState("");
   const [name, setName] = useState("");
+  const [nameError, setNameError] = useState("");
+  const nameRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState<number | "new" | null>(null);
   const [error, setError] = useState("");
   const single = items.length === 1 ? items[0] : null;
@@ -44,6 +46,7 @@ export function AddToAlbumDialog({
     if (!open) return;
     setAlbums(null);
     setName("");
+    setNameError("");
     setError("");
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -74,6 +77,12 @@ export function AddToAlbumDialog({
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
+    const problem = albumNameProblem(name);
+    if (problem) {
+      setNameError(problem);
+      nameRef.current?.focus();
+      return;
+    }
     setBusy("new");
     setError("");
     try {
@@ -94,13 +103,15 @@ export function AddToAlbumDialog({
       description={`${what}. Albums point at your files, so nothing is copied or moved.`}
       footer={<DialogClose>Cancel</DialogClose>}
     >
-      <form onSubmit={create} className="flex items-end gap-2 max-sm:flex-col max-sm:items-stretch">
-        <Field label="New album" className="min-w-0 flex-1">
-          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Wedding highlights" maxLength={120} required />
+      <form onSubmit={create} noValidate>
+        <Field label="New album" error={nameError || undefined}>
+          <div className="flex gap-2 max-sm:flex-col max-sm:items-stretch">
+            <Input ref={nameRef} value={name} onChange={(e) => (setName(e.target.value), setNameError(""))} placeholder="Wedding highlights" maxLength={120} required className="flex-1" />
+            <Button type="submit" variant="primary" icon="plus" loading={busy === "new"} disabled={busy !== null && busy !== "new"}>
+              Make and add
+            </Button>
+          </div>
         </Field>
-        <Button type="submit" variant="primary" icon="plus" loading={busy === "new"} disabled={busy !== null && busy !== "new"}>
-          Make and add
-        </Button>
       </form>
 
       {error && (

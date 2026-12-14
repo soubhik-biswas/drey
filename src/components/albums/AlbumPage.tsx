@@ -14,7 +14,7 @@ import { ArrangeGrid } from "./ArrangeGrid";
 import { ContributeUploader } from "./ContributeUploader";
 import { LatestAdds, PeopleAdding } from "./AlbumActivity";
 import { MEDIA_GRID, MediaTile, Thumb } from "./MediaTile";
-import { countLabel, rangeLabel, staysSentence, type AlbumDetail, type AlbumItem, type Contributor, type ViewerItem } from "./types";
+import { albumNameProblem, countLabel, rangeLabel, staysSentence, type AlbumDetail, type AlbumItem, type Contributor, type ViewerItem } from "./types";
 
 type Panel = null | "share" | "rename" | "delete" | "contribute";
 
@@ -410,9 +410,12 @@ export function AlbumPage({ id }: { id: number }) {
       {panel === "rename" && (
         <InlinePanel title="Rename album" onClose={() => setPanel(null)} className="mb-5 max-w-[560px]">
           <form
+            noValidate
             className="mt-4 flex flex-col gap-4"
             onSubmit={(e) => {
               e.preventDefault();
+              const problem = albumNameProblem(name);
+              if (problem) return setError(problem);
               setBusy(true);
               void run(async () => {
                 await api(`/albums/${id}`, { method: "PATCH", body: { name } });
@@ -423,7 +426,7 @@ export function AlbumPage({ id }: { id: number }) {
             }}
           >
             <Field label="Name" error={error || undefined}>
-              <Input autoFocus required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
+              <Input autoFocus required maxLength={120} value={name} onChange={(e) => (setName(e.target.value), setError(""))} />
             </Field>
             <div className="flex justify-end gap-2 max-sm:flex-col-reverse max-sm:items-stretch">
               <Button type="button" onClick={() => setPanel(null)}>

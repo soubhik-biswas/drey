@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countLabel, staysSentence } from "@/components/albums/types";
+import { albumNameProblem, countLabel, staysSentence } from "@/components/albums/types";
 
 describe("album wording", () => {
   it("says what happens to one file in the singular", () => {
@@ -24,4 +24,9 @@ describe("album wording", () => {
     expect(countLabel({ photos: 1204, videos: 2 })).toBe("1,204 photos · 2 videos");
   });
 
+  it("asks for a name when the box is empty or only spaces", () => {
+    expect(albumNameProblem("")).toBe("Give the album a name.");
+    expect(albumNameProblem("   ")).toBe("Give the album a name.");
+    expect(albumNameProblem("Goa 2026")).toBeNull();
+  });
 });
