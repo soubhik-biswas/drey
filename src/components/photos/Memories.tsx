@@ -6,6 +6,7 @@ import { api, apiUrl } from "@/client/api";
 import { formatDay } from "@/client/format";
 import { Card, FileIcon, Icon } from "@/components/ui";
 import type { PhotoItem } from "./PhotoTile";
+import { softImage } from "@/client/soft-image";
 
 export type MemoryItem = PhotoItem & { size: number; takenAt: number | null; camera: string | null; archived?: boolean };
 export type MemoryGroup = { year: number; yearsAgo: number; count: number; items: MemoryItem[] };
@@ -43,7 +44,7 @@ export function MemoryCover({ group, className }: { group: MemoryGroup; classNam
     );
   return (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={apiUrl("/thumb", { bucket: cover.bucketId, key: cover.key })} alt="" loading="lazy" decoding="async" className={"object-cover " + (className ?? "")} />
+    <img ref={softImage} src={apiUrl("/thumb", { bucket: cover.bucketId, key: cover.key })} alt="" loading="lazy" decoding="async" className={"object-cover " + (className ?? "")} />
   );
 }
 

@@ -6,6 +6,7 @@ import { flightId } from "@/client/flight";
 import { fileHref, formatDateTime, WALL_CLOCK } from "@/client/format";
 import { TagDots, type TagInfo } from "@/components/tags/TagParts";
 import { noteTile } from "@/components/library/tile-flight";
+import { softImage } from "@/client/soft-image";
 
 export type PhotoItem = { key: string; name: string; kind: string; at: number; thumb: boolean; previewPending?: boolean; bucketId: number; bucketName: string; tags?: number[] };
 
@@ -34,6 +35,7 @@ export const PhotoTile = memo(function PhotoTile({
       {item.thumb ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
+          ref={softImage}
           src={apiUrl("/thumb", { bucket: item.bucketId, key: item.key })}
           alt={item.name}
           loading="lazy"

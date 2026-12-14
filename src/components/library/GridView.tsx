@@ -13,6 +13,7 @@ import { namesBut } from "./handling";
 import { RenameField } from "./RenameField";
 import { FOLDER_EDGE, FolderCover } from "./FolderCover";
 import { landOnTile, noteTile } from "./tile-flight";
+import { softImage } from "@/client/soft-image";
 
 export const GridView = memo(function GridView({ bucketName, links, folders, files, selected, onToggle, rowMenu, thumbUrl, tagIndex, renaming }: ItemsViewProps) {
   const any = selected.size > 0;
@@ -84,7 +85,7 @@ export const GridView = memo(function GridView({ bucketName, links, folders, fil
                     <span data-flight-id={f.thumb ? flightId(bucketName, f.key) : undefined} className="relative block aspect-[4/3] overflow-hidden rounded-md bg-sunken transition-[box-shadow] duration-(--duration-quick) ease-drey group-hover:shadow-sm">
                       {f.thumb ? (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={thumbUrl(f.key)} alt="" loading="lazy" className="size-full object-cover" />
+                        <img ref={softImage} src={thumbUrl(f.key)} alt="" loading="lazy" className="size-full object-cover" />
                       ) : (
                         <span className={cn("flex size-full flex-col items-center justify-center gap-1.5", f.previewPending && "preview-wait")} title={f.previewPending ? "Preview on its way" : undefined}>
                           <FileIcon kind={kind} className="bg-surface" />

@@ -7,6 +7,7 @@ import { PathTail } from "@/components/admin/PathText";
 import { Badge, Card, FileIcon, Icon, Menu, MiddleEllipsis, Table, TableCell, TableHead, TableHeader, TableRow, cn, fileKind, type IconName } from "@/components/ui";
 import { fileHref, folderHref, formatBytes, formatDate, formatDateTime } from "@/client/format";
 import { TagChips, TagDots, type TagInfo } from "@/components/tags/TagParts";
+import { softImage } from "@/client/soft-image";
 
 export type Hit = {
   bucketId: number;
@@ -209,7 +210,7 @@ function PhotoTile({ h, tags }: { h: Hit; tags: TagMap }) {
             </span>
           ) : (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={apiUrl("/thumb", { bucket: h.bucketId, key: h.key })} alt="" loading="lazy" onError={() => setFailed(true)} className="size-full object-cover" />
+            <img ref={softImage} src={apiUrl("/thumb", { bucket: h.bucketId, key: h.key })} alt="" loading="lazy" onError={() => setFailed(true)} className="size-full object-cover" />
           )}
           {h.shared && (
             <span className="absolute top-2 right-2">

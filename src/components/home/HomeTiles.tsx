@@ -10,6 +10,7 @@ import { plural } from "@/components/library/util";
 import { MemoryCover, dayAndMonth, memoryNote, memoryTitle, type MemoriesResp, type MemoryGroup } from "@/components/photos/Memories";
 import { itemHref, placeLabel, type StarredItem } from "@/components/starred/StarredItems";
 import { START_INFO, TILE_INFO, type Opened, type StartStep, type StorageGlance, type Suggestion, type TileId } from "./types";
+import { softImage } from "@/client/soft-image";
 
 const tileClass = "flex min-w-0 flex-col";
 
@@ -80,6 +81,7 @@ function Thumb({ bucketId, fileKey, name, thumb }: { bucketId: number; fileKey: 
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
+      ref={softImage}
       src={apiUrl("/thumb", { bucket: bucketId, key: fileKey })}
       alt=""
       loading="lazy"
@@ -193,7 +195,7 @@ function Collage({ group }: { group: MemoryGroup }) {
     if (!item) return <span className={cn("block bg-sunken", className)} />;
     return (
       // eslint-disable-next-line @next/next/no-img-element
-      <img src={apiUrl("/thumb", { bucket: item.bucketId, key: item.key })} alt="" loading="lazy" decoding="async" className={cn("size-full object-cover", className)} />
+      <img ref={softImage} src={apiUrl("/thumb", { bucket: item.bucketId, key: item.key })} alt="" loading="lazy" decoding="async" className={cn("size-full object-cover", className)} />
     );
   };
   if (covers.length < 2) return <MemoryCover group={group} className="h-40 w-full rounded-md lg:h-44" />;

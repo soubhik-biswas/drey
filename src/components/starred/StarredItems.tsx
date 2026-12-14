@@ -23,6 +23,7 @@ import {
 } from "@/components/ui";
 import { StarMark } from "@/components/library/Star";
 import { modifiedLabel, modifiedTitle, parentPath, plural, storageState } from "@/components/library/util";
+import { softImage } from "@/client/soft-image";
 
 export type StarredItem = {
   type: "file" | "folder";
@@ -124,7 +125,7 @@ export function StarredGrid({ items, menu }: ViewProps) {
               <span className="relative block aspect-[4/3] overflow-hidden rounded-xs bg-sunken md:rounded-md">
                 {!folder && i.thumb ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={apiUrl("/thumb", { bucket: i.bucket.id, key: i.key })} alt="" loading="lazy" className="size-full object-cover" />
+                  <img ref={softImage} src={apiUrl("/thumb", { bucket: i.bucket.id, key: i.key })} alt="" loading="lazy" className="size-full object-cover" />
                 ) : (
                   <span className="flex size-full items-center justify-center">
                     <FileIcon kind={kind} className={folder ? undefined : "bg-surface"} />

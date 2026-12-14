@@ -140,7 +140,7 @@ export function NavList({ me, storage, endingSoon, expanded = false }: NavListPr
             <div
               id={`nav-group-${g.id}`}
               inert={!open}
-              className={cn("grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none", open ? "grid-rows-[1fr]" : "grid-rows-[0fr]")}
+              className={cn("grid transition-[grid-template-rows] duration-(--duration-base) ease-drey motion-reduce:transition-none", open ? "grid-rows-[1fr]" : "grid-rows-[0fr]")}
             >
               <div className="flex min-h-0 flex-col gap-0.5 overflow-hidden">
                 {g.items.map((i) => (

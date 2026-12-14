@@ -113,7 +113,7 @@ export function ImagePreview({ d, onFail, onTap, onZoom }: { d: Detail; onFail: 
     return () => clearTimeout(t);
   }, []);
   const usingPreview = src === preview;
-  const layer = "absolute inset-0 size-full rounded-sm object-contain transition-opacity duration-300 ease-out motion-reduce:transition-none max-md:rounded-none";
+  const layer = "absolute inset-0 size-full rounded-sm object-contain transition-opacity duration-(--duration-sheet) ease-drey motion-reduce:transition-none max-md:rounded-none";
 
   // The small picture has the right shape; the longest side comes from the file, capped at the resized copy's.
   const fromThumb = (img: HTMLImageElement) => {
@@ -134,7 +134,7 @@ export function ImagePreview({ d, onFail, onTap, onZoom }: { d: Detail; onFail: 
         {...handlers}
       >
         <div
-          className={cn("absolute inset-0", gliding && "transition-transform duration-200 ease-out motion-reduce:transition-none")}
+          className={cn("absolute inset-0", gliding && "transition-transform duration-(--duration-base) ease-drey motion-reduce:transition-none")}
           style={{ transform: `translate3d(${view.x}px, ${view.y}px, 0) scale(${view.s})` }}
         >
           {d.thumb && (

@@ -6,6 +6,7 @@ import { apiUrl, errorText } from "@/client/api";
 import { Badge, Icon, IconButton, Menu, cardClass, cn, toast, type MenuEntry } from "@/components/ui";
 import { RenamePlace } from "./RenamePlace";
 import { monthRange, photoCount, savePlace, type Place } from "./place";
+import { softImage } from "@/client/soft-image";
 
 export function PlaceCard({ place, canEdit, onChange }: { place: Place; canEdit: boolean; onChange: (p: Place | null, id: number) => void }) {
   const [renaming, setRenaming] = useState(false);
@@ -38,6 +39,7 @@ export function PlaceCard({ place, canEdit, onChange }: { place: Place; canEdit:
         {place.cover?.thumb ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
+            ref={softImage}
             src={apiUrl("/thumb", { bucket: place.cover.bucketId, key: place.cover.key })}
             alt=""
             loading="lazy"
