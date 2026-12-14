@@ -39,6 +39,7 @@ import { getOwner } from "@/lib/auth";
 import { shownAt, takenWall } from "@/lib/wall-clock";
 import { thumbnailsEnabled } from "@/lib/config";
 import { installTimeZone } from "@/lib/settings";
+import { foldersInside } from "@/lib/folder-covers";
 
 function bucketFrom(ctx: Ctx, source: "query" | "body" = "query"): BucketRow {
   const raw = source === "query" ? ctx.query.get("bucket") : ctx.body.bucket;
@@ -110,6 +111,7 @@ route("GET", "/list", async (ctx) => {
   const waiting = previewWaiting();
   const pending = files.filter(waiting).length;
   if (pending) wantThumbs(bucket.id, prefix);
+  const inside = foldersInside(bucket.id, folders.map((f) => f.prefix));
   return {
     checkedAt: lastChecked(bucket.id, prefix),
     previews: { waiting: pending, total: pending + files.filter((o) => !!o.thumb && !["fail", "none"].includes(o.thumb)).length },
@@ -149,6 +151,8 @@ route("GET", "/list", async (ctx) => {
       shared: shares.get(f.prefix) ?? 0,
       starred: stars.has(f.prefix),
       archived: isOwner && hasArchived(bucket.id, f.prefix),
+      covers: inside.get(f.prefix)?.covers ?? [],
+      kinds: inside.get(f.prefix)?.kinds ?? [],
     })),
     archived: isOwner && hasArchived(bucket.id, prefix),
     files: files.map((o) => ({ ...fileJson(o, shares), takenAt: o.kind === "image" || o.kind === "video" ? takenWall(o) : null, starred: stars.has(o.key), previewPending: waiting(o) })),

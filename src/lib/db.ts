@@ -846,6 +846,9 @@ export const MIGRATIONS: string[] = [
     and lower(name) not like '%.heic' and lower(name) not like '%.heif' and lower(name) not like '%.avif' and lower(name) not like '%.png'
     and lower(name) not like '%.webp' and lower(name) not like '%.tif' and lower(name) not like '%.tiff';
   `,
+  `
+  create index objects_ready_thumb on objects(bucket_id, key) where thumb not in ('fail', 'none');
+  `,
 ];
 
 let db: DatabaseSync | null = null;
