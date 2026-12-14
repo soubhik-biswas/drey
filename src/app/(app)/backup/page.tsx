@@ -121,7 +121,7 @@ export default function BackupPage() {
   const path = [dests[dest]?.label, folder, device].map((p) => (p ?? "").trim().replace(/^\/+|\/+$/g, "")).filter(Boolean);
 
   const choose = (
-    <label className={buttonClass({ variant: active.length ? "default" : "primary", size: "lg", block: true, className: "cursor-pointer has-[:focus-visible]:focus-ring" })}>
+    <label className={buttonClass({ variant: active.length ? "default" : "primary", size: "lg", block: true, className: "has-[:focus-visible]:focus-ring" })}>
       <Icon name="photos" size={18} />
       Choose photos and videos
       <input

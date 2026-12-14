@@ -271,7 +271,7 @@ export const ImageEditor = forwardRef<ImageEditorHandle, { d: Detail; onCancel: 
         value={adjust[key]}
         onChange={(e) => setAdjust((a) => ({ ...a, [key]: Number(e.target.value) }))}
         onDoubleClick={() => setAdjust((a) => ({ ...a, [key]: 0 }))}
-        className="mt-1 h-11 w-full accent-action enabled:cursor-pointer"
+        className="mt-1 h-11 w-full accent-action"
       />
     </div>
   );

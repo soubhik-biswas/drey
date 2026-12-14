@@ -140,8 +140,8 @@ describe("motion rules", () => {
 
   it("shows the busy cursor on a loading button, after the rule that hides the hand on disabled things", () => {
     const css = read("app/globals.css");
-    expect(css.indexOf('[aria-busy="true"]:where(button, a, [role="button"])')).toBeGreaterThan(css.indexOf('label:has(:disabled, [data-disabled])'));
-    expect(css).toMatch(/:where\(\s*button,[\s\S]*?select\s*\) \{\s*cursor: pointer;/);
+    expect(css.indexOf('[aria-busy="true"]:where(')).toBeGreaterThan(css.indexOf('label:has(:disabled, [data-disabled])'));
+    expect(css).toMatch(/:where\(\s*button,[\s\S]*?\[data-clickable\]\s*\) \{\s*cursor: pointer;/);
     for (const file of ["components/ui/Button.tsx", "components/ui/IconButton.tsx"]) {
       expect(read(file), file).toContain("aria-disabled:not-aria-busy:pointer-events-none");
       expect(read(file), file).not.toMatch(/[\s"]aria-disabled:pointer-events-none/);

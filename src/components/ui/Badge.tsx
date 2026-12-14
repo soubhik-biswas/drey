@@ -35,9 +35,10 @@ export type ChipProps = Omit<React.ComponentPropsWithRef<"button">, "children"> 
 };
 
 export function Chip({ selected, icon, onRemove, removeLabel, className, children, type, ...props }: ChipProps) {
+  // A chip with a remove button is not itself pressable, so only its button answers the mouse.
   const cls = cn(
     "hit-area inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-small font-medium whitespace-nowrap transition-colors duration-(--duration-quick) ease-drey",
-    selected ? "border-link bg-selected text-link" : "border-line-strong bg-surface text-ink hover:bg-sunken",
+    selected ? "border-link bg-selected text-link" : cn("border-line-strong bg-surface text-ink", !onRemove && "hover:bg-sunken"),
     className,
   );
   if (onRemove) {

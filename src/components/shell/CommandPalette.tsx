@@ -285,7 +285,7 @@ export function CommandPalette({ role, storage }: { role: Role; storage: { id: n
                     onMouseMove={() => setActive(i)}
                     onClick={(e) => run(c, e.metaKey || e.ctrlKey)}
                     className={cn(
-                      "flex min-h-9 cursor-pointer items-center gap-2.5 rounded-sm px-2.5 py-1 text-body text-ink pointer-coarse:min-h-11",
+                      "flex min-h-9 items-center gap-2.5 rounded-sm px-2.5 py-1 text-body text-ink pointer-coarse:min-h-11",
                       i === active && "bg-sunken",
                     )}
                   >

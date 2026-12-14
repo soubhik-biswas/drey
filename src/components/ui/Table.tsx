@@ -69,6 +69,7 @@ export function TableRow({ columns, phoneColumns, selected, interactive, disable
       role="row"
       aria-selected={selected ?? undefined}
       aria-disabled={disabled || undefined}
+      data-clickable={interactive && props.onClick && !disabled ? "" : undefined}
       style={colStyle({ columns, phoneColumns }, style)}
       className={cn(
         "grid min-h-(--row-height) grid-cols-(--cols) items-center gap-3 border-t border-line px-4 text-body outline-none max-md:grid-cols-(--cols-sm)",

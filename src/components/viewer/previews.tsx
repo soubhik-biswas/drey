@@ -258,7 +258,7 @@ export function AudioPlayer({ d, url, onFail }: { d: Detail; url: string; onFail
           value={Math.min(time, length || 0)}
           onChange={(e) => seek(Number(e.target.value))}
           disabled={!length}
-          className="mt-6 h-11 w-full accent-action enabled:cursor-pointer"
+          className="mt-6 h-11 w-full accent-action"
         />
         <div className="flex justify-between text-small text-muted">
           <span>{clock(time)}</span>

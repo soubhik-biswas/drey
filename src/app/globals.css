@@ -101,6 +101,7 @@
   :where(
     button,
     [role="button"],
+    [role="link"],
     [role="menuitem"],
     [role="menuitemradio"],
     [role="menuitemcheckbox"],
@@ -109,12 +110,20 @@
     [role="switch"],
     [role="checkbox"],
     [role="radio"],
+    [role="slider"],
     input[type="checkbox"],
     input[type="radio"],
+    input[type="range"],
+    input[type="color"],
+    input[type="file"],
+    input[type="submit"],
+    input[type="button"],
+    input[type="reset"],
     summary,
-    label[for],
-    label:has(input, [role="checkbox"], [role="switch"], [role="radio"]),
-    select
+    select,
+    label[data-toggle],
+    label:has(input[type="checkbox"], input[type="radio"], input[type="file"], [role="checkbox"], [role="switch"], [role="radio"]),
+    [data-clickable]
   ) {
     cursor: pointer;
   }
@@ -124,7 +133,23 @@
   label:has(:disabled, [data-disabled]) {
     cursor: default;
   }
-  [aria-busy="true"]:where(button, a, [role="button"]) {
+  [aria-busy="true"]:where(
+      button,
+      a,
+      select,
+      [role="button"],
+      [role="link"],
+      [role="menuitem"],
+      [role="menuitemradio"],
+      [role="menuitemcheckbox"],
+      [role="option"],
+      [role="tab"],
+      [role="switch"],
+      [role="checkbox"],
+      [role="radio"]
+    ),
+  label[data-busy],
+  label:has([aria-busy="true"]) {
     cursor: progress;
   }
   html[data-dragging],
@@ -247,6 +272,7 @@
 @utility busy-dim {
   transition: opacity var(--duration-base) var(--ease-drey);
   &[aria-busy="true"] {
+    cursor: progress;
     opacity: 0.6;
     transition-delay: var(--duration-base);
   }

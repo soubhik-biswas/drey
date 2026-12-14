@@ -78,10 +78,6 @@
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  cursor: pointer;
-}
-.so-home[aria-disabled="true"] {
-  cursor: default;
 }
 .so-logo {
   width: 38px;
@@ -210,7 +206,6 @@
   flex-direction: column;
   align-items: center;
   gap: 12px;
-  cursor: pointer;
   font-size: 16px;
   line-height: 24px;
   font-weight: 600;
@@ -239,7 +234,6 @@
   color: var(--on-action);
 }
 .so .so-choice[aria-disabled="true"] {
-  cursor: default;
   transform: none;
   box-shadow: none;
   background: var(--sunken);
@@ -327,7 +321,6 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  cursor: pointer;
   font-size: 13px;
   line-height: 16px;
   font-weight: 500;
@@ -416,6 +409,9 @@
   color: var(--muted);
   touch-action: none;
 }
+.so-grip:active {
+  cursor: grabbing;
+}
 .so-grip svg {
   width: 16px;
   height: 16px;
@@ -474,7 +470,6 @@
   background: none;
   display: grid;
   place-items: center;
-  cursor: pointer;
 }
 .so-switch span {
   position: relative;
@@ -608,7 +603,6 @@
   justify-content: center;
   gap: 8px;
   white-space: nowrap;
-  cursor: pointer;
   text-decoration: none;
   transition:
     background-color var(--duration-quick),
@@ -634,7 +628,6 @@
   background: var(--sunken);
   border-color: var(--line);
   color: var(--muted);
-  cursor: default;
   transform: none;
 }
 .so-btn-ic {
@@ -695,7 +688,6 @@
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 3px;
-  cursor: pointer;
 }
 .so-stagecol {
   flex: 1;
@@ -772,7 +764,6 @@
   align-items: center;
   gap: 8px;
   white-space: nowrap;
-  cursor: pointer;
   box-shadow: var(--shadow-xs);
   transition:
     border-color var(--duration-quick),
@@ -845,7 +836,6 @@
   font-size: 14px;
   line-height: 20px;
   font-weight: 600;
-  cursor: pointer;
 }
 .so-seg button[aria-pressed="true"] {
   background: var(--surface);
