@@ -6,6 +6,7 @@ import { nameOf, parentOf } from "./paths";
 import { getSettings } from "./settings";
 import { emailChoice, emailOffered, getQuietHours, inQuietHours, queueEmail, setEmailChoice, setQuietHours, URGENT_TYPES } from "./notification-mail";
 import { mailEnabled } from "./mail";
+import { sha256 } from "./crypto";
 import type { RequestRow } from "./access-review";
 import { folderModeForPayload } from "./notification-folders";
 
@@ -13,7 +14,7 @@ type Audience = "owner" | "guest";
 
 export const NOTIFICATION_TYPES = {
   share_received: { label: "Someone shares with me", description: "A folder or file is shared with you.", for: ["guest"] },
-  upload: { label: "Someone adds to my folder", description: "People add files through something you shared.", for: ["owner"] },
+  upload: { label: "Someone adds to my folder", description: "People add files through something you shared, or send them through a file request.", for: ["owner"] },
   album_add: { label: "Someone adds to my album", description: "People add photos or videos to an album you shared.", for: ["owner"] },
   invite_accepted: { label: "Someone accepts my invite", description: "A person you invited sets up their account.", for: ["owner"] },
   share_ending: { label: "A share is ending soon", description: "A day before a share or link ends.", for: ["owner", "guest"] },
@@ -45,12 +46,12 @@ export function notify(
   userId: number,
   type: NotificationType,
   payload: Payload,
-  opts: { dedupe?: string; within?: number; merge?: (old: Payload) => Payload } = {},
+  opts: { dedupe?: string; within?: number; merge?: (old: Payload) => Payload; email?: boolean } = {},
 ): number | null {
   const folder = folderModeForPayload(userId, type, payload);
   if (folder === "mute") return null;
   try {
-    queueEmail(userId, type, payload, opts);
+    if (opts.email !== false) queueEmail(userId, type, payload, opts);
   } catch (err) {
     console.error("[drey] notification email:", (err as Error).message);
   }
@@ -110,6 +111,22 @@ function onUpload(p: Principal, bucketId: number, key: string) {
     {
       dedupe: `upload:${share.id}:${uploader ? `user:${uploader.id}` : "link"}`,
       within: 2 * HOUR,
+      merge: (old) => ({ ...old, count: Number(old.count ?? 1) + 1, lastKey: key, lastName: fileName }),
+    },
+  );
+}
+
+// One notice for everything a person sends in a visit; the request's own email already goes out when they finish.
+export function notifyRequestUpload(req: { id: number; bucket_id: number; target: string; title: string; created_by: number }, visit: { id: string; name: string | null }, key: string) {
+  const fileName = nameOf(key);
+  notify(
+    req.created_by,
+    "upload",
+    { ...targetInfo(req.bucket_id, req.target), fileRequestId: req.id, fileRequestTitle: req.title, batch: sha256(visit.id).slice(0, 16), actor: visit.name, count: 1, lastKey: key, lastName: fileName, folder: parentOf(key) },
+    {
+      dedupe: `request-upload:${req.id}:${visit.id}`,
+      within: 2 * HOUR,
+      email: false,
       merge: (old) => ({ ...old, count: Number(old.count ?? 1) + 1, lastKey: key, lastName: fileName }),
     },
   );

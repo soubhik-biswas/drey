@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { useCurrency } from "@/client/currency";
-import { calendarDayOffset, fileHref, folderHref, formatBytes, formatDateTime, formatEnds, formatTime, formatWhen, ROLE_LABEL } from "@/client/format";
+import { calendarDayOffset, fileHref, folderHref, formatBytes, formatDateTime, formatEnds, formatTime, formatWhen, plural, ROLE_LABEL } from "@/client/format";
 import { riseIn } from "@/client/motion";
 import { Avatar, Badge, Banner, Button, EmptyState, Icon, SectionTitle, SkeletonRows, cn, type IconName } from "@/components/ui";
 import { RequestActions, type RequestOutcome } from "./RequestActions";
@@ -32,6 +32,9 @@ export type NotificationItem = {
   reason?: "unreachable" | "scan";
   error?: string | null;
   requestId?: number;
+  fileRequestId?: number;
+  fileRequestTitle?: string;
+  batch?: string;
   name?: string;
   email?: string;
   message?: string | null;
@@ -80,8 +83,21 @@ function describe(n: NotificationItem, money: (usd: number) => string): Describe
   const target = <b className="font-semibold">{n.targetName}</b>;
   switch (n.type) {
     case "upload": {
-      const who = n.actor ?? "Someone with your link";
       const count = n.count ?? 1;
+      if (n.fileRequestId) {
+        return {
+          avatar: n.actor ?? undefined,
+          icon: "inbox-in",
+          body: (
+            <>
+              <b className="font-semibold">{n.actor ?? "Someone"}</b> sent {count > 1 ? plural(count, "file") : <b className="font-semibold">{n.lastName}</b>} to {target} through your file request
+            </>
+          ),
+          sub: n.fileRequestTitle ? `“${n.fileRequestTitle}”` : undefined,
+          href: folderHref(n.bucketName ?? "", n.folder ?? n.target ?? ""),
+        };
+      }
+      const who = n.actor ?? "Someone with your link";
       return {
         avatar: n.actor ?? undefined,
         icon: "link",
@@ -442,7 +458,9 @@ function Row({
 // A merged upload burst comes back under a new id, so drop the older copy.
 function supersedes(a: NotificationItem, b: NotificationItem) {
   if (a.type === "album_add" && b.type === "album_add") return !b.readAt && a.eventId === b.eventId;
-  return a.type === "upload" && b.type === "upload" && !b.readAt && a.shareId === b.shareId && (a.actor ?? null) === (b.actor ?? null);
+  if (a.type !== "upload" || b.type !== "upload" || b.readAt) return false;
+  if (a.batch || b.batch) return a.batch === b.batch;
+  return a.shareId === b.shareId && (a.actor ?? null) === (b.actor ?? null);
 }
 
 export function NotificationList({ compact = false, onNavigate }: { compact?: boolean; onNavigate?: () => void }) {

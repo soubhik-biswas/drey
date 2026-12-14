@@ -13,6 +13,7 @@ import { mailEnabled, sendMail } from "./mail";
 import { formatInZone } from "./settings";
 import { publicUrl } from "./config";
 import { checkUploadCap, recordUploadCap } from "./usage";
+import { notifyRequestUpload } from "./notifications";
 import { DEFAULT_FILE_LIMIT, DEFAULT_TOTAL_LIMIT } from "@/client/request-limits";
 import { abortUpload, cleanRelativePath, completeUpload, getUpload, listUploadedParts, signParts, startUpload, type StartResult, type UploadRow } from "./uploads";
 
@@ -439,6 +440,11 @@ export async function completeRequestUpload(token: string, cookies: RequestCooki
   d.prepare("update file_request_visits set file_count = file_count + 1, byte_count = byte_count + ? where id = ?").run(head.size, visit.id);
   logRequestActivity(visit, "request.upload", r.bucket_id, upload.key, { size: head.size, request: r.id });
   recordUploadCap(`request:${r.id}`, head.size);
+  try {
+    notifyRequestUpload(r, visit, upload.key);
+  } catch (err) {
+    console.error("[drey] notifications:", (err as Error).message);
+  }
   return { size: head.size };
 }
 

@@ -193,4 +193,43 @@ describe("file requests", () => {
     const over = await guest.post(`/requests/${new URL(small.data.url).pathname.split("/").pop()}/uploads/start`, { path: "big.mov", size: 3 * MB });
     expect(over.data.error.code).toBe("too_large");
   });
+
+  it("tells the owner once when someone sends files, whoever is signed in", async () => {
+    const { owner, token } = await withRequest();
+    const neha = new Client();
+    await neha.post(`/requests/${token}/visit`, { name: "Neha" });
+    await send(neha, token, "one.jpg", 3);
+    await send(neha, token, "two.jpg", 3);
+    await neha.post(`/requests/${token}/finish`);
+
+    const first = await owner.get("/notifications");
+    expect(first.data.unread).toBe(1);
+    expect(first.data.notifications).toHaveLength(1);
+    expect(first.data.notifications[0]).toMatchObject({
+      type: "upload",
+      actor: "Neha",
+      count: 2,
+      lastName: "two.jpg",
+      targetName: "Wedding 2026",
+      fileRequestTitle: "Send your photos from the reception",
+      readAt: null,
+    });
+    const visitId = (getDb().prepare("select id from file_request_visits").get() as { id: string }).id;
+    expect(JSON.stringify(first.data.notifications)).not.toContain(visitId);
+
+    await owner.post(`/requests/${token}/visit`, { name: "Ritika" });
+    await send(owner, token, "mine.jpg", 3);
+    const second = await owner.get("/notifications");
+    expect(second.data.unread).toBe(2);
+    expect(second.data.notifications[0]).toMatchObject({ type: "upload", actor: "Ritika", count: 1, lastName: "mine.jpg" });
+  });
+
+  it("keeps request notices out of a folder the owner muted", async () => {
+    const { owner, bucketId, token } = await withRequest();
+    expect((await owner.post("/notifications/folders", { bucket: bucketId, folder: "Wedding 2026", mode: "mute" })).status).toBe(200);
+    const neha = new Client();
+    await neha.post(`/requests/${token}/visit`, { name: "Neha" });
+    await send(neha, token, "one.jpg", 3);
+    expect((await owner.get("/notifications")).data.unread).toBe(0);
+  });
 });
