@@ -5,9 +5,9 @@ import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { api, apiUrl, errorText } from "@/client/api";
 import { fileHref, formatBytes, formatShortDate, formatWhen, plural } from "@/client/format";
-import { Badge, Banner, Button, Card, Checkbox, Chip, EmptyState, FileIcon, Leave, PageHeader, Segmented, Select, SkeletonRows, StatusDot, StatusMark, cn, fileKind, toast, useFloatFloor, type IconName } from "@/components/ui";
+import { Badge, Banner, Button, Card, Checkbox, Chip, EmptyState, FileIcon, Leave, PageHeader, Segmented, Select, StatusDot, StatusMark, cn, fileKind, toast, useFloatFloor, type IconName } from "@/components/ui";
 import { CleanupDeleteDialog } from "@/components/cleanup/CleanupDeleteDialog";
-import CleanupSkeleton from "./loading";
+import CleanupSkeleton, { CleanupTabSkeleton, type CleanupShape } from "./loading";
 import { markedFiles, marksStillListed, permanentCount, suggestedMarks } from "@/components/cleanup/delete-plan";
 import { LookAlikeCard, PhotoPickGrid, fileWhen, idOf, type CleanFile, type LookAlikeGroup, type PhotoFile } from "@/components/cleanup/PhotoPicks";
 
@@ -116,13 +116,13 @@ function StillReading({ count, off }: { count: number; off?: boolean }) {
   );
 }
 
-const TAB_INFO: Record<Tab, { label: string; icon: IconName; failed: string; loading: string }> = {
-  dupes: { label: "Exact copies", icon: "copy", failed: "Couldn't look for copies", loading: "Looking for copies" },
-  alike: { label: "Look-alikes", icon: "photos", failed: "Couldn't look for look-alike photos", loading: "Looking for look-alike photos" },
-  blurry: { label: "Blurry", icon: "eye-off", failed: "Couldn't look for blurry photos", loading: "Looking for blurry photos" },
-  screens: { label: "Screenshots", icon: "phone", failed: "Couldn't look for screenshots", loading: "Looking for screenshots" },
-  videos: { label: "Big videos", icon: "video", failed: "Couldn't look for big videos", loading: "Looking for big videos" },
-  large: { label: "Large files", icon: "meter", failed: "Couldn't list large files", loading: "Listing large files" },
+const TAB_INFO: Record<Tab, { label: string; icon: IconName; failed: string; loading: string; shape: CleanupShape }> = {
+  dupes: { label: "Exact copies", icon: "copy", failed: "Couldn't look for copies", loading: "Looking for copies", shape: "rows" },
+  alike: { label: "Look-alikes", icon: "photos", failed: "Couldn't look for look-alike photos", loading: "Looking for look-alike photos", shape: "groups" },
+  blurry: { label: "Blurry", icon: "eye-off", failed: "Couldn't look for blurry photos", loading: "Looking for blurry photos", shape: "tiles" },
+  screens: { label: "Screenshots", icon: "phone", failed: "Couldn't look for screenshots", loading: "Looking for screenshots", shape: "tiles" },
+  videos: { label: "Big videos", icon: "video", failed: "Couldn't look for big videos", loading: "Looking for big videos", shape: "tiles" },
+  large: { label: "Large files", icon: "meter", failed: "Couldn't list large files", loading: "Listing large files", shape: "rows" },
 };
 
 export default function CleanupPage() {
@@ -403,7 +403,7 @@ function Cleanup() {
 
       {!loaded[tab] && !tabError && (
         <div className="mt-5">
-          <SkeletonRows rows={5} label={TAB_INFO[tab].loading} />
+          <CleanupTabSkeleton shape={TAB_INFO[tab].shape} label={TAB_INFO[tab].loading} />
         </div>
       )}
 
