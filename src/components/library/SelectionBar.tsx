@@ -2,11 +2,13 @@
 
 import { formatBytes } from "@/client/format";
 import { Icon, Menu, useMediaQuery, type IconName, type MenuAction } from "@/components/ui";
+import { fitBar } from "./selection-actions";
 
 const barButtonClass =
   "hit-area inline-flex shrink-0 items-center gap-1.5 rounded-sm border border-paper/25 px-3 text-small font-medium text-paper transition-colors duration-(--duration-instant) ease-drey hover:bg-paper/10 disabled:opacity-45 aria-pressed:bg-paper/15 max-md:min-h-12 max-md:min-w-12 max-md:flex-col max-md:justify-center max-md:gap-0.5 max-md:border-0 max-md:px-1 max-md:text-caption md:h-8";
 
 const NARROW_SLOTS = 5;
+const MID_SLOTS = 7;
 
 function BarButton({
   icon,
@@ -46,6 +48,9 @@ export function SelectionBar({
   busy,
   onShare,
   onDownload,
+  onStar,
+  starred,
+  onTag,
   onAddToAlbum,
   onMove,
   onCopy,
@@ -60,6 +65,9 @@ export function SelectionBar({
   busy: boolean;
   onShare?: () => void;
   onDownload?: () => void;
+  onStar?: () => void;
+  starred?: boolean;
+  onTag?: () => void;
   onAddToAlbum?: () => void;
   onMove?: () => void;
   onCopy?: () => void;
@@ -70,9 +78,12 @@ export function SelectionBar({
   onClear: () => void;
 }) {
   const narrow = useMediaQuery("(max-width: 1023.98px)");
+  const mid = useMediaQuery("(max-width: 1279.98px)");
   const options: (BarAction | undefined)[] = [
     onShare && { key: "share", label: "Share", icon: "share", onClick: onShare },
     onDownload && { key: "download", label: "Download", icon: "download", onClick: onDownload, disabled: busy, busy },
+    onStar && { key: "star", label: starred ? "Unstar" : "Star", icon: "star", onClick: onStar, spare: true },
+    onTag && { key: "tag", label: "Tag", icon: "tag", onClick: onTag, spare: true },
     onAddToAlbum && { key: "album", label: "Add to album", icon: "album", onClick: onAddToAlbum, spare: true },
     onMove && { key: "move", label: "Move", icon: "move", onClick: onMove },
     onCopy && { key: "copy", label: "Copy", icon: "copy", onClick: onCopy, spare: true },
@@ -81,9 +92,7 @@ export function SelectionBar({
     onDetails && { key: "details", label: "Details", icon: "info", onClick: onDetails, pressed: !!detailsOn, spare: true },
   ];
   const actions = options.filter((a): a is BarAction => !!a);
-  const crowded = narrow && actions.length > NARROW_SLOTS;
-  const inline = crowded ? actions.filter((a) => !a.spare) : actions;
-  const overflow = crowded ? actions.filter((a) => a.spare) : [];
+  const { inline, overflow } = fitBar(actions, narrow ? NARROW_SLOTS : mid ? MID_SLOTS : actions.length);
   return (
     <div
       role="region"

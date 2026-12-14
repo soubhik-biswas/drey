@@ -20,6 +20,8 @@ import type { BrowserLinks, FileItem, Listing, Panel, ViewMode } from "./library
 import { listingSignature, nameOfKey, plural } from "./library/util";
 import { pickColumn, sortFiles, sortFolders, type Column, type Sorting } from "./library/sorting";
 import { useSorting } from "./library/useSorting";
+import { eachFew, shareTarget, starChoice, starTargets, tagTargets, tickAll, tickState } from "./library/selection-actions";
+import { TagSelectionDialog } from "./library/TagSelectionDialog";
 import { carriesFiles, rangeBetween } from "./library/handling";
 import { light, unlight, useHandling } from "./library/useHandling";
 import { beingMoved, canCarry, canLandIn, movedBefore, moving } from "./library/moving";
@@ -99,6 +101,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
   const [tagIndex, setTagIndex] = useState<{ tags: Map<number, TagInfo>; files: Record<string, number[]> } | null>(null);
   const [tagsFor, setTagsFor] = useState<string | null>(null);
   const [albumPicker, setAlbumPicker] = useState(false);
+  const [tagMany, setTagMany] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
   const itemsRef = useRef<HTMLDivElement>(null);
@@ -287,6 +290,19 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
     }
   }
 
+  async function starSelection(choice: "star" | "unstar") {
+    const on = choice === "star";
+    const keys = starTargets(selectedKeys, isStarred, choice).filter((key) => !starPending(bucketId, key));
+    const failed: string[] = [];
+    let reason: unknown;
+    keys.forEach((key) => markStar(key, on));
+    await eachFew(keys, 4, (key) => setStarred(bucketId, key, on).catch((err) => void (failed.push(key), (reason = err))));
+    failed.forEach((key) => markStar(key, !on));
+    const done = keys.length - failed.length;
+    if (done) toast.ok(`${on ? "Starred" : "Unstarred"} ${plural(done, "item")}`);
+    if (failed.length) toast.error(`Couldn’t ${on ? "star" : "unstar"} ${plural(failed.length, "item")}`, { description: errorText(reason), action: { label: "Try again", onClick: () => void starSelection(choice) } });
+  }
+
   const starRef = useRef<(e: KeyboardEvent) => void>(() => {});
   starRef.current = (e) => {
     if (!data?.can.star || !isStarShortcut(e)) return;
@@ -322,15 +338,18 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
 
   const fileOf = useMemo(() => new Map(files.map((f) => [f.key, f])), [files]);
   const folderOf = useMemo(() => new Map((data?.folders ?? []).map((f) => [f.key, f])), [data]);
+  const isStarred = (key: string) => (folderOf.get(key) ?? fileOf.get(key))?.starred ?? false;
   const media = useMemo(() => new Set((data?.files ?? []).filter((f) => f.kind === "image" || f.kind === "video").map((f) => f.key)), [data]);
   const order = useMemo(() => [...folders.map((f) => f.key), ...files.map((f) => f.key)], [folders, files]);
   const selectedKeys = useMemo(() => [...selected], [selected]);
   const selectedBytes = useMemo(() => selectedKeys.reduce((a, k) => a + (sizes.get(k) ?? 0), 0), [selectedKeys, sizes]);
   const single = selectedKeys.length === 1 ? selectedKeys[0] : null;
-  const shown = useRef({ sorting, changeSort });
+  const ticked = useMemo(() => tickState(order, selected), [order, selected]);
+  const shown = useRef({ order, sorting, changeSort });
   useLayoutEffect(() => {
-    shown.current = { sorting, changeSort };
+    shown.current = { order, sorting, changeSort };
   });
+  const tickEverything = useCallback(() => setSelected((prev) => tickAll(shown.current.order, tickState(shown.current.order, prev))), []);
   const sortColumn = useCallback((column: Column) => shown.current.changeSort(pickColumn(shown.current.sorting, column)), []);
   // Actions from the folder header work on the folder you're in, not on what's selected.
   const target = panelFolder ?? single;
@@ -778,6 +797,9 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
   const isEmpty = !data.folders.length && !data.files.length && !data.error;
   const where = prefix ? nameOfKey(prefix) : bucketName;
   const firstSelected = single ?? selectedKeys[0] ?? null;
+  const shareOne = shareTarget(selectedKeys, data.can);
+  const starWay = starChoice(selectedKeys, isStarred, data.can);
+  const tagKeys = tagTargets(selectedKeys, data.can);
 
   const downloadAll = () => {
     remember(null);
@@ -1218,6 +1240,8 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
                   renaming={renamingItem}
                   sorting={sorting}
                   onSortColumn={sortColumn}
+                  ticked={ticked}
+                  onTickAll={tickEverything}
                 />
               ))}
             {data.files.some((f) => f.archived) && (
@@ -1249,8 +1273,11 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
           count={selectedKeys.length}
           bytes={selectedBytes}
           busy={busy}
-          onShare={data.can.share && single ? () => openPanel("share", single) : undefined}
+          onShare={shareOne ? () => openPanel("share", shareOne) : undefined}
           onDownload={data.can.download ? () => void downloadKeys(selectedKeys) : undefined}
+          onStar={starWay ? () => void starSelection(starWay) : undefined}
+          starred={starWay === "unstar"}
+          onTag={tagKeys.length ? () => setTagMany(true) : undefined}
           onAddToAlbum={albumRefs.length ? () => setAlbumPicker(true) : undefined}
           onMove={data.can.modify ? () => openPanel("move", firstSelected) : undefined}
           onCopy={data.can.upload ? () => openPanel("copy", firstSelected) : undefined}
@@ -1271,6 +1298,9 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
       </p>
 
       {showFab && <Fab icon="upload" label="Upload files" onClick={pickFiles} />}
+      {tagKeys.length > 0 && (
+        <TagSelectionDialog open={tagMany} onOpenChange={setTagMany} bucketId={bucketId} prefix={prefix} keys={tagKeys} folders={selectedKeys.length - tagKeys.length} onChanged={loadTags} />
+      )}
       {albumRefs.length > 0 && (
         <AddToAlbumDialog
           open={albumPicker}

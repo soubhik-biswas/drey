@@ -32,6 +32,7 @@ import { RenameField, type Renaming } from "./RenameField";
 import { FolderMark } from "./FolderCover";
 import { useItemMenu } from "./item-menu";
 import { ariaSort, type Column, type Sorting } from "./sorting";
+import type { TickState } from "./selection-actions";
 
 export type ItemsViewProps = {
   bucketName: string;
@@ -49,6 +50,8 @@ export type ItemsViewProps = {
 export type ListViewProps = ItemsViewProps & {
   sorting: Sorting;
   onSortColumn: (column: Column) => void;
+  ticked: TickState;
+  onTickAll: () => void;
 };
 
 function SortHead({ column, sorting, onSortColumn, children }: { column: Column; sorting: Sorting; onSortColumn: (column: Column) => void; children: React.ReactNode }) {
@@ -93,7 +96,7 @@ function SharingCell({ shared }: { shared: number }) {
   );
 }
 
-export const ListView = memo(function ListView({ bucketName, links, folders, files, selected, onToggle, rowMenu, tagIndex, renaming, sorting, onSortColumn }: ListViewProps) {
+export const ListView = memo(function ListView({ bucketName, links, folders, files, selected, onToggle, rowMenu, tagIndex, renaming, sorting, onSortColumn, ticked, onTickAll }: ListViewProps) {
   const any = selected.size > 0;
   const rowClass = "group max-md:min-h-16";
   const itemMenu = useItemMenu();
@@ -101,7 +104,8 @@ export const ListView = memo(function ListView({ bucketName, links, folders, fil
     <div className="[-webkit-touch-callout:none]" {...itemMenu}>
       <Table label="Files and folders">
         <TableHeader columns={LIBRARY_COLUMNS} phoneColumns={LIBRARY_COLUMNS_PHONE}>
-          <TableHead sort={ariaSort(sorting, "name")} className="pl-[30px]">
+          <TableHead sort={ariaSort(sorting, "name")} className="flex items-center gap-3">
+            <Checkbox checked={ticked === "all"} indeterminate={ticked === "some"} onCheckedChange={onTickAll} aria-label="Select everything shown" />
             <SortHead column="name" sorting={sorting} onSortColumn={onSortColumn}>
               Name
             </SortHead>
