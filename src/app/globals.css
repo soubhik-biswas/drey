@@ -98,32 +98,34 @@
     transition-duration: var(--duration-quick);
     transition-timing-function: var(--ease-drey);
   }
-  button,
-  [role="button"],
-  [role="menuitem"],
-  [role="menuitemradio"],
-  [role="menuitemcheckbox"],
-  [role="option"],
-  [role="tab"],
-  [role="switch"],
-  [role="checkbox"],
-  [role="radio"],
-  input[type="checkbox"],
-  input[type="radio"],
-  summary,
-  label[for],
-  label:has(input, [role="checkbox"], [role="switch"], [role="radio"]),
-  select {
+  :where(
+    button,
+    [role="button"],
+    [role="menuitem"],
+    [role="menuitemradio"],
+    [role="menuitemcheckbox"],
+    [role="option"],
+    [role="tab"],
+    [role="switch"],
+    [role="checkbox"],
+    [role="radio"],
+    input[type="checkbox"],
+    input[type="radio"],
+    summary,
+    label[for],
+    label:has(input, [role="checkbox"], [role="switch"], [role="radio"]),
+    select
+  ) {
     cursor: pointer;
-  }
-  [aria-busy="true"]:where(button, a, [role="button"]) {
-    cursor: progress;
   }
   :disabled,
   [aria-disabled="true"],
   [data-disabled],
   label:has(:disabled, [data-disabled]) {
     cursor: default;
+  }
+  [aria-busy="true"]:where(button, a, [role="button"]) {
+    cursor: progress;
   }
   html[data-dragging],
   html[data-dragging] * {

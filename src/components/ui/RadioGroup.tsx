@@ -71,7 +71,7 @@ export function RadioGroup<T extends string = string>({
             className={cn(
               "flex items-start gap-2.5 text-body text-ink",
               variant === "cards"
-                ? "min-w-0 flex-1 cursor-pointer rounded-lg border border-line bg-surface p-3.5 transition-[background-color,border-color,box-shadow] duration-(--duration-quick) ease-drey hover:border-line-strong has-[[data-checked]]:border-link has-[[data-checked]]:bg-selected has-[[data-checked]]:shadow-[inset_0_0_0_1px_var(--link)] sm:basis-56"
+                ? "min-w-0 flex-1 rounded-lg border border-line bg-surface p-3.5 transition-[background-color,border-color,box-shadow] duration-(--duration-quick) ease-drey hover:border-line-strong has-[[data-checked]]:border-link has-[[data-checked]]:bg-selected has-[[data-checked]]:shadow-[inset_0_0_0_1px_var(--link)] sm:basis-56"
                 : "pointer-coarse:min-h-11 pointer-coarse:items-center",
               o.disabled && "opacity-60",
             )}

@@ -504,6 +504,7 @@ export function VaultFiles({ vault, vaultKey, onChange }: { vault: VaultDetail; 
               columns={COLUMNS}
               phoneColumns={PHONE_COLUMNS}
               interactive={!f.unreadable}
+              className={f.unreadable ? undefined : "cursor-pointer"}
               tabIndex={f.unreadable ? undefined : 0}
               aria-label={f.unreadable ? undefined : `Open ${f.name}`}
               onClick={(e) => {
