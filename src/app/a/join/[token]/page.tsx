@@ -1,11 +1,10 @@
 import { albumInviteInfo } from "@/lib/album-sharing";
+import { plural } from "@/client/format";
 import { Button, FileIcon, Mascot } from "@/components/ui";
 import { AuthCard, AuthProblem, AuthShell } from "@/components/auth/AuthShell";
 import { JoinAlbumForm } from "./JoinAlbumForm";
 
 export const metadata = { title: "Album invite", robots: { index: false } };
-
-const plural = (n: number, one: string) => `${n.toLocaleString("en-GB")} ${n === 1 ? one : `${one}s`}`;
 
 export default async function JoinAlbumPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
@@ -23,9 +22,8 @@ export default async function JoinAlbumPage({ params }: { params: Promise<{ toke
           }
           footnote="If you already set up your account, sign in to find the album under Albums."
         >
-          <p>It may have been used already, or {info.ownerName} stopped sharing the album. Ask them to share it again.</p>
+          <p>It may have been used already, or the album is no longer shared. Ask the person who invited you to share it again.</p>
         </AuthProblem>
-        <p className="mt-6 text-center text-caption text-muted">{info.dreyName}</p>
       </AuthShell>
     );
   }

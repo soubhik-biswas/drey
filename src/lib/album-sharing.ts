@@ -237,8 +237,8 @@ function inviteRow(token: string): AlbumPersonRow | null {
 export function albumInviteInfo(token: string) {
   const p = inviteRow(token);
   const owner = getOwner();
+  if (!p) return { state: "unknown" as const };
   const base = { dreyName: dreyName(), ownerName: owner?.name ?? "The owner" };
-  if (!p) return { ...base, state: "unknown" as const };
   const a = albumRow(p.album_id)!;
   const items = visibleItems(a.id, creatorPrincipal(a));
   const photos = items.filter((i) => i.kind === "image").length;

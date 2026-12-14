@@ -339,7 +339,7 @@ export function sharedWith(userId: number) {
 export function linkPublicInfo(token: string) {
   const share = shareByLinkToken(token);
   const owner = getOwner();
-  if (!share) return { state: "unknown" as const, dreyName: dreyName(), ownerName: owner?.name ?? null };
+  if (!share) return { state: "unknown" as const, dreyName: dreyName(), ownerName: null };
   const state = share.stopped_at ? "stopped" : share.ends_at <= now() ? "ended" : isPaused(share) ? "paused" : "ok";
   const bucket = getBucket(share.bucket_id);
   return {

@@ -242,7 +242,7 @@ export function requestPublicInfo(token: string, cookies: RequestCookies) {
   const r = requestByToken(token);
   const owner = getOwner();
   const base = { dreyName: dreyName(), ownerName: owner?.name ?? null };
-  if (!r) return { ...base, state: "unknown" as const };
+  if (!r) return { ...base, ownerName: null, state: "unknown" as const };
   const state = requestState(r);
   if (state !== "ok") return { ...base, state, title: r.title, endsAt: r.ends_at };
   const unlocked = isUnlocked(r, cookies);
