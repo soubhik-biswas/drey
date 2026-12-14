@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef } from "react";
+import { canCarry, canLandIn, type Move } from "./moving";
 import { boxHits, boxOf, boxSelection, dragWords, draggedKeys, dropPlan, endOf, type GestureEnd } from "./handling";
 
 const SLOP = 6;
@@ -13,6 +14,7 @@ type Options = {
   from: string;
   canMove: boolean;
   selected: ReadonlySet<string>;
+  running: readonly Move[];
   crumbDest: (href: string) => string | null;
   onSelect: (keys: string[]) => void;
   onRange: (key: string) => void;
@@ -52,6 +54,8 @@ export function useHandling(opts: Options) {
     const item = t.closest<HTMLElement>("[data-key]");
     // Ctrl-press opens the context menu on a Mac, and the button's release never reaches the page.
     if (e.ctrlKey || (item ? !live.current.canMove || e.shiftKey || e.metaKey : !!t.closest("a"))) return;
+    // Dragging something whose move is still running could split or copy a folder.
+    if (item && !canCarry(draggedKeys(item.dataset.key ?? "", live.current.selected), live.current.running)) return;
 
     const zr = zone.getBoundingClientRect();
     const x0 = e.clientX;
@@ -109,7 +113,7 @@ export function useHandling(opts: Options) {
         const crumb = !folder && under ? under.closest<HTMLElement>('nav[aria-label="Breadcrumb"] a[href]') : null;
         const inRoot = !!crumb && !!live.current.root.current?.contains(crumb);
         const dest = folder ? (folder.dataset.key ?? null) : inRoot ? live.current.crumbDest(crumb?.getAttribute("href") ?? "") : null;
-        plan = dropPlan(keys, dest, live.current.from);
+        plan = dest !== null && !canLandIn(dest, live.current.running) ? null : dropPlan(keys, dest, live.current.from);
         const next = plan ? (folder ?? crumb) : null;
         if (next === lit) return;
         if (lit) unlight(lit);

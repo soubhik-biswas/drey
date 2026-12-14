@@ -1,7 +1,7 @@
 "use client";
 
 import { flag } from "@/lib/flags";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 import { api, apiUrl, ApiError, errorText } from "@/client/api";
@@ -19,6 +19,7 @@ import type { BrowserLinks, FileItem, Listing, Panel, Sort, ViewMode } from "./l
 import { listingSignature, nameOfKey, plural, sortFiles } from "./library/util";
 import { carriesFiles, rangeBetween } from "./library/handling";
 import { light, unlight, useHandling } from "./library/useHandling";
+import { beingMoved, canCarry, canLandIn, moving } from "./library/moving";
 import { LibraryHeader } from "./library/LibraryHeader";
 import { EmptyFolder, LoadErrorState, LoadingFolder, UnreachableState } from "./library/FolderStates";
 import { ListView } from "./library/ListView";
@@ -608,11 +609,35 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
     }
   }
 
+  const held = useSyncExternalStore(moving().subscribe, moving().get, moving().get);
+  const running = useMemo(() => held.filter((m) => m.bucket === bucketId), [held, bucketId]);
+  const freeToMove = (keys: string[], dest: string) => {
+    const now = moving().get().filter((m) => m.bucket === bucketId);
+    return canCarry(keys, now) && canLandIn(dest, now);
+  };
+
+  useLayoutEffect(() => {
+    if (!running.length) return;
+    const els = [...(itemsRef.current?.querySelectorAll<HTMLElement>("[data-key]") ?? [])].filter((el) => beingMoved(el.dataset.key ?? "", running));
+    for (const el of els) {
+      el.style.opacity = "0.4";
+      el.setAttribute("aria-busy", "true");
+    }
+    return () => {
+      for (const el of els) {
+        el.style.opacity = "";
+        el.removeAttribute("aria-busy");
+      }
+    };
+  }, [running, data, files, view]);
+
   async function moveTo(keys: string[], dest: string, cameFrom: string | null) {
     if (!data) return;
     const back = cameFrom === null;
     const what = keys.length === 1 ? nameOfKey(keys[0]) : plural(keys.length, "item");
     const destName = dest ? nameOfKey(dest) : data.bucket.only ? "Library" : data.bucket.name;
+    if (!freeToMove(keys, dest)) return void toast.error(`${what} ${keys.length === 1 ? "is" : "are"} still being moved`, { description: "Try again when that has finished." });
+    const free = moving().hold(bucketId, keys, dest);
     const id = toast.busy(back ? `Putting ${what} back` : `Moving ${what} to ${destName}`);
     try {
       const r = await api<{ moved: number; to: string[] }>("/files/move", { body: { bucket: bucketId, keys, dest } });
@@ -629,6 +654,8 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
         });
     } catch (err) {
       toast.update(id, back ? `Couldn't put ${what} back` : `Couldn't move ${what}`, { tone: "bad", description: errorText(err), timeout: 8000 });
+    } finally {
+      free();
     }
     // The person may have opened another folder while this ran.
     void latestLoad.current();
@@ -640,6 +667,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
     from: prefix,
     canMove: !!data?.can.modify,
     selected,
+    running,
     crumbDest: (href) =>
       data?.crumbs.find((c, i) => i < data.crumbs.length - 1 && c.accessible && c.prefix.length >= rootPrefix.length && links.folder(data.bucket.name, c.prefix) === href)?.prefix ?? null,
     onSelect: (keys) => setSelected(new Set(keys)),
@@ -1049,7 +1077,9 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
             act(async () => {
               const next = neighbourOf(selectedKeys);
               const what = selectedKeys.length === 1 ? nameOfKey(selectedKeys[0]) : plural(selectedKeys.length, "item");
-              const r = await api<{ moved: number; to: string[] }>("/files/move", { body: { bucket: bucketId, keys: selectedKeys, dest } });
+              if (!freeToMove(selectedKeys, dest)) throw new Error("Some of these are still being moved. Try again when that has finished.");
+              const free = moving().hold(bucketId, selectedKeys, dest);
+              const r = await api<{ moved: number; to: string[] }>("/files/move", { body: { bucket: bucketId, keys: selectedKeys, dest } }).finally(free);
               if (r.to.length) keepUndo(tray(), `Moved ${what} to ${dest ? nameOfKey(dest) : data.bucket.only ? "Library" : data.bucket.name}`, () => void moveTo(r.to, prefix, null));
               return { notice: `Moved ${r.moved} file(s).`, focus: next };
             })
