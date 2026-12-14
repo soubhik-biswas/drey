@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boxHits, boxOf, carriesFiles, dragWords, draggedKeys, dropPlan, namesBut, rangeBetween, renameProblem, stemEnd } from "@/components/library/handling";
+import { blurSaves, boxHits, boxOf, carriesFiles, dragWords, draggedKeys, dropPlan, namesBut, rangeBetween, renameProblem, stemEnd } from "@/components/library/handling";
 
 const order = ["a/", "b/", "1.jpg", "2.jpg", "3.jpg", "4.jpg"];
 
@@ -102,5 +102,15 @@ describe("renaming in place", () => {
     expect([...namesBut(files, "Photos/a.jpg")]).toEqual(["b.jpg"]);
     expect(renameProblem("a.jpg", namesBut(files, "Photos/a.jpg"))).toBeNull();
     expect(renameProblem("b.jpg", namesBut(files, "Photos/a.jpg"))).not.toBeNull();
+  });
+
+  it("saves a half-typed name when the person clicks elsewhere on the page, not when the window or tab loses focus", () => {
+    expect(blurSaves(true, true)).toBe(true);
+    expect(blurSaves(true, false)).toBe(false);
+  });
+
+  it("never saves on a blur before the field has settled, or after Esc or Enter has already dealt with it", () => {
+    expect(blurSaves(false, true)).toBe(false);
+    expect(blurSaves(false, false)).toBe(false);
   });
 });

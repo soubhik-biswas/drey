@@ -53,3 +53,6 @@ export function renameProblem(next: string, taken: ReadonlySet<string> = new Set
   if (taken.has(n)) return `“${n}” is already here. Pick another name.`;
   return null;
 }
+
+// A window or tab that loses focus blurs the field too; a half-typed name is saved only when the person clicked elsewhere on the page.
+export const blurSaves = (armed: boolean, pageFocused: boolean): boolean => armed && pageFocused;

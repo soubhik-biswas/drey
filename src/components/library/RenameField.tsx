@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { Icon, cn } from "@/components/ui";
-import { renameProblem, stemEnd } from "./handling";
+import { blurSaves, renameProblem, stemEnd } from "./handling";
 
 export type Renaming = {
   key: string;
@@ -20,6 +20,7 @@ export function RenameField({ name, folder, taken, renaming, className }: { name
   const [edited, setEdited] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const armed = useRef(false);
+  const settle = useRef<ReturnType<typeof setTimeout>>(undefined);
   const tried = useRef<string | null>(null);
   const errorId = useId();
   const { busy } = renaming;
@@ -34,15 +35,17 @@ export function RenameField({ name, folder, taken, renaming, className }: { name
     };
     take();
     // A menu that is closing hands focus back to its button; take it again once that is over.
-    const t = setTimeout(() => {
+    settle.current = setTimeout(() => {
       armed.current = true;
       if (document.activeElement !== el) take();
     }, SETTLE);
-    return () => clearTimeout(t);
+    return () => clearTimeout(settle.current);
   }, [name, folder]);
 
   useEffect(() => {
-    if (!busy && renaming.error) input.current?.focus();
+    if (busy || !renaming.error) return;
+    armed.current = true;
+    input.current?.focus();
   }, [busy, renaming.error]);
 
   // The on-screen keyboard opens after focus and can cover the field.
@@ -57,11 +60,22 @@ export function RenameField({ name, folder, taken, renaming, className }: { name
     return () => vv.removeEventListener("resize", centre);
   }, []);
 
+  // Some browsers blur a field as it is taken away; that blur must not save a second time.
+  const disarm = () => {
+    clearTimeout(settle.current);
+    armed.current = false;
+  };
+
+  const cancel = (leaving: boolean) => {
+    disarm();
+    renaming.onCancel(leaving);
+  };
+
   const save = (leaving: boolean) => {
     if (busy) return;
     const next = value.trim();
     // Leaving a second time with the name that was just refused gives up on it.
-    if (next === name || (leaving && tried.current === next)) return renaming.onCancel(leaving);
+    if (next === name || (leaving && tried.current === next)) return cancel(leaving);
     tried.current = next;
     const found = renameProblem(next, taken);
     if (found) {
@@ -71,6 +85,7 @@ export function RenameField({ name, folder, taken, renaming, className }: { name
     }
     setProblem("");
     setEdited(false);
+    disarm();
     renaming.onSubmit(next, leaving);
   };
 
@@ -101,11 +116,11 @@ export function RenameField({ name, folder, taken, renaming, className }: { name
             } else if (e.key === "Escape") {
               e.preventDefault();
               e.stopPropagation();
-              renaming.onCancel(false);
+              cancel(false);
             }
           }}
           onBlur={() => {
-            if (armed.current) save(true);
+            if (blurSaves(armed.current, document.hasFocus())) save(true);
           }}
           className="h-full w-full min-w-0 flex-1 rounded-none border-0 bg-transparent p-0 text-small font-medium text-ink outline-none focus-visible:shadow-none"
         />
