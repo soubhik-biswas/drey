@@ -4,6 +4,22 @@
 
 ### Added
 
+- Every kind of file has its own badge: photos amber, videos rose, documents blue, audio violet, archives brown and everything else grey, each with its own icon. Zip and other archive files are now recognised as archives. Videos and documents that show a picture in the Library grid carry a small badge too.
+- Sidebar icons keep their group's colour all the time, with a soft fill, in the sidebar, the narrow rail and the phone bar. The phone bar marks the open page with a coloured pill.
+- The drawing on an empty page takes the colour of its group, so an empty Photos page no longer looks like an empty Vault. "Shared" badges in search are green and ended or stopped shares are red.
+- Select many files at once: Shift-click takes the run from your last pick, Ctrl or ⌘-click adds one without opening it, Ctrl or ⌘+A takes everything shown, Esc clears, and with a mouse you can drag a box over empty space.
+- Drag files, folders or your whole selection onto a folder, or onto a folder in the path at the top, to move them there. The confirmation offers Undo, which moves them back.
+- Dragging files in from your computer tints the whole list with a solid ring, and holding them over a folder uploads into that folder.
+- Rename right where the name is: choose Rename or press F2, type, then Enter or click away to save, Esc to cancel. A name that is already taken is explained under the field and nothing is overwritten.
+- Folder cards show what is inside: up to four of the folder's newest photos, or small badges for the kinds of file it holds. Rest the mouse on a folder, or reach it with the keyboard, to see its photos one after another; this does not run on touch screens or when reduced motion is on.
+- A folder can have a colour and an emoji, chosen from "Colour and emoji" in its menu. Only how the folder looks in Drey changes; nothing in your storage is renamed or moved.
+- The tray in the bottom corner shows more than uploads: checking a folder, a storage that is still being read, and previews being made ("Making previews: 12 of 18"), each with its progress. After you move or delete something, Undo stays in the tray for five minutes; a delete that cannot be brought back says "Can't be undone here".
+- Press ? on any page to see the keyboard shortcuts that work there. The same list is in the account menu.
+- Opening a file from a tile grows the picture out of that tile, and closing it sends the picture back, so you keep your place in the folder.
+- Home opens on a strip of pictures from your newest album, or from the folder photos were last added to, with its name, how many photos it holds and the date. Below it are quick actions: Upload, New album and Share a folder; you only see the ones you are allowed to use.
+- The greeting on Home has more to say: its own lines for an early start and for late at night, a few for each part of the day, and the day's name on a Monday, a Friday and at the weekend.
+- The foot of the sidebar shows how much is stored as a small card with an icon, where it is kept, and a warning when a storage cannot be reached.
+- Inviting someone, or sharing with a group, no longer asks you to type a path. Choose "Everything" or pick one folder from a list of your real folders; open a folder to go deeper.
 - Smart Organise at `/organise`: tidy any folder in the browser with no account or setup. Eight recipes, rules described in plain words, every destination folder with its exact count before anything moves, the sort played as an animation, Move or Copy, and one-click undo. Nothing is deleted or replaced.
 - Sample photos are a real folder in the browser's private storage, so the move and the undo run for real in any browser.
 - If the tab closes in the middle of a move, the next visit puts the files back and offers to resume. If access to the folder is switched off, the run pauses until it is allowed again. Files that can't be moved are listed with the reason and can be retried.
@@ -19,8 +35,10 @@
 
 ### Fixed
 
-- - On a phone, a folder with a long name no longer pushes the "More" button off the screen, and the folders above it keep their full names in the path at the top.
-- - A file name that is shortened in the middle keeps the space between its words: "Read me first.md" no longer shows as "Read mefirst.md".
+- Sharing a folder that is in your storage but that Drey had not checked yet now works: Drey looks for it first, and a folder path works with or without the slash at its end. When a folder or file really is gone, Drey says "Drey can't find that folder in your storage. It may have been renamed, moved or deleted." instead of talking about an index.
+- A long folder name no longer runs past the edge of the "Continue where you left off" card on Home.
+- On a phone, a folder with a long name no longer pushes the "More" button off the screen, and the folders above it keep their full names in the path at the top.
+- A file name that is shortened in the middle keeps the space between its words: "Read me first.md" no longer shows as "Read mefirst.md".
 - Inviting someone while email is not set up says so before you send: "Email isn't set up, so you'll get a link to copy", and the button reads "Make invite link".
 - "Forgot your password?" explains what to do when this Drey cannot send email, and shows the owner the reset command that fits how this Drey is hosted, with what it does.
 - The checks list in setup and the first-read progress rows can no longer be left invisible when their entrance animation is cut short, for example by a result arriving while the rows are still appearing.

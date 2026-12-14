@@ -501,7 +501,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
           { label: "Copy", icon: "copy", onSelect: () => (only(key), openPanel("copy", key)) },
           { label: "Rename", icon: "rename", shortcut: KEYS.rename, onSelect: () => startRename(key) },
         );
-        if (folder) entries.push({ label: "Colour and emoji", icon: "palette", onSelect: () => (only(key), openPanel("look", key)) });
+        if (folder) entries.push({ label: "Colour and emoji", icon: "palette", onSelect: () => (setSelected(new Set()), openPanel("look", key, key)) });
         if (owner) keeping.push({ label: file?.archived ? "Change where it’s kept" : "Store for less", icon: "archive", onSelect: () => (only(key), openPanel("storage", key)) });
         else if (links === appLinks && !file?.archived)
           keeping.push(
