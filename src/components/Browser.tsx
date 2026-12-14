@@ -6,6 +6,7 @@ import { flushSync } from "react-dom";
 import { useRouter } from "next/navigation";
 import { api, apiUrl, ApiError, errorText } from "@/client/api";
 import { uploads } from "@/client/uploader";
+import { keepUndo, tray } from "@/client/tray";
 import { filesFromDrop } from "@/client/uploader";
 import { downloadItems, saveToFolder } from "@/client/download";
 import { isStarShortcut, setStarred, starPending } from "@/client/stars";
@@ -24,6 +25,7 @@ import { GridView } from "./library/GridView";
 import { RecentCard } from "./library/RecentCard";
 import { MemoriesCard } from "./photos/Memories";
 import { SelectionBar } from "./library/SelectionBar";
+import { trackCheck, useTrayWork } from "./library/useTrayWork";
 import { DeletePanel, MoveDialog, NewFolderPanel } from "./library/ActionPanels";
 import { FolderLookPanel } from "./library/FolderLookPanel";
 import { DetailsPanel } from "./library/DetailsPanel";
@@ -117,9 +119,11 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
         if (seq !== loadSeq.current) return;
         setData(r);
         setLoadError(null);
+        return true;
       } catch (err) {
         if (seq !== loadSeq.current) return;
         setLoadError({ status: err instanceof ApiError ? err.status : 0, message: errorText(err) });
+        return false;
       } finally {
         setLoading(false);
       }
@@ -131,6 +135,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
 
   const [found, setFound] = useState<Listing | null>(null);
   const waitingPreviews = data?.previews.waiting ?? 0;
+  useTrayWork(data, bucketId, prefix);
   const shownSignature = useMemo(() => (data ? listingSignature(data) : ""), [data]);
 
   // While previews are being made, the index is read again so tiles fill in where they are.
@@ -610,21 +615,13 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
         await animateOut(keys);
         setSelected(new Set());
       }
-      let undone = false;
-      toast.update(id, back ? `Put ${what} back` : `Moved ${what} to ${destName}`, {
-        tone: "ok",
-        action:
-          !back && r.to.length
-            ? {
-                label: "Undo",
-                onClick: () => {
-                  if (undone) return;
-                  undone = true;
-                  void moveTo(r.to, cameFrom, null);
-                },
-              }
-            : undefined,
-      });
+      const title = back ? `Put ${what} back` : `Moved ${what} to ${destName}`;
+      if (back || !r.to.length) toast.update(id, title, { tone: "ok" });
+      else
+        keepUndo(tray(), title, () => void moveTo(r.to, cameFrom, null), {
+          show: (once) => (toast.update(id, title, { tone: "ok", action: { label: "Undo", onClick: once } }), id),
+          dismiss: toast.dismiss,
+        });
     } catch (err) {
       toast.update(id, back ? `Couldn't put ${what} back` : `Couldn't move ${what}`, { tone: "bad", description: errorText(err), timeout: 8000 });
     }
@@ -823,7 +820,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
           onMine={setMine}
           loading={loading}
           busy={busy}
-          onRefresh={() => load(true)}
+          onRefresh={() => void trackCheck(() => load(true))}
           showUpload={!isEmpty}
           showShare={data.can.share && !selectedKeys.length}
           showDownloadAll={data.can.download && !data.can.share && (data.folders.length > 0 || data.files.length > 0)}
@@ -962,18 +959,15 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
                     };
                   }
                   await animateOut(keys);
-                  if (!r.undo) return { notice: `Deleted ${r.deleted} file(s).${r.recoverable ? " You can bring them back from Recently deleted." : ""}`, focus: next };
                   const label = keys.length === 1 ? nameOfKey(keys[0]) : plural(keys.length, "item");
-                  let undone = false;
-                  toast.undo(
-                    "Moved to Recently deleted",
-                    () => {
-                      if (undone) return;
-                      undone = true;
-                      void undoDelete(keys, label);
-                    },
-                    { description: label },
-                  );
+                  if (!r.undo) {
+                    tray().add({ title: `Deleted ${label}`, state: "done", note: r.recoverable ? "Still in Recently deleted" : "Can't be undone here" });
+                    return { notice: `Deleted ${r.deleted} file(s).${r.recoverable ? " You can bring them back from Recently deleted." : ""}`, focus: next };
+                  }
+                  keepUndo(tray(), `Deleted ${label}`, () => void undoDelete(keys, label), {
+                    show: (once) => toast.undo("Moved to Recently deleted", once, { description: label }),
+                    dismiss: toast.dismiss,
+                  });
                   return { focus: next };
                 })
               }
@@ -1049,7 +1043,9 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
           onSubmit={(dest) =>
             act(async () => {
               const next = neighbourOf(selectedKeys);
-              const r = await api("/files/move", { body: { bucket: bucketId, keys: selectedKeys, dest } });
+              const what = selectedKeys.length === 1 ? nameOfKey(selectedKeys[0]) : plural(selectedKeys.length, "item");
+              const r = await api<{ moved: number; to: string[] }>("/files/move", { body: { bucket: bucketId, keys: selectedKeys, dest } });
+              if (r.to.length) keepUndo(tray(), `Moved ${what} to ${dest ? nameOfKey(dest) : data.bucket.only ? "Library" : data.bucket.name}`, () => void moveTo(r.to, prefix, null));
               return { notice: `Moved ${r.moved} file(s).`, focus: next };
             })
           }
