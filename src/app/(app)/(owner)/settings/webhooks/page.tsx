@@ -16,7 +16,9 @@ import {
   Input,
   Menu,
   PageHeader,
-  SkeletonRows,
+  Skeleton,
+  SkeletonLines,
+  LoadingRegion,
   StatusDot,
   Switch,
   Table,
@@ -27,6 +29,7 @@ import {
   toast,
   type BadgeTone,
 } from "@/components/ui";
+import { WebhooksSkeleton } from "./loading";
 
 type Delivery = {
   id: number;
@@ -416,7 +419,14 @@ function EditWebhook({ hook, data, showLog, onChanged, onDeleted }: { hook: Hook
             {logError}
           </Banner>
         ) : !deliveries ? (
-          <SkeletonRows rows={3} label="Loading deliveries" />
+          <LoadingRegion label="Loading deliveries">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="flex items-center gap-3 border-t border-line py-2.5 first-of-type:border-t-0">
+                <Skeleton className="size-2.5 shrink-0 rounded-full" />
+                <SkeletonLines lines={2} offset={i} first="h-3" rest="h-2.5" className="flex-1" />
+              </div>
+            ))}
+          </LoadingRegion>
         ) : deliveries.length ? (
           <ul>
             {deliveries.map((d) => (
@@ -536,7 +546,7 @@ export default function WebhooksPage() {
         </Banner>
       ))}
 
-      {!data && !error && <SkeletonRows rows={3} label="Loading webhooks" />}
+      {!data && !error && <WebhooksSkeleton label="Loading webhooks" />}
 
       {data && data.webhooks.length > 0 && (
         <Table label="Webhooks">

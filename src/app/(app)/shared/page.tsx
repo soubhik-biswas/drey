@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { fileHref, folderHref, formatDateTime, ROLE_TEXT } from "@/client/format";
-import { Badge, Banner, Button, cardClass, EmptyState, FileIcon, fileKind, Icon, PageHeader, SkeletonRows } from "@/components/ui";
+import { Badge, Banner, Button, cardClass, EmptyState, FileIcon, fileKind, Icon, PageHeader } from "@/components/ui";
+import { SharedSkeleton } from "./loading";
 import type { Share } from "@/components/ShareDialog";
 import { RequestUpdates } from "@/components/access/AccessInbox";
 import { endsLong, isOver, roleOf, targetLabel } from "@/components/sharing/text";
@@ -40,7 +41,7 @@ export default function SharedWithMePage() {
           {error}
         </Banner>
       )}
-      {!shares && !error && <SkeletonRows rows={3} label="Loading shares" />}
+      {!shares && !error && <SharedSkeleton label="Loading shares" />}
       {shares && !shares.length && (
         <EmptyState
           pose="sleeping"

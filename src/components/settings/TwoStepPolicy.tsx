@@ -3,7 +3,8 @@
 import { useEffect, useId, useState } from "react";
 import { ApiError, api, errorText } from "@/client/api";
 import { formatDay, formatWhen } from "@/client/format";
-import { Avatar, Badge, Banner, Button, Card, CardHeader, ConfirmDialog, Icon, RadioGroup, Select, SkeletonRows, Switch, toast } from "@/components/ui";
+import { Avatar, Badge, Banner, Button, Card, CardHeader, ConfirmDialog, Icon, RadioGroup, Select, Switch, toast } from "@/components/ui";
+import { ChoicesSkeleton } from "./waiting";
 
 type Policy = "off" | "owner" | "editors" | "everyone";
 type Person = {
@@ -93,7 +94,7 @@ export function TwoStepPolicy({ timeZone }: { timeZone?: string }) {
             {loadError}
           </Banner>
         ) : (
-          <SkeletonRows rows={3} label="Loading the two-step policy" />
+          <ChoicesSkeleton label="Loading the two-step policy" />
         )}
       </Card>
     );

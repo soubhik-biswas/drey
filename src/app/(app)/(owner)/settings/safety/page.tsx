@@ -5,7 +5,8 @@ import Link from "next/link";
 import { api, errorText } from "@/client/api";
 import { formatBytes, formatTime, formatWhen } from "@/client/format";
 import { zoneLabel } from "@/client/time-zones";
-import { Badge, Banner, Button, Card, CardHeader, Field, Input, PageHeader, Select, SkeletonRows, Spinner, StatusDot, Switch, toast } from "@/components/ui";
+import { Badge, Banner, Button, Card, CardHeader, Field, Input, PageHeader, Select, Spinner, StatusDot, Switch, toast } from "@/components/ui";
+import { SafetySkeleton } from "./loading";
 import { PendingMovesSummary } from "@/components/storage/PendingMoves";
 import { useScrollToHash } from "@/client/hash";
 
@@ -143,7 +144,7 @@ export default function SafetyPage() {
             {loadError}
           </Banner>
         ) : (
-          <SkeletonRows rows={5} label="Loading backups" />
+          <SafetySkeleton label="Loading backups" />
         )}
       </>
     );

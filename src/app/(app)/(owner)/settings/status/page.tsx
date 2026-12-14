@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { duration, gsap, reducedMotion } from "@/client/motion";
 import { formatRelative, formatTime, formatWhen } from "@/client/format";
-import { Badge, Banner, Button, Card, CardHeader, Menu, IconButton, PageHeader, SkeletonRows, StatusDot, type BadgeTone, type DotTone } from "@/components/ui";
+import { Badge, Banner, Button, Card, CardHeader, Menu, IconButton, PageHeader, StatusDot, type BadgeTone, type DotTone } from "@/components/ui";
+import { StatusSkeleton } from "./loading";
 
 type Tone = "ok" | "warn" | "bad" | "busy" | "idle";
 type Check = { id: string; group: "app" | "storage"; label: string; tone: Tone; state: string; note: string; at?: number | null; atLabel?: string; fix?: { label: string; href: string } };
@@ -157,7 +158,7 @@ export default function StatusPage() {
         </div>
       )}
 
-      {!data && !error && <SkeletonRows rows={6} label="Running checks" />}
+      {!data && !error && <StatusSkeleton label="Running checks" />}
 
       {data && (
         <div className="flex flex-col gap-4">

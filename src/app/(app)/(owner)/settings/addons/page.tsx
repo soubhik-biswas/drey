@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { api, errorText } from "@/client/api";
-import { Badge, Banner, Button, Card, CardHeader, Checkbox, PageHeader, Progress, SkeletonRows, Switch } from "@/components/ui";
+import { Badge, Banner, Button, Card, CardHeader, Checkbox, PageHeader, Progress, Switch } from "@/components/ui";
+import { ChecksSkeleton } from "@/components/settings/waiting";
+import { AddonsSkeleton } from "./loading";
 import { PathText } from "@/components/admin/PathText";
 import { Stat, TileIcon } from "@/components/settings/parts";
 
@@ -85,7 +87,7 @@ export default function AddonsPage() {
     return (
       <>
         {header}
-        {errorBanner ?? <SkeletonRows rows={4} label="Loading add-ons" />}
+        {errorBanner ?? <AddonsSkeleton label="Loading add-ons" />}
       </>
     );
 
@@ -205,7 +207,7 @@ export default function AddonsPage() {
                   {bucketsError}
                 </Banner>
               ) : buckets === null ? (
-                <SkeletonRows rows={2} label="Loading storage" />
+                <ChecksSkeleton label="Loading storage" />
               ) : buckets.length ? (
                 <div className="flex flex-col gap-3">
                   {buckets.map((b) => (

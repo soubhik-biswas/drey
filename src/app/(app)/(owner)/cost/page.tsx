@@ -5,7 +5,8 @@ import { api, errorText } from "@/client/api";
 import { formatBytes } from "@/client/format";
 import { useScrollToHash } from "@/client/hash";
 import { setDisplayCurrency, useCurrency, type DisplayCurrency } from "@/client/currency";
-import { Badge, Banner, Button, Card, CardHeader, EmptyState, IconButton, Menu, Meter, PageHeader, SkeletonRows, cn } from "@/components/ui";
+import { Badge, Banner, Button, Card, CardHeader, EmptyState, IconButton, Menu, Meter, PageHeader, cn } from "@/components/ui";
+import { CostSkeleton } from "./loading";
 import { monthName, pricesDate, type BudgetStatus } from "@/components/cost/money";
 import { CurrencyPanel, rateWords } from "@/components/cost/CurrencyPanel";
 import { R2_REGION } from "@/lib/r2";
@@ -278,7 +279,7 @@ export default function CostPage() {
             {error}
           </Banner>
         ) : (
-          <SkeletonRows rows={6} label="Loading the cost estimate" />
+          <CostSkeleton label="Loading the cost estimate" />
         )}
       </div>
     );

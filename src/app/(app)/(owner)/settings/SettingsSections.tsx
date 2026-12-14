@@ -19,8 +19,6 @@ import {
   Input,
   PageHeader,
   Select,
-  FormSkeleton,
-  SkeletonRows,
   StatusDot,
   Switch,
   Table,
@@ -35,6 +33,7 @@ import { PathText } from "@/components/admin/PathText";
 import { CheckRow, SwitchRows, TileIcon } from "@/components/settings/parts";
 import { TwoStepPolicy } from "@/components/settings/TwoStepPolicy";
 import { EmailLinksSwitch } from "@/components/settings/EmailLinksSwitch";
+import { SettingsBodySkeleton } from "./loading";
 
 type Token = { id: number; name: string; role: string; bucket_name: string | null; prefix: string; created_at: number; last_used_at: number | null };
 type Area = "load" | "general" | "email" | "sign-in" | "tokens";
@@ -139,7 +138,7 @@ export function SettingsSections({ section }: { section: SettingsSection }) {
     return (
       <>
         <PageHeader title={SECTION_TITLE[section]} description={section === "general" ? "Only you, the owner, see these." : undefined} />
-        {failure ? failureFor("load") : section === "tokens" ? <SkeletonRows rows={4} label="Loading settings" /> : <FormSkeleton fields={3} label="Loading settings" />}
+        {failure ? failureFor("load") : <SettingsBodySkeleton section={section} label={section === "tokens" ? "Loading access tokens" : "Loading settings"} />}
       </>
     );
 

@@ -16,7 +16,6 @@ import {
   Fab,
   InlinePanel,
   PageHeader,
-  SkeletonRows,
   Table,
   TableCell,
   TableHead,
@@ -25,6 +24,7 @@ import {
   toast,
   useWideScreen,
 } from "@/components/ui";
+import { PeopleSkeleton } from "./loading";
 import { exitRows, seenLabel } from "@/components/admin/rows";
 import { GroupsSection } from "@/components/admin/GroupsSection";
 import { FolderChoice } from "@/components/sharing/FolderChoice";
@@ -233,7 +233,7 @@ export default function PeoplePage() {
         </Banner>
       )}
 
-      {!data && !error && <SkeletonRows rows={4} label="Loading people" />}
+      {!data && !error && <PeopleSkeleton label="Loading people" />}
 
       {data && (
         <div ref={tableRef} style={{ "--cols-md": TABLET_COLUMNS } as React.CSSProperties}>

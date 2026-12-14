@@ -1,5 +1,5 @@
-import { SettingsListSkeleton } from "../loading";
+import { SettingsSectionLoading } from "../loading";
 
 export default function Loading() {
-  return <SettingsListSkeleton label="Loading access tokens" />;
+  return <SettingsSectionLoading section="tokens" label="Loading access tokens" />;
 }

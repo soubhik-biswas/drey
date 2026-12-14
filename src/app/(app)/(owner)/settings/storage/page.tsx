@@ -6,7 +6,8 @@ import { useEffect, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { formatBytes, formatWhen, folderHref } from "@/client/format";
 import { BucketChecks, IndexProgress } from "@/components/BucketSetup";
-import { Badge, Banner, Button, Card, CardHeader, EmptyState, Fab, Field, InlinePanel, Input, PageHeader, RadioGroup, Select, SkeletonRows, Spinner, toast, type DotTone } from "@/components/ui";
+import { Badge, Banner, Button, Card, CardHeader, EmptyState, Fab, Field, InlinePanel, Input, PageHeader, RadioGroup, Select, Spinner, toast, type DotTone } from "@/components/ui";
+import { StorageSkeleton } from "./loading";
 import { CheckRow, Stat, TileIcon } from "@/components/settings/parts";
 import { parseR2Address, r2Address, whereStored, type Provider } from "@/lib/r2";
 
@@ -455,7 +456,7 @@ export default function StoragePage() {
         </Banner>
       )}
 
-      {buckets === null && !error && <SkeletonRows rows={4} label="Loading storage" />}
+      {buckets === null && !error && <StorageSkeleton label="Loading storage" />}
 
       {empty && (
         <EmptyState

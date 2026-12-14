@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { api, ApiError, errorText } from "@/client/api";
-import { Banner, Button, EmptyState, SkeletonRows } from "@/components/ui";
+import { Banner, Button, EmptyState } from "@/components/ui";
+import { PausedSkeleton } from "./loading";
 import { PausedDeleteCard, type PausedDeleteItem } from "@/components/cost/PausedDelete";
 import { usePublishTitle } from "@/components/shell/title-store";
 
@@ -53,6 +54,6 @@ export default function PausedDeletePage() {
       </Banner>
     );
   }
-  if (!item) return <SkeletonRows rows={5} label="Loading the paused deletion" />;
+  if (!item) return <PausedSkeleton label="Loading the paused deletion" />;
   return <PausedDeleteCard item={item} onChange={setItem} />;
 }

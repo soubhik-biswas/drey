@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { formatTime, formatWhen } from "@/client/format";
-import { Banner, Button, Skeleton, StatusDot } from "@/components/ui";
+import { Banner, Button, LoadingRegion, Skeleton, StatusDot } from "@/components/ui";
 
 type Run = {
   id: number;
@@ -108,10 +108,9 @@ export function UpdateRunner({ offer, version, onFinished }: { offer: boolean; v
 
   if (!state && !error)
     return (
-      <div className="mt-4" aria-busy="true">
+      <LoadingRegion label="Checking the update command" className="mt-4">
         <Skeleton className="h-10 w-64 max-w-full" />
-        <span className="sr-only">Checking the update command</span>
-      </div>
+      </LoadingRegion>
     );
 
   if (!state)

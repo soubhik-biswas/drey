@@ -18,7 +18,7 @@ import {
   SectionTitle,
   Select,
   Sheet,
-  SkeletonRows,
+  ListSkeleton,
   MiddleEllipsis,
   Switch,
   Textarea,
@@ -386,7 +386,7 @@ export function ShareDialog({
           {loadError}
         </Banner>
       ) : shares === null ? (
-        <SkeletonRows rows={2} label="Loading who has access" />
+        <ListSkeleton rows={2} badge row="py-2.5" label="Loading who has access" className="border-t border-line" />
       ) : shares.length || above.length ? (
         <>
           {shares.length > 0 && (

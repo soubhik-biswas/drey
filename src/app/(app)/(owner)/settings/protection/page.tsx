@@ -6,7 +6,8 @@ import { api, errorText } from "@/client/api";
 import { formatWhen } from "@/client/format";
 import { useScrollToHash } from "@/client/hash";
 import { setDisplayCurrency, useCurrency, type DisplayCurrency } from "@/client/currency";
-import { Banner, Button, Card, CardHeader, Field, FormSkeleton, IconButton, Input, Menu, Meter, PageHeader, Switch, toast } from "@/components/ui";
+import { Banner, Button, Card, CardHeader, Field, IconButton, Input, Menu, Meter, PageHeader, Switch, toast } from "@/components/ui";
+import { ProtectionSkeleton } from "./loading";
 import { SettingRow } from "@/components/settings/parts";
 import { type BudgetStatus } from "@/components/cost/money";
 import { CurrencyPanel, rateWords } from "@/components/cost/CurrencyPanel";
@@ -216,7 +217,7 @@ export default function ProtectionPage() {
             {loadError}
           </Banner>
         ) : (
-          <FormSkeleton fields={4} label="Loading protection settings" />
+          <ProtectionSkeleton label="Loading protection settings" />
         )}
       </>
     );

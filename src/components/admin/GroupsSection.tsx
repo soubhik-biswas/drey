@@ -9,6 +9,7 @@ import { jumpTo } from "@/client/hash";
 import type { Share } from "@/components/ShareDialog";
 import { FolderChoice } from "@/components/sharing/FolderChoice";
 import { isOver } from "@/components/sharing/text";
+import { SectionsSkeleton } from "@/components/settings/waiting";
 import {
   AvatarStack,
   Banner,
@@ -22,7 +23,6 @@ import {
   Input,
   Menu,
   Select,
-  SkeletonRows,
   toast,
 } from "@/components/ui";
 
@@ -31,6 +31,7 @@ type Group = { id: number; name: string; createdAt: number; members: Guest[]; sh
 type Data = { groups: Group[]; guests: Guest[]; mail: boolean };
 
 const DAY = 86400_000;
+const GROUP = { rows: 2, mark: "size-8 rounded-full", control: "h-5 w-16 rounded-full" };
 const LENGTHS: [string, string][] = [
   ["7", "1 week"],
   ["30", "30 days"],
@@ -438,7 +439,7 @@ export function GroupsSection({ version, onChange }: { version: number; onChange
         />
       )}
 
-      {!data && !error && <SkeletonRows rows={2} label="Loading groups" />}
+      {!data && !error && <SectionsSkeleton label="Loading groups" className="grid gap-4 md:grid-cols-2" sections={[GROUP, GROUP]} />}
 
       {data && data.groups.length > 0 && (
         <div className="grid gap-4 md:grid-cols-2">
