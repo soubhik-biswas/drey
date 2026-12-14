@@ -86,6 +86,11 @@
     color: var(--link);
     text-underline-offset: 3px;
   }
+  :where(a, button, summary, [role="button"]) {
+    transition-property: color, background-color, border-color, text-decoration-color, fill, stroke;
+    transition-duration: var(--duration-quick);
+    transition-timing-function: var(--ease-drey);
+  }
   button,
   [role="button"],
   [role="menuitem"],

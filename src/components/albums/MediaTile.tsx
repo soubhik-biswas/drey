@@ -88,7 +88,7 @@ export function MediaTile({
           {item.archived && <StatusMark state="archive" />}
         </span>
       )}
-      {corner && !selecting && <div className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100 pointer-coarse:hidden">{corner}</div>}
+      {corner && !selecting && <div className="absolute top-1 right-1 opacity-0 transition-opacity duration-(--duration-instant) ease-drey group-hover:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100 pointer-coarse:hidden">{corner}</div>}
     </div>
   );
 }

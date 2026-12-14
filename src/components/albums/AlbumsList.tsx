@@ -92,7 +92,7 @@ function AlbumCard({ album, fresh, menu, shared }: { album: AlbumSummary; fresh:
         </span>
       </Link>
       {menu && (
-        <div className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100 pointer-coarse:opacity-100">
+        <div className="absolute top-2 right-2 opacity-0 transition-opacity duration-(--duration-instant) ease-drey group-hover:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100 pointer-coarse:opacity-100">
           <Menu trigger={<IconButton icon="more" label={`Options for ${album.name}`} dense variant="outline" />} items={menu} align="end" />
         </div>
       )}

@@ -388,7 +388,7 @@ function Row({
   const canExtend = n.type === "share_ending" && n.audience === "owner" && !!n.shareId && (n.endsAt ?? 0) > Date.now();
   const asking = n.type === "access_request" && n.status === "open" && !!n.requestId;
   return (
-    <li data-id={n.id} className={cn("relative flex items-start gap-3 border-t border-line px-4 py-3 first:border-t-0", unread ? "bg-selected" : "hover:bg-sunken")}>
+    <li data-id={n.id} className={cn("relative flex items-start gap-3 border-t border-line px-4 py-3 transition-colors duration-(--duration-quick) ease-drey first:border-t-0", unread ? "bg-selected" : "hover:bg-sunken")}>
       {d.avatar ? (
         <Avatar name={d.avatar} size="md" decorative />
       ) : (

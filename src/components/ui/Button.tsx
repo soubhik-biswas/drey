@@ -6,7 +6,7 @@ export type ButtonVariant = "primary" | "default" | "ghost" | "danger";
 export type ButtonSize = "sm" | "default" | "lg";
 
 const base =
-  "hit-area inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap border font-semibold leading-none no-underline transition-[background-color,border-color,color,opacity,scale] duration-(--duration-quick) ease-drey active:scale-[.98] disabled:pointer-events-none disabled:opacity-45 aria-disabled:pointer-events-none aria-disabled:opacity-45";
+  "hit-area inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap border font-semibold leading-none no-underline transition-[background-color,border-color,color,opacity,scale,filter] duration-(--duration-quick) ease-drey active:scale-[.98] disabled:pointer-events-none disabled:opacity-45 aria-disabled:pointer-events-none aria-disabled:opacity-45";
 
 const sizes: Record<ButtonSize, string> = {
   sm: "h-8 rounded-[8px] px-3 text-[13px]",

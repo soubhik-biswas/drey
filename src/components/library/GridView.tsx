@@ -42,7 +42,7 @@ export const GridView = memo(function GridView({ bucketName, links, folders, fil
                   data-key={f.key}
                   data-flip-id={f.key}
                   className={cn(
-                    "group flex min-h-16 items-center gap-3 rounded-lg border px-3.5 py-3 transition-colors duration-(--duration-instant) ease-drey",
+                    "group flex min-h-16 items-center gap-3 rounded-lg border px-3.5 py-3 transition-[background-color,border-color,translate,box-shadow] duration-(--duration-quick) ease-drey hover:shadow-xs motion-safe:hover:-translate-y-px motion-safe:active:translate-y-0",
                     on ? "border-link bg-selected" : cn(f.look?.color ? FOLDER_EDGE[f.look.color] : "border-line", "bg-surface hover:bg-sunken"),
                   )}
                 >
@@ -79,9 +79,9 @@ export const GridView = memo(function GridView({ bucketName, links, folders, fil
               const editing = renaming?.key === f.key ? renaming : null;
               const badge = thumbNeedsBadge(kind, f.thumb);
               return (
-                <li key={f.key} data-key={f.key} data-flip-id={f.key} className="group relative min-w-0">
+                <li key={f.key} data-key={f.key} data-flip-id={f.key} className="group relative min-w-0 transition-[translate] duration-(--duration-quick) ease-drey motion-safe:hover:-translate-y-0.5 motion-safe:active:translate-y-0">
                   <Link href={links.file(bucketName, f.key)} onClick={noteTile} className="block rounded-md text-ink no-underline">
-                    <span data-flight-id={f.thumb ? flightId(bucketName, f.key) : undefined} className="relative block aspect-[4/3] overflow-hidden rounded-md bg-sunken">
+                    <span data-flight-id={f.thumb ? flightId(bucketName, f.key) : undefined} className="relative block aspect-[4/3] overflow-hidden rounded-md bg-sunken transition-[box-shadow] duration-(--duration-quick) ease-drey group-hover:shadow-sm">
                       {f.thumb ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={thumbUrl(f.key)} alt="" loading="lazy" className="size-full object-cover" />
