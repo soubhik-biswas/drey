@@ -10,3 +10,13 @@ export function searchStatus(s: { q: string; failed: boolean; searching: boolean
 }
 
 export const INSIDE_FILES = { href: "/settings/addons#addon-search", label: "turn on “Read documents” under Add-ons in Settings" };
+
+export type WaitingPart = "photos" | "names" | "inside";
+
+// What a Type filter can bring back, so the wait has the shape of the answer.
+export function waitingParts(kind: string): WaitingPart[] {
+  if (kind === "image" || kind === "video") return ["photos"];
+  if (kind === "audio" || kind === "archive") return ["names"];
+  if (kind === "pdf" || kind === "text" || kind === "document") return ["names", "inside"];
+  return ["photos", "names"];
+}

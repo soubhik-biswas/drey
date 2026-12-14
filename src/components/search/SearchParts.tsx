@@ -4,11 +4,32 @@ import { useState } from "react";
 import Link from "next/link";
 import { apiUrl } from "@/client/api";
 import { PathTail } from "@/components/admin/PathText";
-import { Badge, Card, FileIcon, Icon, Menu, MiddleEllipsis, Table, TableCell, TableHead, TableHeader, TableRow, cn, fileKind, type IconName } from "@/components/ui";
+import {
+  Badge,
+  Card,
+  FileIcon,
+  Icon,
+  ListSkeleton,
+  LoadingRegion,
+  Menu,
+  MiddleEllipsis,
+  Skeleton,
+  Table,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  TableSkeleton,
+  TileGridSkeleton,
+  cn,
+  fileKind,
+  type IconName,
+} from "@/components/ui";
 import { folderHref, formatBytes, formatDate, formatDateTime } from "@/client/format";
 import { listHref } from "@/client/opened-list";
 import { TagChips, TagDots, type TagInfo } from "@/components/tags/TagParts";
 import { softImage } from "@/client/soft-image";
+import { waitingParts } from "./words";
 
 export type Hit = {
   bucketId: number;
@@ -132,6 +153,8 @@ const kindOf = (h: Hit) => (h.folder ? "folder" : fileKind(h.name));
 const NAME_COLUMNS = "minmax(0,1fr) minmax(0,260px) 100px 130px";
 const NAME_COLUMNS_PHONE = "minmax(0,1fr)";
 const stretched = "outline-none after:absolute after:inset-0 after:content-['']";
+const NAME_WAITING = "grid grid-cols-[minmax(0,1fr)_minmax(0,260px)_100px_130px] items-center gap-3 px-4 max-md:grid-cols-[minmax(0,1fr)]";
+const PHOTO_GRID = "grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4";
 
 export function SectionLabel({ children, count }: { children: React.ReactNode; count: number }) {
   return (
@@ -233,7 +256,7 @@ function PhotoTile({ h, tags }: { h: Hit; tags: TagMap }) {
 
 export function PhotoResults({ hits, tags = NO_TAGS }: { hits: Hit[]; tags?: TagMap }) {
   return (
-    <ul aria-label="Photos and videos" className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
+    <ul aria-label="Photos and videos" className={cn("grid", PHOTO_GRID)}>
       {hits.map((h) => (
         <PhotoTile key={h.bucketId + h.key} h={h} tags={tags} />
       ))}
@@ -273,5 +296,37 @@ export function ContentResults({ hits, tags = NO_TAGS }: { hits: Hit[]; tags?: T
         ))}
       </ul>
     </Card>
+  );
+}
+
+// Shaped like the sections the chosen Type filter can bring back.
+export function SearchWaiting({ kind }: { kind: string }) {
+  const parts = waitingParts(kind);
+  const alone = parts.length === 1;
+  return (
+    <LoadingRegion label="Searching">
+      <div className="mb-3 flex h-[26px] items-center">
+        <Skeleton className="h-4 w-24" />
+      </div>
+      {parts.map((part) => (
+        <div key={part} className="mb-6">
+          <div className="mb-2 flex h-5 items-center">
+            <Skeleton className="h-2.5 w-32" />
+          </div>
+          {part === "photos" ? (
+            <TileGridSkeleton label={null} count={alone ? 8 : 4} grid={PHOTO_GRID} caption={2} />
+          ) : part === "names" ? (
+            <TableSkeleton
+              label={null}
+              rows={alone ? 6 : 4}
+              grid={NAME_WAITING}
+              columns={[{ icon: true }, { className: "max-md:hidden" }, { className: "max-md:hidden" }, { className: "max-md:hidden" }]}
+            />
+          ) : (
+            <ListSkeleton label={null} rows={3} lines={3} mark="size-7 rounded-[7px]" row="px-4 py-3.5" className="overflow-hidden rounded-lg border border-line bg-surface" />
+          )}
+        </div>
+      ))}
+    </LoadingRegion>
   );
 }

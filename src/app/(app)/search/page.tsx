@@ -5,10 +5,10 @@ import Link from "next/link";
 import { api, errorText } from "@/client/api";
 import { useSaidOnce } from "@/client/said-once";
 import { KEYS } from "@/client/shortcuts";
-import { Banner, Button, EmptyState, Icon, IconButton, Kbd, PageHeader, SkeletonRows, Spinner, useEdgeFade } from "@/components/ui";
+import { Banner, Button, EmptyState, Icon, IconButton, Kbd, PageHeader, Spinner, useEdgeFade } from "@/components/ui";
 import { useShortcutLabel } from "@/components/shell/palette-store";
 import { rememberOpened } from "@/client/opened-list";
-import { ContentResults, FilterMenu, NameResults, PhotoResults, SectionLabel, hasPhotoTile, type FilterOption, type Hit } from "@/components/search/SearchParts";
+import { ContentResults, FilterMenu, NameResults, PhotoResults, SearchWaiting, SectionLabel, hasPhotoTile, type FilterOption, type Hit } from "@/components/search/SearchParts";
 import { INSIDE_FILES, resultCount, searchStatus } from "@/components/search/words";
 import { useTagMap } from "@/components/tags/TagParts";
 
@@ -214,7 +214,7 @@ export default function SearchPage() {
         />
       )}
 
-      {hasQuery && !error && (!result || (!result.hits.length && !current)) && <SkeletonRows rows={6} label="Searching" />}
+      {hasQuery && !error && (!result || (!result.hits.length && !current)) && <SearchWaiting kind={kind} />}
 
       {hasQuery && result && !result.hits.length && current && (
         <EmptyState

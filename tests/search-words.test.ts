@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { INSIDE_FILES, resultCount, searchStatus } from "@/components/search/words";
+import { INSIDE_FILES, resultCount, searchStatus, waitingParts } from "@/components/search/words";
 
 const SRC = path.join(__dirname, "..", "src");
 const read = (file: string) => fs.readFileSync(path.join(SRC, file), "utf8");
@@ -38,5 +38,23 @@ describe("search wording", () => {
     expect(INSIDE_FILES.label).toContain("Read documents");
     expect(INSIDE_FILES.label).toContain("Add-ons");
     expect(read("app/(app)/search/page.tsx")).not.toContain("turn on Search in Settings");
+  });
+
+  it("waits in the shape of what the chosen type can bring back", () => {
+    expect(waitingParts("")).toEqual(["photos", "names"]);
+    expect(waitingParts("image")).toEqual(["photos"]);
+    expect(waitingParts("video")).toEqual(["photos"]);
+    expect(waitingParts("audio")).toEqual(["names"]);
+    expect(waitingParts("archive")).toEqual(["names"]);
+    for (const kind of ["pdf", "text", "document"]) expect(waitingParts(kind), kind).toEqual(["names", "inside"]);
+    const page = read("app/(app)/search/page.tsx");
+    expect(page).toContain("<SearchWaiting kind={kind} />");
+    expect(page).not.toContain("SkeletonRows");
+    const parts = read("components/search/SearchParts.tsx");
+    const waiting = parts.slice(parts.indexOf("export function SearchWaiting"));
+    expect(waiting).toContain('<LoadingRegion label="Searching">');
+    expect(waiting).toContain("grid={PHOTO_GRID}");
+    expect(waiting).toContain("grid={NAME_WAITING}");
+    expect(parts).toContain('className={cn("grid", PHOTO_GRID)}');
   });
 });
