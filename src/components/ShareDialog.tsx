@@ -346,7 +346,8 @@ export function ShareDialog({
         {result &&
           (result.kind === "link" ? (
             <Banner tone="ok" title="Link made">
-              Copy it from the list below.
+              <span className="mb-2 block">Send it to anyone you want to see this.</span>
+              <CopyLink url={result.url} title={targetName} />
             </Banner>
           ) : (
             <Banner tone="ok" title={result.emailed ? "Invite sent by email" : "Invite made"}>
