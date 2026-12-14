@@ -6,15 +6,16 @@ import { DrawSVGPlugin } from "gsap/DrawSVGPlugin";
 import { MorphSVGPlugin } from "gsap/MorphSVGPlugin";
 
 export const duration = { instant: 0.12, quick: 0.16, base: 0.2, sheet: 0.25, brand: 0.9 } as const;
+export const curve = { drey: "0.2,0.8,0.2,1", exit: "0.4,0,1,1" } as const;
 
 let ready = false;
 
 function initMotion() {
   if (ready || typeof window === "undefined") return;
   gsap.registerPlugin(CustomEase, Flip, Draggable, DrawSVGPlugin, MorphSVGPlugin);
-  CustomEase.create("drey", "0.2,0.8,0.2,1");
+  CustomEase.create("drey", curve.drey);
   CustomEase.create("move", "0.65,0,0.35,1");
-  CustomEase.create("exit", "0.4,0,1,1");
+  CustomEase.create("exit", curve.exit);
   CustomEase.create("mascot", "M0,0 C0.34,1.56 0.64,1 1,1");
   gsap.defaults({ duration: duration.base, ease: "drey" });
   ready = true;
