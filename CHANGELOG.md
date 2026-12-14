@@ -63,6 +63,8 @@
 
 ### Fixed
 
+- - Pictures saved with 16 bits per colour in a wide colour space (Display P3, Adobe RGB) now get the right colours in thumbnails, previews and the picture editor on every supported version of the image library.
+- - With the content security policy in its default watching mode, Drey's own scripts are no longer listed as something the policy would stop, so the browser console shows only real problems before you turn enforcing on.
 - Hovering a file tile, folder card, card or Home quick action no longer makes it flicker when the pointer sits on its bottom edge; tiles that hold other buttons no longer press down.
 - Opening a very large folder measures only the first 24 tiles for the rise-in, and thumbnails fade in to their real opacity.
 - Busy buttons show the waiting cursor; disabled choice cards and unreadable vault rows no longer show a hand.
