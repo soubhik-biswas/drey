@@ -5,7 +5,7 @@ import { api, errorText } from "@/client/api";
 import { formatWhen } from "@/client/format";
 import { paperPlane } from "@/client/motion-sharing";
 import { Banner, Button, Field, Icon, Input, Mascot, Spinner, Textarea } from "@/components/ui";
-import { signOut } from "@/components/shell/nav";
+import { leave } from "@/components/shell/sign-out";
 
 type Mine = { status: "open" | "approved" | "declined"; createdAt: number; decidedAt: number | null };
 
@@ -124,7 +124,7 @@ export function AskAccessForm(props: Props & { compact?: boolean }) {
       {props.mode === "guest" && me && (
         <p className="text-center text-small text-muted">
           Signed in as {me} ·{" "}
-          <button type="button" className="text-link underline underline-offset-3 hit-area" onClick={() => void signOut()}>
+          <button type="button" className="text-link underline underline-offset-3 hit-area" onClick={leave}>
             Switch account
           </button>
         </p>

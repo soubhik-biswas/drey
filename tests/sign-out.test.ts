@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const signOut = vi.fn<() => Promise<void>>();
@@ -38,5 +40,12 @@ describe("signing out", () => {
     signOut.mockReturnValue(new Promise(() => {}));
     leave();
     expect(signOut).toHaveBeenCalledTimes(2);
+  });
+
+  it("goes through the same answer from the ask-for-access form's Switch account link", () => {
+    const form = fs.readFileSync(path.join(__dirname, "..", "src", "components", "access", "AskAccess.tsx"), "utf8");
+    expect(form).toContain('import { leave } from "@/components/shell/sign-out";');
+    expect(form).toContain("onClick={leave}");
+    expect(form).not.toContain("signOut");
   });
 });
