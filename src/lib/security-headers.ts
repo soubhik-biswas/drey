@@ -25,7 +25,6 @@ export function policyMode(value: string | undefined): PolicyMode {
 // The theme script is the one inline script Drey writes itself, and it never changes between requests.
 const themeScriptSource = `'sha256-${createHash("sha256").update(themeBootScript).digest("base64")}'`;
 
-// These four name nothing the app loads, so they can be enforced before the rest is proven.
 export function guardPolicy(): string {
   return ["base-uri 'self'", "form-action 'self'", "frame-ancestors 'self'", "object-src 'none'"].join("; ");
 }
@@ -84,13 +83,10 @@ export function securityHeaders(f: RequestFacts): SecurityHeaders {
   const request: Record<string, string> = {};
   if (f.mode !== "off") {
     const full = contentPolicy(f);
-    // The framework reads the nonce for its own scripts from this request header.
-    request[ENFORCED] = full;
-    if (f.mode === "enforce") response[ENFORCED] = full;
-    else {
-      response[ENFORCED] = guardPolicy();
-      response[WATCHED] = full;
-    }
+    // The framework takes the nonce for its scripts from the enforced header if one is set, so a watched policy travels alone.
+    const name = f.mode === "enforce" ? ENFORCED : WATCHED;
+    request[name] = full;
+    response[name] = full;
   }
   const transport = transportPolicy(f);
   if (transport) response["strict-transport-security"] = transport;

@@ -105,11 +105,20 @@ describe("which headers go out", () => {
     expect(h.request["content-security-policy"]).toContain("'nonce-bm9uY2U'");
   });
 
-  it("while watching, enforces the four safe rules and only reports the rest", () => {
+  it("while watching, sends the whole policy as report-only and nothing enforced beside it", () => {
     const h = securityHeaders({ ...live, mode: "report" });
-    expect(h.response["content-security-policy"]).toBe(guardPolicy());
+    expect(h.response["content-security-policy"]).toBeUndefined();
     expect(h.response["content-security-policy-report-only"]).toBe(contentPolicy(live));
-    expect(h.request["content-security-policy"]).toContain("'nonce-bm9uY2U'");
+    expect(h.request["content-security-policy"]).toBeUndefined();
+    expect(h.request["content-security-policy-report-only"]).toContain("'nonce-bm9uY2U'");
+  });
+
+  it("hands the framework the same header the browser gets, so its scripts carry the nonce", () => {
+    for (const mode of ["enforce", "report"] as const) {
+      const h = securityHeaders({ ...live, mode });
+      expect(Object.keys(h.request)).toEqual(Object.keys(h.response).filter((name) => name.startsWith("content-security-policy")));
+      for (const name of Object.keys(h.request)) expect(h.request[name]).toBe(h.response[name]);
+    }
   });
 
   it("sends no content policy when switched off, but still the HTTPS-only header", () => {
@@ -134,16 +143,18 @@ describe("the proxy in front of every page", () => {
   it("gives each page a fresh nonce and hands it to the framework", () => {
     const a = visit("https://drive.example.org/home", { host: "drive.example.org" });
     const b = visit("https://drive.example.org/home", { host: "drive.example.org" });
-    const nonce = (res: Response) => passedOn(res, "content-security-policy")?.match(/'nonce-([A-Za-z0-9+/_-]+={0,2})'/)?.[1];
+    const nonce = (res: Response) => passedOn(res, "content-security-policy-report-only")?.match(/'nonce-([A-Za-z0-9+/_-]+={0,2})'/)?.[1];
     expect(nonce(a)).toBeTruthy();
     expect(nonce(a)).not.toBe(nonce(b));
     expect(a.headers.get("content-security-policy-report-only")).toContain(`'nonce-${nonce(a)}'`);
-    expect(a.headers.get("content-security-policy")).toBe(guardPolicy());
+    expect(a.headers.get("content-security-policy")).toBeNull();
   });
 
   it("ignores a policy header sent by the browser", () => {
     const res = visit("https://drive.example.org/home", { host: "drive.example.org", "content-security-policy": "script-src 'nonce-chosenbyvisitor'" });
-    expect(passedOn(res, "content-security-policy")).not.toContain("chosenbyvisitor");
+    expect(passedOn(res, "content-security-policy")).toBeNull();
+    expect(passedOn(res, "content-security-policy-report-only")).not.toContain("chosenbyvisitor");
+    expect(res.headers.get("x-middleware-override-headers")?.split(",")).not.toContain("content-security-policy");
   });
 
   it("reads HTTPS from the hosting service in front of it", () => {
