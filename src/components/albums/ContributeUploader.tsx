@@ -164,7 +164,7 @@ export function ContributeUploader({
             )}
           >
             <span className="text-body-lg font-semibold text-ink max-sm:hidden">Drop photos and videos here</span>
-            <span className={buttonClass({ variant: jobs.length ? "default" : "primary", className: "cursor-pointer" })}>Choose photos and videos</span>
+            <span className={buttonClass({ variant: jobs.length ? "default" : "primary" })}>Choose photos and videos</span>
             <span className="text-small text-muted">Only photos and videos go in an album. Each file can be up to 20 GB.</span>
             <input
               ref={input}

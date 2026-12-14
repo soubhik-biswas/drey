@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, apiUrl, errorText } from "@/client/api";
 import { plural } from "@/client/format";
-import { Badge, Banner, Button, Dialog, DialogClose, Field, Icon, Input, SkeletonRows, WaitMark, toast } from "@/components/ui";
+import { Badge, Banner, Button, Dialog, DialogClose, Field, Icon, Input, LoadingRegion, Skeleton, SkeletonLines, WaitMark, toast } from "@/components/ui";
 import { Thumb } from "./MediaTile";
 import { albumHref, albumNameProblem, countLabel, type AlbumSummary } from "./types";
 
@@ -135,7 +135,14 @@ export function AddToAlbumDialog({
             {loadError}
           </Banner>
         ) : !albums ? (
-          <SkeletonRows rows={3} label="Loading albums" />
+          <LoadingRegion label="Loading albums" className="flex flex-col gap-1">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="flex min-h-14 items-center gap-3 px-2 py-1.5">
+                <Skeleton className="size-11 shrink-0 rounded-sm" />
+                <SkeletonLines lines={2} offset={i} className="flex-1" />
+              </div>
+            ))}
+          </LoadingRegion>
         ) : !albums.length ? (
           <p className="rounded-md bg-sunken px-4 py-3 text-small text-muted">No albums yet. Name one above to start it with {items.length === 1 ? "this file" : "these files"}.</p>
         ) : (
@@ -147,7 +154,7 @@ export function AddToAlbumDialog({
                   onClick={() => addTo(a)}
                   disabled={busy !== null || a.contains}
                   aria-busy={busy === a.id || undefined}
-                  className="flex min-h-14 w-full items-center gap-3 rounded-md px-2 py-1.5 text-left hover:bg-sunken disabled:cursor-default disabled:hover:bg-transparent"
+                  className="flex min-h-14 w-full items-center gap-3 rounded-md px-2 py-1.5 text-left hover:bg-sunken disabled:hover:bg-transparent"
                 >
                   <span className="size-11 shrink-0 overflow-hidden rounded-sm bg-sunken">
                     {a.cover ? (

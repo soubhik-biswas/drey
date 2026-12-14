@@ -3,12 +3,13 @@
 import { useEffect, useState } from "react";
 import { api, apiUrl, errorText } from "@/client/api";
 import { formatDateTime, WALL_CLOCK } from "@/client/format";
-import { Banner, Button, Dialog, DialogClose, EmptyState, Icon, LoadingRegion, Spinner, cn } from "@/components/ui";
+import { Banner, Button, Dialog, DialogClose, EmptyState, Icon, TileGridSkeleton, cn } from "@/components/ui";
 import { Thumb } from "./MediaTile";
 
 type Photo = { key: string; name: string; kind: "image" | "video"; at: number; thumb: boolean; bucketId: number; bucketName: string; size: number; archived: boolean };
 
 const id = (p: { bucketId: number; key: string }) => `${p.bucketId}\0${p.key}`;
+const GRID = "grid-cols-3 gap-1 sm:grid-cols-5";
 
 export function AddPhotosDialog({
   open,
@@ -115,17 +116,14 @@ export function AddPhotosDialog({
         </Banner>
       )}
       {!photos && !loadError && (
-        <LoadingRegion label="Loading photos" className="flex items-center justify-center gap-2 py-10 text-small text-muted">
-          <Spinner size={16} />
-          <span aria-hidden="true">Loading photos</span>
-        </LoadingRegion>
+        <TileGridSkeleton label="Loading photos" count={15} grid={GRID} aspect="aspect-square" tile="rounded-xs" />
       )}
       {photos && !photos.length && (
         <EmptyState pose="searching" size="compact" drawKey="album-picker" title="No photos or videos yet" description="Photos and videos you add to any folder show up here." />
       )}
       {photos && photos.length > 0 && (
         <div className="max-h-[min(520px,55dvh)] overflow-y-auto">
-          <ul className="grid grid-cols-3 gap-1 sm:grid-cols-5">
+          <ul className={cn("grid", GRID)}>
             {photos.map((p) => {
               const inAlbum = existing.has(id(p));
               const on = picked.has(id(p));

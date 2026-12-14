@@ -79,6 +79,7 @@ export function AlbumPage({ id }: { id: number }) {
   const [fresh, setFresh] = useState<Set<number>>(new Set());
   const [arrived, setArrived] = useState("");
   const [retrying, setRetrying] = useState(false);
+  const [working, setWorking] = useState(false);
   const known = useRef<Set<number> | null>(null);
 
   const load = useCallback(
@@ -131,10 +132,13 @@ export function AlbumPage({ id }: { id: number }) {
 
   async function run(fn: () => Promise<void>) {
     setError("");
+    setWorking(true);
     try {
       await fn();
     } catch (e) {
       setError(errorText(e));
+    } finally {
+      setWorking(false);
     }
   }
 
@@ -310,7 +314,7 @@ export function AlbumPage({ id }: { id: number }) {
   const primaryIcon = primary === "share" ? "share" : "plus";
 
   const grid = (
-    <ul className={side ? SIDE_GRID : MEDIA_GRID} aria-label={`${album.name}, ${countLabel(album)}`}>
+    <ul className={cn(side ? SIDE_GRID : MEDIA_GRID, "busy-dim")} aria-busy={working || undefined} aria-label={`${album.name}, ${countLabel(album)}`}>
       {items.map((i) => (
         <li key={i.id}>
           <MediaTile
@@ -547,7 +551,7 @@ export function AlbumPage({ id }: { id: number }) {
           title="Adding is turned off"
           className="mb-4"
           action={
-            <Button size="sm" icon="upload" onClick={() => setAddingOff(false)}>
+            <Button size="sm" icon="upload" loading={working} onClick={() => setAddingOff(false)}>
               Turn adding on
             </Button>
           }
@@ -622,7 +626,8 @@ export function AlbumPage({ id }: { id: number }) {
             <span className="flex-1" />
             <button
               type="button"
-              disabled={!selected.size}
+              disabled={!selected.size || working}
+              aria-busy={working || undefined}
               onClick={() => reorder([...items.filter((i) => selected.has(i.id)).map((i) => i.id)], "Moved to the start")}
               className="hit-area inline-flex h-9 shrink-0 items-center gap-1.5 rounded-sm border border-paper/25 px-3 text-small font-medium text-paper hover:bg-paper/10 disabled:opacity-45"
             >
@@ -631,7 +636,8 @@ export function AlbumPage({ id }: { id: number }) {
             </button>
             <button
               type="button"
-              disabled={!selected.size}
+              disabled={!selected.size || working}
+              aria-busy={working || undefined}
               onClick={() => remove(items.filter((i) => selected.has(i.id)))}
               className="hit-area inline-flex h-9 shrink-0 items-center gap-1.5 rounded-sm border border-paper/25 px-3 text-small font-medium text-paper hover:bg-paper/10 disabled:opacity-45"
             >

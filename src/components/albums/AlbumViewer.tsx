@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { formatDateTime, WALL_CLOCK } from "@/client/format";
-import { Button, EmptyState, Icon, IconButton, Menu, cn, type IconName, type MenuEntry } from "@/components/ui";
+import { Button, EmptyState, Icon, IconButton, Menu, Spinner, cn, type IconName, type MenuEntry } from "@/components/ui";
 import { useSingleDialog } from "@/components/ui/dialog-stack";
 import type { ViewerItem } from "./types";
 
@@ -50,6 +50,7 @@ function Stage({ item, fileUrl, previewUrl, downloadUrl, archivedHint }: Pick<Al
   const first = item.kind === "image" && item.size <= PREVIEW_LIMIT ? previewUrl(item) : fileUrl(item);
   const [src, setSrc] = useState(first);
   const [failed, setFailed] = useState(false);
+  const [shown, setShown] = useState<string | null>(null);
   useEffect(() => {
     setSrc(first);
     setFailed(false);
@@ -101,14 +102,22 @@ function Stage({ item, fileUrl, previewUrl, downloadUrl, archivedHint }: Pick<Al
     );
   }
   return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      key={src}
-      src={src}
-      alt={item.name}
-      className="max-h-full min-h-0 max-w-full rounded-sm object-contain motion-safe:animate-fade-in max-md:rounded-none"
-      onError={() => (src !== fileUrl(item) ? setSrc(fileUrl(item)) : setFailed(true))}
-    />
+    <>
+      <img
+        key={src}
+        src={src}
+        alt={item.name}
+        className="max-h-full min-h-0 max-w-full rounded-sm object-contain motion-safe:animate-fade-in max-md:rounded-none"
+        onLoad={() => setShown(src)}
+        onError={() => (src !== fileUrl(item) ? setSrc(fileUrl(item)) : setFailed(true))}
+      />
+      {shown !== src && (
+        <span role="status" className="wait-in absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-paper/85 px-3 py-1.5 text-caption text-ink shadow-sm">
+          <Spinner size={14} />
+          Opening the picture
+        </span>
+      )}
+    </>
   );
 }
 
@@ -221,7 +230,7 @@ export function AlbumViewer(props: AlbumViewerProps) {
         }}
       >
         <IconButton icon="chev-l" label="Previous" shortcut="←" variant="outline" disabled={!hasPrev} onClick={() => onIndex(index - 1)} className={cn("shrink-0 max-md:hidden", !hasPrev && "invisible")} />
-        <div className="flex h-full min-h-0 min-w-0 flex-1 items-center justify-center">
+        <div className="relative flex h-full min-h-0 min-w-0 flex-1 items-center justify-center">
           <Stage item={item} fileUrl={fileUrl} previewUrl={previewUrl} downloadUrl={downloadUrl} archivedHint={props.archivedHint} />
         </div>
         <IconButton icon="chev-r" label="Next" shortcut="→" variant="outline" disabled={!hasNext} onClick={() => onIndex(index + 1)} className={cn("shrink-0 max-md:hidden", !hasNext && "invisible")} />

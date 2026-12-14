@@ -40,6 +40,7 @@ export function ArrangeGrid({
   useEffect(
     () => () => {
       if (timer.current) clearTimeout(timer.current);
+      if (drag.current) delete document.documentElement.dataset.dragging;
     },
     [],
   );
@@ -170,6 +171,7 @@ export function ArrangeGrid({
     if (!d.moved) {
       d.moved = true;
       setDragging(d.id);
+      document.documentElement.dataset.dragging = "move";
     }
     el.style.transform = `translate(${dx}px, ${dy}px)`;
     if (e.clientY < 72) window.scrollBy(0, -14);
@@ -190,6 +192,7 @@ export function ArrangeGrid({
     const d = drag.current;
     drag.current = null;
     if (!d) return;
+    delete document.documentElement.dataset.dragging;
     const el = li(d.id);
     const reset = () => {
       if (el) el.style.transform = "";
