@@ -9,6 +9,7 @@ import { nameOf } from "./paths";
 import { mailEnabled, sendMail } from "./mail";
 import { formatInZone, getSettings } from "./settings";
 import { publicUrl } from "./config";
+import { FILE_GONE, FOLDER_GONE } from "./share-target";
 import { emitActivity } from "./webhooks";
 
 export const SHARE_ROLES = ["viewer", "uploader", "editor"] as const;
@@ -48,10 +49,10 @@ export function validateEndsAt(endsAt: unknown): number {
 export function targetTypeOf(bucketId: number, target: string): ShareRow["target_type"] {
   if (target === "") return "bucket";
   if (target.endsWith("/")) {
-    if (!folderExists(bucketId, target)) throw notFound("That folder isn't in the index yet.");
+    if (!folderExists(bucketId, target)) throw notFound(FOLDER_GONE);
     return "folder";
   }
-  if (!getObjectRow(bucketId, target)) throw notFound("That file isn't in the index yet.");
+  if (!getObjectRow(bucketId, target)) throw notFound(FILE_GONE);
   return "file";
 }
 

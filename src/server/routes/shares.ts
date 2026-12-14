@@ -38,6 +38,7 @@ import { publicUrl, thumbnailsEnabled } from "@/lib/config";
 import { getMeta } from "@/lib/db";
 import { getBucket } from "@/lib/buckets";
 import { normalizePrefix } from "@/lib/paths";
+import { findTarget } from "@/lib/share-target";
 
 route("GET", "/shares", (ctx) => {
   const owner = requireOwner(ctx.principal);
@@ -51,8 +52,7 @@ route("POST", "/shares", async (ctx) => {
   const owner = requireOwner(ctx.principal);
   const kind = ctx.body.kind === "link" ? "link" : "user";
   const bucketId = num(ctx.body.bucket);
-  const rawTarget = str(ctx.body.target);
-  const target = rawTarget === "" || rawTarget.endsWith("/") ? normalizePrefix(rawTarget) : rawTarget;
+  const target = await findTarget(bucketId, str(ctx.body.target));
   const r = await createShare(
     owner,
     {

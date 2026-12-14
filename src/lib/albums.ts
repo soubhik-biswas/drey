@@ -5,6 +5,7 @@ import { principalForUser, roleAt, type Principal } from "./access";
 import { getUser, type User } from "./auth";
 import { isScanning, rangeEnd } from "./indexer";
 import { validateEndsAt } from "./shares";
+import { FILES_GONE } from "./share-target";
 import { shownAt } from "./wall-clock";
 
 export const ALBUM_NAME_MAX = 120;
@@ -278,7 +279,7 @@ export function addItems(user: User, viewer: Principal, id: number, refs: ItemRe
     seen.add(id2);
     if (viewer.type !== "owner" && !roleAt(viewer, ref.bucketId, ref.key)) throw forbidden("You don't have access to one of these files.");
     const row = kindOf.get(ref.bucketId, ref.key) as { kind: string } | undefined;
-    if (!row) throw notFound("One of these files isn't in the index yet.");
+    if (!row) throw notFound(FILES_GONE);
     if (row.kind !== "image" && row.kind !== "video") {
       skipped++;
       continue;

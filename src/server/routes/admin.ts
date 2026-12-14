@@ -4,7 +4,7 @@ import { getDb } from "@/lib/db";
 import { badRequest } from "@/lib/errors";
 import { logActivity } from "@/lib/activity";
 import { getBucket } from "@/lib/buckets";
-import { normalizePrefix } from "@/lib/paths";
+import { findTarget } from "@/lib/share-target";
 import { getShare, publicShare } from "@/lib/shares";
 import { createGroup, deleteGroup, getGroup, listGroups, shareWithGroup, updateGroup } from "@/lib/groups";
 import {
@@ -121,8 +121,7 @@ route("POST", "/groups/:id/shares", async (ctx) => {
   const groupId = id(ctx.params.id);
   getGroup(groupId);
   const bucketId = num(ctx.body.bucket);
-  const rawTarget = str(ctx.body.target).trim().replace(/^\/+/, "");
-  const target = rawTarget === "" || rawTarget.endsWith("/") ? normalizePrefix(rawTarget) : rawTarget;
+  const target = await findTarget(bucketId, str(ctx.body.target));
   const r = await shareWithGroup(owner, groupId, { bucketId, target, role: str(ctx.body.role), endsAt: num(ctx.body.endsAt), message: str(ctx.body.message) });
   logActivity(ctx.principal, "share.group", bucketId, target, { group: r.group.name, role: r.share.role, endsAt: r.share.ends_at });
   const share = getShare(r.share.id);

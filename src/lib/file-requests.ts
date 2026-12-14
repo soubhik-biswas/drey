@@ -8,6 +8,7 @@ import { folderExists, unindexKeys } from "./indexer";
 import { nameOf } from "./paths";
 import { s3 } from "./s3";
 import { validateEndsAt } from "./shares";
+import { FOLDER_GONE } from "./share-target";
 import { mailEnabled, sendMail } from "./mail";
 import { formatInZone } from "./settings";
 import { publicUrl } from "./config";
@@ -133,7 +134,7 @@ export function createRequest(owner: User, input: CreateRequestInput): FileReque
   const bucket = getBucket(input.bucketId);
   const target = input.target;
   if (target !== "" && !target.endsWith("/")) throw badRequest("File requests are for folders.");
-  if (target && !folderExists(bucket.id, target)) throw notFound("That folder isn't in the index yet.");
+  if (target && !folderExists(bucket.id, target)) throw notFound(FOLDER_GONE);
   const title = (input.title ?? "").trim().slice(0, 140) || `Send files to ${target ? nameOf(target) : bucket.name}`;
   const message = input.message?.trim().slice(0, 1000) || null;
   const endsAt = validateEndsAt(input.endsAt);

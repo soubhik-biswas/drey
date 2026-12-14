@@ -4,6 +4,7 @@ import { logActivity } from "@/lib/activity";
 import { now } from "@/lib/db";
 import { badRequest } from "@/lib/errors";
 import { normalizePrefix } from "@/lib/paths";
+import { findTarget } from "@/lib/share-target";
 import {
   abortRequestUpload,
   completeRequestUpload,
@@ -37,12 +38,12 @@ route("GET", "/file-requests", (ctx) => {
   return { requests: listRequests({ bucketId, target }).map((r) => publicRequest(r, ctx.origin)) };
 });
 
-route("POST", "/file-requests", (ctx) => {
+route("POST", "/file-requests", async (ctx) => {
   const owner = requireOwner(ctx.principal);
   const b = ctx.body;
   const r = createRequest(owner, {
     bucketId: num(b.bucket),
-    target: normalizePrefix(str(b.target)),
+    target: await findTarget(num(b.bucket), str(b.target), { folderOnly: true }),
     title: str(b.title),
     message: str(b.message),
     password: str(b.password),
