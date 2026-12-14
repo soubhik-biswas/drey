@@ -282,6 +282,11 @@
   background-image: radial-gradient(var(--line-strong) 1px, transparent 1.3px);
   background-size: 16px 16px;
 }
+@utility on-photo {
+  background-color: var(--glass);
+  color: var(--on-glass);
+  box-shadow: inset 0 0 0 1px var(--glass-edge);
+}
 @utility ellipsis {
   overflow: hidden;
   text-overflow: ellipsis;

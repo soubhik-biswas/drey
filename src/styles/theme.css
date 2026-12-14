@@ -36,6 +36,10 @@
   --color-trash: var(--trash);
   --color-trash-tint: var(--trash-tint);
   --color-scrim: var(--scrim);
+  --color-glass: var(--glass);
+  --color-glass-strong: var(--glass-strong);
+  --color-glass-edge: var(--glass-edge);
+  --color-on-glass: var(--on-glass);
   --color-group-files: var(--group-files);
   --color-group-files-tint: var(--group-files-tint);
   --color-group-photos: var(--group-photos);

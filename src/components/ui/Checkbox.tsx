@@ -14,13 +14,14 @@ export type CheckboxProps = {
   value?: string;
   id?: string;
   invalid?: boolean;
+  onPhoto?: boolean;
   label?: React.ReactNode;
   description?: React.ReactNode;
   className?: string;
   "aria-label"?: string;
 };
 
-export function Checkbox({ label, description, className, invalid, onCheckedChange, indeterminate, ...props }: CheckboxProps) {
+export function Checkbox({ label, description, className, invalid, onPhoto, onCheckedChange, indeterminate, ...props }: CheckboxProps) {
   const box = (
     <BaseCheckbox.Root
       {...props}
@@ -28,8 +29,9 @@ export function Checkbox({ label, description, className, invalid, onCheckedChan
       onCheckedChange={(checked) => onCheckedChange?.(checked)}
       aria-invalid={invalid || undefined}
       className={cn(
-        "hit-area inline-flex size-[18px] shrink-0 items-center justify-center rounded-[5px] border-[1.6px] bg-surface text-on-action transition-[background-color,border-color] duration-(--duration-instant) ease-drey focus-visible:focus-ring data-[checked]:border-action data-[checked]:bg-action data-[disabled]:opacity-45 data-[indeterminate]:border-action data-[indeterminate]:bg-action",
-        invalid ? "border-bad" : "border-control hover:border-muted",
+        "hit-area inline-flex size-[18px] shrink-0 items-center justify-center rounded-[5px] border-[1.6px] text-on-action transition-[background-color,border-color] duration-(--duration-instant) ease-drey focus-visible:focus-ring data-[checked]:border-action data-[checked]:bg-action data-[disabled]:opacity-45 data-[indeterminate]:border-action data-[indeterminate]:bg-action",
+        onPhoto ? "border-on-glass bg-glass shadow-[0_0_0_1px_var(--glass-edge)]" : "bg-surface",
+        invalid ? "border-bad" : !onPhoto && "border-control hover:border-muted",
         label ? "mt-px" : className,
       )}
     >

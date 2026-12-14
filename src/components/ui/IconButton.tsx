@@ -3,13 +3,14 @@ import { cn } from "./cn";
 import { Icon, type IconName } from "./Icon";
 import { Tooltip } from "./Tooltip";
 
-export type IconButtonVariant = "ghost" | "outline" | "primary" | "danger";
+export type IconButtonVariant = "ghost" | "outline" | "primary" | "danger" | "glass";
 
 const variants: Record<IconButtonVariant, string> = {
   ghost: "border-transparent bg-transparent text-ink hover:bg-sunken",
   outline: "border-line bg-surface text-ink hover:bg-sunken",
   primary: "border-action bg-action text-on-action hover:bg-action-hover",
   danger: "border-transparent bg-transparent text-bad hover:bg-bad-tint",
+  glass: "on-photo border-transparent hover:bg-glass-strong aria-expanded:bg-glass-strong",
 };
 
 export function iconButtonClass(opts: { variant?: IconButtonVariant; dense?: boolean; className?: string } = {}) {
