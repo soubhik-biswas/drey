@@ -15,7 +15,7 @@ import {
 import { s3, s3ErrorMessage, type BucketRow } from "./s3";
 import { badRequest, conflict, HttpError, notFound } from "./errors";
 import { isHidden, nameOf, parentOf, validateKey, validateName } from "./paths";
-import { folderExists, getObjectRow, indexFolder, indexObject, unindexKeys, unindexPrefix } from "./indexer";
+import { folderExists, getObjectRow, indexFolder, indexObject, markChecked, unindexKeys, unindexPrefix } from "./indexer";
 import { pool } from "./pool";
 import { dropStars, moveStars } from "./stars";
 import { dropFileTags, dropFolderTags, moveFileTags, moveFolderTags } from "./tags";
@@ -86,6 +86,7 @@ export async function createFolder(bucket: BucketRow, parent: string, name: stri
   }
   indexFolder(bucket.id, key);
   dropFolderLooks(bucket.id, key);
+  markChecked(bucket.id, key);
   return key;
 }
 

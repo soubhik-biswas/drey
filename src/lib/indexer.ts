@@ -198,6 +198,11 @@ export function lastChecked(bucketId: number, prefix: string): number | null {
   return lastRefresh.get(`${bucketId}:${prefix}`) ?? null;
 }
 
+// A folder Drey has just made is known to be empty, so opening it need not wait for the storage.
+export function markChecked(bucketId: number, prefix: string) {
+  lastRefresh.set(`${bucketId}:${prefix}`, now());
+}
+
 export async function refreshPrefix(bucket: BucketRow, prefix: string, opts: { force?: boolean } = {}): Promise<boolean> {
   const cacheKey = `${bucket.id}:${prefix}`;
   if (!opts.force && (lastRefresh.get(cacheKey) ?? 0) > now() - 20_000) return false;

@@ -33,6 +33,7 @@ import { useFirstRise } from "./library/useFirstRise";
 import { MoveDialog, NewFolderPanel } from "./library/ActionPanels";
 import { DeleteDialog } from "./library/DeleteDialog";
 import { deletedNotice, withoutDeleted } from "./library/delete-words";
+import { showsAtOnce } from "./library/known-listing";
 import { FolderLookPanel } from "./library/FolderLookPanel";
 import { DetailsPanel } from "./library/DetailsPanel";
 import type { TagInfo } from "./tags/TagParts";
@@ -120,8 +121,15 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
     async (refresh = false) => {
       setLoading(true);
       const seq = ++loadSeq.current;
+      const url = `/list?bucket=${bucketId}&prefix=${encodeURIComponent(prefix)}`;
+      // What Drey already knows is shown at once; the storage is asked in the same breath and corrects it.
+      if (!refresh)
+        api<Listing>(`${url}&peek=1`).then(
+          (known) => seq === loadSeq.current && showsAtOnce(known) && setData((d) => (d && d.bucket.id === bucketId && d.prefix === prefix ? d : known)),
+          () => undefined,
+        );
       try {
-        const r = await api<Listing>(`/list?bucket=${bucketId}&prefix=${encodeURIComponent(prefix)}${refresh ? "&refresh=1" : ""}`);
+        const r = await api<Listing>(`${url}${refresh ? "&refresh=1" : ""}`);
         if (seq !== loadSeq.current) return;
         setData(r);
         setLoadError(null);
