@@ -4,6 +4,12 @@
 
 ### Added
 
+- A right-click on a file or folder, or a long press on a touch screen, opens the same menu as its More button.
+- Under each tile the file's type is written in its badge colour ("JPG", "PDF"), and shared files are marked in green.
+- The tray, the selection bar and inline panels fade out when they close instead of vanishing.
+- The browser tab is named after the album, place, tag or smart folder that is open.
+- Safety net names the time zone the nightly backup uses, shows backup times in that zone, and says when the next one runs.
+- Settings › General explains how to turn on text in photos, and the Docker image now includes the tool for it.
 - Everything that can be pressed shows a hand, things that can be dragged show a grab hand, and busy controls show a waiting cursor.
 - Cards and tiles lift slightly under the pointer and colours ease instead of snapping. Menus, dialogs and sheets leave faster than they arrive.
 - Thumbnails fade in as they load, a folder's first screenful rises into place, and links inside a page glide to their section. All of it switches off with your device's reduced-motion setting.
@@ -42,6 +48,14 @@
 
 ### Fixed
 
+- The uploads tray dims with the rest of the page when a dialog is open, instead of staying bright on top of it.
+- "Making previews" is shown once, in the tray, not in the folder header as well.
+- Deleting an album says "The photo stays in its folder" or "The 12 photos stay in their folders".
+- Leaving an album's name empty now says "Give the album a name".
+- Search prints the result count once, and its hint links to the "Read documents" switch under Add-ons.
+- A place named after a folder or a map position now says so, until you name it.
+- Settings › Status no longer calls an hours-old index "Up to date"; it shows how long ago your storage was read and when it is read next.
+- Library says "Folder checked" and Photos says "Whole storage read", since the two times mean different things.
 - Clean up no longer opens with files already marked for deletion: Exact copies and Look-alikes start with nothing marked, and nothing can be deleted until you mark it yourself.
 - Clean up asks you to type the number of files before deleting from storage where "Keep deleted files" is off, and says plainly that they can't be brought back.
 - Photos from a camera set to Adobe RGB show their real colours in thumbnails, in the viewer's resized copy and in saved edits, instead of looking flat. Thumbnails made before this change stay as they are until they are made again.
