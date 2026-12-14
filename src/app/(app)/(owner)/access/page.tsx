@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { api, errorText } from "@/client/api";
-import { formatDateTime, formatDay, formatRelative, formatShortDate, formatWhen, ROLE_LABEL } from "@/client/format";
+import { formatDateTime, formatDay, formatShortDate, formatWhen, ROLE_LABEL } from "@/client/format";
 import { removeRows } from "@/client/motion";
 import {
   Avatar,
@@ -27,6 +27,7 @@ import {
   type MenuEntry,
 } from "@/components/ui";
 import { AccessTabs } from "@/components/access/AccessTabs";
+import { usedText } from "@/components/access/used-text";
 
 type Item = {
   id: string;
@@ -70,17 +71,6 @@ function everyText(days: number) {
       ?.label.replace(/^Every/, "every")
       .replace(/^Once/, "once") ?? `every ${days} days`
   );
-}
-
-function usedText(i: Item) {
-  if (i.kind === "link" && typeof i.opens === "number") {
-    if (!i.opens) return `Never opened since ${formatShortDate(i.createdAt)}`;
-    const opens = `${i.opens.toLocaleString("en-GB")} ${i.opens === 1 ? "open" : "opens"}`;
-    if (i.unused && i.lastUsedAt) return `${opens} · not used since ${formatShortDate(i.lastUsedAt)}`;
-    return i.lastUsedAt ? `${opens} · last ${formatRelative(i.lastUsedAt)}` : opens;
-  }
-  if (!i.lastUsedAt) return `Never used since ${formatShortDate(i.createdAt)}`;
-  return i.unused ? `Not used since ${formatShortDate(i.lastUsedAt)}` : `Last used ${formatRelative(i.lastUsedAt)}`;
 }
 
 function Who({ item }: { item: Item }) {
