@@ -7,6 +7,7 @@ import { formatDay, formatShortDate } from "@/client/format";
 import { Banner, Button, Chip, EmptyState, Field, InlinePanel, Input, Leave, PageHeader, Select, toast } from "@/components/ui";
 import { PhotoResultsSkeleton, SEARCH_GRID as GRID } from "./loading";
 import { PhotoTile, type PhotoItem } from "@/components/photos/PhotoTile";
+import { rememberOpened } from "@/client/opened-list";
 import { PhotoSelectBar, usePhotoSelection } from "@/components/photos/PhotoSelection";
 
 type Resp = { items: PhotoItem[]; total: number; next: number | null; cameras: string[] };
@@ -320,9 +321,13 @@ export default function PhotoSearchPage() {
       )}
 
       {result && result.items.length > 0 && (
-        <div aria-busy={(loading && !more) || undefined} className={`${GRID} busy-dim`}>
+        <div
+          aria-busy={(loading && !more) || undefined}
+          className={`${GRID} busy-dim`}
+          onClickCapture={rememberOpened("photo-search", "photo search", () => result.items, () => result.total)}
+        >
           {result.items.map((i) => (
-            <PhotoTile key={i.bucketId + i.key} item={i} selecting={sel.selecting} selected={sel.selecting && sel.isPicked(i)} onToggle={sel.toggle} />
+            <PhotoTile key={i.bucketId + i.key} item={i} selecting={sel.selecting} selected={sel.selecting && sel.isPicked(i)} onToggle={sel.toggle} from="photo-search" />
           ))}
         </div>
       )}

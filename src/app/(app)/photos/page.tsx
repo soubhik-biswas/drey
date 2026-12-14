@@ -6,6 +6,7 @@ import { formatStorageRead, monthLabel, timeLeft, WALL_CLOCK } from "@/client/fo
 import { Banner, Button, Chip, EmptyState, Leave, PageHeader, Select, Spinner, useEdgeFade } from "@/components/ui";
 import { PHOTO_GRID as GRID, PhotoGridSkeleton } from "./loading";
 import { PhotoTile, type PhotoItem } from "@/components/photos/PhotoTile";
+import { rememberOpened } from "@/client/opened-list";
 import { TagDot, useTagMap } from "@/components/tags/TagParts";
 import { PhotoSelectBar, usePhotoSelection } from "@/components/photos/PhotoSelection";
 
@@ -163,6 +164,12 @@ export default function PhotosPage() {
     return out;
   }, [items]);
   const missingThumbs = useMemo(() => items.some((i) => !i.thumb), [items]);
+  const noteOpened = rememberOpened(
+    "photos",
+    "Photos",
+    () => [...sorting.items, ...groups.flatMap((g) => g.list)],
+    () => (next === null && sorting.count === sorting.items.length ? undefined : null),
+  );
 
   const count = (n: number | undefined) => (n === undefined ? "…" : n.toLocaleString("en-GB"));
   const kinds = [
@@ -365,9 +372,9 @@ export default function PhotosPage() {
             <p className="mt-1 mb-2 text-small text-muted">
               Drey is reading when each of these was taken. They move to their month by themselves{left ? `. ${left}.` : "."}
             </p>
-            <div className={GRID}>
+            <div className={GRID} onClickCapture={noteOpened}>
               {sorting.items.map((i) => (
-                <PhotoTile key={i.bucketId + i.key} item={i} tags={tagMap} selecting={sel.selecting} selected={sel.selecting && sel.isPicked(i)} onToggle={sel.toggle} undated />
+                <PhotoTile key={i.bucketId + i.key} item={i} tags={tagMap} selecting={sel.selecting} selected={sel.selecting && sel.isPicked(i)} onToggle={sel.toggle} undated from="photos" />
               ))}
             </div>
             {sorting.count > sorting.items.length && (
@@ -376,7 +383,7 @@ export default function PhotosPage() {
           </section>
         )}
 
-        <div ref={gridRef} aria-busy={(loading && !more && items.length > 0) || undefined} className="busy-dim">
+        <div ref={gridRef} aria-busy={(loading && !more && items.length > 0) || undefined} className="busy-dim" onClickCapture={noteOpened}>
           {groups.map((g, n) => {
             const partial = n === groups.length - 1 && next !== null;
             return (
@@ -395,7 +402,7 @@ export default function PhotosPage() {
                 </div>
                 <div className={GRID}>
                   {g.list.map((i) => (
-                    <PhotoTile key={i.bucketId + i.key} item={i} tags={tagMap} selecting={sel.selecting} selected={sel.selecting && sel.isPicked(i)} onToggle={sel.toggle} />
+                    <PhotoTile key={i.bucketId + i.key} item={i} tags={tagMap} selecting={sel.selecting} selected={sel.selecting && sel.isPicked(i)} onToggle={sel.toggle} from="photos" />
                   ))}
                 </div>
               </section>

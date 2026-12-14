@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { api, ApiError, apiUrl, errorText, getLinkToken } from "@/client/api";
 import { fileHref, folderHref, formatBytes, formatDay } from "@/client/format";
@@ -8,6 +8,7 @@ import { duration, gsap, reducedMotion } from "@/client/motion";
 import { isStarShortcut, setStarred, starPending } from "@/client/stars";
 import { KEYS } from "@/client/shortcuts";
 import { FLIGHT, arriveFromTile, boxOf, flightFrom, flightId } from "@/client/flight";
+import { isListId, listHref, placeIn, readList, renamedIn, saveList, type OpenedList } from "@/client/opened-list";
 import {
   Banner,
   Button,
@@ -126,7 +127,7 @@ function BarButton({
   );
 }
 
-export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey: string; links?: BrowserLinks }) {
+export function Viewer({ bucketId, fileKey, links, from }: { bucketId: number; fileKey: string; links?: BrowserLinks; from?: string }) {
   const router = useRouter();
   const pathname = usePathname();
   const l = links ?? { folder: folderHref, file: fileHref };
@@ -157,6 +158,12 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
   const zoomed = useRef(false);
   const [bare, setBare] = useState(false);
   const phone = useMediaQuery("(max-width: 767px)");
+  const [list, setList] = useState<OpenedList | null>(null);
+
+  // Opened from Photos, Search or another list, next and previous walk that list; a tab without it walks the folder.
+  useEffect(() => {
+    setList(!links && isListId(from) ? readList(from) : null);
+  }, [from, links]);
 
   const load = () =>
     api<Detail>(`/object?bucket=${bucketId}&key=${encodeURIComponent(fileKey)}`).then(
@@ -174,10 +181,6 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
   }, [bucketId, fileKey]);
 
   const openKey = d?.key;
-  useEffect(() => {
-    if (d && d.kind !== "image") preloadNear(d);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openKey]);
 
   // The Library's menu opens a file straight at its history or in the picture editor.
   useEffect(() => {
@@ -223,17 +226,35 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
     api("/opens", { body: { bucket: bucketId, key: loadedKey } }).catch(() => undefined);
   }, [bucketId, loadedKey]);
 
+  const place = useMemo(() => (d ? placeIn(list, d.bucket.name, d.key) : null), [d, list]);
+  const fileLink = (key: string) => (d ? l.file(d.bucket.name, key) : "");
+  const step =
+    place && list
+      ? { prev: place.prev && listHref(place.prev, list.id), next: place.next && listHref(place.next, list.id) }
+      : { prev: d?.prev ? fileLink(d.prev) : null, next: d?.next ? fileLink(d.next) : null };
+
+  // In a list the files either side are the list's, so those are the ones made ready, not the folder's.
+  const shown = useMemo(() => {
+    if (!d || !place) return d;
+    const near = [place.prev, place.next].flatMap((i) => (i && i.bucketId === d.bucket.id ? [{ key: i.key, thumb: i.thumb, preview: false, v: 0 }] : []));
+    return { ...d, near };
+  }, [d, place]);
+  useEffect(() => {
+    if (shown && shown.kind !== "image") preloadNear(shown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openKey, !!place]);
+
   useEffect(() => {
     if (!d || editing) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || panel !== null || (infoOpen && !wide)) return;
       if (e.target instanceof Element && e.target.closest(KEY_OWNERS)) return;
-      if (e.key === KEYS.prev && d.prev) router.replace(l.file(d.bucket.name, d.prev));
-      if (e.key === KEYS.next && d.next) router.replace(l.file(d.bucket.name, d.next));
+      if (e.key === KEYS.prev && step.prev) router.replace(step.prev);
+      if (e.key === KEYS.next && step.next) router.replace(step.next);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [d, router, l, panel, infoOpen, wide, editing]);
+  }, [d, router, step.prev, step.next, panel, infoOpen, wide, editing]);
 
   const flight = useRef<string | null>(null);
   flight.current = d ? flightId(d.bucket.name, d.key) : null;
@@ -377,11 +398,24 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
     mode === "zip" ||
     editingImage;
   const folderName = parent ? parent.replace(/\/$/, "").split("/").pop() : d.bucket.name;
-  const backHref = d.parentAccessible ? l.folder(d.bucket.name, parent) : !links ? "/shared" : null;
-  const backLabel = !embedded && canGoBackInApp() ? "Back" : d.parentAccessible ? `Back to ${folderName}` : "Back to Shared with you";
-  const fileLink = (key: string) => l.file(d.bucket.name, key);
+  const folderBack = d.parentAccessible ? l.folder(d.bucket.name, parent) : !links ? "/shared" : null;
+  const backHref = place && list ? list.href : folderBack;
+  const backLabel = !embedded && canGoBackInApp() ? "Back" : place && list ? `Back to ${list.label}` : d.parentAccessible ? `Back to ${folderName}` : "Back to Shared with you";
+  const position = place ? place.position : d.position;
+  const strip =
+    place && list
+      ? place.strip.map((i) => ({ key: i.key, thumb: i.thumb, bucketId: i.bucketId, href: listHref(i, list.id) }))
+      : stripOf(d).map((i) => ({ ...i, bucketId: d.bucket.id, href: fileLink(i.key) }));
+  // The file keeps its place in the list it was opened from under its new name.
+  const openAs = (key: string) => {
+    if (!place || !list) return router.replace(fileLink(key));
+    const next = renamedIn(list, d.bucket.name, d.key, key);
+    saveList(next);
+    setList(next);
+    router.replace(listHref({ bucketName: d.bucket.name, key }, list.id));
+  };
   const facts = [
-    d.position ? `${d.position.index} of ${d.position.total}` : null,
+    position ? `${position.index} of ${position.total}` : null,
     mode === "image" ? null : formatBytes(d.size),
     d.media?.duration ? clock(d.media.duration) : null,
   ].filter(Boolean);
@@ -471,7 +505,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
     ) : mode === "image" ? (
       <ImagePreview
         key={`${d.key}:${d.stamp ?? d.lastModified}`}
-        d={d}
+        d={shown ?? d}
         onFail={() => setFailed(true)}
         onTap={phone ? () => setBare((b) => !b) : undefined}
         onZoom={(z) => (zoomed.current = z)}
@@ -495,11 +529,11 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
     );
 
   const sideArrow = (dir: "prev" | "next") => {
-    const key = dir === "prev" ? d.prev : d.next;
+    const to = dir === "prev" ? step.prev : step.next;
     const label = dir === "prev" ? "Previous file" : "Next file";
     const icon = dir === "prev" ? "chev-l" : "chev-r";
-    return key ? (
-      <IconButton icon={icon} label={label} shortcut={dir === "prev" ? "←" : "→"} variant="outline" href={fileLink(key)} className="z-10 shrink-0 max-md:hidden" />
+    return to ? (
+      <IconButton icon={icon} label={label} shortcut={dir === "prev" ? "←" : "→"} variant="outline" href={to} className="z-10 shrink-0 max-md:hidden" />
     ) : (
       <span aria-hidden="true" className="size-10 shrink-0 max-md:hidden" />
     );
@@ -542,15 +576,15 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
             )}
           </p>
         </div>
-        {!media && !editingImage && (d.prev || d.next) && (
+        {!media && !editingImage && (step.prev || step.next) && (
           <div className="flex items-center gap-1">
-            {d.prev ? (
-              <IconButton icon="chev-l" label="Previous file" shortcut="←" dense href={fileLink(d.prev)} />
+            {step.prev ? (
+              <IconButton icon="chev-l" label="Previous file" shortcut="←" dense href={step.prev} />
             ) : (
               <IconButton icon="chev-l" label="Previous file" dense disabled />
             )}
-            {d.next ? (
-              <IconButton icon="chev-r" label="Next file" shortcut="→" dense href={fileLink(d.next)} />
+            {step.next ? (
+              <IconButton icon="chev-r" label="Next file" shortcut="→" dense href={step.next} />
             ) : (
               <IconButton icon="chev-r" label="Next file" dense disabled />
             )}
@@ -586,7 +620,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
                       e.preventDefault();
                       act(async () => {
                         const r = await api("/files/rename", { body: { bucket: bucketId, key: d.key, name: input } });
-                        router.replace(l.file(d.bucket.name, r.to[0]));
+                        openAs(r.to[0]);
                       });
                     }}
                   >
@@ -618,7 +652,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
                           return closePanel();
                         }
                         const r = await api("/files/move", { body: { bucket: bucketId, keys: [d.key], dest: input } });
-                        router.replace(l.file(d.bucket.name, r.to[0]));
+                        openAs(r.to[0]);
                       });
                     }}
                   >
@@ -656,7 +690,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
                         onClick={() =>
                           act(async () => {
                             await api("/files/delete", { body: { bucket: bucketId, keys: [d.key], confirm: deleteGuard.confirm } });
-                            router.replace(d.parentAccessible ? l.folder(d.bucket.name, parent) : "/shared");
+                            router.replace(backHref ?? "/shared");
                           })
                         }
                       >
@@ -694,8 +728,8 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
               const dx = e.changedTouches[0].clientX - start.x;
               const dy = e.changedTouches[0].clientY - start.y;
               if (Math.abs(dx) < 60 || Math.abs(dy) > Math.abs(dx)) return;
-              const to = dx > 0 ? d.prev : d.next;
-              if (to) router.replace(fileLink(to));
+              const to = dx > 0 ? step.prev : step.next;
+              if (to) router.replace(to);
             }}
           >
             {media && sideArrow("prev")}
@@ -703,7 +737,7 @@ export function Viewer({ bucketId, fileKey, links }: { bucketId: number; fileKey
             {media && sideArrow("next")}
           </div>
 
-          {media && !hideBars && (d.prev || d.next) && <Filmstrip bucketId={d.bucket.id} current={d.key} items={stripOf(d)} href={fileLink} />}
+          {media && !hideBars && (step.prev || step.next) && <Filmstrip current={{ bucketId: d.bucket.id, key: d.key }} items={strip} />}
         </div>
 
         {wide && infoOpen && (

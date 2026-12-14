@@ -5,7 +5,8 @@ import Link from "next/link";
 import { apiUrl } from "@/client/api";
 import { PathTail } from "@/components/admin/PathText";
 import { Badge, Card, FileIcon, Icon, Menu, MiddleEllipsis, Table, TableCell, TableHead, TableHeader, TableRow, cn, fileKind, type IconName } from "@/components/ui";
-import { fileHref, folderHref, formatBytes, formatDate, formatDateTime } from "@/client/format";
+import { folderHref, formatBytes, formatDate, formatDateTime } from "@/client/format";
+import { listHref } from "@/client/opened-list";
 import { TagChips, TagDots, type TagInfo } from "@/components/tags/TagParts";
 import { softImage } from "@/client/soft-image";
 
@@ -124,7 +125,7 @@ export function FilterMenu({
   );
 }
 
-const href = (h: Hit) => (h.folder ? folderHref(h.bucketName, h.key) : fileHref(h.bucketName, h.key));
+const href = (h: Hit) => (h.folder ? folderHref(h.bucketName, h.key) : listHref(h, "search"));
 const pathOf = (h: Hit) => `${h.bucketName}/${h.key.slice(0, h.key.length - h.name.length - (h.folder ? 1 : 0))}`;
 const kindOf = (h: Hit) => (h.folder ? "folder" : fileKind(h.name));
 

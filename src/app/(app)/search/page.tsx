@@ -7,6 +7,7 @@ import { useSaidOnce } from "@/client/said-once";
 import { KEYS } from "@/client/shortcuts";
 import { Banner, Button, EmptyState, Icon, IconButton, Kbd, PageHeader, SkeletonRows, Spinner, useEdgeFade } from "@/components/ui";
 import { useShortcutLabel } from "@/components/shell/palette-store";
+import { rememberOpened } from "@/client/opened-list";
 import { ContentResults, FilterMenu, NameResults, PhotoResults, SectionLabel, hasPhotoTile, type FilterOption, type Hit } from "@/components/search/SearchParts";
 import { INSIDE_FILES, resultCount, searchStatus } from "@/components/search/words";
 import { useTagMap } from "@/components/tags/TagParts";
@@ -122,6 +123,8 @@ export default function SearchPage() {
   const photos = nameHits.filter(hasPhotoTile);
   const names = nameHits.filter((h) => !hasPhotoTile(h));
   const inside = result?.hits.filter((h) => h.match === "content") ?? [];
+  // The viewer walks the results in the order they are shown: pictures, then names, then matches inside files.
+  const noteOpened = rememberOpened("search", "Search", () => [...photos, ...names, ...inside].filter((h) => !h.folder).map((h) => ({ ...h, thumb: !!h.thumb })));
   const filtered = !!(kind || since || shared || bucket);
   const clearFilters = () => (setKind(""), setSince(""), setShared(""), setBucket(""));
   const hasQuery = !!q.trim();
@@ -230,7 +233,7 @@ export default function SearchPage() {
       )}
 
       {hasQuery && result && result.hits.length > 0 && (
-        <div aria-busy={loading || !current || undefined} className="busy-dim">
+        <div aria-busy={loading || !current || undefined} className="busy-dim" onClickCapture={noteOpened}>
           <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <b className="flex-1 text-body-lg font-semibold text-ink tnum">
               {resultCount(count)}

@@ -4,6 +4,7 @@ import { Icon, FileIcon, cn, fileKind } from "@/components/ui";
 import { apiUrl } from "@/client/api";
 import { flightId } from "@/client/flight";
 import { fileHref, formatDateTime, WALL_CLOCK } from "@/client/format";
+import { listHref, type ListId } from "@/client/opened-list";
 import { TagDots, type TagInfo } from "@/components/tags/TagParts";
 import { noteTile } from "@/components/library/tile-flight";
 import { softImage } from "@/client/soft-image";
@@ -19,6 +20,7 @@ export const PhotoTile = memo(function PhotoTile({
   selected,
   onToggle,
   undated,
+  from,
 }: {
   item: PhotoItem;
   tags?: Map<number, TagInfo>;
@@ -26,6 +28,7 @@ export const PhotoTile = memo(function PhotoTile({
   selected?: boolean;
   onToggle?: (item: PhotoItem) => void;
   undated?: boolean;
+  from?: ListId;
 }) {
   const title = undated ? item.key : `${item.key} · ${formatDateTime(item.at, WALL_CLOCK)}`;
   const ext = item.name.includes(".") ? item.name.split(".").pop()?.toUpperCase() : undefined;
@@ -90,7 +93,7 @@ export const PhotoTile = memo(function PhotoTile({
   }
   return (
     <Link
-      href={fileHref(item.bucketName, item.key)}
+      href={from ? listHref(item, from) : fileHref(item.bucketName, item.key)}
       title={title}
       data-flight-id={flightId(item.bucketName, item.key)}
       onClick={noteTile}
