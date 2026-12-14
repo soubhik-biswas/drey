@@ -13,3 +13,9 @@ export function riseStagger(count: number): number {
   if (count < 2) return 0;
   return Math.min(FIRST_RISE.step, FIRST_RISE.spread / (count - 1));
 }
+
+// Only the leading items are measured, so a folder of thousands costs the same as a small one.
+export function firstToRise<T>(items: T[], topOf: (item: T) => number, windowHeight: number): T[] {
+  const lead = items.slice(0, FIRST_RISE.most);
+  return lead.slice(0, firstScreenful(lead.map(topOf), windowHeight));
+}

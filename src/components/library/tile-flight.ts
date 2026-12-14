@@ -6,7 +6,9 @@ const VIEWER_PICTURE = "[data-flight]";
 
 let landedAt = -Infinity;
 
-export const landingNow = (now = performance.now()) => now - landedAt < FLIGHT.back * 1000;
+export const stillLanding = (landed: number, now: number) => now - landed < FLIGHT.back * 1000;
+
+export const landingNow = (now = performance.now()) => stillLanding(landedAt, now);
 
 // The picture inside the pressed link carries the file's name in data-flight-id.
 export function noteTile(e: React.MouseEvent<HTMLElement>) {

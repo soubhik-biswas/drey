@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { FIRST_RISE, firstScreenful, riseStagger } from "@/client/first-rise";
-import { landingNow } from "@/components/library/tile-flight";
+import { FLIGHT } from "@/client/flight";
+import { FIRST_RISE, firstScreenful, firstToRise, riseStagger } from "@/client/first-rise";
+import { landingNow, stillLanding } from "@/components/library/tile-flight";
 
 const rows = (count: number, height: number) => Array.from({ length: count }, (_, i) => i * height);
 
@@ -39,5 +40,29 @@ describe("first paint rise", () => {
 
   it("is not held back when no picture is flying home", () => {
     expect(landingNow()).toBe(false);
+  });
+
+  it("waits while a picture is flying home, and no longer", () => {
+    expect(stillLanding(1000, 1000)).toBe(true);
+    expect(stillLanding(1000, 1000 + FLIGHT.back * 1000 - 1)).toBe(true);
+    expect(stillLanding(1000, 1000 + FLIGHT.back * 1000)).toBe(false);
+  });
+
+  it("measures only the leading items, however many the folder holds", () => {
+    let measured = 0;
+    const items = Array.from({ length: 5000 }, (_, i) => i);
+    const first = firstToRise(
+      items,
+      (i) => (measured++, i * 60),
+      600,
+    );
+    expect(measured).toBe(FIRST_RISE.most);
+    expect(first).toEqual(items.slice(0, 10));
+  });
+
+  it("gives back the items themselves, in order, and none for an empty folder", () => {
+    expect(firstToRise(["a", "b", "c"], () => 0, 800)).toEqual(["a", "b", "c"]);
+    expect(firstToRise([], () => 0, 800)).toEqual([]);
+    expect(firstToRise(["a", "b"], () => 900, 800)).toEqual([]);
   });
 });
