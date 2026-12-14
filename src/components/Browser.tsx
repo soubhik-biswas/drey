@@ -27,6 +27,7 @@ import { RecentCard } from "./library/RecentCard";
 import { MemoriesCard } from "./photos/Memories";
 import { SelectionBar } from "./library/SelectionBar";
 import { trackCheck, useTrayWork } from "./library/useTrayWork";
+import { useFirstRise } from "./library/useFirstRise";
 import { DeletePanel, MoveDialog, NewFolderPanel } from "./library/ActionPanels";
 import { FolderLookPanel } from "./library/FolderLookPanel";
 import { DetailsPanel } from "./library/DetailsPanel";
@@ -137,6 +138,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
   const [found, setFound] = useState<Listing | null>(null);
   const waitingPreviews = data?.previews.waiting ?? 0;
   useTrayWork(data, bucketId, prefix);
+  useFirstRise(itemsRef, data ? `${data.bucket.id}:${data.prefix}` : null);
   const shownSignature = useMemo(() => (data ? listingSignature(data) : ""), [data]);
 
   // While previews are being made, the index is read again so tiles fill in where they are.

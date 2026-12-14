@@ -4,6 +4,10 @@ import { duration, gsap, reducedMotion } from "@/client/motion";
 const TILE_PICTURE = "[data-flight-id]";
 const VIEWER_PICTURE = "[data-flight]";
 
+let landedAt = -Infinity;
+
+export const landingNow = (now = performance.now()) => now - landedAt < FLIGHT.back * 1000;
+
 // The picture inside the pressed link carries the file's name in data-flight-id.
 export function noteTile(e: React.MouseEvent<HTMLElement>) {
   if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -44,6 +48,7 @@ export function landOnTile(root: HTMLElement | null) {
   });
   copy.src = mark.src;
   document.body.append(copy);
+  landedAt = performance.now();
   gsap
     .timeline({ onComplete: () => copy.remove() })
     .to(copy, { x: fly.x, y: fly.y, scale: fly.scale, duration: FLIGHT.back, ease: "move" })
