@@ -689,7 +689,8 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
       data?.crumbs.find((c, i) => i < data.crumbs.length - 1 && c.accessible && c.prefix.length >= rootPrefix.length && links.folder(data.bucket.name, c.prefix) === href)?.prefix ?? null,
     onSelect: (keys) => setSelected(new Set(keys)),
     onRange: (key) => {
-      setSelected((prev) => new Set([...prev, ...rangeBetween(order, anchor.current, key)]));
+      const from = anchor.current;
+      setSelected((prev) => new Set([...prev, ...rangeBetween(order, from, key, prev)]));
       anchor.current = key;
     },
     onToggle: toggle,
@@ -707,6 +708,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
     } else if (e.key === "Escape" && selected.size && !panel && !document.querySelector("[role='menu'], [role='dialog'], [role='alertdialog']")) {
       e.preventDefault();
       setSelected(new Set());
+      anchor.current = null;
     } else if (e.key === KEYS.rename && data.can.modify && !renaming) {
       const key = (a instanceof HTMLElement ? a.closest<HTMLElement>("[data-key]")?.dataset.key : undefined) ?? single;
       if (!key || files.find((f) => f.key === key)?.lockedUntil) return;

@@ -131,6 +131,31 @@ describe("one Undo shared by the toast and the tray", () => {
     expect(seen.ran).toBe(1);
   });
 
+  it("does nothing once its time has run out, and still leaves the tray", () => {
+    const c = clock();
+    const t = createTray(c.now);
+    const seen = { ran: 0 };
+    const entry = keepUndo(t, "Deleted Tickets.pdf", () => seen.ran++, undefined, c.now() + 1000);
+    c.pass(999);
+    expect(t.entries[0].undo?.until).toBe(c.now() + 1);
+    c.pass(1);
+    expect(t.undo(entry)).toBe(false);
+    expect(seen.ran).toBe(0);
+    expect(t.entries).toHaveLength(0);
+    expect(t.undo(entry)).toBe(false);
+    expect(seen.ran).toBe(0);
+  });
+
+  it("still works a moment before its time runs out", () => {
+    const c = clock();
+    const t = createTray(c.now);
+    let ran = 0;
+    const entry = keepUndo(t, "Deleted Tickets.pdf", () => ran++, undefined, c.now() + 1000);
+    c.pass(999);
+    expect(t.undo(entry)).toBe(true);
+    expect(ran).toBe(1);
+  });
+
   it("is offered for exactly as long as the server can still undo a delete", () => {
     expect(UNDO_FOR_MS).toBe(UNDO_WINDOW_MS);
     const t = createTray();

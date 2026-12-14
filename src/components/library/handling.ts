@@ -11,10 +11,11 @@ export function boxHits(box: Box, items: { key: string; box: Box }[]): string[] 
   return items.filter((i) => i.box.left <= box.right && i.box.right >= box.left && i.box.top <= box.bottom && i.box.bottom >= box.top).map((i) => i.key);
 }
 
-export function rangeBetween(order: string[], from: string | null, to: string): string[] {
+// The last pick only anchors a run while it is still selected.
+export function rangeBetween(order: string[], from: string | null, to: string, selected?: ReadonlySet<string>): string[] {
   const b = order.indexOf(to);
   if (b < 0) return [];
-  const a = from === null ? -1 : order.indexOf(from);
+  const a = from === null || (selected && !selected.has(from)) ? -1 : order.indexOf(from);
   if (a < 0) return [to];
   return order.slice(Math.min(a, b), Math.max(a, b) + 1);
 }

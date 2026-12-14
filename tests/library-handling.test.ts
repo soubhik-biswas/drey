@@ -14,6 +14,17 @@ describe("selecting a run with Shift", () => {
     expect(rangeBetween(order, "gone.jpg", "2.jpg")).toEqual(["2.jpg"]);
     expect(rangeBetween(order, "1.jpg", "gone.jpg")).toEqual([]);
   });
+
+  it("starts afresh when the last pick has since been unselected, for example by Esc", () => {
+    expect(rangeBetween(order, "1.jpg", "3.jpg", new Set(["1.jpg"]))).toEqual(["1.jpg", "2.jpg", "3.jpg"]);
+    expect(rangeBetween(order, "1.jpg", "3.jpg", new Set())).toEqual(["3.jpg"]);
+    expect(rangeBetween(order, "1.jpg", "3.jpg", new Set(["2.jpg"]))).toEqual(["3.jpg"]);
+  });
+
+  it("starts afresh when the last pick has left the folder, even if it is still counted as selected", () => {
+    expect(rangeBetween(order, "gone.jpg", "2.jpg", new Set(["gone.jpg"]))).toEqual(["2.jpg"]);
+    expect(rangeBetween([], "1.jpg", "2.jpg", new Set(["1.jpg"]))).toEqual([]);
+  });
 });
 
 describe("selecting with a dragged box", () => {
