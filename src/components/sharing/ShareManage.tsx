@@ -6,7 +6,7 @@ import { formatDateTime, formatEnds, formatRelative, formatShortDate, formatWhen
 import { Banner, Button, Field, InlinePanel, Input, Select, Switch, toast } from "@/components/ui";
 import type { Share } from "@/components/ShareDialog";
 import { CopyLink } from "./CopyLink";
-import { DAY, extendTarget, formatNumber, isOver, whoOf } from "./text";
+import { DAY, extendTarget, formatNumber, inviteLinkText, inviteLinkTitle, invitePendingText, isOver, whoOf, type InviteLinkResult } from "./text";
 
 export type ShareActions = ReturnType<typeof useShareActions>;
 
@@ -14,7 +14,7 @@ export function useShareActions(share: Share, onChange: () => void) {
   const [role, setRole] = useState(share.role);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
-  const [resent, setResent] = useState<{ emailed: boolean; url: string } | null>(null);
+  const [resent, setResent] = useState<InviteLinkResult | null>(null);
 
   async function run(what: string, fn: () => Promise<unknown>) {
     setError("");
@@ -63,7 +63,14 @@ export function useShareActions(share: Share, onChange: () => void) {
     resend: () =>
       run("resend", async () => {
         const r = await api(`/shares/${share.id}/resend`, { body: {} });
-        setResent({ emailed: !!r.emailed, url: r.url });
+        setResent({ url: r.url, endsAt: r.endsAt ?? null, emailed: !!r.emailed, replaced: true });
+        onChange();
+      }),
+    copyInvite: () =>
+      run("copy-invite", async () => {
+        const r = await api(`/shares/${share.id}/invite-link`, { body: {} });
+        setResent({ url: r.url, endsAt: r.endsAt ?? null, emailed: false, replaced: false });
+        onChange();
       }),
   };
 }
@@ -165,23 +172,27 @@ export function ShareManage({
           tone="warn"
           title="Invite not accepted yet"
           action={
-            <Button size="sm" type="button" icon="send" loading={actions.busy === "resend"} onClick={() => void actions.resend()}>
-              Resend invite
-            </Button>
+            <span className="flex flex-wrap gap-2">
+              <Button size="sm" type="button" icon="copy" loading={actions.busy === "copy-invite"} onClick={() => void actions.copyInvite()}>
+                Copy invite link
+              </Button>
+              {share.invite?.byEmail && (
+                <Button size="sm" type="button" icon="send" loading={actions.busy === "resend"} onClick={() => void actions.resend()}>
+                  Resend invite
+                </Button>
+              )}
+            </span>
           }
         >
-          {share.person?.email ? `We'll send the link to ${share.person.email} again.` : "Send the invite again."}
+          {invitePendingText(share)}
         </Banner>
       )}
-      {actions.resent &&
-        (actions.resent.emailed ? (
-          <Banner tone="ok">Sent again.</Banner>
-        ) : (
-          <Banner tone="info" title="Email isn't set up">
-            <span className="mb-2 block">Send this new link yourself:</span>
-            <CopyLink url={actions.resent.url} label="Invite link" title={share.targetName} />
-          </Banner>
-        ))}
+      {actions.resent && (
+        <Banner tone={actions.resent.emailed ? "ok" : "info"} title={inviteLinkTitle(actions.resent)}>
+          <span className="mb-2 block">{inviteLinkText(actions.resent)}</span>
+          <CopyLink url={actions.resent.url} label="Invite link" title={share.targetName} />
+        </Banner>
+      )}
 
       {paused && (
         <Banner

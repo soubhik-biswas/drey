@@ -4,9 +4,10 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { api, errorText } from "@/client/api";
-import { formatDate, formatDateTime, formatEnds, ROLE_LABEL } from "@/client/format";
+import { formatDate, formatDateTime, formatEnds, plural, ROLE_LABEL } from "@/client/format";
 import { ShareDialog, type Share } from "@/components/ShareDialog";
 import { CopyLink } from "@/components/sharing/CopyLink";
+import { inviteLife, inviteLinkText, inviteLinkTitle, type InviteLinkResult } from "@/components/sharing/text";
 import {
   Avatar,
   Badge,
@@ -145,7 +146,7 @@ export default function PeoplePage() {
   const [error, setError] = useState<{ message: string; retry: () => void } | null>(null);
   const [inviting, setInviting] = useState(false);
   const [reset, setReset] = useState<{ id: number; url: string; emailed: boolean } | null>(null);
-  const [resent, setResent] = useState<Record<number, { emailed: boolean; url: string }>>({});
+  const [resent, setResent] = useState<Record<number, InviteLinkResult>>({});
   const [confirm, setConfirm] = useState<number | null>(null);
   const [open, setOpen] = useState<number | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -187,7 +188,7 @@ export default function PeoplePage() {
       );
     });
 
-  const total = data ? 1 + data.people.length + data.pending.length : 0;
+  const total = data ? 1 + data.people.length : 0;
   const nobody = data && !data.people.length && !data.pending.length;
   const wide = useWideScreen();
 
@@ -195,7 +196,7 @@ export default function PeoplePage() {
     <div className="page-wide pb-28 md:pb-8">
       <PageHeader
         title="People"
-        description={data ? `${total} ${total === 1 ? "person" : "people"} · guests only see what you share with them. You're the only owner.` : "Guests only see what you share with them. You're the only owner."}
+        description={data ? `${plural(total, "person", "people")} · guests only see what you share with them. You're the only owner.` : "Guests only see what you share with them. You're the only owner."}
         actions={
           !inviting &&
           confirm === null &&
@@ -401,8 +402,8 @@ export default function PeoplePage() {
                   <TableCell hideOnPhone>
                     <span className="flex flex-col items-start gap-0.5">
                       <Badge tone="warn">Invited</Badge>
-                      <span className="text-caption text-muted" title={formatDateTime(s.createdAt)}>
-                        {formatDate(s.createdAt)}
+                      <span className="text-caption text-muted" title={`Invited ${formatDateTime(s.createdAt)}`}>
+                        {inviteLife(s)}
                       </span>
                     </span>
                   </TableCell>
@@ -416,33 +417,51 @@ export default function PeoplePage() {
                     —
                   </TableCell>
                   <TableCell align="end">
-                    <Button
-                      type="button"
-                      size="sm"
-                      icon="send"
-                      loading={busy === "resend" + s.id}
-                      onClick={() =>
-                        act("resend" + s.id, async () => {
-                          const r = await api<{ emailed: boolean; url: string }>(`/shares/${s.id}/resend`, { body: {} });
-                          setResent((prev) => ({ ...prev, [s.id]: { emailed: r.emailed, url: r.url } }));
-                        })
-                      }
-                    >
-                      Resend
-                    </Button>
+                    <span className="flex flex-wrap justify-end gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        icon="copy"
+                        aria-label={`Copy invite link for ${s.person?.email ?? "this invite"}`}
+                        loading={busy === "copy" + s.id}
+                        onClick={() =>
+                          act("copy" + s.id, async () => {
+                            const r = await api<{ url: string; endsAt: number | null }>(`/shares/${s.id}/invite-link`, { body: {} });
+                            setResent((prev) => ({ ...prev, [s.id]: { url: r.url, endsAt: r.endsAt, emailed: false, replaced: false } }));
+                            void load();
+                          })
+                        }
+                      >
+                        Copy link
+                      </Button>
+                      {s.invite?.byEmail && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          icon="send"
+                          aria-label={`Resend the invite to ${s.person?.email ?? "this person"}`}
+                          loading={busy === "resend" + s.id}
+                          onClick={() =>
+                            act("resend" + s.id, async () => {
+                              const r = await api<{ emailed: boolean; url: string; endsAt: number | null }>(`/shares/${s.id}/resend`, { body: {} });
+                              setResent((prev) => ({ ...prev, [s.id]: { url: r.url, endsAt: r.endsAt, emailed: r.emailed, replaced: true } }));
+                              void load();
+                            })
+                          }
+                        >
+                          Resend
+                        </Button>
+                      )}
+                    </span>
                   </TableCell>
                 </TableRow>
                 {resent[s.id] && (
                   <div role="row" className="border-t border-line bg-paper px-4 py-3 motion-safe:animate-rise-in">
                     <div role="cell">
-                      {resent[s.id].emailed ? (
-                        <Banner tone="ok">Invite sent again.</Banner>
-                      ) : (
-                        <Banner tone="info" title="Email isn't set up">
-                          <span className="mb-2 block">Send this new link yourself:</span>
-                          <CopyLink url={resent[s.id].url} label="Invite link" title={s.targetName} />
-                        </Banner>
-                      )}
+                      <Banner tone={resent[s.id].emailed ? "ok" : "info"} title={inviteLinkTitle(resent[s.id])}>
+                        <span className="mb-2 block">{inviteLinkText(resent[s.id])}</span>
+                        <CopyLink url={resent[s.id].url} label="Invite link" title={s.targetName} />
+                      </Banner>
                     </div>
                   </div>
                 )}

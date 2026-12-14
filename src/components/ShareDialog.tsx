@@ -58,9 +58,17 @@ export type Share = {
   url: string | null;
   person: { id: number | null; name: string | null; email: string | null } | null;
   group?: { id: number; name: string } | null;
+  invite?: { endsAt: number | null; byEmail: boolean } | null;
 };
 
 const PRESETS = [1, 7, 30, 90];
+
+// An address under /invite/ sets up a new guest; anyone who already has an account just signs in.
+function inviteMadeText(r: { url: string; emailed: boolean }): string | null {
+  const fresh = r.url.includes("/invite/");
+  if (r.emailed) return fresh ? "The link in the email works for 7 days. You can also pass this one on yourself:" : null;
+  return fresh ? "Email isn’t set up, so copy this link and send it yourself. It works for 7 days." : "Email isn’t set up, so tell them yourself. They sign in here:";
+}
 
 export function ShareRow({ share, onChange }: { share: Share; onChange: () => void }) {
   const actions = useShareActions(share, onChange);
@@ -342,7 +350,7 @@ export function ShareDialog({
             </Banner>
           ) : (
             <Banner tone="ok" title={result.emailed ? "Invite sent by email" : "Invite made"}>
-              {!result.emailed && <span className="mb-2 block">Email isn&apos;t set up, so send this link yourself:</span>}
+              {inviteMadeText(result) && <span className="mb-2 block">{inviteMadeText(result)}</span>}
               <span className="mt-2 block">
                 <CopyLink url={result.url} label="Invite link" title={targetName} />
               </span>
