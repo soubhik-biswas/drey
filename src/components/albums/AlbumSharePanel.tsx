@@ -362,7 +362,7 @@ function PeopleSection({ albumId, people, onChange }: { albumId: number; people:
                   Can add
                 </span>
                 <Switch checked={p.canAdd} disabled={busy === p.id} onCheckedChange={(on) => void setAdd(p, on)} aria-label={`${who} can add photos`} />
-                <IconButton icon="close" label={`Stop sharing with ${who}`} dense variant="ghost" onClick={() => setRemoving(p)} />
+                <IconButton icon="close" label={`End sharing with ${who}`} dense variant="ghost" onClick={() => setRemoving(p)} />
               </li>
             );
           })}
@@ -372,9 +372,9 @@ function PeopleSection({ albumId, people, onChange }: { albumId: number; people:
         open={!!removing}
         onOpenChange={(o) => !o && setRemoving(null)}
         tone="danger"
-        title={`Stop sharing with ${removing?.name ?? removing?.email ?? "them"}?`}
+        title={`End sharing with ${removing?.name ?? removing?.email ?? "them"}?`}
         description="The album leaves their Albums. Photos they added stay in the album and in your storage."
-        confirmLabel="Stop sharing"
+        confirmLabel="End sharing"
         onConfirm={async () => {
           await api(`/albums/${albumId}/people/${removing!.id}`, { method: "DELETE" });
           await onChange();

@@ -116,7 +116,7 @@ export function ShareRow({ share, onChange }: { share: Share; onChange: () => vo
           <IconButton
             dense
             icon={open ? "chev-d" : "settings"}
-            label={open ? `Close settings for ${who}` : `Settings for ${who}`}
+            label={open ? `Hide settings for ${who}` : `Settings for ${who}`}
             aria-expanded={open}
             onClick={() => (setOpen(!open), setConfirmStop(false))}
           />

@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import { api, errorText } from "@/client/api";
-import { formatDateTime, formatEnds, formatRelative, formatShortDate, formatWhen, fromDateInput, ROLE_LABEL, ROLE_TEXT, toDateInput } from "@/client/format";
-import { Banner, Button, Field, InlinePanel, Input, Select, Switch, toast } from "@/components/ui";
+import { formatDateTime, formatEnds, formatRelative, formatShortDate, formatWhen, ROLE_LABEL, ROLE_TEXT } from "@/client/format";
+import { Banner, Button, Field, InlinePanel, Select, Switch, toast } from "@/components/ui";
 import type { Share } from "@/components/ShareDialog";
 import { CopyLink } from "./CopyLink";
-import { DAY, extendTarget, formatNumber, inviteLinkText, inviteLinkTitle, invitePendingText, isOver, whoOf, type InviteLinkResult } from "./text";
+import { EndDateChoice } from "./EndDateChoice";
+import { extendBy, formatNumber, inviteLinkText, inviteLinkTitle, invitePendingText, isOver, whoOf, type InviteLinkResult } from "./text";
 
 export type ShareActions = ReturnType<typeof useShareActions>;
 
@@ -47,9 +48,14 @@ export function useShareActions(share: Share, onChange: () => void) {
       setRole(next);
       void save({ role: next }, "role");
     },
-    extend: async () => {
-      const next = extendTarget(share);
+    extend: async (days: number) => {
+      const next = extendBy(share.endsAt, days);
       if (await save({ endsAt: next }, "extend")) toast.ok("Extended", { description: formatEnds(next) });
+    },
+    setEnds: async (endsAt: number) => {
+      const ok = await save({ endsAt }, "ends");
+      if (ok) toast.ok("End date saved", { description: formatEnds(endsAt) });
+      return ok;
     },
     setPaused: async (on: boolean) => {
       if (await save({ paused: on }, on ? "pause" : "resume"))
@@ -137,6 +143,27 @@ export function LinkStats({ share }: { share: Share }) {
   );
 }
 
+export function EndSharingConfirm({ share, actions, onCancel }: { share: Share; actions: ShareActions; onCancel: () => void }) {
+  return (
+    <InlinePanel
+      tone="bad"
+      icon="link-off"
+      title={share.kind === "link" ? "End this link?" : `End sharing with ${whoOf(share)}?`}
+      description="Access stops straight away. Anything they added stays in your storage."
+      footer={
+        <>
+          <Button type="button" autoFocus onClick={onCancel}>
+            Keep sharing
+          </Button>
+          <Button type="button" variant="danger" icon="link-off" loading={actions.busy === "stop"} onClick={() => void actions.stop()}>
+            End sharing
+          </Button>
+        </>
+      }
+    />
+  );
+}
+
 export function ShareManage({
   share,
   actions,
@@ -152,18 +179,8 @@ export function ShareManage({
   confirmStop: boolean;
   onConfirmStop: (on: boolean) => void;
 }) {
-  const [ends, setEnds] = useState(toDateInput(share.endsAt));
-  const [savedEnd, setSavedEnd] = useState(share.endsAt);
-  // An extend or save elsewhere moves the saved date; drop the stale draft with it.
-  if (savedEnd !== share.endsAt) {
-    setSavedEnd(share.endsAt);
-    setEnds(toDateInput(share.endsAt));
-  }
   const stopped = share.status === "stopped";
   const paused = share.status === "paused" && !!share.pausedAt;
-  const who = whoOf(share);
-  const next = extendTarget(share);
-  const dateChanged = ends !== toDateInput(share.endsAt);
 
   return (
     <div className="flex flex-col gap-4 motion-safe:animate-rise-in">
@@ -240,44 +257,14 @@ export function ShareManage({
             </Field>
           )}
 
-          <Field label="Access ends" hint={dateChanged ? formatEnds(fromDateInput(ends)) : formatEnds(share.endsAt)}>
-            <div className="flex flex-wrap items-center gap-2">
-              <Input type="date" value={ends} min={toDateInput(Date.now() + DAY)} onChange={(e) => setEnds(e.target.value)} className="w-[180px] max-sm:flex-1" />
-              <Button type="button" disabled={!dateChanged || !ends} loading={actions.busy === "save" && dateChanged} onClick={() => void actions.save({ endsAt: fromDateInput(ends) })}>
-                Save end date
-              </Button>
-            </div>
-          </Field>
-
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <Button type="button" icon="clock-end" loading={actions.busy === "extend"} onClick={() => void actions.extend()}>
-              Extend 30 days
-            </Button>
-            <span className="text-small text-muted">New end: {formatEnds(next).replace(/^Ends /, "")}</span>
-          </div>
+          <EndDateChoice label="Access ends" endsAt={share.endsAt} busy={actions.busy === "ends"} onSave={actions.setEnds} />
 
           {confirmStop ? (
-            <InlinePanel
-              tone="bad"
-              icon="link-off"
-              title={share.kind === "link" ? "Stop this link?" : `Stop sharing with ${who}?`}
-              description="Access stops straight away. Anything they added stays in your storage."
-              onClose={() => onConfirmStop(false)}
-              footer={
-                <>
-                  <Button type="button" onClick={() => onConfirmStop(false)}>
-                    Keep sharing
-                  </Button>
-                  <Button type="button" variant="danger" icon="link-off" loading={actions.busy === "stop"} onClick={() => void actions.stop()}>
-                    Stop sharing
-                  </Button>
-                </>
-              }
-            />
+            <EndSharingConfirm share={share} actions={actions} onCancel={() => onConfirmStop(false)} />
           ) : (
             <div>
               <Button type="button" variant="ghost" icon="link-off" onClick={() => onConfirmStop(true)}>
-                Stop sharing
+                End sharing
               </Button>
             </div>
           )}

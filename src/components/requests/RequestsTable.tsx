@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { folderHref, formatDateTime, formatEnds } from "@/client/format";
-import { Banner, Button, EmptyState, Icon, IconButton, SkeletonRows, Tooltip } from "@/components/ui";
+import { useRef, useState } from "react";
+import { folderHref, formatDateTime } from "@/client/format";
+import { Banner, Button, EmptyState, Icon, IconButton, Menu, SkeletonRows } from "@/components/ui";
+import { extendChoices } from "@/components/sharing/text";
 import {
+  CloseRequestConfirm,
   lastUploadText,
   receivedText,
   requestEndsShort,
@@ -16,12 +18,13 @@ import {
 } from "./RequestManage";
 
 const GRID =
-  "grid items-center gap-3 px-4 grid-cols-[minmax(0,1fr)_40px] md:grid-cols-[minmax(0,1fr)_120px_120px_188px] xl:grid-cols-[minmax(0,1fr)_160px_120px_120px_188px]";
+  "grid items-center gap-3 px-4 grid-cols-[minmax(0,1fr)_40px] md:grid-cols-[minmax(0,1fr)_120px_120px_240px] xl:grid-cols-[minmax(0,1fr)_160px_120px_120px_240px]";
 
 function RequestTableRow({ request, onChange }: { request: FileRequest; onChange: () => void }) {
   const actions = useRequestActions(request, onChange);
   const [open, setOpen] = useState(false);
   const [confirmStop, setConfirmStop] = useState(false);
+  const closeButton = useRef<HTMLButtonElement>(null);
   const stopped = request.status === "stopped";
   const ending = request.status === "ending";
   const where = `${request.bucketName}/${request.target}`;
@@ -59,29 +62,45 @@ function RequestTableRow({ request, onChange }: { request: FileRequest; onChange
         <div role="cell" className="flex items-center justify-end gap-2">
           {!stopped && (
             <>
-              <Tooltip content={formatEnds(actions.extendTarget)}>
-                <Button size="sm" type="button" className="max-md:hidden" loading={actions.busy === "extend"} onClick={() => void actions.extend()}>
-                  Extend
-                </Button>
-              </Tooltip>
-              <Button size="sm" type="button" className="max-md:hidden" onClick={() => (setOpen(true), setConfirmStop(true))}>
-                Close
+              <Menu
+                trigger={
+                  <Button size="sm" type="button" className="max-md:hidden" aria-label={`Extend ${request.title}`} loading={actions.busy === "extend"}>
+                    Extend
+                  </Button>
+                }
+                items={[
+                  ...extendChoices(request.endsAt).map((c) => ({ label: c.label, onSelect: () => void actions.extend(c.days) })),
+                  "separator",
+                  { label: "Pick a date", icon: "calendar", onSelect: () => (setOpen(true), setConfirmStop(false)) },
+                ]}
+              />
+              <Button ref={closeButton} size="sm" type="button" className="max-md:hidden" aria-label={`Close request ${request.title}`} aria-expanded={confirmStop} onClick={() => setConfirmStop(true)}>
+                Close request
               </Button>
             </>
           )}
           <IconButton
             dense
             icon={open ? "chev-d" : "settings"}
-            label={open ? `Close settings for ${request.title}` : `Settings for ${request.title}`}
+            label={open ? `Hide settings for ${request.title}` : `Settings for ${request.title}`}
             aria-expanded={open}
             onClick={() => (setOpen(!open), setConfirmStop(false))}
           />
         </div>
       </div>
-      {(open || actions.error) && (
+      {(open || confirmStop || actions.error) && (
         <div role="row">
           <div role="cell" className="border-t border-line bg-paper px-4 py-4 md:px-6">
-            {open ? (
+            {!open && confirmStop ? (
+              <div className="flex max-w-[560px] flex-col gap-3">
+                <CloseRequestConfirm actions={actions} onCancel={() => (setConfirmStop(false), closeButton.current?.focus())} />
+                {actions.error && (
+                  <Banner tone="bad" onDismiss={actions.clearError}>
+                    {actions.error}
+                  </Banner>
+                )}
+              </div>
+            ) : open ? (
               <div className="max-w-[560px]">
                 <RequestManage request={request} actions={actions} confirmStop={confirmStop} onConfirmStop={setConfirmStop} />
               </div>

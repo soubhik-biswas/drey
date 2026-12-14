@@ -1,16 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { api, errorText } from "@/client/api";
-import { fileHref, folderHref, formatDateTime, formatEnds } from "@/client/format";
-import { Avatar, Badge, Banner, Button, EmptyState, FileIcon, fileKind, Icon, IconButton, Menu, PageHeader, SkeletonRows, Tabs, toast, Tooltip } from "@/components/ui";
+import { fileHref, folderHref, formatDateTime } from "@/client/format";
+import { Avatar, Badge, Banner, Button, EmptyState, FileIcon, fileKind, Icon, IconButton, Menu, PageHeader, SkeletonRows, Tabs, toast } from "@/components/ui";
 import type { Share } from "@/components/ShareDialog";
-import { ShareManage, ShareError, useShareActions, type ShareActions } from "@/components/sharing/ShareManage";
+import { EndSharingConfirm, ShareManage, ShareError, useShareActions, type ShareActions } from "@/components/sharing/ShareManage";
 import { PausedMark } from "@/components/sharing/PausedMark";
 import { AccessInbox } from "@/components/access/AccessInbox";
-import { endsShort, extendTarget, isOver, lastUsed, lastUsedTitle, linkCounts, roleOf, whoOf } from "@/components/sharing/text";
+import { endsShort, extendChoices, isOver, lastUsed, lastUsedTitle, linkCounts, roleOf, whoOf } from "@/components/sharing/text";
 import { RequestsTable } from "@/components/requests/RequestsTable";
 import type { FileRequest } from "@/components/requests/RequestManage";
 
@@ -18,7 +18,7 @@ type Tab = "active" | "ending" | "ended" | "requests";
 type ShareTab = Exclude<Tab, "requests">;
 
 const GRID =
-  "grid items-center gap-3 px-4 grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_110px_120px_224px] xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_84px_112px_136px_216px]";
+  "grid items-center gap-3 px-4 grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_110px_120px_272px] xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_84px_112px_136px_272px]";
 
 function hrefOf(s: Share) {
   return s.targetType === "file" ? fileHref(s.bucketName!, s.target) : folderHref(s.bucketName!, s.target);
@@ -74,6 +74,7 @@ function SharesTableRow({ share, onChange }: { share: Share; onChange: () => voi
   const actions = useShareActions(share, onChange);
   const [open, setOpen] = useState(false);
   const [confirmStop, setConfirmStop] = useState(false);
+  const endButton = useRef<HTMLButtonElement>(null);
   const ending = share.endingSoon ?? share.status === "ending";
   const stopped = share.status === "stopped";
   const who = whoOf(share);
@@ -129,21 +130,21 @@ function SharesTableRow({ share, onChange }: { share: Share; onChange: () => voi
         <div role="cell" className="flex items-center justify-end gap-2">
           {!stopped && (
             <>
-              <Tooltip content={formatEnds(extendTarget(share))}>
-                <Button
-                  size="sm"
-                  type="button"
-                  className="max-md:hidden"
-                  aria-label={`Extend ${share.targetName} to ${formatEnds(extendTarget(share)).replace(/^Ends /, "")}`}
-                  loading={actions.busy === "extend"}
-                  onClick={() => void actions.extend()}
-                >
-                  Extend
-                </Button>
-              </Tooltip>
+              <Menu
+                trigger={
+                  <Button size="sm" type="button" className="max-md:hidden" aria-label={`Extend ${share.targetName}`} loading={actions.busy === "extend"}>
+                    Extend
+                  </Button>
+                }
+                items={[
+                  ...extendChoices(share.endsAt).map((c) => ({ label: c.label, onSelect: () => void actions.extend(c.days) })),
+                  "separator",
+                  { label: "Pick a date", icon: "calendar", onSelect: () => (setOpen(true), setConfirmStop(false)) },
+                ]}
+              />
               {!isOver(share) && (
-                <Button size="sm" type="button" className="max-md:hidden" aria-label={`End sharing ${share.targetName}`} onClick={() => (setOpen(true), setConfirmStop(true))}>
-                  End
+                <Button ref={endButton} size="sm" type="button" className="max-md:hidden" aria-label={`End sharing ${share.targetName}`} aria-expanded={confirmStop} onClick={() => setConfirmStop(true)}>
+                  End sharing
                 </Button>
               )}
             </>
@@ -153,17 +154,22 @@ function SharesTableRow({ share, onChange }: { share: Share; onChange: () => voi
             <IconButton
               dense
               icon={open ? "chev-d" : "settings"}
-              label={open ? `Close settings for ${share.targetName}` : `Settings for ${share.targetName}`}
+              label={open ? `Hide settings for ${share.targetName}` : `Settings for ${share.targetName}`}
               aria-expanded={open}
               onClick={() => (setOpen(!open), setConfirmStop(false))}
             />
           )}
         </div>
       </div>
-      {(open || actions.error) && (
+      {(open || confirmStop || actions.error) && (
         <div role="row">
           <div role="cell" className="border-t border-line bg-paper px-4 py-4 md:px-6">
-            {open ? (
+            {!open && confirmStop ? (
+              <div className="flex max-w-[560px] flex-col gap-3">
+                <EndSharingConfirm share={share} actions={actions} onCancel={() => (setConfirmStop(false), endButton.current?.focus())} />
+                <ShareError actions={actions} />
+              </div>
+            ) : open ? (
               <div className="max-w-[560px]">
                 <p className="mb-3 text-small text-muted">
                   Shared with <span className="font-semibold text-ink">{who}</span>

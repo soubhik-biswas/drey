@@ -2,10 +2,11 @@
 
 import { useState } from "react";
 import { api, errorText } from "@/client/api";
-import { calendarDayOffset, formatBytes, formatDateTime, formatEnds, formatRelative, formatShortDate, fromDateInput, toDateInput } from "@/client/format";
-import { Badge, Banner, Button, Field, InlinePanel, Input, toast, type BadgeTone } from "@/components/ui";
+import { calendarDayOffset, formatBytes, formatDateTime, formatEnds, formatRelative, formatShortDate, plural } from "@/client/format";
+import { Badge, Banner, Button, InlinePanel, toast, type BadgeTone } from "@/components/ui";
 import { CopyLink } from "@/components/sharing/CopyLink";
-import { DAY } from "@/components/sharing/text";
+import { EndDateChoice } from "@/components/sharing/EndDateChoice";
+import { extendBy } from "@/components/sharing/text";
 import { RequestRules } from "./RequestRules";
 
 export type FileRequest = {
@@ -68,7 +69,7 @@ export function requestEndsPhrase(r: FileRequest): string {
 
 export function receivedText(r: FileRequest): string {
   if (!r.files) return "Nothing yet";
-  return `${r.files.toLocaleString("en-GB")} file${r.files === 1 ? "" : "s"} · ${formatBytes(r.bytes)}`;
+  return `${plural(r.files, "file")} · ${formatBytes(r.bytes)}`;
 }
 
 export function lastUploadText(r: FileRequest): string {
@@ -118,12 +119,15 @@ export function useRequestActions(request: FileRequest, onChange: () => void) {
     busy,
     error,
     clearError: () => setError(""),
-    extendTarget: Math.max(request.endsAt, Date.now()) + 30 * DAY,
-    extend: async () => {
-      const next = Math.max(request.endsAt, Date.now()) + 30 * DAY;
+    extend: async (days: number) => {
+      const next = extendBy(request.endsAt, days);
       if (await patch({ endsAt: next }, "extend")) toast.ok("Extended", { description: formatEnds(next) });
     },
-    setEnds: (endsAt: number) => patch({ endsAt }, "save"),
+    setEnds: async (endsAt: number) => {
+      const ok = await patch({ endsAt }, "save");
+      if (ok) toast.ok("End date saved", { description: formatEnds(endsAt) });
+      return ok;
+    },
     update: async (body: Record<string, unknown>, what: string, done: string) => {
       const ok = await patch(body, what);
       if (ok) toast.ok(done);
@@ -138,6 +142,27 @@ export function useRequestActions(request: FileRequest, onChange: () => void) {
 
 export type RequestActions = ReturnType<typeof useRequestActions>;
 
+export function CloseRequestConfirm({ actions, onCancel }: { actions: RequestActions; onCancel: () => void }) {
+  return (
+    <InlinePanel
+      tone="bad"
+      icon="link-off"
+      title="Close this request?"
+      description="The link stops taking files straight away. Everything people sent stays in your storage."
+      footer={
+        <>
+          <Button type="button" autoFocus onClick={onCancel}>
+            Keep it open
+          </Button>
+          <Button type="button" variant="danger" icon="link-off" loading={actions.busy === "stop"} onClick={() => void actions.stop()}>
+            Close request
+          </Button>
+        </>
+      }
+    />
+  );
+}
+
 export function RequestManage({
   request,
   actions,
@@ -149,9 +174,7 @@ export function RequestManage({
   confirmStop: boolean;
   onConfirmStop: (on: boolean) => void;
 }) {
-  const [ends, setEnds] = useState(toDateInput(request.endsAt));
   const stopped = request.status === "stopped";
-  const dateChanged = ends !== toDateInput(request.endsAt);
   const paused = request.status === "paused";
 
   return (
@@ -188,42 +211,12 @@ export function RequestManage({
             )
           )}
 
-          <Field label="Takes files until" hint={dateChanged && ends ? formatEnds(fromDateInput(ends)) : formatEnds(request.endsAt)}>
-            <div className="flex flex-wrap items-center gap-2">
-              <Input type="date" value={ends} min={toDateInput(Date.now() + DAY)} onChange={(e) => setEnds(e.target.value)} className="w-[180px] max-sm:flex-1" />
-              <Button type="button" disabled={!dateChanged || !ends} loading={actions.busy === "save"} onClick={() => void actions.setEnds(fromDateInput(ends))}>
-                Save end date
-              </Button>
-            </div>
-          </Field>
-
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <Button type="button" icon="clock-end" loading={actions.busy === "extend"} onClick={() => void actions.extend()}>
-              Extend 30 days
-            </Button>
-            <span className="text-small text-muted">New end: {formatEnds(actions.extendTarget).replace(/^Ends /, "")}</span>
-          </div>
+          <EndDateChoice label="Takes files until" endsAt={request.endsAt} busy={actions.busy === "save"} onSave={actions.setEnds} />
 
           <RequestRules request={request} actions={actions} />
 
           {confirmStop ? (
-            <InlinePanel
-              tone="bad"
-              icon="link-off"
-              title="Close this request?"
-              description="The link stops taking files straight away. Everything people sent stays in your storage."
-              onClose={() => onConfirmStop(false)}
-              footer={
-                <>
-                  <Button type="button" onClick={() => onConfirmStop(false)}>
-                    Keep it open
-                  </Button>
-                  <Button type="button" variant="danger" icon="link-off" loading={actions.busy === "stop"} onClick={() => void actions.stop()}>
-                    Close request
-                  </Button>
-                </>
-              }
-            />
+            <CloseRequestConfirm actions={actions} onCancel={() => onConfirmStop(false)} />
           ) : (
             <div>
               <Button type="button" variant="ghost" icon="link-off" onClick={() => onConfirmStop(true)}>

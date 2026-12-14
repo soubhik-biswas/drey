@@ -59,8 +59,20 @@ export function roleOf(role: string | undefined): string {
   return (role && ROLE_LABEL[role]) || "Viewer";
 }
 
-export function extendTarget(share: Share): number {
-  return Math.max(share.endsAt, Date.now()) + 30 * DAY;
+export const EXTEND_STEPS = [1, 7, 30];
+
+// More time counts from now once the end has passed, so an ended share comes back for the full stretch.
+export function extendBy(endsAt: number, days: number, now = Date.now()): number {
+  return Math.max(endsAt, now) + days * DAY;
+}
+
+export const extendLabel = (days: number) => `+${days} day${days === 1 ? "" : "s"}`;
+
+export function extendChoices(endsAt: number, now = Date.now()): { days: number; endsAt: number; label: string }[] {
+  return EXTEND_STEPS.map((days) => {
+    const next = extendBy(endsAt, days, now);
+    return { days, endsAt: next, label: `${extendLabel(days)} · to ${formatShortDate(next)}` };
+  });
 }
 
 export function targetLabel(type: string): string {
