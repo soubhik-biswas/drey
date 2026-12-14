@@ -5,7 +5,8 @@ import { getDb } from "@/lib/db";
 import { getBucket } from "@/lib/buckets";
 import { metaOnly } from "@/lib/thumbs";
 import { readExif } from "@/lib/exif";
-import { assignPlaces, distanceKm, folderLabel, nameFromFolders } from "@/lib/places";
+import { distanceKm } from "@/lib/distance";
+import { assignPlaces, folderLabel, nameFromFolders } from "@/lib/places";
 import type { ObjectRow } from "@/lib/indexer";
 
 let fake: FakeS3;
@@ -143,17 +144,17 @@ describe("place helpers", () => {
 });
 
 describe("places", () => {
-  it("groups nearby photos into one place named after their folders", async () => {
+  it("groups nearby photos into one place named after the nearest town", async () => {
     const { owner } = await withTrips();
     const r = await owner.get("/places");
     expect(r.status).toBe(200);
     expect(r.data.places).toHaveLength(2);
     const [kolkata, goa] = r.data.places;
-    expect(kolkata).toMatchObject({ name: "Kolkata", autoFrom: "folder", count: 3, renamed: false, hidden: false });
+    expect(kolkata).toMatchObject({ name: "Kolkata, India", autoFrom: "town", count: 3, renamed: false, hidden: false });
     expect(kolkata.from).toBe(Date.UTC(2023, 11, 25, 18));
     expect(kolkata.to).toBe(Date.UTC(2024, 2, 2, 10, 15));
     expect(kolkata.cover).toMatchObject({ key: "Phone backup/2024/03/c.jpg" });
-    expect(goa).toMatchObject({ name: "Goa", count: 1 });
+    expect(goa).toMatchObject({ name: "Panjim, India", autoFrom: "town", count: 1 });
     expect(r.data.located).toBe(4);
     expect(r.data.reading).toBe(0);
     const page = await owner.get(`/places/${kolkata.id}`);
@@ -173,8 +174,8 @@ describe("places", () => {
     }
     const after = (await owner.get("/places")).data.places;
     expect(after).toHaveLength(3);
-    expect(after[0]).toMatchObject({ id: first[0].id, name: "Kolkata", count: 4 });
-    expect(after.find((p: { name: string }) => p.name === "Howrah").count).toBe(1);
+    expect(after[0]).toMatchObject({ id: first[0].id, name: "Kolkata, India", count: 4 });
+    expect(after.find((p: { name: string }) => p.name === "Kolkata, India · Howrah").count).toBe(1);
     expect(assignPlaces()).toBe(0);
   });
 
@@ -183,7 +184,7 @@ describe("places", () => {
     const [kolkata, goa] = (await owner.get("/places")).data.places;
     const renamed = await owner.patch(`/places/${kolkata.id}`, { name: "  Home   town " });
     expect(renamed.status).toBe(200);
-    expect(renamed.data.place).toMatchObject({ name: "Home town", autoName: "Kolkata", renamed: true });
+    expect(renamed.data.place).toMatchObject({ name: "Home town", autoName: "Kolkata, India", renamed: true });
     expect((await owner.patch(`/places/${kolkata.id}`, { name: "x".repeat(81) })).status).toBe(400);
     expect((await owner.patch(`/places/${kolkata.id}`, { name: 42 })).status).toBe(400);
     expect((await owner.patch(`/places/${kolkata.id}`, {})).status).toBe(400);
@@ -191,7 +192,7 @@ describe("places", () => {
     expect((await owner.patch(`/places/999`, { name: "Nowhere" })).status).toBe(404);
     expect((await owner.get(`/places/${kolkata.id}`)).data.place.name).toBe("Home town");
     const reset = await owner.patch(`/places/${kolkata.id}`, { name: "" });
-    expect(reset.data.place).toMatchObject({ name: "Kolkata", renamed: false });
+    expect(reset.data.place).toMatchObject({ name: "Kolkata, India", autoFrom: "town", renamed: false });
 
     await owner.patch(`/places/${goa.id}`, { hidden: true });
     const list = (await owner.get("/places")).data;
@@ -215,7 +216,7 @@ describe("places", () => {
     const r = await guest.get("/places");
     expect(r.status).toBe(200);
     expect(r.data.places).toHaveLength(1);
-    expect(r.data.places[0]).toMatchObject({ id: kolkata.id, name: "Kolkata", count: 1, renamed: false, cover: { key: "Trips/Kolkata/DCIM/b.jpg" } });
+    expect(r.data.places[0]).toMatchObject({ id: kolkata.id, name: "Kolkata, India", count: 1, renamed: false, cover: { key: "Trips/Kolkata/DCIM/b.jpg" } });
     expect(r.data.hidden).toBe(0);
     const page = await guest.get(`/places/${kolkata.id}`);
     expect(page.data.items.map((i: { key: string }) => i.key)).toEqual(["Trips/Kolkata/DCIM/b.jpg"]);
@@ -254,7 +255,7 @@ describe("places", () => {
     expect(row.meta_state).toBeNull();
     await metaOnly(getBucket(bucketId), row);
     const after = (await owner.get("/places")).data.places;
-    expect(after.map((p: { name: string }) => p.name)).toEqual(["Kolkata"]);
+    expect(after.map((p: { name: string }) => p.name)).toEqual(["Kolkata, India"]);
   });
 
   it("doesn't count archived photos as still being read", async () => {

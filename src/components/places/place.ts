@@ -5,7 +5,7 @@ export type Place = {
   id: number;
   name: string;
   autoName: string;
-  autoFrom: "folder" | "position";
+  autoFrom: "town" | "folder" | "position";
   renamed: boolean;
   hidden: boolean;
   count: number;
@@ -20,13 +20,18 @@ export const photoCount = (n: number) => plural(n, "photo");
 
 type Named = Pick<Place, "autoName" | "autoFrom" | "renamed">;
 
-// Drey has no map of town names, so a place it names itself says where the name came from.
+const SOURCE = {
+  town: { note: "Named after the nearest town", kind: "nearest town" },
+  folder: { note: "Named after its folder", kind: "folder name" },
+  position: { note: "Named from its spot on the map", kind: "map position" },
+} as const;
+
+// A place Drey names itself says where the name came from.
 export function nameNote(p: Named): string | null {
-  if (p.renamed) return null;
-  return p.autoFrom === "folder" ? "Named after its folder" : "Named from its spot on the map";
+  return p.renamed ? null : SOURCE[p.autoFrom].note;
 }
 
-export const autoNameKind = (p: Named) => (p.autoFrom === "folder" ? "folder name" : "map position");
+export const autoNameKind = (p: Named) => SOURCE[p.autoFrom].kind;
 
 export const resetLabel = (p: Named) => `Use ${autoNameKind(p)}, ${p.autoName}`;
 

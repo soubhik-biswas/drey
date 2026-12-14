@@ -4,6 +4,8 @@ import { scopeSql } from "./search";
 import { badRequest, notFound } from "./errors";
 import { validCoords } from "./exif";
 import type { ObjectRow } from "./indexer";
+import { distanceKm } from "./distance";
+import { townName } from "./towns";
 
 export const PLACE_RADIUS_KM = 1;
 export const PLACE_NAME_MAX = 80;
@@ -16,7 +18,7 @@ export type PlaceSummary = {
   id: number;
   name: string;
   autoName: string;
-  autoFrom: "folder" | "position";
+  autoFrom: "town" | "folder" | "position";
   renamed: boolean;
   hidden: boolean;
   count: number;
@@ -24,14 +26,6 @@ export type PlaceSummary = {
   to: number;
   cover: { bucketId: number; key: string; name: string; thumb: boolean } | null;
 };
-
-export function distanceKm(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
-  const rad = Math.PI / 180;
-  const dLat = (b.lat - a.lat) * rad;
-  const dLon = (b.lon - a.lon) * rad;
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLon / 2) ** 2;
-  return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(h)));
-}
 
 export function setLocation(bucketId: number, key: string, lat: number, lon: number) {
   if (!validCoords(lat, lon)) return;
@@ -128,6 +122,18 @@ export function coordLabel(lat: number, lon: number): string {
   return `Near ${f(lat, "N", "S")}, ${f(lon, "E", "W")}`;
 }
 
+export function townOrFolder(town: string | null, folder: string | null, spot: { lat: number; lon: number }): Pick<PlaceSummary, "autoName" | "autoFrom"> {
+  if (town) return { autoName: town, autoFrom: "town" };
+  if (folder) return { autoName: folder, autoFrom: "folder" };
+  return { autoName: coordLabel(spot.lat, spot.lon), autoFrom: "position" };
+}
+
+// Two places in one town would read the same, so each also carries its folder's name.
+export function withFolder(town: string, folder: string | null): string {
+  if (!folder || town.toLowerCase().includes(folder.toLowerCase())) return town;
+  return `${town} · ${folder}`;
+}
+
 function scoped(p: Principal) {
   const s = scopeSql(p, "o.key");
   if (!s) return null;
@@ -170,6 +176,16 @@ export function listPlaces(p: Principal, opts: { hidden?: boolean } = {}): { pla
     .all(...scope.args) as { id: number; bucket_id: number; key: string; name: string; ok: number }[]) {
     covers.set(c.id, { bucketId: c.bucket_id, key: c.key, name: c.name, thumb: !!c.ok });
   }
+  const autos = new Map<number, Pick<PlaceSummary, "autoName" | "autoFrom">>();
+  const shared = new Map<string, number>();
+  for (const g of groups) {
+    const row = rows.get(g.id);
+    if (!row) continue;
+    const town = townName(row.lat, row.lon);
+    const folder = nameFromFolders(folders.get(g.id) ?? []);
+    autos.set(g.id, townOrFolder(town, folder, row));
+    if (town) shared.set(town, (shared.get(town) ?? 0) + 1);
+  }
   let hidden = 0;
   let located = 0;
   const places: PlaceSummary[] = [];
@@ -181,14 +197,14 @@ export function listPlaces(p: Principal, opts: { hidden?: boolean } = {}): { pla
       if (!owner || !opts.hidden) continue;
     }
     located += g.n;
-    const fromFolder = nameFromFolders(folders.get(g.id) ?? []);
-    const autoName = fromFolder ?? coordLabel(row.lat, row.lon);
+    const auto = autos.get(g.id)!;
+    const autoName = auto.autoFrom === "town" && shared.get(auto.autoName)! > 1 ? withFolder(auto.autoName, nameFromFolders(folders.get(g.id) ?? [])) : auto.autoName;
     const renamed = owner && !!row.name;
     places.push({
       id: g.id,
       name: renamed ? row.name! : autoName,
       autoName,
-      autoFrom: fromFolder ? "folder" : "position",
+      autoFrom: auto.autoFrom,
       renamed,
       hidden: !!row.hidden,
       count: g.n,

@@ -13,6 +13,12 @@ describe("where a place's name came from", () => {
     expect(nameNote(spot)).toBe("Named from its spot on the map");
   });
 
+  it("says when the name is the nearest town", () => {
+    const town = { autoName: "Near Contai, India", autoFrom: "town" as const, renamed: false };
+    expect(nameNote(town)).toBe("Named after the nearest town");
+    expect(resetLabel({ ...town, renamed: true })).toBe("Use nearest town, Near Contai, India");
+  });
+
   it("says nothing once the owner has named the place", () => {
     expect(nameNote({ ...folder, renamed: true })).toBeNull();
   });
