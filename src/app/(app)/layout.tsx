@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import { requirePageUser } from "@/lib/server-session";
 import { dreyName } from "@/lib/auth";
 import { listBuckets, bucketStats } from "@/lib/buckets";
@@ -13,6 +14,9 @@ import { PageTone } from "@/components/shell/PageTone";
 import { ShellUploadPanel } from "@/components/shell/ShellUploadPanel";
 import { TwoStepNotice } from "@/components/shell/TwoStepNotice";
 import { BudgetBanner } from "@/components/cost/BudgetBanner";
+import { BUDGET_DISMISS_COOKIE } from "@/client/budget-notice";
+import { budgetStatus, getProtection } from "@/lib/cost";
+import { getCurrency } from "@/lib/currency";
 import { AdoptTimeZone } from "@/components/shell/AdoptTimeZone";
 import { getSettings, timeZoneChosen } from "@/lib/settings";
 import { accessSummary } from "@/lib/access-review";
@@ -27,6 +31,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const who = { name: me.name, email: me.email, role: me.role };
   const name = dreyName();
   const access = isOwner ? accessSummary() : null;
+  // The estimate adds up every file, so it is only worked out when a budget is set and shown on the first page.
+  const guard = isOwner ? getProtection() : null;
+  const budget = guard?.budgetUsd && guard.budgetHome ? { status: budgetStatus(), currency: getCurrency() } : null;
+  const budgetHidden = budget ? ((await cookies()).get(BUDGET_DISMISS_COOKIE)?.value ?? null) : null;
   // Floating buttons and selection bars clear the phone's bottom bar only here; shared-link pages have no bar.
   const shell = "flex min-h-dvh bg-paper text-ink max-md:[--bottombar-space:var(--bottombar-height)]";
   return (
@@ -44,7 +52,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <TopBar me={who} />
             <PhoneAppBar me={who} />
             <OfflineBanner />
-            {isOwner && <BudgetBanner />}
+            {isOwner && <BudgetBanner sent={budget} hidden={budgetHidden} />}
             {isOwner && !timeZoneChosen() && <AdoptTimeZone />}
             <main
               id="main"
