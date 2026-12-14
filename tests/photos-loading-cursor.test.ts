@@ -79,6 +79,12 @@ describe("controls that save a change", () => {
     expect(page.match(/disabled=\{!selected\.size \|\| working\}\s*aria-busy=\{working \|\| undefined\}/g)).toHaveLength(2);
   });
 
+  it("keep the can-add switch of an album in place while it saves, ignoring a second flip", () => {
+    const panel = read("components/albums/AlbumSharePanel.tsx");
+    expect(panel).toContain("<Switch checked={p.canAdd} busy={busy === p.id}");
+    expect(panel).not.toMatch(/<Switch[^>]*disabled=\{busy/);
+  });
+
   it("dim a place card while its name or visibility is saved", () => {
     const card = read("components/places/PlaceCard.tsx");
     expect(card).toContain("aria-busy={saving || undefined}");

@@ -361,7 +361,7 @@ function PeopleSection({ albumId, people, onChange }: { albumId: number; people:
                 <span className="text-small text-muted max-sm:hidden" aria-hidden="true">
                   Can add
                 </span>
-                <Switch checked={p.canAdd} disabled={busy === p.id} onCheckedChange={(on) => void setAdd(p, on)} aria-label={`${who} can add photos`} />
+                <Switch checked={p.canAdd} busy={busy === p.id} onCheckedChange={(on) => void setAdd(p, on)} aria-label={`${who} can add photos`} />
                 <IconButton icon="close" label={`End sharing with ${who}`} dense variant="ghost" onClick={() => setRemoving(p)} />
               </li>
             );
