@@ -12,3 +12,22 @@ export function safeNext(next: unknown, origin?: string): string {
   }
   return next;
 }
+
+export const WANTED_PATH_HEADER = "x-drey-wanted-path";
+
+// The page that was asked for, without the query the framework adds to its own background fetches.
+export function wantedPath(pathname: string, search: string): string {
+  const query = new URLSearchParams(search);
+  query.delete("_rsc");
+  const rest = query.toString();
+  return rest ? `${pathname}?${rest}` : pathname;
+}
+
+const NOT_WORTH_RETURNING_TO = /^\/(signin|setup|reset)(\/|\?|$)/;
+
+// Where to send someone who must sign in first, remembering the page they wanted.
+export function signInHref(wanted: unknown): string {
+  const next = safeNext(wanted);
+  if (next === "/" || next.length > 512 || NOT_WORTH_RETURNING_TO.test(next)) return "/signin";
+  return `/signin?next=${encodeURIComponent(next)}`;
+}

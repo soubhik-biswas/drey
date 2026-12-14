@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
 import { themeBootScript } from "@/client/theme";
 import { DEFAULT_POLICY_MODE, TRANSPORT_MAX_AGE, contentPolicy, guardPolicy, policyMode, securityHeaders, transportPolicy, type RequestFacts } from "@/lib/security-headers";
+import { WANTED_PATH_HEADER } from "@/client/redirect";
 import { config, proxy } from "@/proxy";
 
 const live: RequestFacts = { nonce: "bm9uY2U", dev: false, https: true, host: "drive.example.org", publicUrl: "https://drive.example.org", mode: "enforce" };
@@ -149,5 +150,10 @@ describe("the proxy in front of every page", () => {
     const res = visit("http://drive.example.org/home", { host: "drive.example.org", "x-forwarded-proto": "https" });
     expect(res.headers.get("strict-transport-security")).toBe(`max-age=${TRANSPORT_MAX_AGE}`);
     expect(visit("http://localhost:3000/home", { host: "localhost:3000" }).headers.get("strict-transport-security")).toBeNull();
+  });
+
+  it("notes the page that was asked for, path and query, for the sign-in redirect", () => {
+    const res = visit("https://drive.example.org/b/drive/Photos/Goa%202026?view=list&_rsc=abc12", { host: "drive.example.org", [WANTED_PATH_HEADER]: "/chosen-by-visitor" });
+    expect(passedOn(res, WANTED_PATH_HEADER)).toBe("/b/drive/Photos/Goa%202026?view=list");
   });
 });

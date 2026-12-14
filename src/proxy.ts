@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
+import { WANTED_PATH_HEADER, wantedPath } from "@/client/redirect";
 import { policyMode, securityHeaders } from "@/lib/security-headers";
 
 export function proxy(request: NextRequest) {
@@ -18,6 +19,7 @@ export function proxy(request: NextRequest) {
   headers.delete("content-security-policy");
   headers.delete("content-security-policy-report-only");
   for (const [name, value] of Object.entries(built.request)) headers.set(name, value);
+  headers.set(WANTED_PATH_HEADER, wantedPath(request.nextUrl.pathname, request.nextUrl.search));
 
   const response = NextResponse.next({ request: { headers } });
   for (const [name, value] of Object.entries(built.response)) response.headers.set(name, value);
