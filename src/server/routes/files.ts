@@ -408,9 +408,17 @@ route("POST", "/files/move", async (ctx) => {
   for (const k of keys) requireRole(ctx.principal, bucket.id, k, "modify");
   requireRole(ctx.principal, bucket.id, dest, "modify");
   assertUnlocked(bucket.id, keys);
-  const r = await moveItems(bucket, keys.map((key) => ({ key })), dest);
-  logActivity(ctx.principal, "file.move", bucket.id, keys.length === 1 ? keys[0] : null, { keys: keys.slice(0, 50), dest });
-  return r;
+  const log = (detail: Record<string, unknown>) =>
+    logActivity(ctx.principal, "file.move", bucket.id, keys.length === 1 ? keys[0] : null, { keys: keys.slice(0, 50), dest, ...detail });
+  try {
+    const r = await moveItems(bucket, keys.map((key) => ({ key })), dest);
+    log({});
+    return r;
+  } catch (err) {
+    const moved = Number((err as HttpError).extra?.moved ?? 0);
+    if (moved > 0) log({ count: moved, partial: true });
+    throw err;
+  }
 });
 
 route("POST", "/files/copy", async (ctx) => {

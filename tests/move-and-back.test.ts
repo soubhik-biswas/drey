@@ -4,6 +4,7 @@ import type { FakeS3 } from "./fake-s3";
 import { dropPlan, renameProblem } from "@/components/library/handling";
 import { movedBefore } from "@/components/library/moving";
 import { ApiError } from "@/client/api";
+import { getDb } from "@/lib/db";
 
 let fake: FakeS3;
 beforeEach(() => {
@@ -59,6 +60,9 @@ describe("a move that stops part way", () => {
     expect(error.to).toEqual(["Photos/Goa/a.jpg"]);
     expect(fake.liveKeys("family-drive")).toEqual(["Photos/Goa/a.jpg", "Photos/Goa/x.jpg", "Photos/c.jpg"]);
 
+    const log = getDb().prepare("select detail from activity where action = 'file.move'").get() as { detail: string };
+    expect(JSON.parse(log.detail)).toEqual({ keys: ["Photos/a.jpg", "Photos/b.jpg", "Photos/c.jpg"], dest: "Photos/Goa/", count: 1, partial: true });
+
     const to = movedBefore(new ApiError(moved.status, error.message, "not_found", error));
     expect(to).toEqual(["Photos/Goa/a.jpg"]);
     const back = await owner.post("/files/move", { bucket: bucketId, keys: to, dest: "Photos/" });
@@ -95,6 +99,7 @@ describe("a move that stops part way", () => {
     const error = (moved.data as { error: { message: string; to?: string[] } }).error;
     expect(error.to).toBeUndefined();
     expect(movedBefore(new ApiError(moved.status, error.message, "not_found", error))).toEqual([]);
+    expect(getDb().prepare("select count(*) as n from activity where action = 'file.move'").get()).toEqual({ n: 0 });
     expect(fake.liveKeys("family-drive")).toEqual(["Photos/Goa/x.jpg", "Photos/b.jpg"]);
   });
 
