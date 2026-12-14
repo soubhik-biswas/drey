@@ -4,7 +4,7 @@ import { tidyCameraLabel } from "@/lib/camera-name";
 import { useEffect, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { formatBytes, formatDateTime, WALL_CLOCK } from "@/client/format";
-import { Banner, Button, Card, FileIcon, Skeleton, StatusMark, Tabs, fileKind } from "@/components/ui";
+import { Banner, Button, Card, FileIcon, LoadingRegion, Skeleton, StatusMark, Tabs, cn, fileKind } from "@/components/ui";
 import { PathText } from "@/components/admin/PathText";
 import { AccessList, type ShareSummary } from "@/components/viewer/AccessList";
 import { kindLabel } from "@/components/viewer/detail";
@@ -12,6 +12,8 @@ import type { BrowserLinks } from "./types";
 import { nameOfKey, parentPath, plural, storageName, storageState } from "./util";
 import { StarToggle } from "./Star";
 import { FileTags } from "@/components/tags/TagParts";
+
+const ROW_WIDTHS = ["w-40", "w-56", "w-28"];
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -49,6 +51,7 @@ export function DetailsPanel({
 }) {
   const [d, setD] = useState<Record<string, any> | null>(null);
   const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
     setD(null);
@@ -64,23 +67,39 @@ export function DetailsPanel({
     return () => {
       live = false;
     };
-  }, [bucketId, itemKey]);
+  }, [bucketId, itemKey, attempt]);
 
   const isFolder = itemKey.endsWith("/");
   const name = d?.name ?? nameOfKey(itemKey);
 
   let body: React.ReactNode;
   if (error) {
-    body = <Banner tone="bad">{error}</Banner>;
+    body = (
+      <Banner
+        tone="bad"
+        title="Couldn’t load the details"
+        action={
+          <Button type="button" size="sm" icon="refresh" onClick={() => setAttempt((n) => n + 1)}>
+            Try again
+          </Button>
+        }
+      >
+        {error}
+      </Banner>
+    );
   } else if (!d) {
     body = (
-      <div role="status" className="grid gap-3">
-        <span className="sr-only">Loading details</span>
-        <Skeleton className="h-36 w-full" />
-        <Skeleton className="h-3 w-24" />
-        <Skeleton className="h-3 w-40" />
-        <Skeleton className="h-3 w-32" />
-      </div>
+      <LoadingRegion label="Loading details" className="grid gap-3">
+        {thumbUrl && !isFolder && <Skeleton className="h-40 w-full rounded-md" />}
+        <div>
+          {Array.from({ length: isFolder ? 5 : 6 }, (_, i) => (
+            <div key={i} className="border-t border-line py-2.5 first:border-t-0">
+              <Skeleton className="my-1 h-2.5 w-16" />
+              <Skeleton className={cn("mt-1.5 mb-1 h-3.5", ROW_WIDTHS[i % ROW_WIDTHS.length])} />
+            </div>
+          ))}
+        </div>
+      </LoadingRegion>
     );
   } else {
     const mark = d.type === "folder" ? null : storageState(d.storageClass);

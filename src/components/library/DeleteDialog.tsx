@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { Button, Dialog, Icon } from "@/components/ui";
+import { Button, Dialog, Icon, LoadingRegion, Skeleton } from "@/components/ui";
 import { MassDeleteGuard, useDeleteCheck } from "@/components/cost/MassDeleteGuard";
 import { deleteAftermath, deleteSummary, deleteTitle } from "./delete-words";
 
@@ -62,9 +62,9 @@ export function DeleteDialog({
       {counting || summary || guard.needsConfirm || guard.error || error ? (
         <div className="flex flex-col gap-3">
           {counting && (
-            <p role="status" className="text-body text-muted">
-              Counting what’s inside
-            </p>
+            <LoadingRegion label="Counting what’s inside" className="flex h-[22px] items-center">
+              <Skeleton className="h-3.5 w-56 max-w-full" />
+            </LoadingRegion>
           )}
           {summary && <p className="text-body font-semibold text-ink tnum">{summary}</p>}
           <MassDeleteGuard guard={guard} />

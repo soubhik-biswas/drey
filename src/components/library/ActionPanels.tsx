@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/client/api";
-import { Button, Dialog, DialogClose, Field, Icon, InlinePanel, Input, WaitMark, cn, iconButtonClass } from "@/components/ui";
+import { Button, Dialog, DialogClose, Field, Icon, InlinePanel, Input, LoadingRegion, Skeleton, cn, iconButtonClass } from "@/components/ui";
 import type { Crumb, Folder } from "./types";
 import { nameOfKey, plural } from "./util";
 import { dialogAction, dialogStatus } from "./move-dialog";
@@ -88,6 +88,8 @@ const asFolder = (p: string) => {
   const t = p.replace(/^\/+/, "");
   return t === "" || t.endsWith("/") ? t : `${t}/`;
 };
+
+const WAITING_ROWS = ["w-32", "w-24"];
 
 const rowButton = "hit-area flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-[8px] px-2.5 text-left text-body";
 
@@ -205,9 +207,15 @@ export function MoveDialog({
     const indent = { paddingLeft: (depth + 1) * 20 + 36 };
     if (k === undefined || k === "loading") {
       rows.push(
-        <li key={`${node.prefix}:loading`} style={indent} className="flex min-h-10 items-center gap-2 text-small text-muted">
-          <WaitMark size={16} />
-          Loading folders
+        <li key={`${node.prefix}:loading`} style={indent}>
+          <LoadingRegion label={`Loading the folders in ${node.name}`}>
+            {WAITING_ROWS.map((width) => (
+              <span key={width} className="flex min-h-10 items-center gap-2 px-2.5">
+                <Skeleton className="size-4 shrink-0 rounded-[4px]" />
+                <Skeleton className={cn("h-3", width)} />
+              </span>
+            ))}
+          </LoadingRegion>
         </li>,
       );
     } else if (k === "error") {
@@ -297,7 +305,7 @@ export function MoveDialog({
           )}
         </div>
         <details className="group">
-          <summary className="hit-area inline-flex min-h-8 cursor-pointer list-none items-center gap-1.5 rounded-sm text-small font-semibold text-link [&::-webkit-details-marker]:hidden">
+          <summary className="hit-area inline-flex min-h-8 list-none items-center gap-1.5 rounded-sm text-small font-semibold text-link [&::-webkit-details-marker]:hidden">
             <Icon name="chev-r" size={16} className="transition-transform duration-(--duration-instant) ease-move group-open:rotate-90" />
             Type a path
           </summary>

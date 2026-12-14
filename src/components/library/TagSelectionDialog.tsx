@@ -3,13 +3,14 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { plural } from "@/client/format";
-import { Banner, Button, Dialog, DialogClose, Icon, Input, Spinner } from "@/components/ui";
+import { Banner, Button, Dialog, DialogClose, Icon, Input, LoadingRegion, Skeleton, Spinner, cn } from "@/components/ui";
 import { TagDot, type TagInfo } from "@/components/tags/TagParts";
 import { eachFew, tagSpread } from "./selection-actions";
 
 type Loaded = { tags: TagInfo[]; files: Record<string, number[]>; canCreate: boolean };
 
 const AT_ONCE = 4;
+const WAITING_TAGS = ["w-24", "w-36", "w-20", "w-28"];
 
 export function TagSelectionDialog({
   open,
@@ -128,10 +129,17 @@ export function TagSelectionDialog({
           {loadError}
         </Banner>
       ) : !loaded ? (
-        <span className="inline-flex items-center gap-2 text-small text-muted">
-          <Spinner size={14} label="Loading tags" />
-          Loading tags
-        </span>
+        <LoadingRegion label="Loading tags">
+          <Skeleton className="h-10 w-full rounded-md" />
+          <div className="mt-1.5">
+            {WAITING_TAGS.map((width) => (
+              <div key={width} className="flex min-h-9 items-center gap-2.5 px-2 pointer-coarse:min-h-11">
+                <Skeleton className="size-2.5 shrink-0 rounded-full" />
+                <Skeleton className={cn("h-3", width)} />
+              </div>
+            ))}
+          </div>
+        </LoadingRegion>
       ) : (
         <>
           <Input
@@ -159,6 +167,7 @@ export function TagSelectionDialog({
                     type="button"
                     aria-pressed={spread === "all" ? true : spread === "some" ? "mixed" : false}
                     disabled={busy !== null}
+                    aria-busy={busy?.id === t.id || undefined}
                     onClick={() => void toggle(t)}
                     className="flex min-h-9 w-full items-center gap-2.5 rounded-sm border-0 bg-transparent px-2 text-left text-body text-ink hover:bg-sunken disabled:opacity-60 pointer-coarse:min-h-11"
                   >

@@ -17,7 +17,7 @@ const SWATCH: Record<FolderColor, string> = {
 const COLORS = Object.keys(FOLDER_COLOR_NAMES) as FolderColor[];
 
 const choiceClass =
-  "flex min-h-10 cursor-pointer items-center gap-2 rounded-md border border-line bg-surface px-3 text-small font-medium text-ink transition-colors duration-(--duration-instant) ease-drey hover:bg-sunken has-checked:border-link has-checked:bg-selected has-focus-visible:focus-ring pointer-coarse:min-h-11";
+  "flex min-h-10 items-center gap-2 rounded-md border border-line bg-surface px-3 text-small font-medium text-ink transition-colors duration-(--duration-instant) ease-drey hover:bg-sunken has-checked:border-link has-checked:bg-selected has-focus-visible:focus-ring pointer-coarse:min-h-11";
 
 export function FolderLookPanel({
   bucketId,

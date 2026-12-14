@@ -79,11 +79,13 @@ export function LoadErrorState({
   status,
   message,
   onRetry,
+  loading,
   home,
 }: {
   status: number;
   message: string;
   onRetry: () => void;
+  loading?: boolean;
   home?: { href: string; label: string };
 }) {
   const stuck = (status === 403 || status === 404) && !!home;
@@ -100,8 +102,8 @@ export function LoadErrorState({
               {home.label}
             </Button>
           ) : (
-            <Button type="button" size="sm" icon="refresh" onClick={onRetry}>
-              Try again
+            <Button type="button" size="sm" icon="refresh" loading={loading} onClick={onRetry}>
+              {loading ? "Trying" : "Try again"}
             </Button>
           )
         }

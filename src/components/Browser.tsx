@@ -814,7 +814,7 @@ export function Browser({ bucketId, prefix, links = appLinks, rootPrefix = "" }:
 
   if (!loadError && ((loading && !data) || (!prefix && !extrasIn))) return <LoadingFolder view={view} />;
   if (loadError?.status === 403 && !data && links === appLinks) return <AskAccessCard bucketId={bucketId} target={prefix} targetName={nameOfKey(prefix) || "this storage"} />;
-  if (loadError && !data) return <LoadErrorState status={loadError.status} message={loadError.message} onRetry={() => load(true)} home={home} />;
+  if (loadError && !data) return <LoadErrorState status={loadError.status} message={loadError.message} loading={loading} onRetry={() => load(true)} home={home} />;
   if (!data) return null;
 
   const bucketName = data.bucket.name;
