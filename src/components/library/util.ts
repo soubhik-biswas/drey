@@ -1,10 +1,13 @@
 import { formatDateTime, formatRelative, formatShortDate, WALL_CLOCK } from "@/client/format";
-import type { StorageState } from "@/components/ui";
+import type { FileKind, StorageState } from "@/components/ui";
 import type { FileItem, Sort } from "./types";
 
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 
 export const nameOfKey = (k: string) => k.replace(/\/$/, "").split("/").pop() ?? k;
+
+// A photo's thumbnail speaks for itself; a video or a document needs its kind shown on top.
+export const thumbNeedsBadge = (kind: FileKind, thumb: boolean) => thumb && kind !== "image";
 
 export function parentPath(key: string): string {
   const parts = key.replace(/\/$/, "").split("/");

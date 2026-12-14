@@ -7,7 +7,7 @@ import { formatBytes } from "@/client/format";
 import { Checkbox, FileIcon, IconButton, Menu, MiddleEllipsis, SectionTitle, StatusMark, cn, fileKind } from "@/components/ui";
 import { selectBoxClass, type ItemsViewProps } from "./ListView";
 import { TagDots } from "@/components/tags/TagParts";
-import { fileDate, plural, storageState } from "./util";
+import { fileDate, plural, storageState, thumbNeedsBadge } from "./util";
 import { StarMark } from "./Star";
 import { namesBut } from "./handling";
 import { RenameField } from "./RenameField";
@@ -77,6 +77,7 @@ export const GridView = memo(function GridView({ bucketName, links, folders, fil
               const kind = fileKind(f.name);
               const ext = f.name.includes(".") ? f.name.split(".").pop()?.toUpperCase() : "";
               const editing = renaming?.key === f.key ? renaming : null;
+              const badge = thumbNeedsBadge(kind, f.thumb);
               return (
                 <li key={f.key} data-key={f.key} data-flip-id={f.key} className="group relative min-w-0">
                   <Link href={links.file(bucketName, f.key)} onClick={noteTile} className="block rounded-md text-ink no-underline">
@@ -99,8 +100,15 @@ export const GridView = memo(function GridView({ bucketName, links, folders, fil
                           <StatusMark state={mark} />
                         </span>
                       )}
-                      {tagIndex?.files[f.key] && (
-                        <TagDots ids={tagIndex.files[f.key]} tags={tagIndex.tags} className="absolute bottom-2 left-2 rounded-full bg-surface/90 px-1.5 py-1 max-sm:bottom-1 max-sm:left-1" />
+                      {(badge || tagIndex?.files[f.key]) && (
+                        <span className="absolute bottom-2 left-2 flex items-center gap-1.5 max-sm:bottom-1 max-sm:left-1">
+                          {badge && (
+                            <span className="inline-flex size-[22px] shrink-0 items-center justify-center">
+                              <FileIcon kind={kind} size="sm" className="scale-[.786] shadow-xs" />
+                            </span>
+                          )}
+                          {tagIndex?.files[f.key] && <TagDots ids={tagIndex.files[f.key]} tags={tagIndex.tags} className="rounded-full bg-surface/90 px-1.5 py-1" />}
+                        </span>
                       )}
                       {on && <span aria-hidden="true" className="absolute inset-0 rounded-md shadow-[inset_0_0_0_3px_var(--link)]" />}
                     </span>
