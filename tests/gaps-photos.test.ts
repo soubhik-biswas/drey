@@ -287,7 +287,7 @@ describe("places", () => {
     for (const o of rows("kind = 'image'")) await metaOnly(getBucket(env.bucketId), o);
     getDb().prepare("update objects set lat = ?, lon = ? where key = 'Trips/Kolkata/c.heic'").run(KOLKATA.lat, KOLKATA.lon);
     const [place] = (await env.owner.get("/places")).data.places;
-    expect(place).toMatchObject({ name: "Kolkata", count: 3 });
+    expect(place).toMatchObject({ name: "Kolkata, India", count: 3 });
     return { ...env, place };
   }
 
@@ -304,7 +304,7 @@ describe("places", () => {
     expect(rows("key = 'Trips/Kolkata/a.jpg'")[0]).toMatchObject({ lat: null, place_id: null, uploaded_by: "Ritika Sen" });
     expect((await owner.get("/places")).data.places[0]).toMatchObject({ id: place.id, count: 1 });
     const act = await owner.get("/activity");
-    expect(act.data.items.find((i: { action: string }) => i.action === "place.remove-location")).toMatchObject({ detail: JSON.stringify({ place: "Kolkata", count: 2 }) });
+    expect(act.data.items.find((i: { action: string }) => i.action === "place.remove-location")).toMatchObject({ detail: JSON.stringify({ place: "Kolkata, India", count: 2 }) });
     for (const o of rows("key like '%.jpg'")) await metaOnly(getBucket(o.bucket_id), o);
     expect(rows("key like '%.jpg' and lat is not null")).toHaveLength(0);
   });
@@ -370,7 +370,7 @@ describe("places", () => {
     expect(items.map((i: { action: string; detail: string }) => [i.action, JSON.parse(i.detail)])).toEqual([
       ["place.show", { place: "Home town" }],
       ["place.hide", { place: "Home town" }],
-      ["place.rename", { place: "Kolkata", to: "Home town", reset: false }],
+      ["place.rename", { place: "Kolkata, India", to: "Home town", reset: false }],
     ]);
   });
 });
