@@ -93,10 +93,8 @@ describe("the mouse cursor in the Library, the viewer, storage and the vault", (
     expect(lines((l) => /(?<![:\w-])cursor-pointer/.test(l))).toEqual([]);
   });
 
-  it("only gives a slider the pointer while it can be moved", () => {
-    const sliders = lines((l) => l.includes("cursor-pointer"));
-    expect(sliders.length).toBe(2);
-    for (const line of sliders) expect(line).toContain("accent-action enabled:cursor-pointer");
+  it("leaves a slider's pointer to the shared rule", () => {
+    expect(lines((l) => l.includes("cursor-pointer"))).toEqual([]);
   });
 
   it("opens a vault file from a real button that covers its row", () => {
