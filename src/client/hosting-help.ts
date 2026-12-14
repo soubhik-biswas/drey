@@ -6,6 +6,12 @@ export function addressHelp(h: Hosting): string {
   return "Set on the server, in the setting named DREY_PUBLIC_URL.";
 }
 
+export function photoTextHelp(h: Hosting): string {
+  if (h.kind === "docker") return "Update Drey (git pull, then docker compose up -d --build in the deploy folder): the new build includes the text-reading tool, tesseract.";
+  if (h.kind === "host") return `Redeploy Drey in ${h.name}: its own build file (the Dockerfile) now includes the text-reading tool, tesseract. If ${h.name} builds Drey another way, add the package tesseract-ocr there.`;
+  return "Install the text-reading tool on the server (the package is tesseract-ocr on Debian and Ubuntu, tesseract with Homebrew on a Mac), then restart Drey.";
+}
+
 export function resetPasswordHelp(h: Hosting): { where: string; command: string } {
   if (h.kind === "docker") return { where: "On the server, in the deploy folder, run", command: "docker compose exec drey npm run drey -- reset-password" };
   if (h.kind === "host") return { where: `In ${h.name}, open a command line for Drey and run`, command: "npm run drey -- reset-password" };

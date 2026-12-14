@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { addressHelp } from "@/client/hosting-help";
+import { addressHelp, photoTextHelp } from "@/client/hosting-help";
 import { api, errorText } from "@/client/api";
 import { ROLE_LABEL, formatShortDate, formatWhen } from "@/client/format";
 import { TimeZonePicker } from "@/components/TimeZonePicker";
@@ -221,7 +221,20 @@ export function SettingsSections({ section }: { section: SettingsSection }) {
                 >
                   <span className="text-small text-muted">{env.pdftoppm && env.pdftotext ? "Found" : "Not installed (poppler-utils)"}</span>
                 </CheckRow>
-                <CheckRow tone={env.tesseract ? "ok" : "warn"} state={env.tesseract ? "Found" : "Not installed"} title="tesseract" note="Text in photos.">
+                <CheckRow
+                  tone={env.tesseract ? "ok" : "warn"}
+                  state={env.tesseract ? "Found" : "Not installed"}
+                  title="tesseract"
+                  note={
+                    env.tesseract ? (
+                      "Text in photos."
+                    ) : (
+                      <>
+                        Text in photos. {photoTextHelp(env.hosting)} Then tick “Text in photos” in <Link href="/settings/addons">Add-ons</Link>.
+                      </>
+                    )
+                  }
+                >
                   <span className="text-small text-muted">{env.tesseract ? "Found" : "Not installed"}</span>
                 </CheckRow>
               </ul>

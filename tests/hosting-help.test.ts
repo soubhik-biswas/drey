@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addressHelp, resetPasswordHelp, updateSteps } from "@/client/hosting-help";
+import { addressHelp, photoTextHelp, resetPasswordHelp, updateSteps } from "@/client/hosting-help";
 import { hosting } from "@/lib/hosting";
 
 describe("help that depends on where Drey runs", () => {
@@ -18,5 +18,16 @@ describe("help that depends on where Drey runs", () => {
     expect(addressHelp({ kind: "docker", name: null })).toContain("Docker");
     expect(resetPasswordHelp({ kind: "docker", name: null }).command).toContain("docker compose exec");
     expect(updateSteps({ kind: "server", name: null })[0].code).not.toContain("docker");
+  });
+
+  it("gives a next step for text in photos that fits the install", () => {
+    const railway = photoTextHelp({ kind: "host", name: "Railway" });
+    expect(railway).toMatch(/^Redeploy Drey in Railway/);
+    expect(railway).toContain("tesseract-ocr");
+    expect(photoTextHelp({ kind: "docker", name: null })).toContain("docker compose up -d --build");
+    const server = photoTextHelp({ kind: "server", name: null });
+    expect(server).toContain("tesseract-ocr");
+    expect(server).not.toMatch(/docker/i);
+    for (const h of [{ kind: "host", name: "Railway" }, { kind: "docker", name: null }, { kind: "server", name: null }] as const) expect(photoTextHelp(h)).toContain("text-reading tool");
   });
 });

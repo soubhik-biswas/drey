@@ -10,7 +10,7 @@ RUN npm run build && npm prune --omit=dev
 
 FROM node:26-bookworm-slim
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends ffmpeg poppler-utils ca-certificates \
+  && apt-get install -y --no-install-recommends ffmpeg poppler-utils tesseract-ocr ca-certificates \
   && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 DREY_DATA_DIR=/data PORT=3000

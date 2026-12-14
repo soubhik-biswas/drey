@@ -110,7 +110,7 @@ npm run dev
 
 Open http://localhost:3000 and follow setup. You need a real S3 bucket and a key with the [IAM policy in docs/iam-policy.md](docs/iam-policy.md). Setup adds the CORS rule for `DREY_PUBLIC_URL` (for local work, `http://localhost:3000`).
 
-Optional tools on the server: `ffmpeg` for video posters, `pdftoppm` and `pdftotext` (poppler-utils) for PDF thumbnails and PDF search.
+Optional tools on the server: `ffmpeg` for video posters, `pdftoppm` and `pdftotext` (poppler-utils) for PDF thumbnails and PDF search, and `tesseract` (the package `tesseract-ocr`) for text in photos. The Docker image includes all of them. Settings › General shows which ones Drey found and how to add a missing one.
 
 ## Self-host with Docker
 

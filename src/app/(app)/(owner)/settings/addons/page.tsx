@@ -177,7 +177,7 @@ export default function AddonsPage() {
               <legend className="mb-3 text-small font-semibold text-ink">File types to read</legend>
               <div className="flex flex-col gap-3">
                 {TYPES.map(([id, label]) => {
-                  const missing = id === "pdf" && !c.pdf ? "Needs pdftotext (poppler-utils) on the server." : id === "ocr" && !c.ocr ? "Needs tesseract on the server." : null;
+                  const missing = id === "pdf" && !c.pdf ? "Needs pdftotext (poppler-utils) on the server." : id === "ocr" && !c.ocr ? "Needs the text-reading tool (tesseract) on the server. Settings › General says how to add it." : null;
                   return (
                     <Checkbox
                       key={id}
