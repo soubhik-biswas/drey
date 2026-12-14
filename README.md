@@ -135,6 +135,7 @@ Caddy gets an HTTPS certificate for your domain. Open the address, create the ow
 | `DREY_UPDATE_COMMAND` | off | A shell command that updates this install, for example `git pull && npm install && npm run build && systemctl restart drey`. About then offers Update now and Tonight at 2:00 AM (in Drey's time zone). Only the owner can start it, one run at a time, with the output shown and logged in Activity. It runs for up to 30 minutes |
 | `DREY_UNPACK_MAX_GB` | `100` | The most a zip may unpack into, in total, when someone uses Unpack into a folder. Zips over 20,000 files, or built to expand far beyond their size, are refused |
 | `DREY_VAULT_LOCK_FETCHES`, `DREY_VAULT_FILE_FETCHES` | `30`, `600` | How many times in 10 minutes one vault's lock and its file list or file links can be fetched before Drey asks to wait |
+| `DREY_CSP` | `report` | The content security policy, the rule list that tells a browser what a page may load. `report` enforces the rules that cannot break anything and only reports the rest in the browser console; `enforce` applies all of it; `off` sends none |
 | `DREY_ALLOW_PRIVATE_WEBHOOKS` | off | Webhooks refuse addresses inside your own network (localhost, 10.x, 192.168.x and the like). `1`, `true`, `yes` or `on` allows them |
 | `DREY_BUILD_COMMIT`, `DREY_BUILD_TIME` | none | Shown on About so you know which build is running. `SOURCE_COMMIT` works in place of `DREY_BUILD_COMMIT` |
 | `DREY_THUMBNAILS` | `on` | `off` stops thumbnail work on small machines. Drey then reads only the first 256 KB of each photo for its date, camera and location, and stops working out look-alikes and blurry photos |
@@ -171,7 +172,7 @@ One Next.js app (App Router, TypeScript).
 | Browser upload engine | `src/client/uploader.ts`: single signed PUT up to 32 MB, otherwise multipart with 4 parts at a time, retries, and resume after a reload |
 | Pages | `src/app/`; owner-only pages sit under `(owner)` and are checked on the server |
 
-Security notes: sessions are random tokens stored hashed; passwords use scrypt; AWS secrets are encrypted with AES-256-GCM; write requests from other sites are refused; uploads that must not overwrite use S3 conditional writes (`If-None-Match: *`), so an uploader can't replace a file even in a race.
+Security notes: every page is sent with a content security policy (only Drey's own scripts run; pictures, video and uploads may reach your storage) and, on the HTTPS address you chose, a header that keeps browsers on HTTPS for 180 days; sessions are random tokens stored hashed; passwords use scrypt; AWS secrets are encrypted with AES-256-GCM; write requests from other sites are refused; uploads that must not overwrite use S3 conditional writes (`If-None-Match: *`), so an uploader can't replace a file even in a race.
 
 ## Tests
 
