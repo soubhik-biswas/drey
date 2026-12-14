@@ -8,6 +8,7 @@ import { Banner, Button, FileIcon, Menu, Sheet, Skeleton, StatusMark, fileKind, 
 import { ChoiceCards } from "./ChoiceCards";
 import { FrostLines } from "./FrostLines";
 import { RuleView, type Rule } from "./RuleView";
+import { noSavingWords, nothingToSave, startingPlace } from "./store-choice";
 import { PLACE_NAME, type Place, type Speed } from "./words";
 
 type Summary = {
@@ -70,7 +71,7 @@ export function StorageSheet({
     api<Summary>(`/storage/summary?bucket=${bucketId}&key=${encodeURIComponent(itemKey)}`).then(
       (r) => {
         setS(r);
-        setChoice(r.current === "archive" || r.current === "freeze" ? (r.current === "archive" ? "freeze" : "ready") : "archive");
+        setChoice(startingPlace(r.monthly, r.current));
       },
       (err) => setLoadError(errorText(err)),
     );
@@ -105,6 +106,8 @@ export function StorageSheet({
     ? [formatBytes(s.bytes), s.folder ? plural(s.files, "file") : null, s.lastModified ? `last changed ${formatDay(s.lastModified)}` : null].filter(Boolean).join(" · ")
     : undefined;
   const priced = pricedWords(s);
+  const kept = !!s && s.current !== null && s.current !== "ready" && s.current !== "other";
+  const noSaving = !!s && nothingToSave(s.monthly, s.current);
 
   const note =
     choice === "ready"
@@ -132,7 +135,7 @@ export function StorageSheet({
     <Sheet
       open
       onOpenChange={(o) => !o && onClose()}
-      title={s ? (inRule ? `A rule for ${s.name}` : `Store ${s.name} for less`) : "Store for less"}
+      title={s ? (inRule ? `A rule for ${s.name}` : kept && !s.folder ? `Change where ${s.name} is kept` : `Store ${s.name} for less`) : "Store for less"}
       description={facts}
       footer={inRule ? ruleFooter : moveFooter}
     >
@@ -177,6 +180,7 @@ export function StorageSheet({
               {choice === "freeze" ? "Deep freeze is the cheapest place, and the slowest to open." : choice === "archive" ? "Archive costs less and opens after a short wait." : "Ready storage opens straight away."}
             </span>
           </div>
+          {noSaving && <Banner tone="info">{noSavingWords(perMonth(s.monthly.ready), s.minDays)}</Banner>}
           <ChoiceCards<Place>
             label="Where to keep it"
             value={choice}
