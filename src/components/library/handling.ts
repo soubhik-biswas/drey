@@ -56,3 +56,18 @@ export function renameProblem(next: string, taken: ReadonlySet<string> = new Set
 
 // A window or tab that loses focus blurs the field too; a half-typed name is saved only when the person clicked elsewhere on the page.
 export const blurSaves = (armed: boolean, pageFocused: boolean): boolean => armed && pageFocused;
+
+export type GestureEnd = "drop" | "cancel" | "blur" | "lost";
+
+// "lost" is a button that came up where the page could not see it. hold: the button is still down, so its release must not count as a click.
+export function endOf(how: GestureEnd, box: boolean): { move: boolean; restore: boolean; hold: boolean } {
+  if (how === "drop") return { move: !box, restore: false, hold: false };
+  if (how === "lost") return { move: false, restore: false, hold: false };
+  return { move: false, restore: box, hold: true };
+}
+
+// hits is null for a box that was cancelled: it gives back exactly what was selected before it began.
+export function boxSelection(before: string[], adding: boolean, hits: string[] | null): string[] {
+  if (hits === null) return before;
+  return adding ? [...new Set([...before, ...hits])] : hits;
+}

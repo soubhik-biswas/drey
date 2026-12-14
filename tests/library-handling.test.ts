@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blurSaves, boxHits, boxOf, carriesFiles, dragWords, draggedKeys, dropPlan, namesBut, rangeBetween, renameProblem, stemEnd } from "@/components/library/handling";
+import { blurSaves, boxHits, boxOf, boxSelection, carriesFiles, dragWords, draggedKeys, dropPlan, endOf, namesBut, rangeBetween, renameProblem, stemEnd } from "@/components/library/handling";
 
 const order = ["a/", "b/", "1.jpg", "2.jpg", "3.jpg", "4.jpg"];
 
@@ -31,6 +31,44 @@ describe("selecting with a dragged box", () => {
 
   it("selects nothing in the gaps", () => {
     expect(boxHits(boxOf(104, 84, 116, 96), items)).toEqual([]);
+  });
+});
+
+describe("how a drag ends", () => {
+  it("moves the files when the button comes up over a folder, and a box never moves anything", () => {
+    expect(endOf("drop", false)).toEqual({ move: true, restore: false, hold: false });
+    expect(endOf("drop", true)).toEqual({ move: false, restore: false, hold: false });
+  });
+
+  it("Esc moves nothing, gives a box its earlier selection back, and ignores the click when the button is let go", () => {
+    expect(endOf("cancel", false)).toEqual({ move: false, restore: false, hold: true });
+    expect(endOf("cancel", true)).toEqual({ move: false, restore: true, hold: true });
+  });
+
+  it("does the same when the window loses focus part way", () => {
+    expect(endOf("blur", false)).toEqual(endOf("cancel", false));
+    expect(endOf("blur", true)).toEqual(endOf("cancel", true));
+  });
+
+  it("stops without moving anything when the button came up unseen, and a box keeps what it had reached", () => {
+    expect(endOf("lost", false)).toEqual({ move: false, restore: false, hold: false });
+    expect(endOf("lost", true)).toEqual({ move: false, restore: false, hold: false });
+  });
+});
+
+describe("what a dragged box leaves selected", () => {
+  const before = ["1.jpg", "2.jpg"];
+
+  it("replaces the selection with what it touches, or adds to it with Shift, never twice", () => {
+    expect(boxSelection(before, false, ["3.jpg"])).toEqual(["3.jpg"]);
+    expect(boxSelection(before, false, [])).toEqual([]);
+    expect(boxSelection(before, true, ["2.jpg", "3.jpg"])).toEqual(["1.jpg", "2.jpg", "3.jpg"]);
+  });
+
+  it("gives back exactly what was selected when it is cancelled, with or without Shift", () => {
+    expect(boxSelection(before, false, null)).toEqual(before);
+    expect(boxSelection(before, true, null)).toEqual(before);
+    expect(boxSelection([], false, null)).toEqual([]);
   });
 });
 

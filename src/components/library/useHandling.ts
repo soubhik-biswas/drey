@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { boxHits, boxOf, dragWords, draggedKeys, dropPlan } from "./handling";
+import { boxHits, boxOf, boxSelection, dragWords, draggedKeys, dropPlan, endOf, type GestureEnd } from "./handling";
 
 const SLOP = 6;
 const BAND = "pointer-events-none fixed top-0 left-0 z-40 rounded-xs border border-link bg-link/15";
@@ -50,13 +50,15 @@ export function useHandling(opts: Options) {
     if (!zone || !t || !zone.contains(t) || e.pointerType !== "mouse" || e.button !== 0 || stop.current) return;
     if (t.closest("button, input, textarea, select, [role='checkbox'], [role='menu']")) return;
     const item = t.closest<HTMLElement>("[data-key]");
-    if (item ? !live.current.canMove || e.shiftKey || e.metaKey || e.ctrlKey : !!t.closest("a")) return;
+    // Ctrl-press opens the context menu on a Mac, and the button's release never reaches the page.
+    if (e.ctrlKey || (item ? !live.current.canMove || e.shiftKey || e.metaKey : !!t.closest("a"))) return;
 
     const zr = zone.getBoundingClientRect();
     const x0 = e.clientX;
     const y0 = e.clientY;
     const start = { x: x0 - zr.left, y: y0 - zr.top };
-    const keep = e.shiftKey ? [...live.current.selected] : [];
+    const before = [...live.current.selected];
+    const adding = e.shiftKey;
     let px = x0;
     let py = y0;
     let on = false;
@@ -67,14 +69,19 @@ export function useHandling(opts: Options) {
     let dimmed: HTMLElement[] = [];
     let lit: HTMLElement | null = null;
     let plan: ReturnType<typeof dropPlan> = null;
-    let last = keep.join("\n");
+    let last = before.join("\n");
+    let was = ["", ""];
 
     const itemsIn = () => [...zone.querySelectorAll<HTMLElement>("[data-key]")];
 
     const begin = () => {
       on = true;
       swallow.current = true;
-      document.documentElement.style.userSelect = "none";
+      const root = document.documentElement.style;
+      was = [root.userSelect, root.webkitUserSelect];
+      root.userSelect = "none";
+      // Safari only knows the prefixed name.
+      root.webkitUserSelect = "none";
       getSelection()?.removeAllRanges();
       if (!item) {
         band = Object.assign(document.createElement("div"), { className: BAND });
@@ -116,7 +123,7 @@ export function useHandling(opts: Options) {
       band.style.width = `${box.right - box.left}px`;
       band.style.height = `${box.bottom - box.top}px`;
       const hits = boxHits(box, itemsIn().map((el) => ({ key: el.dataset.key ?? "", box: el.getBoundingClientRect() })));
-      const next = [...new Set([...keep, ...hits])];
+      const next = boxSelection(before, adding, hits);
       const sig = next.join("\n");
       if (sig === last) return;
       last = sig;
@@ -128,6 +135,7 @@ export function useHandling(opts: Options) {
     };
 
     const move = (ev: PointerEvent) => {
+      if (!(ev.buttons & 1)) return end("lost");
       px = ev.clientX;
       py = ev.clientY;
       if (!on) {
@@ -137,16 +145,24 @@ export function useHandling(opts: Options) {
       schedule();
     };
 
-    const end = (commit: boolean) => {
+    const letGo = (ev: PointerEvent) => {
+      window.removeEventListener("pointerup", letGo, true);
+      window.removeEventListener("pointerdown", letGo, true);
+      if (ev.type === "pointerdown") swallow.current = false;
+      else setTimeout(() => (swallow.current = false), 0);
+    };
+
+    const end = (how: GestureEnd) => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", cancel);
-      window.removeEventListener("blur", cancel);
+      window.removeEventListener("blur", blur);
       window.removeEventListener("keydown", key, true);
       window.removeEventListener("scroll", schedule, true);
       cancelAnimationFrame(frame);
-      if (on && commit) paint();
-      const done = commit ? plan : null;
+      const ending = endOf(how, !item);
+      if (on && how === "drop") paint();
+      const done = ending.move ? plan : null;
       chip?.remove();
       band?.remove();
       delete document.documentElement.dataset.dragging;
@@ -154,15 +170,20 @@ export function useHandling(opts: Options) {
       if (lit) unlight(lit);
       stop.current = null;
       if (on) {
-        document.documentElement.style.userSelect = "";
+        document.documentElement.style.userSelect = was[0];
+        document.documentElement.style.webkitUserSelect = was[1];
         // The click that follows a drag must not open the tile it ended on.
-        setTimeout(() => (swallow.current = false), 0);
-        if (band && !commit) live.current.onSelect(keep);
+        if (ending.hold) {
+          window.addEventListener("pointerup", letGo, true);
+          window.addEventListener("pointerdown", letGo, true);
+        } else setTimeout(() => (swallow.current = false), 0);
+        if (ending.restore) live.current.onSelect(boxSelection(before, adding, null));
       }
       if (done) live.current.onMove(done.keys, done.dest);
     };
-    const up = () => end(true);
-    const cancel = () => end(false);
+    const up = () => end("drop");
+    const cancel = () => end("cancel");
+    const blur = () => end("blur");
     const key = (ev: KeyboardEvent) => {
       if (ev.key !== "Escape" || !on) return;
       ev.preventDefault();
@@ -174,7 +195,7 @@ export function useHandling(opts: Options) {
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", cancel);
-    window.addEventListener("blur", cancel);
+    window.addEventListener("blur", blur);
     window.addEventListener("keydown", key, true);
     window.addEventListener("scroll", schedule, true);
   };
