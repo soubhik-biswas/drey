@@ -24,7 +24,7 @@ export { Progress, ProgressRing, type ProgressTone } from "./Progress";
 export { Meter, type MeterProps, type MeterSegment, type MeterTone } from "./Meter";
 export { Avatar, AvatarStack, initials, type AvatarProps } from "./Avatar";
 export { Skeleton, SkeletonRows, LoadingLabel } from "./Skeleton";
-export { LoadingRegion, SkeletonLines, PageHeaderSkeleton, TabsSkeleton, TileGridSkeleton, TableSkeleton, FormSkeleton, CardSkeleton, type SkeletonCell } from "./Loading";
+export { LoadingRegion, SkeletonLines, PageHeaderSkeleton, TabsSkeleton, TileGridSkeleton, TableSkeleton, ListSkeleton, FormSkeleton, CardSkeleton, type SkeletonCell } from "./Loading";
 export { EmptyState, type EmptyStateProps } from "./EmptyState";
 export { GROUP_ART, type GroupTone } from "./group-tone";
 export { ToneScope, useTone } from "./ToneScope";

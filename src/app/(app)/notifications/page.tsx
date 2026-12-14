@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Button, Card, PageHeader, SkeletonRows } from "@/components/ui";
+import { Button, Card, ListSkeleton, PageHeader } from "@/components/ui";
 import { NotificationCentre, type CentreTab } from "@/components/notifications/NotificationCentre";
 import { MarkAllRead, NOTIFICATION_SETTINGS_HREF } from "@/components/notifications/NotificationBell";
 import { useRequests, useUnread } from "@/components/notifications/store";
@@ -46,7 +46,7 @@ export default function NotificationsPage() {
         }
       />
       <Card padding="none" className="overflow-hidden">
-        <Suspense fallback={<SkeletonRows rows={6} label="Loading notifications" />}>
+        <Suspense fallback={<ListSkeleton rows={6} lines={3} heading label="Loading notifications" />}>
           <Centre />
         </Suspense>
       </Card>

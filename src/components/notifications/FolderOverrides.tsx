@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { folderHref } from "@/client/format";
-import { Banner, Button, Field, Icon, IconButton, Input, Segmented, Select, Skeleton, toast } from "@/components/ui";
+import { Banner, Button, Field, Icon, IconButton, Input, LoadingRegion, Segmented, Select, Skeleton, toast } from "@/components/ui";
 import { jumpTo } from "@/client/hash";
 
 type Mode = "mute" | "always";
@@ -143,7 +143,7 @@ export function FolderOverrides({ onClose }: { onClose: () => void }) {
       )}
 
       {!rules && !loadError && (
-        <div className="mt-3 flex flex-col gap-3" aria-busy="true" aria-label="Loading folder settings">
+        <LoadingRegion label="Loading folder settings" className="mt-3 flex flex-col gap-3">
           {[0, 1].map((i) => (
             <div key={i} className="flex items-center gap-3">
               <Skeleton className="size-5 rounded-xs" />
@@ -151,7 +151,7 @@ export function FolderOverrides({ onClose }: { onClose: () => void }) {
               <Skeleton className="ml-auto h-9 w-40 rounded-md" />
             </div>
           ))}
-        </div>
+        </LoadingRegion>
       )}
 
       {rules && (

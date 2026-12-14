@@ -6,7 +6,7 @@ import { api, errorText } from "@/client/api";
 import { useCurrency } from "@/client/currency";
 import { calendarDayOffset, fileHref, folderHref, formatBytes, formatDateTime, formatEnds, formatTime, formatWhen, plural, ROLE_LABEL } from "@/client/format";
 import { riseIn } from "@/client/motion";
-import { Avatar, Badge, Banner, Button, EmptyState, Icon, SectionTitle, SkeletonRows, cn, type IconName } from "@/components/ui";
+import { Avatar, Badge, Banner, Button, EmptyState, Icon, ListSkeleton, SectionTitle, cn, type IconName } from "@/components/ui";
 import { RequestActions, type RequestOutcome } from "./RequestActions";
 import { markNotificationRead, refreshUnread, setRequests, setUnread, useUnread } from "./store";
 
@@ -603,7 +603,7 @@ export function NotificationList({ compact = false, onNavigate }: { compact?: bo
       </div>
     );
   }
-  if (!items) return <SkeletonRows rows={compact ? 4 : 6} label="Loading notifications" />;
+  if (!items) return <ListSkeleton rows={compact ? 4 : 6} lines={3} heading label="Loading notifications" />;
 
   const live = (
     <p aria-live="polite" className="sr-only">

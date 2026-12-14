@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { folderHref, formatDateTime } from "@/client/format";
-import { Banner, Button, EmptyState, Icon, IconButton, Menu, SkeletonRows } from "@/components/ui";
+import { Banner, Button, EmptyState, Icon, IconButton, Menu, TableSkeleton } from "@/components/ui";
 import { extendChoices } from "@/components/sharing/text";
 import {
   CloseRequestConfirm,
@@ -131,7 +131,16 @@ export function RequestsTable({ requests, error, onRetry, onChange }: { requests
       </Banner>
     );
   }
-  if (requests === null) return <SkeletonRows rows={3} label="Loading file requests" />;
+  if (requests === null) {
+    return (
+      <TableSkeleton
+        label="Loading file requests"
+        rows={3}
+        grid={GRID}
+        columns={[{ icon: true, lines: 2 }, { lines: 2, className: "max-xl:hidden" }, { kind: "badge", className: "max-md:hidden" }, { className: "max-md:hidden" }, { kind: "icon" }]}
+      />
+    );
+  }
   if (!requests.length) {
     return (
       <EmptyState

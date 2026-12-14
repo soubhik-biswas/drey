@@ -5,7 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { api, errorText } from "@/client/api";
 import { formatDateTime, formatWhen } from "@/client/format";
 import { riseIn } from "@/client/motion";
-import { Avatar, Badge, Banner, Button, EmptyState, SkeletonRows } from "@/components/ui";
+import { Avatar, Badge, Banner, Button, EmptyState, ListSkeleton } from "@/components/ui";
 import { RequestActions, type RequestOutcome } from "./RequestActions";
 import { refreshUnread, setRequests } from "./store";
 
@@ -97,7 +97,7 @@ export function RequestList({ compact = false, onNavigate }: { compact?: boolean
       </div>
     );
   }
-  if (!items) return <SkeletonRows rows={compact ? 3 : 4} label="Loading requests" />;
+  if (!items) return <ListSkeleton rows={compact ? 3 : 4} lines={3} label="Loading requests" />;
 
   const firstOpen = items.find((x) => !answered[x.id]);
 

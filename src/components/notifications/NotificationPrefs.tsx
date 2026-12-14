@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { formatTime } from "@/client/format";
 import { zoneLabel } from "@/client/time-zones";
-import { Banner, Button, Card, CardHeader, IconButton, Menu, Select, Skeleton, Switch, cn, toast } from "@/components/ui";
+import { Banner, Button, Card, CardHeader, IconButton, LoadingRegion, Menu, Select, Skeleton, Switch, cn, toast } from "@/components/ui";
 import { FolderOverrides } from "./FolderOverrides";
 
 type Pref = { type: string; label: string; description: string; inApp: boolean; email?: boolean; urgent?: boolean };
@@ -178,7 +178,7 @@ export function NotificationPrefs() {
         </Banner>
       )}
       {!data && !loadError && (
-        <div className="flex flex-col gap-4 py-2" aria-busy="true" aria-label="Loading notification settings">
+        <LoadingRegion label="Loading notification settings" className="flex flex-col gap-4 py-2">
           {[0, 1, 2].map((i) => (
             <div key={i} className="flex items-center gap-4">
               <div className="flex flex-1 flex-col gap-1.5">
@@ -188,7 +188,7 @@ export function NotificationPrefs() {
               <Skeleton className="h-[22px] w-9 rounded-full" />
             </div>
           ))}
-        </div>
+        </LoadingRegion>
       )}
       {data && !email && (
         <div>
