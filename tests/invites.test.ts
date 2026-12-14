@@ -110,7 +110,7 @@ describe("resending and copying an invite", () => {
 describe("an invite's own life", () => {
   it("gives a new invite seven days and shows it to the owner and the guest", async () => {
     const { owner, token } = await invited();
-    const pending = (await owner.get("/people")).data.pending[0];
+    const pending = (await owner.get("/people")).data.invites[0].access[0];
     expect(pending.invite.byEmail).toBe(false);
     expect(Math.abs(pending.invite.endsAt - (Date.now() + INVITE_LINK_MS))).toBeLessThan(60_000);
     const info = (await new Client().get(`/invites/${token}`)).data;
@@ -128,7 +128,7 @@ describe("an invite's own life", () => {
     getDb().prepare("update invite_links set expires_at = ?").run(Date.now() - 1000);
     expect((await new Client().get(`/invites/${token}`)).data).toEqual({ state: "invalid" });
     expect((await new Client().post(`/invites/${token}/accept`, { name: "Ananya Kar", password: "long-enough-pass" })).status).toBe(400);
-    expect((await owner.get("/people")).data.pending[0].invite.endsAt).toBeLessThan(Date.now());
+    expect((await owner.get("/people")).data.invites[0].access[0].invite.endsAt).toBeLessThan(Date.now());
     const copy = await owner.post(`/shares/${shareId}/invite-link`, {});
     expect((await new Client().get(`/invites/${tokenOf(copy.data.url)}`)).data.state).toBe("ok");
   });
@@ -154,6 +154,6 @@ describe("the people list", () => {
     const { owner } = await invited();
     const people = (await owner.get("/people")).data;
     expect(people.people).toHaveLength(0);
-    expect(people.pending).toHaveLength(1);
+    expect(people.invites).toHaveLength(1);
   });
 });

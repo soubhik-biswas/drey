@@ -1,10 +1,11 @@
 import { hosting } from "@/lib/hosting";
 import { parseCookies, route, str, num, type Ctx } from "../http";
 import { principalForUser, requireOwner, requireUser, type ShareRow } from "@/lib/access";
-import { getDb, now } from "@/lib/db";
+import { getDb, now, tx } from "@/lib/db";
 import { badRequest, notFound } from "@/lib/errors";
 import {
   acceptInvite,
+  ancestorShares,
   copyInviteLink,
   countLinkView,
   createShare,
@@ -15,6 +16,7 @@ import {
   linkPublicInfo,
   listShares,
   publicShare,
+  recentPeopleShares,
   sharedWith,
   stopShare,
   unlockLink,
@@ -44,10 +46,24 @@ import { findTarget } from "@/lib/share-target";
 route("GET", "/shares", (ctx) => {
   const owner = requireOwner(ctx.principal);
   const bucketId = Number(ctx.query.get("bucket")) || undefined;
+  const meta = { owner: { name: owner.name, email: owner.email }, mail: mailEnabled() };
+  if (ctx.query.has("ancestorsOf")) {
+    if (!bucketId) throw badRequest("Pick the storage first.");
+    getBucket(bucketId);
+    return { shares: ancestorShares(bucketId, str(ctx.query.get("ancestorsOf"))).map((s) => publicShare(s, ctx.origin)), ...meta };
+  }
   const target = ctx.query.has("target") ? str(ctx.query.get("target")) : undefined;
   const includeEnded = ctx.query.get("all") === "1";
-  return { shares: listShares({ bucketId, target, includeEnded }).map((s) => publicShare(s, ctx.origin)), owner: { name: owner.name, email: owner.email }, mail: mailEnabled() };
+  return { shares: listShares({ bucketId, target, includeEnded }).map((s) => publicShare(s, ctx.origin)), ...meta };
 });
+
+// Who a share is for, so Activity reads as a history per person or group.
+function whoOf(s: ShareRow): { email?: string; group?: string } | undefined {
+  if (s.group_id) return { group: (getDb().prepare("select name from people_groups where id = ?").get(s.group_id) as { name: string } | undefined)?.name ?? "Group" };
+  if (s.kind !== "user") return undefined;
+  const email = (s.user_id ? getUser(s.user_id)?.email : null) ?? s.invite_email;
+  return email ? { email } : undefined;
+}
 
 route("POST", "/shares", async (ctx) => {
   const owner = requireOwner(ctx.principal);
@@ -91,7 +107,7 @@ route("PATCH", "/shares/:id", (ctx) => {
     allowDownload: ctx.body.allowDownload === undefined ? undefined : ctx.body.allowDownload === true,
   });
   if (paused !== undefined && paused !== wasPaused) logActivity(ctx.principal, paused ? "share.pause" : "share.resume", s.bucket_id, s.target);
-  if (paused === undefined || Object.keys(ctx.body).some((k) => k !== "paused")) logActivity(ctx.principal, "share.update", s.bucket_id, s.target, { endsAt: s.ends_at, role: s.role });
+  if (paused === undefined || Object.keys(ctx.body).some((k) => k !== "paused")) logActivity(ctx.principal, "share.update", s.bucket_id, s.target, { endsAt: s.ends_at, role: s.role, ...whoOf(s) });
   return { share: publicShare({ ...s, bucket_name: getBucket(s.bucket_id).name }, ctx.origin) };
 });
 
@@ -99,7 +115,7 @@ route("DELETE", "/shares/:id", (ctx) => {
   requireOwner(ctx.principal);
   const s = getShare(Number(ctx.params.id));
   stopShare(s.id);
-  logActivity(ctx.principal, "share.stop", s.bucket_id, s.target);
+  logActivity(ctx.principal, "share.stop", s.bucket_id, s.target, whoOf(s));
   return { ok: true };
 });
 
@@ -166,20 +182,41 @@ route("POST", "/links/:token/unlock", (ctx) => {
 
 route("GET", "/people", (ctx) => {
   const owner = requireOwner(ctx.principal);
-  const users = getDb().prepare("select id, email, name, role, created_at, last_seen_at from users where role = 'guest' order by name collate nocase").all() as {
+  const d = getDb();
+  const users = d.prepare("select id, email, name, role, created_at, last_seen_at from users where role = 'guest' order by name collate nocase").all() as {
     id: number;
     email: string;
     name: string;
     created_at: number;
     last_seen_at: number | null;
   }[];
-  const shares = listShares({});
-  const pending = shares.filter((s) => s.kind === "user" && !s.user_id && !s.group_id);
-  const signIn = (id: number) => (passkeyCount(id) ? "Passkey + password" : "Password");
+  const passkeys = new Map((d.prepare("select user_id, count(*) as n from passkeys group by user_id").all() as { user_id: number; n: number }[]).map((r) => [r.user_id, r.n]));
+  const signIn = (id: number) => (passkeys.get(id) ? "Passkey + password" : "Password");
+  const memberships = d
+    .prepare("select m.user_id, g.id, g.name from people_group_members m join people_groups g on g.id = m.group_id order by g.name collate nocase")
+    .all() as { user_id: number; id: number; name: string }[];
+  const rows = recentPeopleShares();
+  const item = (s: (typeof rows)[number], via: { group: { id: number; name: string } } | null) => ({ ...publicShare(s, ctx.origin), via });
+  const live = (a: { status: string }) => a.status !== "ended" && a.status !== "stopped";
+
+  const invites = new Map<string, typeof rows>();
+  for (const s of rows) {
+    if (s.user_id || s.group_id || !s.invite_email) continue;
+    const key = s.invite_email.toLowerCase();
+    invites.set(key, [...(invites.get(key) ?? []), s]);
+  }
+
   return {
     owner: { ...publicUser(owner), lastSeenAt: owner.last_seen_at, signIn: signIn(owner.id) },
     people: users.map((u) => {
-      const mine = shares.filter((s) => s.user_id === u.id);
+      const groups = memberships.filter((m) => m.user_id === u.id).map((m) => ({ id: m.id, name: m.name }));
+      const access = [
+        ...rows.filter((s) => s.user_id === u.id).map((s) => item(s, null)),
+        ...rows.flatMap((s) => {
+          const g = s.group_id ? groups.find((x) => x.id === s.group_id) : undefined;
+          return g ? [item(s, { group: g })] : [];
+        }),
+      ];
       return {
         id: u.id,
         email: u.email,
@@ -187,12 +224,24 @@ route("GET", "/people", (ctx) => {
         createdAt: u.created_at,
         lastSeenAt: u.last_seen_at,
         signIn: signIn(u.id),
-        status: mine.length ? "active" : "no-shares",
-        shares: mine.map((s) => publicShare(s, ctx.origin)),
+        status: access.some(live) ? "active" : "no-shares",
+        groups,
+        access,
       };
     }),
-    pending: pending.map((s) => publicShare(s, ctx.origin)),
-    links: shares.filter((s) => s.kind === "link").map((s) => publicShare(s, ctx.origin)),
+    invites: [...invites]
+      .map(([email, list]) => {
+        const ends = list.filter((s) => s.ends_at > now() && s.invite_link_ends !== null).map((s) => s.invite_link_ends!);
+        return {
+          email,
+          createdAt: Math.min(...list.map((s) => s.created_at)),
+          linkEndsAt: ends.length ? Math.max(...ends) : null,
+          byEmail: mailEnabled(),
+          access: list.map((s) => item(s, null)),
+        };
+      })
+      .sort((a, b) => a.email.localeCompare(b.email)),
+    links: listShares({}).filter((s) => s.kind === "link").map((s) => publicShare(s, ctx.origin)),
   };
 });
 
@@ -210,10 +259,14 @@ route("DELETE", "/people/:id", (ctx) => {
   requireOwner(ctx.principal);
   const user = getUser(Number(ctx.params.id));
   if (!user || user.role !== "guest") throw notFound("That person isn't a guest here.");
-  destroyUserSessions(user.id);
-  getDb().prepare("update shares set stopped_at = ? where user_id = ? and stopped_at is null").run(now(), user.id);
-  getDb().prepare("delete from users where id = ?").run(user.id);
-  logActivity(ctx.principal, "people.remove", null, null, { user: user.email });
+  // Their shares go with them (on delete cascade), so each live one is written to Activity first.
+  const live = getDb().prepare("select * from shares where user_id = ? and stopped_at is null and ends_at > ?").all(user.id, now()) as ShareRow[];
+  tx(() => {
+    for (const s of live) logActivity(ctx.principal, "share.stop", s.bucket_id, s.target, { reason: "person removed", email: user.email });
+    destroyUserSessions(user.id);
+    getDb().prepare("delete from users where id = ?").run(user.id);
+    logActivity(ctx.principal, "people.remove", null, null, { user: user.email });
+  });
   return { ok: true };
 });
 

@@ -231,7 +231,7 @@ describe("groups", () => {
     expect((await dev.guest.get(`/list?bucket=${bucketId}&prefix=Wedding/`)).status).toBe(403);
 
     const people = await owner.get("/people");
-    expect(people.data.pending).toHaveLength(0);
+    expect(people.data.invites).toHaveLength(0);
     const groups = await owner.get("/groups");
     expect(groups.data.groups[0]).toMatchObject({ name: "Family", members: [{ name: "Mita Sen" }], shares: [{ target: "Wedding/" }] });
     expect(groups.data.guests).toHaveLength(2);

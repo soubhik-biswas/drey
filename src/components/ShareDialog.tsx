@@ -2,14 +2,12 @@
 
 import { useEffect, useId, useState } from "react";
 import { api, errorText } from "@/client/api";
-import { formatEnds, fromDateInput, ROLE_LABEL, ROLE_TEXT, toDateInput } from "@/client/format";
-import { deviceTimeZone, zoneLabel } from "@/client/time-zones";
+import { fromDateInput, ROLE_LABEL, ROLE_TEXT, toDateInput } from "@/client/format";
 import {
   Avatar,
   Badge,
   Banner,
   Button,
-  Chip,
   Dialog,
   DialogClose,
   Field,
@@ -31,6 +29,8 @@ import { CopyLink } from "@/components/sharing/CopyLink";
 import { PausedMark } from "@/components/sharing/PausedMark";
 import { RoleSelect, ShareManage, useShareActions } from "@/components/sharing/ShareManage";
 import { DAY, endsPhrase, isOver, lastUsed, lastUsedTitle, linkCounts, roleOf, whoOf } from "@/components/sharing/text";
+import { EndsPresets } from "@/components/sharing/AccessFields";
+import { coveredBy, coverNote } from "@/components/sharing/access-tree";
 import { RequestForm } from "@/components/requests/RequestForm";
 
 export type Share = {
@@ -61,8 +61,6 @@ export type Share = {
   invite?: { endsAt: number | null; byEmail: boolean } | null;
 };
 
-const PRESETS = [1, 7, 30, 90];
-
 // An address under /invite/ sets up a new guest; anyone who already has an account just signs in.
 function inviteMadeText(r: { url: string; emailed: boolean }): string | null {
   const fresh = r.url.includes("/invite/");
@@ -70,7 +68,37 @@ function inviteMadeText(r: { url: string; emailed: boolean }): string | null {
   return fresh ? "Email isn’t set up, so copy this link and send it yourself. It works for 7 days." : "Email isn’t set up, so tell them yourself. They sign in here:";
 }
 
-export function ShareRow({ share, onChange }: { share: Share; onChange: () => void }) {
+// Someone with access through a folder above; it's changed from that folder, so the row only reads.
+function InheritedRow({ share }: { share: Share }) {
+  const who = whoOf(share);
+  const where = share.target === "" ? `All of ${share.bucketName ?? "this storage"}` : `Through ${share.targetName}`;
+  return (
+    <li className="flex items-center gap-3 border-t border-line py-2.5 first:border-t-0">
+      {share.kind === "link" ? (
+        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-sunken text-muted">
+          <Icon name="link" size={16} />
+        </span>
+      ) : (
+        <Avatar name={who} seed={share.person?.email ?? who} size="md" decorative />
+      )}
+      <div className="min-w-0 flex-1">
+        <p className="flex flex-wrap items-center gap-x-2 font-semibold text-ink">
+          <span className="ellipsis">{who}</span>
+          {share.status === "pending" && <Badge tone="warn">Invite pending</Badge>}
+        </p>
+        <p className="text-caption font-normal text-muted">
+          <span title={`${share.bucketName ?? ""}/${share.target}`}>{where}</span> · {endsPhrase(share)}
+        </p>
+      </div>
+      <Badge>{roleOf(share.role)}</Badge>
+    </li>
+  );
+}
+
+const sameWho = (a: Share, b: Share) =>
+  a.kind === "user" && b.kind === "user" && (a.group ? a.group.id === b.group?.id : !b.group && !!a.person?.email && a.person.email.toLowerCase() === b.person?.email?.toLowerCase());
+
+export function ShareRow({ share, onChange, note }: { share: Share; onChange: () => void; note?: string }) {
   const actions = useShareActions(share, onChange);
   const [open, setOpen] = useState(false);
   const [confirmStop, setConfirmStop] = useState(false);
@@ -106,6 +134,7 @@ export function ShareRow({ share, onChange }: { share: Share; onChange: () => vo
             {bits.join(" · ")}
             <span title={lastUsedTitle(share)}> · Last used {lastUsed(share).toLowerCase()}</span>
           </p>
+          {note && <p className="text-caption font-normal text-muted">{note}</p>}
         </div>
         {stopped ? (
           <Badge>{roleOf(share.role)}</Badge>
@@ -159,6 +188,7 @@ export function ShareDialog({
   const formId = useId();
   const wide = useMediaQuery("(min-width: 768px)");
   const [shares, setShares] = useState<Share[] | null>(null);
+  const [above, setAbove] = useState<Share[]>([]);
   const [owner, setOwner] = useState<{ name: string; email: string } | null>(null);
   const [mail, setMail] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -167,7 +197,6 @@ export function ShareDialog({
   const [email, setEmail] = useState("");
   const [role, setRole] = useState("viewer");
   const [ends, setEnds] = useState(toDateInput(Date.now() + 30 * DAY));
-  const [picking, setPicking] = useState(false);
   const [more, setMore] = useState(false);
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -179,10 +208,14 @@ export function ShareDialog({
 
   const load = () => {
     setLoadError("");
-    return api<{ shares: Share[]; owner: { name: string; email: string }; mail?: boolean }>(`/shares?bucket=${bucketId}&target=${encodeURIComponent(target)}`)
-      .then((r) => (setShares(r.shares), setOwner(r.owner), setMail(r.mail !== false)))
+    return Promise.all([
+      api<{ shares: Share[]; owner: { name: string; email: string }; mail?: boolean }>(`/shares?bucket=${bucketId}&target=${encodeURIComponent(target)}`),
+      target ? api<{ shares: Share[] }>(`/shares?bucket=${bucketId}&ancestorsOf=${encodeURIComponent(target)}`) : { shares: [] },
+    ])
+      .then(([r, a]) => (setShares(r.shares), setAbove(a.shares), setOwner(r.owner), setMail(r.mail !== false)))
       .catch((err) => setLoadError(errorText(err)));
   };
+  const noteFor = (s: Share) => coverNote(s, coveredBy(above.filter((a) => sameWho(a, s)), s.bucketId, s.target))?.text;
 
   useEffect(() => {
     void load();
@@ -208,9 +241,6 @@ export function ShareDialog({
     }
   }
 
-  const presetOn = (days: number) => ends === toDateInput(Date.now() + days * DAY);
-  const custom = picking || !PRESETS.some(presetOn);
-  const tz = zoneLabel(deviceTimeZone());
   const title = (
     <span className="flex min-w-0 items-baseline gap-[0.3em]">
       <span className="shrink-0">{kind === "request" ? "Ask for files in" : "Share"}</span>
@@ -273,33 +303,7 @@ export function ShareDialog({
           {isFile && " Uploader is for folders only."}
         </p>
 
-        <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
-          <legend className="mb-2 p-0 text-small font-semibold text-ink">Access ends</legend>
-          <div className="flex flex-wrap items-center gap-2">
-            {PRESETS.map((days) => (
-              <Chip key={days} type="button" selected={!picking && presetOn(days)} onClick={() => (setPicking(false), setEnds(toDateInput(Date.now() + days * DAY)))}>
-                {days} day{days === 1 ? "" : "s"}
-              </Chip>
-            ))}
-            <Chip type="button" icon="calendar" selected={custom} onClick={() => setPicking(true)}>
-              Pick a date
-            </Chip>
-          </div>
-          {custom && (
-            <Field label="End date" labelHidden className="w-[200px] max-sm:w-full">
-              <Input type="date" required value={ends} min={toDateInput(Date.now() + DAY)} onChange={(e) => setEnds(e.target.value)} />
-            </Field>
-          )}
-          <p className="flex items-start gap-2 rounded-md bg-sunken px-3 py-2 text-small text-ink" aria-live="polite">
-            <Icon name="clock-end" size={16} className="mt-px shrink-0 text-muted" />
-            <span>
-              <span className="font-semibold">{ends ? formatEnds(fromDateInput(ends)) : "Pick an end date"}.</span>{" "}
-              <span className="text-muted">
-                Times are in {tz}. Every share ends; you can extend it any time.
-              </span>
-            </span>
-          </p>
-        </fieldset>
+        <EndsPresets ends={ends} onChange={setEnds} />
 
         <div>
           <Button type="button" variant="ghost" size="sm" icon={more ? "chev-d" : "chev-r"} aria-expanded={more} onClick={() => setMore(!more)}>
@@ -383,12 +387,27 @@ export function ShareDialog({
         </Banner>
       ) : shares === null ? (
         <SkeletonRows rows={2} label="Loading who has access" />
-      ) : shares.length ? (
-        <ul className="m-0 list-none border-t border-line p-0">
-          {shares.map((s) => (
-            <ShareRow key={s.id} share={s} onChange={load} />
-          ))}
-        </ul>
+      ) : shares.length || above.length ? (
+        <>
+          {shares.length > 0 && (
+            <ul className="m-0 list-none border-t border-line p-0">
+              {shares.map((s) => (
+                <ShareRow key={s.id} share={s} onChange={load} note={noteFor(s)} />
+              ))}
+            </ul>
+          )}
+          {above.length > 0 && (
+            <>
+              <p className="mt-4 mb-1 text-small font-semibold text-ink">Through a folder above</p>
+              <p className="mb-2 text-small text-muted">They can open this too. Change their access on the folder it comes from.</p>
+              <ul className="m-0 list-none border-t border-line p-0">
+                {above.map((s) => (
+                  <InheritedRow key={s.id} share={s} />
+                ))}
+              </ul>
+            </>
+          )}
+        </>
       ) : (
         <p className="border-t border-line pt-3 text-small text-muted">Not shared with anyone else yet.</p>
       )}

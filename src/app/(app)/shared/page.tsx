@@ -8,6 +8,7 @@ import { Badge, Banner, Button, cardClass, EmptyState, FileIcon, fileKind, Icon,
 import type { Share } from "@/components/ShareDialog";
 import { RequestUpdates } from "@/components/access/AccessInbox";
 import { endsLong, isOver, roleOf, targetLabel } from "@/components/sharing/text";
+import { coveredBy, roleRank } from "@/components/sharing/access-tree";
 
 export default function SharedWithMePage() {
   const [shares, setShares] = useState<Share[] | null>(null);
@@ -52,6 +53,8 @@ export default function SharedWithMePage() {
         <ul className="m-0 flex list-none flex-col gap-3 p-0">
           {shares.map((s) => {
             const over = isOver(s);
+            const above = over ? null : coveredBy(shares, s.bucketId, s.target, { except: s.id, above: true });
+            const role = above && roleRank(above.role) > roleRank(s.role) ? above.role : s.role;
             return (
               <li key={s.id}>
                 <Link
@@ -65,10 +68,11 @@ export default function SharedWithMePage() {
                       {over && <Badge tone="bad">Ended</Badge>}
                     </span>
                     <span className="mt-0.5 block text-caption font-normal text-muted" title={formatDateTime(s.endsAt)}>
-                      {ownerName ? `From ${ownerName}` : targetLabel(s.targetType)} · {roleOf(s.role)} · {endsLong(s)}
+                      {ownerName ? `From ${ownerName}` : targetLabel(s.targetType)} · {roleOf(role)}
+                      {role !== s.role && ` through ${above!.path ? above!.from : "everything in " + above!.from}`} · {endsLong(s)}
                       {over && ` · ask ${asker} to extend it`}
                     </span>
-                    <span className="mt-1 block text-small text-muted">{ROLE_TEXT[s.role]}</span>
+                    <span className="mt-1 block text-small text-muted">{ROLE_TEXT[role]}</span>
                     {s.message && (
                       <span className="mt-2 block border-l-2 border-line-strong pl-3 text-small text-ink">“{s.message}”</span>
                     )}

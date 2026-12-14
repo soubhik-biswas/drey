@@ -85,9 +85,12 @@ export type InviteLinkResult = { url: string; endsAt: number | null; emailed: bo
 
 const until = (endsAt: number, now: number) => formatWhen(endsAt, { style: "sentence", now });
 
-export function inviteLife(share: Share, now = Date.now()): string {
-  const ends = share.invite?.endsAt;
+export function inviteLinkLife(ends: number | null | undefined, now = Date.now()): string {
   return ends && ends > now ? `Invite link works until ${until(ends, now)}` : "Invite link has run out";
+}
+
+export function inviteLife(share: Share, now = Date.now()): string {
+  return inviteLinkLife(share.invite?.endsAt, now);
 }
 
 // Never says "send" or "sent" unless this Drey can really email.

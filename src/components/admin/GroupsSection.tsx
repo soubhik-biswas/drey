@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { api, errorText } from "@/client/api";
 import { formatEnds, ROLE_LABEL, ROLE_TEXT } from "@/client/format";
+import { AccessRow } from "@/components/sharing/AccessTree";
+import { readablePath } from "@/components/sharing/folder-choice";
 import { jumpTo } from "@/client/hash";
 import type { Share } from "@/components/ShareDialog";
 import { FolderChoice } from "@/components/sharing/FolderChoice";
@@ -14,7 +16,6 @@ import {
   Checkbox,
   EmptyState,
   Field,
-  Icon,
   IconButton,
   InlinePanel,
   Input,
@@ -227,6 +228,7 @@ function GroupCard({ group, data, onChange }: { group: Group; data: Data; onChan
   const [members, setMembers] = useState(group.members.map((m) => m.id));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
+  const items = group.shares.map((s) => ({ ...s, via: null }));
 
   const run = async (id: string, fn: () => Promise<void>) => {
     setBusy(id);
@@ -277,34 +279,11 @@ function GroupCard({ group, data, onChange }: { group: Group; data: Data; onChan
         {group.members.length} {group.members.length === 1 ? "person" : "people"} · shares with this group reach everyone in it
       </p>
 
-      {group.shares.length > 0 && (
+      {items.length > 0 && (
         <ul className="mt-3 flex flex-col">
-          {group.shares.map((s) => (
-            <li key={s.id} className="flex items-center gap-3 border-t border-line py-2.5">
-              <span className="grid size-8 shrink-0 place-items-center rounded-sm bg-selected text-link">
-                <Icon name={s.targetType === "file" ? "file" : "folder"} size={16} />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block font-semibold text-ink ellipsis" title={`${s.bucketName}/${s.target}`}>
-                  {s.targetName}
-                </span>
-                <span className="block text-caption font-normal text-muted">
-                  {ROLE_LABEL[s.role] ?? s.role} · {formatEnds(s.endsAt)}
-                </span>
-              </span>
-              <IconButton
-                icon="link-off"
-                label={`End sharing ${s.targetName} with ${group.name}`}
-                dense
-                loading={busy === "stop" + s.id}
-                onClick={() =>
-                  void run("stop" + s.id, async () => {
-                    await api(`/shares/${s.id}`, { method: "DELETE", body: {} });
-                    toast.ok(`Stopped sharing ${s.targetName}`);
-                    onChange();
-                  })
-                }
-              />
+          {items.map((s) => (
+            <li key={s.id} className="border-t border-line">
+              <AccessRow item={s} label={s.target ? readablePath(s.target) : `Everything in ${s.bucketName ?? "this storage"}`} all={items} who={group.name} onChange={onChange} />
             </li>
           ))}
         </ul>
@@ -397,7 +376,7 @@ function GroupCard({ group, data, onChange }: { group: Group; data: Data; onChan
   );
 }
 
-export function GroupsSection({ version }: { version: number }) {
+export function GroupsSection({ version, onChange }: { version: number; onChange?: () => void }) {
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState("");
   const [creating, setCreating] = useState(false);
@@ -406,6 +385,8 @@ export function GroupsSection({ version }: { version: number }) {
       (d) => (setData(d), setError("")),
       (e) => setError(errorText(e)),
     );
+  // Group shares and members show up on each person in People, so that list reloads too.
+  const changed = () => (void load(), onChange?.());
   useEffect(() => {
     void load();
   }, [version]);
@@ -450,7 +431,7 @@ export function GroupsSection({ version }: { version: number }) {
           onDone={(g) => {
             setCreating(false);
             toast.ok(`Made ${g.name}`);
-            void load();
+            changed();
           }}
         />
       )}
@@ -460,7 +441,7 @@ export function GroupsSection({ version }: { version: number }) {
       {data && data.groups.length > 0 && (
         <div className="grid gap-4 md:grid-cols-2">
           {data.groups.map((g) => (
-            <GroupCard key={g.id + ":" + g.members.length + ":" + g.shares.length + ":" + g.name} group={g} data={data} onChange={() => void load()} />
+            <GroupCard key={g.id + ":" + g.members.length + ":" + g.shares.length + ":" + g.name} group={g} data={data} onChange={changed} />
           ))}
         </div>
       )}

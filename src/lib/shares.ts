@@ -118,7 +118,7 @@ export async function createShare(owner: User, input: CreateShareInput, origin: 
   let shareId: number;
   if (existing) {
     shareId = existing.id;
-    d.prepare("update shares set role = ?, ends_at = ?, message = coalesce(?, message) where id = ?").run(role, endsAt, message, existing.id);
+    d.prepare("update shares set role = ?, ends_at = ?, reminded_at = null, ended_sent_at = null, message = coalesce(?, message) where id = ?").run(role, endsAt, message, existing.id);
     if (!existing.user_id) inviteToken = issueInviteLink(existing.id);
   } else {
     const r = d
@@ -172,7 +172,9 @@ export function shareStatus(s: ShareRow, at = now()): ShareStatus {
   return "active";
 }
 
-export function publicShare(s: ShareRow & { bucket_name?: string; user_name?: string | null; user_email?: string | null; group_name?: string | null }, origin: string) {
+type ShareListRow = ShareRow & { bucket_name?: string; user_name?: string | null; user_email?: string | null; group_name?: string | null; invite_link_ends?: number | null };
+
+export function publicShare(s: ShareListRow, origin: string) {
   return {
     id: s.id,
     bucketId: s.bucket_id,
@@ -198,7 +200,7 @@ export function publicShare(s: ShareRow & { bucket_name?: string; user_name?: st
     message: s.message,
     url: s.kind === "link" && s.link_token ? linkUrl(origin, s.link_token) : null,
     person: s.kind !== "user" ? null : s.group_id ? { id: null, name: s.group_name ?? "Group", email: null } : { id: s.user_id, name: s.user_name ?? null, email: s.user_email ?? s.invite_email },
-    invite: s.kind === "user" && !s.user_id && !s.group_id && s.invite_email ? { endsAt: inviteLinkEndsAt(s), byEmail: mailEnabled() } : null,
+    invite: s.kind === "user" && !s.user_id && !s.group_id && s.invite_email ? { endsAt: s.invite_link_ends !== undefined ? s.invite_link_ends : inviteLinkEndsAt(s), byEmail: mailEnabled() } : null,
     group: s.group_id ? { id: s.group_id, name: s.group_name ?? "Group" } : null,
   };
 }
@@ -217,6 +219,25 @@ export function listShares(filter: { bucketId?: number; target?: string; userId?
        ${where.length ? "where " + where.join(" and ") : ""} order by s.ends_at`,
     )
     .all(...args) as (ShareRow & { bucket_name: string; user_name: string | null; user_email: string | null; group_name: string | null })[];
+}
+
+export const RECENTLY_ENDED_MS = 30 * 86400_000;
+
+// Person-to-person shares, live or ended within the last 30 days so they can still be extended, with each invite link's end in the same query.
+export function recentPeopleShares() {
+  const rows = getDb()
+    .prepare(
+      `select s.*, b.name as bucket_name, u.name as user_name, u.email as user_email, g.name as group_name, il.ends as invite_link_ends from shares s
+       join buckets b on b.id = s.bucket_id left join users u on u.id = s.user_id left join people_groups g on g.id = s.group_id
+       left join (select share_id, max(expires_at) as ends from invite_links where replaced_at is null group by share_id) il on il.share_id = s.id
+       where s.kind = 'user' and s.stopped_at is null and s.ends_at > ? order by b.name collate nocase, s.target, s.id`,
+    )
+    .all(now() - RECENTLY_ENDED_MS) as (ShareRow & { bucket_name: string; user_name: string | null; user_email: string | null; group_name: string | null; invite_link_ends: number | null })[];
+  return rows.map((r) => ({ ...r, invite_link_ends: r.invite_link_ends === null ? null : Math.min(r.invite_link_ends, r.ends_at) }));
+}
+
+export function ancestorShares(bucketId: number, target: string) {
+  return listShares({ bucketId }).filter((s) => s.target !== target && !isPaused(s) && (s.target_type === "bucket" || (s.target_type === "folder" && target.startsWith(s.target))));
 }
 
 export function endingSoonCount(): number {

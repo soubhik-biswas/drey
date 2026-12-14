@@ -1,12 +1,13 @@
 import { getDb, now, tx } from "./db";
 import { badRequest, conflict, notFound } from "./errors";
-import { dreyName, type User } from "./auth";
+import { dreyName, getOwner, type User } from "./auth";
 import { getBucket } from "./buckets";
 import { sendMail } from "./mail";
 import { formatInZone } from "./settings";
 import { publicUrl } from "./config";
 import { getShare, listShares, publicShare, targetLabel, targetTypeOf, validateEndsAt, validateRole } from "./shares";
-import type { ShareRow } from "./access";
+import { principalForUser, type ShareRow } from "./access";
+import { logActivity } from "./activity";
 
 export type GroupRow = { id: number; name: string; created_at: number };
 
@@ -73,8 +74,11 @@ export function updateGroup(id: number, patch: { name?: unknown; members?: unkno
 
 export function deleteGroup(id: number) {
   const g = getGroup(id);
+  const owner = getOwner();
+  const live = getDb().prepare("select * from shares where group_id = ? and stopped_at is null and ends_at > ?").all(g.id, now()) as ShareRow[];
+  // The group's shares go with it (on delete cascade), so each live one is written to Activity first.
   tx(() => {
-    getDb().prepare("update shares set stopped_at = ? where group_id = ? and stopped_at is null").run(now(), g.id);
+    for (const s of live) logActivity(owner ? principalForUser(owner) : null, "share.stop", s.bucket_id, s.target, { reason: "group deleted", group: g.name });
     getDb().prepare("delete from people_groups where id = ?").run(g.id);
   });
   return g;
@@ -89,11 +93,14 @@ export function groupMembers(groupId: number) {
 export function listGroups(origin: string) {
   const groups = getDb().prepare("select * from people_groups order by name collate nocase").all() as GroupRow[];
   const shares = listShares({}).filter((s) => s.group_id);
+  const members = getDb()
+    .prepare("select m.group_id, u.id, u.name, u.email from people_group_members m join users u on u.id = m.user_id order by u.name collate nocase")
+    .all() as { group_id: number; id: number; name: string; email: string }[];
   return groups.map((g) => ({
     id: g.id,
     name: g.name,
     createdAt: g.created_at,
-    members: groupMembers(g.id).map((m) => ({ id: m.id, name: m.name, email: m.email })),
+    members: members.filter((m) => m.group_id === g.id).map((m) => ({ id: m.id, name: m.name, email: m.email })),
     shares: shares.filter((s) => s.group_id === g.id).map((s) => publicShare(s, origin)),
   }));
 }

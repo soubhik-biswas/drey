@@ -1,13 +1,12 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { api, errorText } from "@/client/api";
-import { formatDate, formatDateTime, formatEnds, plural, ROLE_LABEL } from "@/client/format";
+import { formatDate, formatDateTime, plural } from "@/client/format";
 import { ShareDialog, type Share } from "@/components/ShareDialog";
 import { CopyLink } from "@/components/sharing/CopyLink";
-import { inviteLife, inviteLinkText, inviteLinkTitle, type InviteLinkResult } from "@/components/sharing/text";
+import { inviteLinkLife, inviteLinkText, inviteLinkTitle, isOver, type InviteLinkResult } from "@/components/sharing/text";
 import {
   Avatar,
   Badge,
@@ -15,11 +14,8 @@ import {
   Button,
   EmptyState,
   Fab,
-  Field,
-  Icon,
   InlinePanel,
   PageHeader,
-  Select,
   SkeletonRows,
   Table,
   TableCell,
@@ -29,14 +25,21 @@ import {
   toast,
   useWideScreen,
 } from "@/components/ui";
-import { PathText } from "@/components/admin/PathText";
 import { exitRows, seenLabel } from "@/components/admin/rows";
 import { GroupsSection } from "@/components/admin/GroupsSection";
 import { FolderChoice } from "@/components/sharing/FolderChoice";
 import { folderName } from "@/components/sharing/folder-choice";
+import { StorageField, useBuckets } from "@/components/sharing/AccessFields";
+import { AccessTree } from "@/components/sharing/AccessTree";
+import { GiveAccess } from "@/components/sharing/GiveAccess";
+import type { AccessItem } from "@/components/sharing/access-tree";
 
-type Person = { id: number; email: string; name: string; createdAt: number; lastSeenAt: number | null; signIn: string; status: string; shares: Share[] };
-type Data = { owner: { name: string; email: string; lastSeenAt: number | null; signIn: string }; people: Person[]; pending: Share[]; links: Share[] };
+type Group = { id: number; name: string };
+type Person = { id: number; email: string; name: string; createdAt: number; lastSeenAt: number | null; signIn: string; status: string; groups: Group[]; access: AccessItem[] };
+type Invite = { email: string; createdAt: number; linkEndsAt: number | null; byEmail: boolean; access: AccessItem[] };
+type Data = { owner: { name: string; email: string; lastSeenAt: number | null; signIn: string }; people: Person[]; invites: Invite[]; links: Share[] };
+
+const liveOf = (items: AccessItem[]) => items.filter((a) => !isOver(a));
 
 const COLUMNS = "minmax(0,1fr) 150px 90px 160px 130px 112px";
 const TABLET_COLUMNS = "minmax(0,1fr) 110px 130px 112px";
@@ -45,24 +48,13 @@ const TABLET_GRID = "md:max-xl:grid-cols-(--cols-md)";
 const TABLET_HIDE = "md:max-xl:hidden";
 
 function InviteGuest({ onDone }: { onDone: () => void }) {
-  const [buckets, setBuckets] = useState<{ id: number; name: string }[] | null>(null);
-  const [listError, setListError] = useState("");
-  const [bucket, setBucket] = useState<number | null>(null);
+  const storage = useBuckets();
+  const [picked, setPicked] = useState<number | null>(null);
   const [choice, setChoice] = useState<string | null>("");
   const [target, setTarget] = useState<string | null>(null);
-  const loadBuckets = () => {
-    setListError("");
-    api<{ buckets: { id: number; name: string }[] }>("/buckets").then(
-      (r) => (setBuckets(r.buckets), setBucket((b) => b ?? r.buckets[0]?.id ?? null)),
-      (e) => setListError(errorText(e)),
-    );
-  };
-  useEffect(() => {
-    loadBuckets();
-  }, []);
-  const storageName = buckets?.find((b) => b.id === bucket)?.name ?? "";
+  const bucket = picked ?? storage.buckets?.[0]?.id ?? null;
+  const storageName = storage.buckets?.find((b) => b.id === bucket)?.name ?? "";
   if (target !== null && bucket) return <ShareDialog bucketId={bucket} target={target} targetName={folderName(target, storageName)} onClose={onDone} />;
-  const none = buckets !== null && buckets.length === 0;
   return (
     <form
       className="mb-6"
@@ -88,34 +80,7 @@ function InviteGuest({ onDone }: { onDone: () => void }) {
         }
       >
         <div className="grid gap-4 md:grid-cols-[minmax(0,240px)_minmax(0,1fr)]">
-          <Field
-            label="Storage"
-            error={listError ? `Couldn't load your storage. ${listError}` : undefined}
-            fix={
-              listError && (
-                <Button type="button" size="sm" variant="ghost" icon="refresh" onClick={loadBuckets}>
-                  Try again
-                </Button>
-              )
-            }
-            hint={
-              none ? (
-                <>
-                  Nothing connected yet. <Link href="/settings/storage/connect">Add storage</Link> first.
-                </>
-              ) : undefined
-            }
-          >
-            <Select block value={bucket ?? ""} disabled={!buckets?.length} onChange={(e) => (setBucket(Number(e.target.value)), setChoice(""))}>
-              {buckets === null && <option value="">{listError ? "Not loaded" : "Loading storage…"}</option>}
-              {none && <option value="">No storage yet</option>}
-              {buckets?.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name}
-                </option>
-              ))}
-            </Select>
-          </Field>
+          <StorageField {...storage} value={bucket} onChange={(id) => (setPicked(id), setChoice(""))} />
           <FolderChoice key={bucket ?? 0} bucketId={bucket} storageName={storageName} value={choice} onChange={setChoice} />
         </div>
       </InlinePanel>
@@ -127,12 +92,14 @@ function OwnerBadge() {
   return <span className="inline-flex h-[22px] items-center rounded-full bg-ink px-2 text-caption font-semibold text-paper">Owner</span>;
 }
 
-function PersonCell({ name, email, extra, tabletExtra }: { name: string; email: string; extra?: React.ReactNode; tabletExtra?: React.ReactNode }) {
+function PersonCell({ name, email, extra, tabletExtra, wrap }: { name: string; email: string; extra?: React.ReactNode; tabletExtra?: React.ReactNode; wrap?: boolean }) {
   return (
     <span className="flex min-w-0 items-center gap-3">
       <Avatar name={name || email} seed={email} size="md" decorative />
       <span className="flex min-w-0 flex-col">
-        <span className="font-semibold text-ink ellipsis">{name || email}</span>
+        <span className={wrap ? "font-semibold text-ink [overflow-wrap:anywhere]" : "font-semibold text-ink ellipsis"} title={name || email}>
+          {name || email}
+        </span>
         {name && <span className="text-caption font-normal text-muted ellipsis">{email}</span>}
         {extra && <span className="mt-0.5 text-caption font-normal text-muted md:hidden">{extra}</span>}
         {tabletExtra && <span className="mt-0.5 hidden text-caption font-normal text-muted ellipsis md:max-xl:block">{tabletExtra}</span>}
@@ -146,9 +113,10 @@ export default function PeoplePage() {
   const [error, setError] = useState<{ message: string; retry: () => void } | null>(null);
   const [inviting, setInviting] = useState(false);
   const [reset, setReset] = useState<{ id: number; url: string; emailed: boolean } | null>(null);
-  const [resent, setResent] = useState<Record<number, InviteLinkResult>>({});
+  const [resent, setResent] = useState<Record<string, InviteLinkResult>>({});
   const [confirm, setConfirm] = useState<number | null>(null);
-  const [open, setOpen] = useState<number | null>(null);
+  const [cancelling, setCancelling] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const tableRef = useRef<HTMLDivElement>(null);
   const load = () =>
@@ -172,6 +140,8 @@ export default function PeoplePage() {
     }
   };
 
+  const toggle = (key: string) => (setOpen(open === key ? null : key), setConfirm(null), setCancelling(null));
+
   const removePerson = (p: Person) =>
     act("remove" + p.id, async () => {
       await api(`/people/${p.id}`, { method: "DELETE", body: {} });
@@ -188,8 +158,31 @@ export default function PeoplePage() {
       );
     });
 
+  const cancelInvite = (inv: Invite) =>
+    act("cancel" + inv.email, async () => {
+      for (const a of inv.access) await api(`/shares/${a.id}`, { method: "DELETE", body: {} });
+      setCancelling(null);
+      setOpen(null);
+      toast.ok(`Cancelled the invite for ${inv.email}`);
+      exitRows(
+        tableRef.current,
+        (el) => el.dataset.exitRow === "i:" + inv.email,
+        () => {
+          flushSync(() => setData((d) => (d ? { ...d, invites: d.invites.filter((x) => x.email !== inv.email) } : d)));
+          void load();
+        },
+      );
+    });
+
+  const inviteLink = (inv: Invite, shareId: number, resend: boolean) =>
+    act((resend ? "resend" : "copy") + inv.email, async () => {
+      const r = await api<{ url: string; endsAt: number | null; emailed?: boolean }>(`/shares/${shareId}/${resend ? "resend" : "invite-link"}`, { body: {} });
+      setResent((prev) => ({ ...prev, [inv.email]: { url: r.url, endsAt: r.endsAt, emailed: !!r.emailed, replaced: resend } }));
+      void load();
+    });
+
   const total = data ? 1 + data.people.length : 0;
-  const nobody = data && !data.people.length && !data.pending.length;
+  const nobody = data && !data.people.length && !data.invites.length;
   const wide = useWideScreen();
 
   return (
@@ -213,7 +206,7 @@ export default function PeoplePage() {
         <dl className="mb-4 flex flex-wrap gap-x-6 gap-y-1 text-small text-muted">
           {[
             ["Guests", data.people.length],
-            ["Waiting to accept", data.pending.length],
+            ["Waiting to accept", data.invites.length],
             ["Active links", data.links.filter((l) => l.status !== "paused").length],
           ].map(([label, n]) => (
             <div key={label} className="flex items-baseline gap-1.5">
@@ -284,19 +277,24 @@ export default function PeoplePage() {
             </TableRow>
 
             {data.people.map((p) => {
-              const expanded = open === p.id;
+              const key = "u" + p.id;
+              const expanded = open === key;
+              const who = p.name || p.email;
               const seen = p.lastSeenAt ? seenLabel(p.lastSeenAt) : "Never";
               const status = p.status === "active" ? "Guest" : "No active shares";
-              const shareCount = `${p.shares.length} ${p.shares.length === 1 ? "share" : "shares"}`;
+              const live = liveOf(p.access).length;
+              const own = liveOf(p.access).filter((a) => !a.via).length;
+              const shareCount = plural(live, "share");
+              const groups = p.groups.map((g) => g.name).join(", ");
               return (
-                <div key={p.id} data-exit-row={"u" + p.id}>
+                <div key={p.id} data-exit-row={key}>
                   <TableRow columns={COLUMNS} phoneColumns={PHONE_COLUMNS} selected={expanded} className={`py-2.5 ${TABLET_GRID}`}>
                     <TableCell>
                       <PersonCell name={p.name} email={p.email} extra={`${status} · ${shareCount} · Seen ${seen.toLowerCase()}`} tabletExtra={`${shareCount} · ${p.signIn}`} />
                     </TableCell>
                     <TableCell hideOnPhone>{p.status === "active" ? <span className="text-ink">Guest</span> : <span className="text-muted">No active shares</span>}</TableCell>
                     <TableCell hideOnPhone muted className={TABLET_HIDE}>
-                      {p.shares.length}
+                      {live}
                     </TableCell>
                     <TableCell hideOnPhone muted>
                       <span title={p.lastSeenAt ? formatDateTime(p.lastSeenAt) : undefined}>{seen}</span>
@@ -305,31 +303,28 @@ export default function PeoplePage() {
                       {p.signIn}
                     </TableCell>
                     <TableCell align="end">
-                      <Button size="sm" iconEnd={expanded ? "chev-d" : "chev-r"} aria-expanded={expanded} aria-controls={`person-${p.id}`} onClick={() => (setOpen(expanded ? null : p.id), setConfirm(null))}>
+                      <Button size="sm" iconEnd={expanded ? "chev-d" : "chev-r"} aria-expanded={expanded} aria-controls={`person-${p.id}`} onClick={() => toggle(key)}>
                         Manage
                       </Button>
                     </TableCell>
                   </TableRow>
                   {expanded && (
-                    <div role="row" id={`person-${p.id}`} className="border-t border-line bg-paper px-4 py-4 motion-safe:animate-rise-in">
-                      <div role="cell" className="flex flex-col gap-4">
-                        <div>
+                    <div role="row" id={`person-${p.id}`} className="border-t border-line bg-paper px-4 py-4 motion-safe:animate-rise-in max-sm:px-3">
+                      <div role="cell" className="flex flex-col gap-5">
+                        <section aria-label={`What ${who} can open`}>
                           <p className="mb-2 text-label tracking-[0.06em] text-muted uppercase">What {p.name || "they"} can open</p>
-                          {p.shares.length ? (
-                            <ul className="flex flex-col gap-1.5">
-                              {p.shares.map((s) => (
-                                <li key={s.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-small">
-                                  <Icon name={s.targetType === "file" ? "file" : "folder"} size={16} className="text-muted" />
-                                  <PathText path={`${s.bucketName}/${s.target}`} className="min-w-0 text-ink" />
-                                  <Badge tone="link">{ROLE_LABEL[s.role] ?? s.role}</Badge>
-                                  <span className="text-muted">{formatEnds(s.endsAt)}</span>
-                                </li>
-                              ))}
-                            </ul>
-                          ) : (
-                            <p className="text-small text-muted">Nothing shared with them right now.</p>
+                          {p.access.length ? <AccessTree items={p.access} onChange={() => void load()} who={who} /> : <p className="text-small text-muted">Nothing shared with them right now.</p>}
+                          {groups && (
+                            <p className="mt-3 text-small text-muted">
+                              In {groups}.{" "}
+                              <a href="#groups" className="hit-area rounded-xs font-semibold text-link underline underline-offset-2">
+                                Groups
+                              </a>
+                            </p>
                           )}
-                        </div>
+                        </section>
+
+                        <GiveAccess email={p.email} who={who} access={p.access} onDone={() => void load()} />
 
                         {reset?.id === p.id && (
                           <Banner tone={reset.emailed ? "ok" : "info"} title={reset.emailed ? "Reset link emailed" : "Email isn't set up"}>
@@ -341,8 +336,8 @@ export default function PeoplePage() {
                         {confirm === p.id ? (
                           <InlinePanel
                             tone="bad"
-                            title={`Remove ${p.name || p.email}?`}
-                            description={`${p.shares.length ? `Their ${p.shares.length} ${p.shares.length === 1 ? "share ends" : "shares end"} and they` : "They"}'re signed out straight away. Files they added stay in your storage.`}
+                            title={`Remove ${who}?`}
+                            description={`${own ? `Their ${own} ${own === 1 ? "share ends" : "shares end"} and they` : "They"}'re signed out straight away.${groups ? ` They leave ${groups}.` : ""} Files they added stay in your storage.`}
                             footer={
                               <>
                                 <Button type="button" onClick={() => setConfirm(null)}>
@@ -365,11 +360,6 @@ export default function PeoplePage() {
                             >
                               Send reset link
                             </Button>
-                            {!p.shares.length && (
-                              <Button size="sm" icon="share" href="/library">
-                                Share something
-                              </Button>
-                            )}
                             <Button type="button" size="sm" variant="ghost" icon="trash" className="sm:ml-auto" onClick={() => setConfirm(p.id)}>
                               Remove…
                             </Button>
@@ -382,91 +372,103 @@ export default function PeoplePage() {
               );
             })}
 
-            {data.pending.map((s) => (
-              <div key={"p" + s.id} data-exit-row={"p" + s.id}>
-                <TableRow columns={COLUMNS} phoneColumns={PHONE_COLUMNS} className={`py-2.5 ${TABLET_GRID}`}>
-                  <TableCell>
-                    <PersonCell
-                      name=""
-                      email={s.person?.email ?? ""}
-                      extra={
-                        <>
-                          Invited {formatDate(s.createdAt)} · <PathText path={`${s.bucketName}/${s.target}`} />
-                        </>
-                      }
-                    />
-                    <span className="mt-1 hidden pl-11 text-caption text-muted md:block">
-                      <PathText path={`${s.bucketName}/${s.target}`} />
-                    </span>
-                  </TableCell>
-                  <TableCell hideOnPhone>
-                    <span className="flex flex-col items-start gap-0.5">
-                      <Badge tone="warn">Invited</Badge>
-                      <span className="text-caption text-muted" title={`Invited ${formatDateTime(s.createdAt)}`}>
-                        {inviteLife(s)}
+            {data.invites.map((inv, i) => {
+              const key = "i:" + inv.email;
+              const expanded = open === key;
+              const live = liveOf(inv.access);
+              const newest = live.reduce<AccessItem | null>((a, b) => (!a || b.createdAt > a.createdAt ? b : a), null);
+              const shareCount = plural(live.length, "share");
+              const life = live.length ? inviteLinkLife(inv.linkEndsAt) : "Everything shared has ended";
+              return (
+                <div key={key} data-exit-row={key}>
+                  <TableRow columns={COLUMNS} phoneColumns={PHONE_COLUMNS} selected={expanded} className={`py-2.5 ${TABLET_GRID}`}>
+                    <TableCell>
+                      <PersonCell name="" email={inv.email} wrap extra={`Invited ${formatDate(inv.createdAt)} · ${shareCount}`} tabletExtra={`Invited · ${shareCount}`} />
+                    </TableCell>
+                    <TableCell hideOnPhone>
+                      <span className="flex flex-col items-start gap-0.5">
+                        <Badge tone="warn">Invited</Badge>
+                        <span className="text-caption text-muted" title={`Invited ${formatDateTime(inv.createdAt)}`}>
+                          {life}
+                        </span>
                       </span>
-                    </span>
-                  </TableCell>
-                  <TableCell hideOnPhone muted className={TABLET_HIDE}>
-                    1
-                  </TableCell>
-                  <TableCell hideOnPhone muted>
-                    —
-                  </TableCell>
-                  <TableCell hideOnPhone muted className={TABLET_HIDE}>
-                    —
-                  </TableCell>
-                  <TableCell align="end">
-                    <span className="flex flex-wrap justify-end gap-2">
-                      <Button
-                        type="button"
-                        size="sm"
-                        icon="copy"
-                        aria-label={`Copy invite link for ${s.person?.email ?? "this invite"}`}
-                        loading={busy === "copy" + s.id}
-                        onClick={() =>
-                          act("copy" + s.id, async () => {
-                            const r = await api<{ url: string; endsAt: number | null }>(`/shares/${s.id}/invite-link`, { body: {} });
-                            setResent((prev) => ({ ...prev, [s.id]: { url: r.url, endsAt: r.endsAt, emailed: false, replaced: false } }));
-                            void load();
-                          })
-                        }
-                      >
-                        Copy link
+                    </TableCell>
+                    <TableCell hideOnPhone muted className={TABLET_HIDE}>
+                      {live.length}
+                    </TableCell>
+                    <TableCell hideOnPhone muted>
+                      —
+                    </TableCell>
+                    <TableCell hideOnPhone muted className={TABLET_HIDE}>
+                      —
+                    </TableCell>
+                    <TableCell align="end">
+                      <Button size="sm" iconEnd={expanded ? "chev-d" : "chev-r"} aria-expanded={expanded} aria-controls={`invite-${i}`} aria-label={`Manage the invite for ${inv.email}`} onClick={() => toggle(key)}>
+                        Manage
                       </Button>
-                      {s.invite?.byEmail && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          icon="send"
-                          aria-label={`Resend the invite to ${s.person?.email ?? "this person"}`}
-                          loading={busy === "resend" + s.id}
-                          onClick={() =>
-                            act("resend" + s.id, async () => {
-                              const r = await api<{ emailed: boolean; url: string; endsAt: number | null }>(`/shares/${s.id}/resend`, { body: {} });
-                              setResent((prev) => ({ ...prev, [s.id]: { url: r.url, endsAt: r.endsAt, emailed: r.emailed, replaced: true } }));
-                              void load();
-                            })
-                          }
-                        >
-                          Resend
-                        </Button>
-                      )}
-                    </span>
-                  </TableCell>
-                </TableRow>
-                {resent[s.id] && (
-                  <div role="row" className="border-t border-line bg-paper px-4 py-3 motion-safe:animate-rise-in">
-                    <div role="cell">
-                      <Banner tone={resent[s.id].emailed ? "ok" : "info"} title={inviteLinkTitle(resent[s.id])}>
-                        <span className="mb-2 block">{inviteLinkText(resent[s.id])}</span>
-                        <CopyLink url={resent[s.id].url} label="Invite link" title={s.targetName} />
-                      </Banner>
+                    </TableCell>
+                  </TableRow>
+                  {expanded && (
+                    <div role="row" id={`invite-${i}`} className="border-t border-line bg-paper px-4 py-4 motion-safe:animate-rise-in max-sm:px-3">
+                      <div role="cell" className="flex flex-col gap-5">
+                        <section aria-label={`What ${inv.email} gets`}>
+                          <p className="mb-2 text-label tracking-[0.06em] text-muted uppercase">What they get when they accept</p>
+                          {inv.access.length ? <AccessTree items={inv.access} onChange={() => void load()} who={inv.email} invite /> : <p className="text-small text-muted">Nothing shared with them right now.</p>}
+                          <p className="mt-3 text-small text-muted">{life}.</p>
+                        </section>
+
+                        {resent[inv.email] && (
+                          <Banner tone={resent[inv.email].emailed ? "ok" : "info"} title={inviteLinkTitle(resent[inv.email])}>
+                            <span className="mb-2 block">{inviteLinkText(resent[inv.email])}</span>
+                            <CopyLink url={resent[inv.email].url} label="Invite link" title={`Invite for ${inv.email}`} />
+                          </Banner>
+                        )}
+
+                        <GiveAccess email={inv.email} who={inv.email} access={inv.access} onDone={() => void load()} />
+
+                        {cancelling === inv.email ? (
+                          <InlinePanel
+                            tone="bad"
+                            title={`Cancel the invite for ${inv.email}?`}
+                            description="Their invite links stop working and nothing stays shared with them."
+                            footer={
+                              <>
+                                <Button type="button" onClick={() => setCancelling(null)}>
+                                  Keep the invite
+                                </Button>
+                                <Button type="button" variant="danger" icon="trash" loading={busy === "cancel" + inv.email} onClick={() => cancelInvite(inv)}>
+                                  {busy === "cancel" + inv.email ? "Cancelling" : "Cancel invite"}
+                                </Button>
+                              </>
+                            }
+                          />
+                        ) : (
+                          <div className="flex flex-wrap items-center gap-2 max-sm:flex-col max-sm:items-stretch">
+                            {newest ? (
+                              <>
+                                <Button type="button" size="sm" icon="copy" loading={busy === "copy" + inv.email} onClick={() => inviteLink(inv, newest.id, false)}>
+                                  Copy invite link
+                                </Button>
+                                {inv.byEmail && (
+                                  <Button type="button" size="sm" icon="send" loading={busy === "resend" + inv.email} onClick={() => inviteLink(inv, newest.id, true)}>
+                                    Resend invite
+                                  </Button>
+                                )}
+                              </>
+                            ) : (
+                              <p className="text-small text-muted">Extend something above to send the invite again.</p>
+                            )}
+                            <Button type="button" size="sm" variant="ghost" icon="trash" className="sm:ml-auto" onClick={() => setCancelling(inv.email)}>
+                              Cancel invite…
+                            </Button>
+                          </div>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                )}
-              </div>
-            ))}
+                  )}
+                </div>
+              );
+            })}
           </Table>
         </div>
       )}
@@ -484,7 +486,7 @@ export default function PeoplePage() {
 
       <p className="mt-4 text-small text-muted">Removing a guest ends their shares and signs them out. Files they added stay in your storage.</p>
 
-      <GroupsSection version={data?.people.length ?? 0} />
+      <GroupsSection version={data?.people.length ?? 0} onChange={() => void load()} />
     </div>
   );
 }

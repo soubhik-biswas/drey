@@ -13,6 +13,12 @@ export type ShareActions = ReturnType<typeof useShareActions>;
 
 export function useShareActions(share: Share, onChange: () => void) {
   const [role, setRole] = useState(share.role);
+  const [savedRole, setSavedRole] = useState(share.role);
+  // A reload or a change made elsewhere replaces the role picked here.
+  if (savedRole !== share.role) {
+    setSavedRole(share.role);
+    setRole(share.role);
+  }
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [resent, setResent] = useState<InviteLinkResult | null>(null);
@@ -44,9 +50,10 @@ export function useShareActions(share: Share, onChange: () => void) {
     resent,
     clearError: () => setError(""),
     save,
-    setRole: (next: string) => {
+    setRole: async (next: string) => {
+      const before = role;
       setRole(next);
-      void save({ role: next }, "role");
+      if (!(await save({ role: next }, "role"))) setRole(before);
     },
     extend: async (days: number) => {
       const next = extendBy(share.endsAt, days);
@@ -89,7 +96,7 @@ export function RoleSelect({ share, actions, size = "default", block }: { share:
       aria-label={`Role for ${whoOf(share)}`}
       value={actions.role}
       disabled={actions.busy === "role"}
-      onChange={(e) => actions.setRole(e.target.value)}
+      onChange={(e) => void actions.setRole(e.target.value)}
     >
       {Object.keys(ROLE_TEXT)
         .filter((r) => r !== "uploader" || share.targetType !== "file")
@@ -143,12 +150,12 @@ export function LinkStats({ share }: { share: Share }) {
   );
 }
 
-export function EndSharingConfirm({ share, actions, onCancel }: { share: Share; actions: ShareActions; onCancel: () => void }) {
+export function EndSharingConfirm({ share, actions, onCancel, title }: { share: Share; actions: ShareActions; onCancel: () => void; title?: string }) {
   return (
     <InlinePanel
       tone="bad"
       icon="link-off"
-      title={share.kind === "link" ? "End this link?" : `End sharing with ${whoOf(share)}?`}
+      title={title ?? (share.kind === "link" ? "End this link?" : `End sharing with ${whoOf(share)}?`)}
       description="Access stops straight away. Anything they added stays in your storage."
       footer={
         <>
