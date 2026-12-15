@@ -1,11 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { apiUrl, errorText } from "@/client/api";
 import { formatBytes, formatDay, formatShortDate, WALL_CLOCK } from "@/client/format";
+import { noteImage, shapeOf, type Shape } from "@/client/media-shape";
 import { Banner, Button, Card, Icon, IconButton, LoadingRegion, Mascot, SkeletonLines, Spinner, StatusMark, cn, fileKind } from "@/components/ui";
 import { storageState } from "@/components/library/util";
 import { type Detail, clock, extensionOf, kindLabel, previewUrl, smallerCopy, whereLabel } from "./detail";
+import { VideoBox } from "./VideoBox";
+import { PictureNote, VideoNote } from "./MediaNote";
 import { REST, TAP_ZOOM, between, middle, settle, zoomAround, zoomLevel, type Point, type View } from "./zoom";
 
 export const TEXT_LIMIT = 2 * 1024 ** 2;
@@ -103,25 +106,49 @@ function useZoom(onTap?: () => void, onZoom?: (zoomed: boolean) => void) {
 
 export function ImagePreview({ d, onFail, onTap, onZoom }: { d: Detail; onFail: () => void; onTap?: () => void; onZoom?: (zoomed: boolean) => void }) {
   const preview = d.previewable ? previewUrl(d) : null;
+  const small = d.thumb ? apiUrl("/thumb", { bucket: d.bucket.id, key: d.key }) : null;
+  // The small picture has the right shape; the longest side comes from the file, capped at the resized copy's.
+  const sized = (shape: Shape) => {
+    const longest = Math.max(d.media?.width ?? 0, d.media?.height ?? 0) || PREVIEW_EDGE;
+    const scale = (d.previewable ? Math.min(longest, PREVIEW_EDGE) : longest) / Math.max(shape.w, shape.h);
+    return { w: Math.round(shape.w * scale), h: Math.round(shape.h * scale) };
+  };
   const [src, setSrc] = useState(preview ?? d.viewUrl!);
   const [ready, setReady] = useState(false);
-  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  const [sharp, setSharp] = useState(false);
+  // A small picture seen earlier in this visit gives the box its shape on the very first frame.
+  const [size, setSize] = useState<{ w: number; h: number } | null>(() => {
+    const known = shapeOf(small);
+    return known ? sized(known) : null;
+  });
   const [slow, setSlow] = useState(false);
+  const smallRef = useRef<HTMLImageElement>(null);
   const { box, view, gliding, handlers } = useZoom(onTap, onZoom);
+  // With the small picture already showing there is no hurry to say the sharper one is still coming.
   useEffect(() => {
-    const t = setTimeout(() => setSlow(true), 400);
+    const t = setTimeout(() => setSlow(true), small ? 1500 : 400);
     return () => clearTimeout(t);
-  }, []);
+  }, [small]);
+  // The small picture stays under the sharper one until that has fully arrived, so the two never dim each other.
+  useEffect(() => {
+    if (!ready) return;
+    const t = setTimeout(() => setSharp(true), 320);
+    return () => clearTimeout(t);
+  }, [ready]);
   const usingPreview = src === preview;
-  const layer = "absolute inset-0 size-full rounded-sm object-contain transition-opacity duration-(--duration-sheet) ease-drey motion-reduce:transition-none max-md:rounded-none";
+  const still = "absolute inset-0 size-full rounded-sm object-contain max-md:rounded-none";
+  const layer = cn(still, "transition-opacity duration-(--duration-sheet) ease-drey motion-reduce:transition-none");
 
-  // The small picture has the right shape; the longest side comes from the file, capped at the resized copy's.
   const fromThumb = (img: HTMLImageElement) => {
+    noteImage(img);
     if (size || !img.naturalWidth) return;
-    const longest = Math.max(d.media?.width ?? 0, d.media?.height ?? 0) || PREVIEW_EDGE;
-    const scale = (d.previewable ? Math.min(longest, PREVIEW_EDGE) : longest) / Math.max(img.naturalWidth, img.naturalHeight);
-    setSize({ w: Math.round(img.naturalWidth * scale), h: Math.round(img.naturalHeight * scale) });
+    setSize(sized({ w: img.naturalWidth, h: img.naturalHeight }));
   };
+  // A small picture the browser already holds can be complete before its load handler is attached.
+  useLayoutEffect(() => {
+    if (smallRef.current?.complete) fromThumb(smallRef.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return (
     <figure className="m-0 flex h-full min-h-0 w-full flex-col items-center justify-center gap-3">
@@ -137,13 +164,15 @@ export function ImagePreview({ d, onFail, onTap, onZoom }: { d: Detail; onFail: 
           className={cn("absolute inset-0", gliding && "transition-transform duration-(--duration-base) ease-drey motion-reduce:transition-none")}
           style={{ transform: `translate3d(${view.x}px, ${view.y}px, 0) scale(${view.s})` }}
         >
-          {d.thumb && (
+          {small && !sharp && (
             <img
-              className={cn(layer, ready ? "opacity-0" : "opacity-100")}
-              src={apiUrl("/thumb", { bucket: d.bucket.id, key: d.key })}
+              ref={smallRef}
+              className={still}
+              src={small}
               alt=""
               aria-hidden
               draggable={false}
+              decoding="sync"
               onLoad={(e) => fromThumb(e.currentTarget)}
             />
           )}
@@ -168,33 +197,23 @@ export function ImagePreview({ d, onFail, onTap, onZoom }: { d: Detail; onFail: 
           </span>
         )}
       </div>
-      {usingPreview && ready && view.s === 1 && size && smallerCopy(size, d.media, PREVIEW_EDGE) && (
-        <figcaption className="px-4 text-center text-caption text-muted">You’re seeing a resized copy. Download gets the full-size original.</figcaption>
-      )}
+      {usingPreview && <PictureNote quiet={!(ready && view.s === 1 && size && smallerCopy(size, d.media, PREVIEW_EDGE))} />}
     </figure>
   );
 }
 
-export function VideoPreview({ url, onFail }: { url: string; onFail: () => void }) {
+export function VideoPreview({ d, url, onFail }: { d: Detail; url: string; onFail: () => void }) {
   return (
     <figure className="m-0 flex h-full min-h-0 w-full flex-col items-center justify-center gap-3">
-      <video
-        className="min-h-0 max-w-full flex-initial rounded-lg bg-[#0F131A] max-md:rounded-none"
-        src={url}
-        controls
-        playsInline
-        preload="metadata"
-        onError={onFail}
+      <VideoBox
+        url={url}
+        poster={d.thumb ? apiUrl("/thumb", { bucket: d.bucket.id, key: d.key }) : undefined}
+        guess={d.media?.width && d.media.height ? { w: d.media.width, h: d.media.height } : null}
+        onFail={onFail}
       >
         Your browser can’t play this video. Download it instead.
-      </video>
-      <figcaption className="max-w-[560px] px-4 text-center text-small text-muted">
-        Plays straight from your storage. Jumping ahead only loads the part you need.
-        <span className="mt-1 block">
-          <strong className="font-semibold text-ink">Won’t play?</strong> Some formats, like HEVC on older browsers or MKV, can’t play here. Download it and open it in your
-          video app.
-        </span>
-      </figcaption>
+      </VideoBox>
+      <VideoNote />
     </figure>
   );
 }

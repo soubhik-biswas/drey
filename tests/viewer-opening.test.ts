@@ -68,8 +68,13 @@ describe("the viewer while it opens", () => {
 
   it("has a loading screen of its own on the same frame as the viewer", () => {
     const loading = read(path.join("app", "(app)", "v", "[bucket]", "[...path]", "loading.tsx"));
-    expect(loading).toContain("<OpeningViewer frame={VIEWER_PAGE}");
+    expect(loading).toContain("<OpeningPage />");
     expect(loading).not.toContain("SkeletonRows");
+    expect(read("components/viewer/OpeningPage.tsx")).toContain("<OpeningViewer frame={VIEWER_PAGE}");
     expect(read("components/Viewer.tsx")).toMatch(/const frame = embedded\s+\? "[^"]+"\s+: VIEWER_PAGE;/);
+  });
+
+  it("waits in the shape of a file even when the app-wide loading screen is the one that shows", () => {
+    expect(read(path.join("app", "(app)", "loading.tsx"))).toContain("if (flightOfViewer(pathname)) return <OpeningPage />;");
   });
 });

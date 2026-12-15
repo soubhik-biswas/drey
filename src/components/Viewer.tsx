@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { api, ApiError, apiUrl, errorText, getLinkToken } from "@/client/api";
 import { fileHref, folderHref, formatBytes, formatDay } from "@/client/format";
 import { duration, gsap, reducedMotion } from "@/client/motion";
 import { isStarShortcut, setStarred, starPending } from "@/client/stars";
 import { KEYS } from "@/client/shortcuts";
-import { FLIGHT, arriveFromTile, boxOf, flightFrom, flightId } from "@/client/flight";
+import { FLIGHT, arrivalFromTile, boxOf, flightFrom, flightId } from "@/client/flight";
 import { isListId, listHref, placeIn, readList, renamedIn, saveList, type OpenedList } from "@/client/opened-list";
 import {
   Banner,
@@ -49,7 +49,8 @@ import { TextEditor } from "./viewer/TextEditor";
 import { ImageEditor, type ImageEditorHandle, type ImageSaved } from "./viewer/ImageEditor";
 import { ZipPreview } from "./viewer/ZipPreview";
 import { OpeningViewer } from "./viewer/OpeningViewer";
-import { VIEWER_PAGE, folderOfViewer } from "./viewer/opening";
+import { detailOf, firstLook, readyDetail, warmDetail } from "./viewer/detail-store";
+import { VIEWER_PAGE, flightOfViewer, folderOfViewer } from "./viewer/opening";
 
 const KEY_OWNERS = "input, textarea, select, video, audio, [contenteditable], [role=dialog], [role=menu], [role=radiogroup], [role=tablist], [role=listbox], [role=slider]";
 
@@ -76,14 +77,20 @@ function backToOpener(router: ReturnType<typeof useRouter>) {
 }
 
 // Stepping between files replaces the entry, so Back leaves the viewer in one press however many files were seen.
-function stepInPlace(router: ReturnType<typeof useRouter>) {
+function stepInPlace(go: (href: string) => void) {
   return (e: React.MouseEvent) => {
     const a = (e.target as Element).closest?.("a[href]") as HTMLAnchorElement | null;
     if (!a || !plainClick(e) || a.origin !== window.location.origin || !a.pathname.startsWith("/v/")) return;
     e.preventDefault();
-    router.replace(a.pathname + a.search);
+    go(a.pathname + a.search);
   };
 }
+
+type Place = { bucketId: number; fileKey: string };
+type StepTo = Place & { href?: string; fresh?: boolean };
+
+// How long the file on screen may stay there while the next one gets ready, before the opening screen takes over.
+const STEP_WAIT = 2500;
 
 function BarButton({
   icon,
@@ -125,12 +132,60 @@ function BarButton({
   );
 }
 
+// The file on screen stays there until the next one can be drawn, so stepping never passes through an empty viewer.
 export function Viewer({ bucketId, fileKey, links, from }: { bucketId: number; fileKey: string; links?: BrowserLinks; from?: string }) {
+  const [at, setAt] = useState<Place>({ bucketId, fileKey });
+  const [stepping, setStepping] = useState(false);
+  const turn = useRef(0);
+  const asked = useRef<Place>({ bucketId, fileKey });
+
+  const stepTo = useCallback((to: StepTo) => {
+    const mine = ++turn.current;
+    // The address changes without a page load, so the viewer and its strip stay where they are.
+    if (to.href) window.history.replaceState(null, "", to.href);
+    const open = () => {
+      if (mine !== turn.current) return;
+      setStepping(false);
+      setAt({ bucketId: to.bucketId, fileKey: to.fileKey });
+    };
+    setStepping(true);
+    const timer = window.setTimeout(open, STEP_WAIT);
+    void detailOf(to.bucketId, to.fileKey, { fresh: to.fresh })
+      .then(firstLook)
+      .catch(() => undefined)
+      .then(() => (window.clearTimeout(timer), open()));
+  }, []);
+
+  // The page or the shared link's screen asked for another file: treat it like a step.
+  useEffect(() => {
+    if (asked.current.bucketId === bucketId && asked.current.fileKey === fileKey) return;
+    asked.current = { bucketId, fileKey };
+    stepTo({ bucketId, fileKey });
+  }, [bucketId, fileKey, stepTo]);
+
+  return <OpenFile bucketId={at.bucketId} fileKey={at.fileKey} links={links} from={from} stepping={stepping} onStep={stepTo} />;
+}
+
+function OpenFile({
+  bucketId,
+  fileKey,
+  links,
+  from,
+  stepping,
+  onStep,
+}: {
+  bucketId: number;
+  fileKey: string;
+  links?: BrowserLinks;
+  from?: string;
+  stepping: boolean;
+  onStep: (to: StepTo) => void;
+}) {
   const router = useRouter();
   const pathname = usePathname();
   const l = links ?? { folder: folderHref, file: fileHref };
   const embedded = !!links;
-  const [d, setD] = useState<Detail | null>(null);
+  const [d, setD] = useState<Detail | null>(() => readyDetail(bucketId, fileKey));
   const [error, setError] = useState("");
   const [denied, setDenied] = useState(false);
   const [panel, setPanel] = useState<null | "share" | "rename" | "delete" | "move" | "copy" | "storage" | "bring-back" | "lock">(null);
@@ -163,18 +218,27 @@ export function Viewer({ bucketId, fileKey, links, from }: { bucketId: number; f
     setList(!links && isListId(from) ? readList(from) : null);
   }, [from, links]);
 
-  const load = () =>
-    api<Detail>(`/object?bucket=${bucketId}&key=${encodeURIComponent(fileKey)}`).then(
-      (r) => (setD(r), setError(""), setDenied(false)),
-      (err) => (setError(errorText(err)), setDenied(err instanceof ApiError && err.status === 403)),
+  const wanted = useRef("");
+  wanted.current = `${bucketId}\n${fileKey}`;
+  // An answer that arrives after the viewer has moved on belongs to a file that is no longer on screen.
+  const load = () => {
+    const mine = wanted.current;
+    return detailOf(bucketId, fileKey, { fresh: true }).then(
+      (r) => mine === wanted.current && (setD(r), setError(""), setDenied(false)),
+      (err) => mine === wanted.current && (setError(errorText(err)), setDenied(err instanceof ApiError && err.status === 403)),
     );
+  };
 
-  useEffect(() => {
-    setD(null);
+  // A step arrives with its file already fetched, so the new file is in place before the next frame is drawn.
+  useLayoutEffect(() => {
+    const ready = readyDetail(bucketId, fileKey);
+    setD(ready);
+    setError("");
+    setDenied(false);
     setPanel(null);
     setFailed(false);
     setEditing(false);
-    void load();
+    if (!ready) void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bucketId, fileKey]);
 
@@ -242,46 +306,80 @@ export function Viewer({ bucketId, fileKey, links, from }: { bucketId: number; f
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openKey, !!place]);
 
+  // The files either side are fetched ahead, so stepping to one of them is immediate.
+  const sides = useMemo<Record<"prev" | "next", (Place & { href: string }) | null>>(() => {
+    if (!d) return { prev: null, next: null };
+    if (place && list) {
+      const of = (i: typeof place.prev) => (i ? { bucketId: i.bucketId, fileKey: i.key, href: listHref(i, list.id) } : null);
+      return { prev: of(place.prev), next: of(place.next) };
+    }
+    const of = (key: string | null) => (key ? { bucketId: d.bucket.id, fileKey: key, href: l.file(d.bucket.name, key) } : null);
+    return { prev: of(d.prev), next: of(d.next) };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [d, place, list]);
+  useEffect(() => {
+    if (embedded) return;
+    for (const side of [sides.prev, sides.next]) if (side) warmDetail(side.bucketId, side.fileKey);
+  }, [sides, embedded]);
+
+  // Stepping does not load a page, so the tab's title is kept in step by hand.
+  const shownName = d?.name;
+  useEffect(() => {
+    if (!shownName || embedded) return;
+    const cut = document.title.lastIndexOf(" · ");
+    document.title = shownName + (cut > 0 ? document.title.slice(cut) : "");
+  }, [shownName, embedded]);
+
+  // Every link to a nearby file is known by its address, so a press on one steps in place.
+  const places = useRef(new Map<string, Place>());
+  const go = (href: string) => {
+    const to = embedded ? undefined : places.current.get(href);
+    if (to) onStep({ ...to, href });
+    else router.replace(href);
+  };
+
   useEffect(() => {
     if (!d || editing) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey || panel !== null || (infoOpen && !wide)) return;
       if (e.target instanceof Element && e.target.closest(KEY_OWNERS)) return;
-      if (e.key === KEYS.prev && step.prev) router.replace(step.prev);
-      if (e.key === KEYS.next && step.next) router.replace(step.next);
+      if (e.key === KEYS.prev && step.prev) go(step.prev);
+      if (e.key === KEYS.next && step.next) go(step.next);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [d, router, step.prev, step.next, panel, infoOpen, wide, editing]);
 
   const flight = useRef<string | null>(null);
   flight.current = d ? flightId(d.bucket.name, d.key) : null;
   useLayoutEffect(() => () => noteViewer(stageRef.current, flight.current), []);
 
-  // Opened from a tile, the picture grows out of it; from anywhere else it grows from the centre.
+  // Opened from a tile, the picture grows out of it; from anywhere else it grows from the centre. A step swaps in place.
   useLayoutEffect(() => {
     const stage = stageRef.current;
     if (!d || !stage) return;
     const first = !opened.current;
     opened.current = true;
+    if (!first) return;
+    const came = arrivalFromTile(flightId(d.bucket.name, d.key));
+    // The opening screen has already drawn the bar and the picture, so only the picture has anything left to settle.
+    if (came?.framed && reducedMotion()) return;
     const tl = gsap.timeline();
-    const tile = first ? arriveFromTile(flightId(d.bucket.name, d.key)) : null;
-    const fly = tile && !reducedMotion() ? flightFrom(tile, boxOf(stage)) : null;
+    const picture = stage.querySelector<HTMLElement>("[data-flight]");
+    const fly = came && picture && !reducedMotion() ? flightFrom(came.box, boxOf(picture)) : null;
+    // A picture that has not taken its size yet would be flown from a box that means nothing.
+    const settles = !!fly && fly.scale > 0.02 && fly.scale < 50;
     if (reducedMotion()) {
       tl.fromTo(stage, { autoAlpha: 0 }, { autoAlpha: 1, duration: duration.instant, ease: "none", clearProps: "opacity,visibility" });
     } else {
-      if (fly) {
-        tl.fromTo(stage, { x: fly.x, y: fly.y, scale: fly.scale }, { x: 0, y: 0, scale: 1, duration: FLIGHT.open, ease: "drey", clearProps: "transform" });
-        tl.fromTo(stage, { autoAlpha: 0 }, { autoAlpha: 1, duration: duration.instant, ease: "none", clearProps: "opacity,visibility" }, 0);
-      } else {
-        tl.fromTo(
-          stage,
-          { autoAlpha: 0, scale: first ? 0.94 : 1 },
-          { autoAlpha: 1, scale: 1, duration: first ? duration.sheet : duration.quick, ease: first ? "move" : "drey", clearProps: "transform,opacity,visibility" },
-        );
+      if (fly && picture && settles) {
+        tl.fromTo(picture, { x: fly.x, y: fly.y, scale: fly.scale }, { x: 0, y: 0, scale: 1, duration: came?.framed ? duration.base : FLIGHT.open, ease: "drey", clearProps: "transform" });
+      } else if (!came?.framed) {
+        tl.fromTo(stage, { autoAlpha: 0, scale: 0.94 }, { autoAlpha: 1, scale: 1, duration: duration.sheet, ease: "move", clearProps: "transform,opacity,visibility" });
       }
       const chrome = [chromeRef.current, barRef.current].filter(Boolean);
-      if (first && chrome.length) tl.from(chrome, { autoAlpha: 0, duration: duration.quick, clearProps: "opacity,visibility" }, duration.instant);
+      if (!came?.framed && chrome.length) tl.from(chrome, { autoAlpha: 0, duration: duration.quick, clearProps: "opacity,visibility" }, duration.instant);
     }
     return () => {
       tl.progress(1).kill();
@@ -355,6 +453,7 @@ export function Viewer({ bucketId, fileKey, links, from }: { bucketId: number; f
         name={fileKey.split("/").pop() || fileKey}
         back={!embedded && <IconButton icon="arrow-l" label="Back" href={folderOfViewer(pathname)} onClick={backToOpener(router)} />}
         thumb={apiUrl("/thumb", { bucket: bucketId, key: fileKey })}
+        flight={embedded ? undefined : flightOfViewer(pathname)}
       />
     );
   }
@@ -384,13 +483,17 @@ export function Viewer({ bucketId, fileKey, links, from }: { bucketId: number; f
     place && list
       ? place.strip.map((i) => ({ key: i.key, thumb: i.thumb, bucketId: i.bucketId, href: listHref(i, list.id) }))
       : stripOf(d).map((i) => ({ ...i, bucketId: d.bucket.id, href: fileLink(i.key) }));
+  places.current = new Map(
+    [...strip.map((i) => ({ bucketId: i.bucketId, fileKey: i.key, href: i.href })), sides.prev, sides.next].flatMap((i) => (i ? [[i.href, { bucketId: i.bucketId, fileKey: i.fileKey }] as const] : [])),
+  );
   // The file keeps its place in the list it was opened from under its new name.
   const openAs = (key: string) => {
-    if (!place || !list) return router.replace(fileLink(key));
+    if (embedded) return router.replace(fileLink(key));
+    if (!place || !list) return onStep({ bucketId: d.bucket.id, fileKey: key, href: fileLink(key), fresh: true });
     const next = renamedIn(list, d.bucket.name, d.key, key);
     saveList(next);
     setList(next);
-    router.replace(listHref({ bucketName: d.bucket.name, key }, list.id));
+    onStep({ bucketId: d.bucket.id, fileKey: key, href: listHref({ bucketName: d.bucket.name, key }, list.id), fresh: true });
   };
   const facts = [
     position ? `${position.index} of ${position.total}` : null,
@@ -489,7 +592,7 @@ export function Viewer({ bucketId, fileKey, links, from }: { bucketId: number; f
         onZoom={(z) => (zoomed.current = z)}
       />
     ) : mode === "video" ? (
-      <VideoPreview url={url} onFail={() => setFailed(true)} />
+      <VideoPreview key={d.key} d={d} url={url} onFail={() => setFailed(true)} />
     ) : mode === "audio" ? (
       <AudioPlayer d={d} url={url} onFail={() => setFailed(true)} />
     ) : mode === "pdf" ? (
@@ -521,7 +624,7 @@ export function Viewer({ bucketId, fileKey, links, from }: { bucketId: number; f
   const hideBars = bare && phone && mode === "image" && !editingImage && !showPanels;
 
   return (
-    <div className={frame} onClickCapture={embedded ? undefined : stepInPlace(router)}>
+    <div className={frame} onClickCapture={embedded ? undefined : stepInPlace(go)}>
       {hideBars && (
         <button type="button" className="sr-only" onClick={() => setBare(false)}>
           Show controls
@@ -707,11 +810,13 @@ export function Viewer({ bucketId, fileKey, links, from }: { bucketId: number; f
               const dy = e.changedTouches[0].clientY - start.y;
               if (Math.abs(dx) < 60 || Math.abs(dy) > Math.abs(dx)) return;
               const to = dx > 0 ? step.prev : step.next;
-              if (to) router.replace(to);
+              if (to) go(to);
             }}
           >
             {media && sideArrow("prev")}
-            <div className={cn("flex min-w-0 flex-1", media ? "h-full min-h-0 items-center justify-center" : "min-h-full flex-col")}>{preview}</div>
+            <div aria-busy={stepping || undefined} className={cn("busy-dim flex min-w-0 flex-1", media ? "h-full min-h-0 items-center justify-center" : "min-h-full flex-col")}>
+              {preview}
+            </div>
             {media && sideArrow("next")}
           </div>
 

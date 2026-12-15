@@ -1,28 +1,90 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { FLIGHT, arrivalFromTile, boxOf, flightFrom, leaveTile, peekTile } from "@/client/flight";
+import { noteImage, shapeOf, type Shape } from "@/client/media-shape";
+import { gsap, reducedMotion } from "@/client/motion";
 import { LoadingRegion, Skeleton, SkeletonLines, cn } from "@/components/ui";
+import { PictureNote, VideoNote } from "./MediaNote";
 import { hasSmallCopy, openingShape, type OpeningShape } from "./opening";
 
 const LABEL = "Opening the file";
 const CELLS = ["w-10", "w-24", "w-16", "w-20"];
+const LONGEST = 2048;
 
-function Media({ video, thumb }: { video: boolean; thumb?: string }) {
-  const [small, setSmall] = useState<"wait" | "shown" | "none">(thumb ? "wait" : "none");
-  const img = useRef<HTMLImageElement>(null);
+// The picture rests where the open viewer will draw it: same room for the arrows, the caption line and the strip of nearby files.
+function Media({ video, thumb, flight }: { video: boolean; thumb?: string; flight?: string }) {
+  const [came] = useState(() => (flight ? peekTile(flight) : null));
+  const src = thumb ?? came?.src;
+  const [shape, setShape] = useState<Shape | null>(() => shapeOf(src));
+  const [missing, setMissing] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const learn = useRef<HTMLImageElement>(null);
+  const shown = !!src && !!shape && !missing;
+
   // A small copy the browser already holds can finish before the load handler is attached.
-  useEffect(() => {
-    if (img.current?.complete && img.current.naturalWidth > 0) setSmall("shown");
+  useLayoutEffect(() => {
+    const img = learn.current;
+    if (!img?.complete || !img.naturalWidth) return;
+    noteImage(img);
+    setShape({ w: img.naturalWidth, h: img.naturalHeight });
   }, []);
+
+  // The picture travels out of the tile that was pressed, and hands its place on to whichever screen comes next.
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el || !flight) return;
+    const from = arrivalFromTile(flight);
+    const fly = from && !reducedMotion() ? flightFrom(from.box, boxOf(el)) : null;
+    const tween = fly ? gsap.fromTo(el, { x: fly.x, y: fly.y, scale: fly.scale }, { x: 0, y: 0, scale: 1, duration: FLIGHT.open, ease: "drey", clearProps: "transform" }) : null;
+    return () => {
+      leaveTile(flight, boxOf(el), Date.now(), src, true);
+      tween?.kill();
+      gsap.set(el, { clearProps: "transform" });
+    };
+  }, [flight, src, shown]);
+
   return (
-    <div className="relative flex min-h-0 flex-1 items-center justify-center p-6 max-md:p-0">
-      <LoadingRegion label={LABEL} className="absolute inset-0 flex items-center justify-center p-6 max-md:p-0">
-        {small !== "shown" && <Skeleton className={cn("max-h-full w-full max-w-[960px] rounded-lg max-md:rounded-none", video ? "aspect-video" : "aspect-[4/3]")} />}
-      </LoadingRegion>
-      {thumb && small !== "none" && (
-        <img ref={img} src={thumb} alt="" aria-hidden className="relative size-full object-contain" onLoad={() => setSmall("shown")} onError={() => setSmall("none")} />
-      )}
-    </div>
+    <>
+      <div className="flex min-h-0 flex-1 items-center justify-center gap-6 overflow-hidden p-6 max-md:p-0">
+        <span aria-hidden="true" className="size-10 shrink-0 max-md:hidden" />
+        <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-3">
+          {shown ? (
+            <>
+              <LoadingRegion label={LABEL} className="sr-only">
+                {null}
+              </LoadingRegion>
+              <div
+                ref={box}
+                data-flight=""
+                className="relative min-h-0 max-w-full flex-initial"
+                style={{ width: Math.round(shape.w * (LONGEST / Math.max(shape.w, shape.h))), aspectRatio: `${shape.w} / ${shape.h}` }}
+              >
+                <img src={src} alt="" aria-hidden draggable={false} decoding="sync" className="absolute inset-0 size-full rounded-sm object-contain max-md:rounded-none" />
+              </div>
+            </>
+          ) : (
+            <LoadingRegion label={LABEL} className="relative flex min-h-0 w-full flex-1 items-center justify-center">
+              <Skeleton className={cn("max-h-full w-full max-w-[960px] rounded-lg max-md:rounded-none", video ? "aspect-video" : "aspect-[4/3]")} />
+              {src && !missing && (
+                <img
+                  ref={learn}
+                  src={src}
+                  alt=""
+                  aria-hidden
+                  className="absolute size-px opacity-0"
+                  onLoad={(e) => (noteImage(e.currentTarget), setShape({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight }))}
+                  onError={() => setMissing(true)}
+                />
+              )}
+            </LoadingRegion>
+          )}
+          {video ? <VideoNote hidden /> : <PictureNote hidden />}
+        </div>
+        <span aria-hidden="true" className="size-10 shrink-0 max-md:hidden" />
+      </div>
+      <div aria-hidden="true" className="h-24 shrink-0 max-md:h-[92px]" />
+    </>
   );
 }
 
@@ -39,8 +101,8 @@ function Paper({ children }: { children: React.ReactNode }) {
   );
 }
 
-function Stage({ shape, thumb }: { shape: OpeningShape; thumb?: string }) {
-  if (shape === "picture" || shape === "video") return <Media video={shape === "video"} thumb={thumb} />;
+function Stage({ shape, thumb, flight }: { shape: OpeningShape; thumb?: string; flight?: string }) {
+  if (shape === "picture" || shape === "video") return <Media video={shape === "video"} thumb={thumb} flight={flight} />;
   if (shape === "text")
     return (
       <Paper>
@@ -102,7 +164,7 @@ function Stage({ shape, thumb }: { shape: OpeningShape; thumb?: string }) {
 }
 
 // Stands in for the viewer until the file's details arrive: its bar, a stage shaped like the file, and the phone's action bar.
-export function OpeningViewer({ frame, name, back, thumb }: { frame: string; name: string; back?: React.ReactNode; thumb?: string }) {
+export function OpeningViewer({ frame, name, back, thumb, flight }: { frame: string; name: string; back?: React.ReactNode; thumb?: string; flight?: string }) {
   const shape = openingShape(name);
   return (
     <div className={frame}>
@@ -116,7 +178,7 @@ export function OpeningViewer({ frame, name, back, thumb }: { frame: string; nam
         </div>
       </header>
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        <Stage key={thumb} shape={shape} thumb={hasSmallCopy(shape) ? thumb : undefined} />
+        <Stage key={thumb} shape={shape} thumb={hasSmallCopy(shape) ? thumb : undefined} flight={hasSmallCopy(shape) ? flight : undefined} />
       </div>
       <div aria-hidden="true" className="flex shrink-0 justify-around border-t border-line bg-surface px-2 pt-2 pb-[calc(12px+var(--safe-bottom))] md:hidden">
         {Array.from({ length: 4 }, (_, i) => (

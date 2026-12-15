@@ -28,4 +28,15 @@ export function nameInPath(pathname: string) {
   }
 }
 
+// The same name a tile gives its picture, read back from the viewer's address.
+export function flightOfViewer(pathname: string) {
+  if (!pathname.startsWith("/v/")) return undefined;
+  const id = pathname.slice(3).replace(/\/+$/, "");
+  try {
+    return id.split("/").map(decodeURIComponent).join("/");
+  } catch {
+    return undefined;
+  }
+}
+
 export const VIEWER_PAGE = "fixed inset-0 z-(--layer-viewer) flex flex-col bg-paper pt-safe px-safe";

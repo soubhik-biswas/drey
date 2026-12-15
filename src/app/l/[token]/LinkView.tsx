@@ -266,7 +266,7 @@ export function LinkView({ token }: { token: string }) {
         {info.targetType === "file" ? (
           <Viewer key={target} bucketId={info.bucketId!} fileKey={target} links={links} />
         ) : f ? (
-          <Viewer key={f} bucketId={info.bucketId!} fileKey={f} links={links} />
+          <Viewer bucketId={info.bucketId!} fileKey={f} links={links} />
         ) : (
           <Browser bucketId={info.bucketId!} prefix={p ?? target} links={links} rootPrefix={target} />
         )}

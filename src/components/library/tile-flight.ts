@@ -1,4 +1,5 @@
 import { FLIGHT, arriveFromViewer, boxOf, flightFrom, leaveTile, leaveViewer, onScreen } from "@/client/flight";
+import { noteImage } from "@/client/media-shape";
 import { duration, gsap, reducedMotion } from "@/client/motion";
 
 const TILE_PICTURE = "[data-flight-id]";
@@ -15,7 +16,11 @@ export function noteTile(e: React.MouseEvent<HTMLElement>) {
   if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
   const link = e.currentTarget;
   const pic = link.matches(TILE_PICTURE) ? link : link.querySelector<HTMLElement>(TILE_PICTURE);
-  if (pic?.dataset.flightId) leaveTile(pic.dataset.flightId, boxOf(pic));
+  if (!pic?.dataset.flightId) return;
+  const img = pic.querySelector("img");
+  const drawn = img?.complete && img.naturalWidth > 0 ? img : null;
+  noteImage(drawn);
+  leaveTile(pic.dataset.flightId, boxOf(pic), Date.now(), drawn ? drawn.currentSrc || drawn.src : undefined);
 }
 
 export function noteViewer(stage: HTMLElement | null, id: string | null) {

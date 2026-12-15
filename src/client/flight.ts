@@ -1,6 +1,7 @@
 export type Box = { x: number; y: number; w: number; h: number };
 export type Flight = { x: number; y: number; scale: number };
-type Mark = { id: string; box: Box; at: number; src?: string };
+type Mark = { id: string; box: Box; at: number; src?: string; framed?: boolean };
+export type Arrival = { box: Box; src?: string; framed: boolean };
 
 export const FLIGHT = { open: 0.3, back: 0.25 } as const;
 const OPEN_WITHIN = 2500;
@@ -30,15 +31,24 @@ export function onScreen(box: Box, width: number, height: number): boolean {
   return box.w > 0 && box.h > 0 && box.x < width && box.x + box.w > 0 && box.y < height && box.y + box.h > 0;
 }
 
-export function leaveTile(id: string, box: Box, now = Date.now()) {
-  fromTile = { id, box, at: now };
+// The picture's own address travels with it, so the next screen can draw it before it knows anything else.
+// Framed means the viewer's bar is already on screen, so the next screen has only the picture to settle.
+export function leaveTile(id: string, box: Box, now = Date.now(), src?: string, framed = false) {
+  fromTile = { id, box, at: now, src, framed };
 }
 
-export function arriveFromTile(id: string, now = Date.now()): Box | null {
+const arrival = (mark: Mark | null, id: string, now: number): Arrival | null =>
+  mark && mark.id === id && now - mark.at <= OPEN_WITHIN ? { box: mark.box, src: mark.src, framed: !!mark.framed } : null;
+
+export const peekTile = (id: string, now = Date.now()): Arrival | null => arrival(fromTile, id, now);
+
+export function arrivalFromTile(id: string, now = Date.now()): Arrival | null {
   const mark = fromTile;
   fromTile = null;
-  return mark && mark.id === id && now - mark.at <= OPEN_WITHIN ? mark.box : null;
+  return arrival(mark, id, now);
 }
+
+export const arriveFromTile = (id: string, now = Date.now()): Box | null => arrivalFromTile(id, now)?.box ?? null;
 
 export function leaveViewer(id: string, box: Box, src: string, now = Date.now()) {
   fromViewer = { id, box, src, at: now };
