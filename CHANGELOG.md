@@ -4,10 +4,10 @@
 
 ### Added
 
-- - Every page now has its own loading screen in the shape of the page it leads to, built from one shared set of placeholders, so nothing jumps when the content arrives.
-- - On a phone, the system Back closes an open dialog, sheet, selection or panel before it leaves the page, and the app bar Back returns to the page above and keeps your place.
-- - People shows each person and group with the folders they can open, the role on each and when it ends, and you can give access straight from that page.
-- - A menu action that goes to the server (asking the owner to bring a file back, unstarring from Starred, hiding a memory, hiding or resetting a place) now shows it is working in the menu and can't be pressed twice.
+- Every page now has its own loading screen in the shape of the page it leads to, built from one shared set of placeholders, so nothing jumps when the content arrives.
+- On a phone, the system Back closes an open dialog, sheet, selection or panel before it leaves the page, and the app bar Back returns to the page above and keeps your place.
+- People shows each person and group with the folders they can open, the role on each and when it ends, and you can give access straight from that page.
+- A menu action that goes to the server (asking the owner to bring a file back, unstarring from Starred, hiding a memory, hiding or resetting a place) now shows it is working in the menu and can't be pressed twice.
 - Cloudflare R2 buckets can be connected alongside Amazon S3: pick Cloudflare R2, paste the bucket's S3 API address and an API token's keys. Recently deleted, Archive, Deep freeze, folder rules and locks are off on R2, since R2 has none of them, and the Cost page uses R2's prices. A connected S3 storage can move to an R2 copy of itself from Settings › Storage › Edit access, keeping its tags, albums, stars and shares; Drey refuses while files are missing from the copy. See docs/cloudflare-r2.md.
 - Places are named after the nearest town ("Kolkata, India", or "Near Contai, India" when it is further off), from a list kept inside Drey, so a photo's location is never sent anywhere. A place far from any town keeps its folder's name and says so.
 - Selection bars and inline panels on Photos, photo search, albums and Clean up fade out instead of vanishing, and the Library selection bar fades at the edge when its actions scroll sideways on a phone.
@@ -68,27 +68,33 @@
 
 ### Fixed
 
-- - Swiping or pressing the arrows in the viewer after opening a file from Photos, photo search, Search, Places, Memories, Starred or a tag now moves through that list in the order it was shown, and Back returns to it, instead of jumping to the file's folder.
-- - On iPhone Safari and Firefox for Android, the Back gesture now closes an open sheet, selection or panel instead of leaving the page, as it already did in Chrome.
-- - Shared with you no longer shows a higher role from a folder above when that share ends before your own; the role and the end date on a card now always belong together.
-- - On People, a share is called "already covered" only when something that lasts at least as long covers it, and a paused share never counts as cover.
-- - Group cards on People keep shares that ended in the last 30 days, with Extend, the same as each person's list. The delete-group warning counts only shares that are still live.
-- - The Sharing page no longer jumps after it opens: the access banners, every tab count and the Access tab counts now arrive with the page, a link that names a tab opens on that tab straight away, and an empty list shows its empty state at once.
-- - With reduced motion on, every waiting button, message, upload row and rename field now shows a still hourglass instead of a frozen spinning arc.
-- - File requests and notifications now wait with placeholders shaped like the table and list they load.
-- - Screen readers now hear what is loading in the folder picker, the Storage and protection sheet, storage rules, locks, bring-back dialogs, pending moves and notification settings, instead of an empty area.
-- - The mouse cursor now follows one rule everywhere: a hand on anything you can press, an arrow on anything switched off, a progress cursor on anything that is working, and a no-drop sign while dragging over a folder that can't take the drop.
-- - The label of a text box or a list shows the arrow, not the hand, and pressing the edge or the icon of a text box now puts the caret in it.
-- - Switches and tick boxes that save on change now stay in place and show they are working instead of going grey, and ignore a second flip until the first is saved.
-- - "Try again" on Settings, People, Groups, webhooks and file requests now shows it is working and ignores a second press. Sign out and Switch account answer at once with "Signing out".
-- - The details panel, tag picker, Move and Copy folder tree, text and picture editors, zip contents, vault screens, storage setup, Settings, People, Cost, Shared with you, My account, Phone backup, Clean up tabs, album dialogs and Search now wait with placeholders shaped like what loads.
-- - Opening a file shows a screen shaped like the file (picture, video, page, text, table, audio or a file card) instead of one "Opening the file" pill for everything, and a spreadsheet, text file or PDF no longer asks for a thumbnail that does not exist.
-- - Places, photo search, tag counts and Add-ons no longer keep saying they are working, or keep an old error, after a load has failed or recovered. Details that fail to load can be tried again.
-- - On Shared with you, the owner's answers to your requests are there when the page opens and no longer push the list down. The budget warning on a storage's first page is also there when the page opens.
-- - A shared link opens under its bar and a file request inside its card, not on a blank page with a lone waiting mark.
-- - Reading from Drey now gives up after 30 seconds with a clear message instead of waiting forever. Long moves and copies have no limit.
-- - Pictures saved with 16 bits per colour in a wide colour space (Display P3, Adobe RGB) now get the right colours in thumbnails, previews and the picture editor on every supported version of the image library.
-- - With the content security policy in its default watching mode, Drey's own scripts are no longer listed as something the policy would stop, so the browser console shows only real problems before you turn enforcing on.
+- A file pressed the moment its tile scrolls into view on a slow connection no longer flashes a loading screen shaped like a list before the viewer; it waits in the shape of the file from the first frame.
+- Moving to the next or previous file in the viewer no longer flickers: the file on screen and the strip under it stay put until the next one is ready, instead of vanishing behind placeholders and fading back in on every step. Drey also fetches the files either side ahead of time, so a step is usually instant.
+- Opening a picture or video from a folder, Photos or a search now grows it out of its tile in one move. Before, a placeholder showed first, then a stretched small copy, then the picture flew in a second time.
+- A large picture keeps its small copy underneath until the sharp one has arrived, so there is no empty moment between the two, and the note about a resized copy no longer nudges the picture when it appears.
+- A video shows its still picture straight away, in a box already the shape of the video, so the player no longer jumps into place when the video answers.
+- Albums, shared albums and memories keep the picture on screen until the next one has loaded instead of going empty between pictures, and videos there open in the same steady player.
+- Swiping or pressing the arrows in the viewer after opening a file from Photos, photo search, Search, Places, Memories, Starred or a tag now moves through that list in the order it was shown, and Back returns to it, instead of jumping to the file's folder.
+- On iPhone Safari and Firefox for Android, the Back gesture now closes an open sheet, selection or panel instead of leaving the page, as it already did in Chrome.
+- Shared with you no longer shows a higher role from a folder above when that share ends before your own; the role and the end date on a card now always belong together.
+- On People, a share is called "already covered" only when something that lasts at least as long covers it, and a paused share never counts as cover.
+- Group cards on People keep shares that ended in the last 30 days, with Extend, the same as each person's list. The delete-group warning counts only shares that are still live.
+- The Sharing page no longer jumps after it opens: the access banners, every tab count and the Access tab counts now arrive with the page, a link that names a tab opens on that tab straight away, and an empty list shows its empty state at once.
+- With reduced motion on, every waiting button, message, upload row and rename field now shows a still hourglass instead of a frozen spinning arc.
+- File requests and notifications now wait with placeholders shaped like the table and list they load.
+- Screen readers now hear what is loading in the folder picker, the Storage and protection sheet, storage rules, locks, bring-back dialogs, pending moves and notification settings, instead of an empty area.
+- The mouse cursor now follows one rule everywhere: a hand on anything you can press, an arrow on anything switched off, a progress cursor on anything that is working, and a no-drop sign while dragging over a folder that can't take the drop.
+- The label of a text box or a list shows the arrow, not the hand, and pressing the edge or the icon of a text box now puts the caret in it.
+- Switches and tick boxes that save on change now stay in place and show they are working instead of going grey, and ignore a second flip until the first is saved.
+- "Try again" on Settings, People, Groups, webhooks and file requests now shows it is working and ignores a second press. Sign out and Switch account answer at once with "Signing out".
+- The details panel, tag picker, Move and Copy folder tree, text and picture editors, zip contents, vault screens, storage setup, Settings, People, Cost, Shared with you, My account, Phone backup, Clean up tabs, album dialogs and Search now wait with placeholders shaped like what loads.
+- Opening a file shows a screen shaped like the file (picture, video, page, text, table, audio or a file card) instead of one "Opening the file" pill for everything, and a spreadsheet, text file or PDF no longer asks for a thumbnail that does not exist.
+- Places, photo search, tag counts and Add-ons no longer keep saying they are working, or keep an old error, after a load has failed or recovered. Details that fail to load can be tried again.
+- On Shared with you, the owner's answers to your requests are there when the page opens and no longer push the list down. The budget warning on a storage's first page is also there when the page opens.
+- A shared link opens under its bar and a file request inside its card, not on a blank page with a lone waiting mark.
+- Reading from Drey now gives up after 30 seconds with a clear message instead of waiting forever. Long moves and copies have no limit.
+- Pictures saved with 16 bits per colour in a wide colour space (Display P3, Adobe RGB) now get the right colours in thumbnails, previews and the picture editor on every supported version of the image library.
+- With the content security policy in its default watching mode, Drey's own scripts are no longer listed as something the policy would stop, so the browser console shows only real problems before you turn enforcing on.
 - Hovering a file tile, folder card, card or Home quick action no longer makes it flicker when the pointer sits on its bottom edge; tiles that hold other buttons no longer press down.
 - Opening a very large folder measures only the first 24 tiles for the rise-in, and thumbnails fade in to their real opacity.
 - Busy buttons show the waiting cursor; disabled choice cards and unreadable vault rows no longer show a hand.
