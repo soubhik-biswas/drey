@@ -56,6 +56,7 @@ export function MemorySlideshow({ title, items, onClose }: { title: string; item
       onClose={onClose}
       fileUrl={(v) => apiUrl("/download", { bucket: of(v).bucketId, key: of(v).key, inline: 1 })}
       previewUrl={(v) => apiUrl("/preview", { bucket: of(v).bucketId, key: of(v).key })}
+      thumbUrl={(v) => apiUrl("/thumb", { bucket: of(v).bucketId, key: of(v).key })}
       downloadUrl={(v) => apiUrl("/download", { bucket: of(v).bucketId, key: of(v).key })}
       menu={(v) => [{ label: OPEN_FILE, icon: "external", href: fileHref(of(v).bucketName, of(v).key) }]}
       archivedHint="Open it in its folder to bring it back from Archive. That takes minutes to hours."

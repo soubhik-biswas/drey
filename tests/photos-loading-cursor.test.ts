@@ -60,7 +60,9 @@ describe("waiting placeholders in photos, albums, tags and Clean up", () => {
 
   it("says a picture is still opening in the album viewer", () => {
     const viewer = read("components/albums/AlbumViewer.tsx");
-    expect(viewer).toMatch(/shown !== src && \(\s*<span role="status" className="wait-in /);
+    expect(viewer).toContain("{shown !== src && <Opening />}");
+    expect(viewer).toContain('{waiting && <Opening video={item.kind === "video"} />}');
+    expect(viewer).toContain('<span role="status" className="wait-in ');
     expect(viewer).toContain("onLoad={() => setShown(src)}");
   });
 

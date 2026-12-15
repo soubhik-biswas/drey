@@ -333,6 +333,7 @@ export function SharedAlbumView({ token }: { token: string }) {
           onClose={closeViewer}
           fileUrl={(i) => url(i, "file")}
           previewUrl={(i) => url(i, "preview")}
+          thumbUrl={(i) => url(i, "thumb")}
           downloadUrl={info.allowDownload ? (i) => url(i, "file", true) : undefined}
           archivedHint={`${owner} needs to bring it back from Archive before it opens.`}
         />

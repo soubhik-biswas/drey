@@ -684,6 +684,7 @@ export function AlbumPage({ id }: { id: number }) {
           onClose={closeViewer}
           fileUrl={(v) => urls.file(byId.get(v.id)!)}
           previewUrl={(v) => urls.preview(byId.get(v.id)!)}
+          thumbUrl={(v) => urls.thumb(byId.get(v.id)!)}
           downloadUrl={(v) => urls.download(byId.get(v.id)!)}
           menu={owner ? viewerMenu : undefined}
           archivedHint={owner ? "Open it in its folder to bring it back from Archive. That takes minutes to hours." : `${data.sharedBy ?? "The owner"} needs to bring it back from Archive before it opens.`}

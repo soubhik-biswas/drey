@@ -2,8 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { formatDateTime, WALL_CLOCK } from "@/client/format";
+import { look } from "@/client/media-shape";
 import { Button, EmptyState, Icon, IconButton, Menu, Spinner, cn, type IconName, type MenuEntry } from "@/components/ui";
 import { useSingleDialog } from "@/components/ui/dialog-stack";
+import { VideoBox } from "@/components/viewer/VideoBox";
 import type { ViewerItem } from "./types";
 
 const SLIDE_MS = 5000;
@@ -19,6 +21,7 @@ export type AlbumViewerProps = {
   onPlayingChange?: (on: boolean) => void;
   fileUrl: (item: ViewerItem) => string;
   previewUrl: (item: ViewerItem) => string;
+  thumbUrl?: (item: ViewerItem) => string;
   downloadUrl?: (item: ViewerItem) => string | null;
   menu?: (item: ViewerItem) => MenuEntry[];
   archivedHint?: React.ReactNode;
@@ -46,8 +49,54 @@ function BarButton({ icon, label, onClick, href, disabled, pressed }: { icon: Ic
   );
 }
 
-function Stage({ item, fileUrl, previewUrl, downloadUrl, archivedHint }: Pick<AlbumViewerProps, "fileUrl" | "previewUrl" | "downloadUrl" | "archivedHint"> & { item: ViewerItem }) {
-  const first = item.kind === "image" && item.size <= PREVIEW_LIMIT ? previewUrl(item) : fileUrl(item);
+type StageProps = Pick<AlbumViewerProps, "fileUrl" | "previewUrl" | "thumbUrl" | "downloadUrl" | "archivedHint"> & { item: ViewerItem };
+
+type Urls = Pick<AlbumViewerProps, "fileUrl" | "previewUrl" | "thumbUrl">;
+
+const firstSrc = (item: ViewerItem, p: Urls) => (item.kind === "image" && item.size <= PREVIEW_LIMIT ? p.previewUrl(item) : p.fileUrl(item));
+
+// What has to be on hand before an item takes the stage: the picture itself, or a video's still picture.
+const needs = (item: ViewerItem, p: Urls) => (item.archived ? null : item.kind === "image" ? firstSrc(item, p) : item.thumb && p.thumbUrl ? p.thumbUrl(item) : null);
+
+function Opening({ video }: { video?: boolean }) {
+  return (
+    <span role="status" className="wait-in absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-paper/85 px-3 py-1.5 text-caption text-ink shadow-sm">
+      <Spinner size={14} />
+      Opening the {video ? "video" : "picture"}
+    </span>
+  );
+}
+
+// How long the picture on screen may stay there while a large one downloads, before the stage moves on anyway.
+const HOLD = 8000;
+const POSTER_HOLD = 1200;
+const holdFor = (item: ViewerItem) => (item.kind === "image" ? HOLD : POSTER_HOLD);
+
+// The picture on screen stays there until the next one can be drawn, so stepping never passes through an empty stage.
+function Stage(props: StageProps) {
+  const { item } = props;
+  const [showing, setShowing] = useState(item);
+  const target = needs(item, props);
+  useEffect(() => {
+    if (!target) return setShowing(item);
+    let live = true;
+    void look(target, holdFor(item)).then(() => live && setShowing(item));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [item.id, target]);
+  const waiting = showing.id !== item.id;
+  return (
+    <>
+      <Shown {...props} item={waiting ? showing : item} />
+      {waiting && <Opening video={item.kind === "video"} />}
+    </>
+  );
+}
+
+function Shown({ item, fileUrl, previewUrl, thumbUrl, downloadUrl, archivedHint }: StageProps) {
+  const first = firstSrc(item, { fileUrl, previewUrl });
   const [src, setSrc] = useState(first);
   const [failed, setFailed] = useState(false);
   const [shown, setShown] = useState<string | null>(null);
@@ -88,41 +137,27 @@ function Stage({ item, fileUrl, previewUrl, downloadUrl, archivedHint }: Pick<Al
   }
   if (item.kind === "video") {
     return (
-      <video
-        key={item.id}
-        className="max-h-full min-h-0 max-w-full rounded-lg bg-[#0F131A] motion-safe:animate-fade-in max-md:rounded-none"
-        src={src}
-        controls
-        playsInline
-        preload="metadata"
-        onError={() => setFailed(true)}
-      >
+      <VideoBox key={item.id} url={src} poster={item.thumb && thumbUrl ? thumbUrl(item) : undefined} onFail={() => setFailed(true)}>
         This browser can’t play this video.
-      </video>
+      </VideoBox>
     );
   }
   return (
     <>
       <img
-        key={src}
         src={src}
         alt={item.name}
-        className="max-h-full min-h-0 max-w-full rounded-sm object-contain motion-safe:animate-fade-in max-md:rounded-none"
+        className="max-h-full min-h-0 max-w-full rounded-sm object-contain max-md:rounded-none"
         onLoad={() => setShown(src)}
         onError={() => (src !== fileUrl(item) ? setSrc(fileUrl(item)) : setFailed(true))}
       />
-      {shown !== src && (
-        <span role="status" className="wait-in absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full bg-paper/85 px-3 py-1.5 text-caption text-ink shadow-sm">
-          <Spinner size={14} />
-          Opening the picture
-        </span>
-      )}
+      {shown !== src && <Opening />}
     </>
   );
 }
 
 export function AlbumViewer(props: AlbumViewerProps) {
-  const { title, items, index, playing = false, onIndex, onClose, onPlayingChange, fileUrl, previewUrl, downloadUrl, menu } = props;
+  const { title, items, index, playing = false, onIndex, onClose, onPlayingChange, fileUrl, previewUrl, thumbUrl, downloadUrl, menu } = props;
   const item = items[Math.min(index, items.length - 1)];
   const closeRef = useRef<HTMLButtonElement>(null);
   const swipe = useRef<{ x: number; y: number } | null>(null);
@@ -173,11 +208,9 @@ export function AlbumViewer(props: AlbumViewerProps) {
 
   useEffect(() => {
     const next = items[index + 1];
-    if (next && next.kind === "image" && !next.archived) {
-      const img = new Image();
-      img.src = next.size <= PREVIEW_LIMIT ? previewUrl(next) : fileUrl(next);
-    }
-  }, [index, items, previewUrl, fileUrl]);
+    const ahead = next && needs(next, { fileUrl, previewUrl, thumbUrl });
+    if (ahead) void look(ahead, holdFor(next));
+  }, [index, items, previewUrl, fileUrl, thumbUrl]);
 
   if (!item) return null;
   const dl = downloadUrl?.(item) ?? null;
@@ -231,7 +264,7 @@ export function AlbumViewer(props: AlbumViewerProps) {
       >
         <IconButton icon="chev-l" label="Previous" shortcut="←" variant="outline" disabled={!hasPrev} onClick={() => onIndex(index - 1)} className={cn("shrink-0 max-md:hidden", !hasPrev && "invisible")} />
         <div className="relative flex h-full min-h-0 min-w-0 flex-1 items-center justify-center">
-          <Stage item={item} fileUrl={fileUrl} previewUrl={previewUrl} downloadUrl={downloadUrl} archivedHint={props.archivedHint} />
+          <Stage item={item} fileUrl={fileUrl} previewUrl={previewUrl} thumbUrl={thumbUrl} downloadUrl={downloadUrl} archivedHint={props.archivedHint} />
         </div>
         <IconButton icon="chev-r" label="Next" shortcut="→" variant="outline" disabled={!hasNext} onClick={() => onIndex(index + 1)} className={cn("shrink-0 max-md:hidden", !hasNext && "invisible")} />
       </div>
