@@ -64,9 +64,15 @@ const realFactory: Factory = (conn) => {
     clients.set(cacheKey, client);
   }
   const c = client;
+  // R2 hands back a version id on every write, then refuses any request that names one, so it is never sent there.
+  const plain = <T>(command: T): T => {
+    const input = (command as { input?: { VersionId?: string } }).input;
+    if (conn.endpoint && input?.VersionId !== undefined) input.VersionId = undefined;
+    return command;
+  };
   return {
-    send: (command) => c.send(command),
-    presign: (command, expiresIn) => getSignedUrl(c, command, { expiresIn }),
+    send: (command) => c.send(plain(command)),
+    presign: (command, expiresIn) => getSignedUrl(c, plain(command), { expiresIn }),
   };
 };
 
