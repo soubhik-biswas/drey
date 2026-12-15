@@ -9,6 +9,7 @@ import { PhoneAppBar } from "@/components/shell/PhoneAppBar";
 import { PhoneBottomBar } from "@/components/shell/PhoneBottomBar";
 import { CommandPalette } from "@/components/shell/CommandPalette";
 import { ShortcutSheet } from "@/components/shell/ShortcutSheet";
+import { OpenAhead } from "@/components/viewer/OpenAhead";
 import { OfflineBanner } from "@/components/shell/OfflineBanner";
 import { PageTone } from "@/components/shell/PageTone";
 import { ShellUploadPanel } from "@/components/shell/ShellUploadPanel";
@@ -66,6 +67,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <PhoneBottomBar me={who} storage={buckets} endingSoon={endingSoon} dreyName={name} />
           <CommandPalette role={me.role} storage={buckets.map((b) => ({ id: b.id, name: b.name }))} />
           <ShortcutSheet role={me.role} />
+          <OpenAhead />
           <ShellUploadPanel />
         </div>
       </AccessSummarySeed>
